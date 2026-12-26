@@ -4,42 +4,107 @@ import QtQuick.Templates as T
 
 T.MenuItem {
     id: control
-    // As in iOS, stronger than the text of a menu of macOS.
-    readonly property color ink: GlassTheme.dark ? "white" : "black"
+    readonly property DropLevel level: menu as DropLevel
+    readonly property real point: GlassTheme.unit * 13 / 15
+    // As on iPadOS, stronger than the text of a menu of macOS.
+    readonly property color ink: enabled ? GlassTheme.dark ? "white" : "black" : GlassTheme.ink(GlassTheme.dark ? 0.4 : 0.3)
     property color symbolColor: ink
-    readonly property real room: 14 * GlassTheme.unit
-    readonly property real titleStart: icon.name ? room + 27 * GlassTheme.unit : room
+    readonly property string symbol: icon.name || (subMenu?.icon.name ?? "")
+    // Of the check marks, before the symbols.
+    property real column: level?.checkColumn ? 12 * point : 0
+    readonly property real titleStart: column + (symbol || level?.hasSymbols ? 47 : 12) * point
+    readonly property real room: (subMenu ? 28 : 12) * point
+    // How far it has turned into the title of its submenu; -1 for a row.
+    property real titled: -1
+    property bool wasLit: false
+    // The submenu has it for its title.
+    readonly property bool taken: {
+        const submenu = subMenu as DropLevel
+        return submenu !== null && submenu.over && submenu.visible
+    }
+
+    function choose() {
+        if (subMenu) level.openBranch(control)
+        else click()
+    }
+    // Qt would take a click for the key that opens the submenu, which also goes
+    // to its first item, and cannot turn back one that is going away.
+    MouseArea {
+        anchors.fill: parent
+        visible: control.subMenu !== null
+        onClicked: control.choose()
+    }
 
     font: menu ? menu.font : GlassTheme.fontOf(GlassTheme.Regular)
     implicitWidth: titleStart + title.implicitWidth + room
-    implicitHeight: 32 * GlassTheme.unit
+    implicitHeight: 38 * point
     height: implicitHeight
     padding: 0
-    hoverEnabled: true
-    background: RoundRect {
-        radius: (control.menu as DropMenu)?.rowRadius ?? 0
-        color: control.highlighted || control.down ? GlassTheme.ink(GlassTheme.dark ? 0.15 : 0.12) : "transparent"
-    }
+    hoverEnabled: false // The menu itself follows the pointer.
+    background: null
     contentItem: Item {
+        opacity: control.taken ? 0 : control.level?.rowsShown ?? 1
+        // The highlight that the row had, while it turns into the title.
+        RoundRect {
+            anchors.fill: parent
+            visible: opacity > 0
+            opacity: control.wasLit ? 1 - control.titled : 0
+            radius: 18 * control.point
+            additive: GlassTheme.dark
+            color: GlassTheme.dark ? Qt.rgba(1, 1, 1, 0.11) : Qt.rgba(0, 0, 0, 0.12)
+        }
+        Mark {
+            x: 9.75 * control.point
+            y: (parent.height - height) / 2
+            visible: control.checked
+            width: 8 * control.point
+            height: 7.6 * control.point
+            thickness: 1.6 * control.point
+            path: "M 0 0.55 L 0.36 1 L 1 0"
+            color: control.ink
+        }
         Symbol {
-            x: control.room
+            x: control.column + 25.25 * control.point - width / 2
             y: (parent.height - height) / 2
             visible: name !== ""
-            name: control.icon.name
-            size: 17 * GlassTheme.unit
-            color: control.enabled ? control.symbolColor : GlassTheme.disabledLabel
+            name: control.symbol
+            size: 20 * GlassTheme.unit
+            color: control.enabled ? control.symbolColor : control.ink
         }
-        Text {
-            id: title
+        component Title: Text {
             x: control.titleStart
             width: control.width - x - control.room
             height: parent.height
             text: control.text
             textFormat: Text.PlainText
-            font: control.font
-            color: control.enabled ? control.ink : GlassTheme.disabledLabel
+            color: control.ink
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
         }
+        Title {
+            id: title
+            font: control.font
+            opacity: 1 - Math.max(0, control.titled)
+        }
+        Title {
+            visible: control.titled > 0
+            font.family: control.font.family
+            font.pixelSize: control.font.pixelSize
+            font.weight: Font.DemiBold
+            opacity: control.titled
+        }
+        Mark {
+            x: parent.width - width - 13 * control.point
+            y: (parent.height - height) / 2
+            visible: control.subMenu !== null || control.titled >= 0
+            width: 5.5 * control.point
+            height: 10.5 * control.point
+            thickness: 1.75 * control.point
+            path: "M 0 0 L 1 0.5 L 0 1"
+            rotation: 90 * Math.max(0, control.titled)
+            color: control.ink
+        }
     }
+    indicator: null
+    arrow: null
 }

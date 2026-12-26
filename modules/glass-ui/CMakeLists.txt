@@ -40,8 +40,11 @@ set(controls
     src/controls/ChoiceField.qml
     src/controls/ComboBox.qml
     src/controls/Disclosure.qml
+    src/controls/DropLevel.qml
     src/controls/DropMenu.qml
     src/controls/DropMenuItem.qml
+    src/controls/DropRows.qml
+    src/controls/DropSubmenu.qml
     src/controls/EmptyNote.qml
     src/controls/FieldFrame.qml
     src/controls/FocusRing.qml
@@ -55,6 +58,7 @@ set(controls
     src/controls/LensKnob.qml
     src/controls/Mark.qml
     src/controls/Menu.qml
+    src/controls/MenuBase.qml
     src/controls/MenuFade.qml
     src/controls/MenuItem.qml
     src/controls/MenuList.qml
@@ -119,6 +123,8 @@ qt_add_qml_module(GlassUi
         src/items/live_layer.hpp
         src/items/menu_morph.cpp
         src/items/menu_morph.hpp
+        src/items/menu_opener.cpp
+        src/items/menu_opener.hpp
         src/items/popup_window.cpp
         src/items/popup_window.hpp
         src/items/round_rect.cpp
@@ -127,6 +133,8 @@ qt_add_qml_module(GlassUi
         src/items/slide_transform.hpp
         src/items/spring_value.cpp
         src/items/spring_value.hpp
+        src/items/submenu_morph.cpp
+        src/items/submenu_morph.hpp
         src/items/surface.cpp
         src/items/surface.hpp
         src/material/color_matrix.cpp
@@ -141,6 +149,8 @@ qt_add_qml_module(GlassUi
         src/motion/slide_motion.hpp
         src/motion/spring.cpp
         src/motion/spring.hpp
+        src/motion/submenu_motion.cpp
+        src/motion/submenu_motion.hpp
         src/motion/ticker.hpp
         src/platform/screen_capture.hpp
         src/platform/window_cloak.hpp

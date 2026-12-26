@@ -118,6 +118,8 @@ class Glass : public GlassSurface {
     // While true, the glass gives way under the pointer at `pressPoint`.
     Q_PROPERTY(bool pressed READ pressed WRITE setPressed NOTIFY pressedChanged FINAL)
     Q_PROPERTY(QPointF pressPoint READ pressPoint WRITE setPressPoint NOTIFY pressPointChanged FINAL)
+    // Gives way as the glass of a menu does, not as that of a button.
+    Q_PROPERTY(bool isMenu MEMBER isMenu_ WRITE setIsMenu NOTIFY isMenuChanged FINAL)
     // Added to the color of the glass, below the light of a press: how a button
     // shows that it is under the pointer or down. Below 0 it gets darker.
     Q_PROPERTY(double brightness READ brightness WRITE setBrightness NOTIFY brightnessChanged FINAL)
@@ -139,6 +141,7 @@ public:
     void setPressed(bool pressed);
     QPointF pressPoint() const { return pressPoint_; }
     void setPressPoint(const QPointF& point);
+    void setIsMenu(bool isMenu);
     double brightness() const { return brightness_; }
     void setBrightness(double brightness);
     QQuickItem* flexItem() const { return flexItem_; }
@@ -153,6 +156,7 @@ signals:
     void groupChanged();
     void pressedChanged();
     void pressPointChanged();
+    void isMenuChanged();
     void brightnessChanged();
     void flexItemChanged();
 
@@ -175,6 +179,7 @@ private:
     std::shared_ptr<Anchor> anchor_ = std::make_shared<Anchor>();
     bool pressed_ = false;
     QPointF pressPoint_;
+    bool isMenu_ = false;
     QPointer<QQuickItem> flexItem_;
     PressMotion motion_;
     std::unique_ptr<GlassTransform> transform_;

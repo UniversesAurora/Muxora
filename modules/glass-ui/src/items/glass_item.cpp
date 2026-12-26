@@ -224,6 +224,15 @@ void Glass::setPressPoint(const QPointF& point)
     emit pressPointChanged();
 }
 
+void Glass::setIsMenu(bool isMenu)
+{
+    if (isMenu == isMenu_)
+        return;
+    isMenu_ = isMenu;
+    motion_.setKind(isMenu ? PressMotion::Kind::Menu : PressMotion::Kind::Button);
+    emit isMenuChanged();
+}
+
 void Glass::setFlexItem(QQuickItem* item)
 {
     if (item == flexItem_)

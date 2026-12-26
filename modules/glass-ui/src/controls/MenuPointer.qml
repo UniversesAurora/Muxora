@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
+import QtQuick.Templates as T
 
-// What the pointer does in a menu, as macOS has it: the item under it is lit,
+// What the pointer does in a menu, as Apple has it: the item under it is lit,
 // and its submenu opens after a moment and goes at once when another item is
 // reached. On the way to an open submenu the items passed are not taken: that
 // way seldom keeps to the item it starts from.
 QtObject {
     id: root
-    required property Menu menu
+    required property MenuBase menu
     // The last place on the item that is lit.
     property point from
     // Reached on the way to the submenu.
     property Item passed: null
 
-    function openSubmenu(): Menu {
-        const submenu = menu.itemAt(menu.currentIndex)?.subMenu as Menu
-        return submenu?.visible ? submenu : null
+    function openSubmenu(): MenuBase {
+        const submenu = menu.itemAt(menu.currentIndex)?.subMenu as MenuBase
+        return submenu?.visible && !submenu.leaving ? submenu : null
     }
 
     function move(row: Item, at: point) {
@@ -41,7 +42,7 @@ QtObject {
     }
 
     // Between the lines from where it left the item to the near corners.
-    function isHeadingFor(submenu: Menu, at: point): bool {
+    function isHeadingFor(submenu: MenuBase, at: point): bool {
         const rows = submenu.contentItem
         const start = menu.contentItem.mapToGlobal(menu.contentItem.mapFromItem(null, from))
         const now = menu.contentItem.mapToGlobal(menu.contentItem.mapFromItem(null, at))
@@ -61,27 +62,26 @@ QtObject {
         if (row) menu.choose(row)
         else menu.clearCurrent()
         before?.makeWay()
-        if ((row as MenuItem)?.subMenu) {
-            opening.row = row
-            opening.start()
-        }
+        const submenu = (row as T.MenuItem)?.subMenu as MenuBase
+        const delay = submenu ? menu.delayOf(submenu) : -1
+        if (delay < 0) return
+        opening.row = row
+        opening.interval = delay
+        opening.start()
     }
 
     // Without waiting any longer.
     function openNow(row: Item) {
         take(row)
         opening.stop()
-        const submenu = (row as MenuItem)?.subMenu
-        if (submenu && !submenu.visible) submenu.open()
+        const submenu = (row as T.MenuItem)?.subMenu as MenuBase
+        if (submenu && !openSubmenu()) submenu.show()
     }
 
-    // On macOS a submenu is there 220 ms after its item is lit. Making its
-    // window takes the rest of that.
     property Timer opening: Timer {
         property Item row
-        interval: 160
         // The keys may have gone on to another item.
-        onTriggered: if (row && row === root.menu.itemAt(root.menu.currentIndex)) (row as MenuItem).subMenu.open()
+        onTriggered: if (row && row === root.menu.itemAt(root.menu.currentIndex)) ((row as T.MenuItem).subMenu as MenuBase).show()
     }
     // As long as macOS waits for the pointer to arrive.
     property Timer patience: Timer {

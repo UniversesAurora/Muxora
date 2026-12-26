@@ -41,7 +41,7 @@ Glass {                      // 玻璃放在它外面、上面
 | 数值和进度 | `Slider`、`SpinBox`、`NumberField`、`ProgressBar`、`BusyIndicator` |
 | 文字 | `Label`、`TextField`、`SearchField`、`TextArea` |
 | 列表和布局 | `Table` 和 `TableColumn`、`ItemDelegate`、`ScrollBar`、`ScrollEdge`、`Card` 和 `CardRow`、`RoundRect` |
-| 弹出 | `Menu`、`MenuItem`、`MenuSeparator`、从圆按钮里展开的 `DropMenu` 和 `DropMenuItem`、`Popover`、`ToolTip`、`Alert`、`Sheet`；自己开窗口的对话框用它们的里面 `AlertBody` 和 `SheetPanel` |
+| 弹出 | `Menu`、`MenuItem`、`MenuSeparator`、从圆按钮里展开的 `DropMenu` 和它的 `DropMenuItem`、`DropSubmenu`、`Popover`、`ToolTip`、`Alert`、`Sheet`；自己开窗口的对话框用它们的里面 `AlertBody` 和 `SheetPanel` |
 
 大多数是 Qt Quick Templates 的子类，属性和信号照旧，另外加了：
 
@@ -67,7 +67,7 @@ Glass {                      // 玻璃放在它外面、上面
 
 背景只在有看得见的玻璃用它时才画进纹理。`BackdropTexture` 从它做出一串越来越模糊、每级缩小一半的纹理，同一个背景上的玻璃共用；背景没变就不重做。模糊多少就读哪一级，所以大半径的模糊和小的一样快，这也是 macOS 的做法，模糊核用的就是它的。
 
-一个 `Glass` 或 `GlassGroup` 是一个四边形，形状、折射、模糊、调色、边光、阴影和按下的光都在 [`glass.frag`](src/render/glass.frag) 里一次算完，用到边缘的距离来算，和缩放无关。设了 `softness` 的 `GlassGroup` 先由 [`field.frag`](src/render/field.frag) 把合起来的轮廓（到边缘的距离和方向）画成一张模糊的纹理，玻璃再照它画。`DropMenu` 展开和收回时，菜单里的文字和按钮上的图标也照同一张纹理在 [`drops.frag`](src/render/drops.frag) 里弯曲和裁切，所以像隔着一滴水看过去；各部分怎么动在 [`MenuMotion`](src/motion/menu_motion.hpp)。玻璃在背景的什么位置，是准备每一帧时从场景图的变换里算的，滚动和动画时不会慢一帧。
+一个 `Glass` 或 `GlassGroup` 是一个四边形，形状、折射、模糊、调色、边光、阴影和按下的光都在 [`glass.frag`](src/render/glass.frag) 里一次算完，用到边缘的距离来算，和缩放无关。设了 `softness` 的 `GlassGroup` 先由 [`field.frag`](src/render/field.frag) 把合起来的轮廓（到边缘的距离和方向）画成一张模糊的纹理，玻璃再照它画。`DropMenu` 展开和收回时，菜单里的文字和按钮上的图标也照同一张纹理在 [`drops.frag`](src/render/drops.frag) 里弯曲和裁切，所以像隔着一滴水看过去；各部分怎么动在 [`MenuMotion`](src/motion/menu_motion.hpp)，它的子菜单怎么动在 [`SubmenuMotion`](src/motion/submenu_motion.hpp)，被按住拉动时怎么变形在 [`PressMotion`](src/motion/press_motion.hpp)。玻璃在背景的什么位置，是准备每一帧时从场景图的变换里算的，滚动和动画时不会慢一帧。
 
 窗口后面的画面由 [`ScreenCapture`](src/platform/screen_capture.hpp) 抓取整个显示器，排除玻璃所在的窗口和比它后打开的玻璃窗口。画面一直留在显卡里，只有玻璃后面那一块真的变了才重画；窗口隐藏时停止抓取。
 

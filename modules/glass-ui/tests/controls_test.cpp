@@ -40,6 +40,11 @@ private slots:
     void keysPassOverHiddenMenuItems();
     void menuItemIsTriggeredOnce();
     void menuOfAButtonGivesTheButtonBack();
+    void menuOfAButtonOpensAgainOnItsWayBack();
+    void submenuOfADropMenuLiesWhereThereIsRoom_data();
+    void submenuOfADropMenuLiesWhereThereIsRoom();
+    void titleOfASubmenuLeadsBack();
+    void pressOnAButtonGoesOnIntoItsMenu();
     void menuInItsOwnWindowIsSeenWithoutThePictureBehindIt();
     void spinBoxReadsItsSuffix();
     void numberFieldEndsWithTheNumberItShows_data();
@@ -71,6 +76,8 @@ private slots:
 
 private:
     void load(const QByteArray& content);
+    // A button at `x` whose menu has a submenu.
+    void loadDropMenu(int x);
     QObject* object(const char* name) const { return view_->rootObject()->findChild<QObject*>(QLatin1String(name)); }
     QQuickItem* item(const char* name) const { return qobject_cast<QQuickItem*>(object(name)); }
     // Also what a Repeater made, which is no child object of anything here.
@@ -87,6 +94,8 @@ private:
     void key(Qt::Key key) { QTest::keyClick(view_.get(), key); }
     // The first visible item below `root` that shows this text.
     static QQuickItem* showing(QQuickItem* root, const QString& text);
+    // Whether it has nearly the size that a menu coming out of a button gives it.
+    static bool grown(QQuickItem* item) { return item && item->mapToScene({100, 0}).x() - item->mapToScene({0, 0}).x() > 95; }
 
     std::unique_ptr<QQmlEngine> engine_;
     std::unique_ptr<QQuickView> view_;
@@ -130,6 +139,34 @@ QQuickItem* ControlsTest::named(QQuickItem* root, const QString& name)
     for (QQuickItem* child : root->childItems())
         if (QQuickItem* found = named(child, name)) return found;
     return nullptr;
+}
+
+void ControlsTest::loadDropMenu(int x)
+{
+    load(QByteArray(R"(
+        property string chosen
+        GlassBackdrop { id: back; anchors.fill: parent }
+        ToolGroup {
+            id: button
+            objectName: "button"
+            x: )") + QByteArray::number(x) + R"(
+            backdrop: back
+            ToolButton { icon.name: "add"; onClicked: menu.show() }
+            DropMenu {
+                id: menu
+                objectName: "menu"
+                parent: button
+                backdrop: back
+                DropMenuItem { text: "First"; onTriggered: page.chosen += text }
+                DropSubmenu {
+                    objectName: "submenu"
+                    title: "More"
+                    DropMenuItem { text: "Inner"; onTriggered: page.chosen += text }
+                }
+                DropMenuItem { text: "Last"; onTriggered: page.chosen += text }
+            }
+        }
+    )");
 }
 
 QQuickItem* ControlsTest::showing(QQuickItem* root, const QString& text)
@@ -351,6 +388,108 @@ void ControlsTest::menuLightsNothingWhereNothingCanBeChosen()
     QTRY_COMPARE(menu->property("currentIndex").toInt(), 0);
     move({450, 390});
     QTRY_COMPARE(menu->property("currentIndex").toInt(), -1);
+}
+
+void ControlsTest::menuOfAButtonOpensAgainOnItsWayBack()
+{
+    loadDropMenu(20);
+    auto* menu = object("menu");
+    const auto opened = [&] { return menu->property("opened").toBool(); };
+    click(at(item("button"), 0.5));
+    QTRY_VERIFY(opened());
+    QMetaObject::invokeMethod(menu, "close");
+    QVERIFY(!opened() && menu->property("visible").toBool());
+    QMetaObject::invokeMethod(menu, "show");
+    QTRY_VERIFY(opened());
+    // Also once the time for the way back is over.
+    QTest::qWait(700);
+    QVERIFY(opened());
+}
+
+void ControlsTest::submenuOfADropMenuLiesWhereThereIsRoom_data()
+{
+    QTest::addColumn<int>("x"); // of the button, in a window 500 wide
+    QTest::addColumn<int>("side"); // of the menu, or 0 over it
+    QTest::newRow("right") << 20 << 1;
+    QTest::newRow("left") << 280 << -1;
+    QTest::newRow("over") << 160 << 0;
+}
+
+void ControlsTest::submenuOfADropMenuLiesWhereThereIsRoom()
+{
+    QFETCH(int, x);
+    QFETCH(int, side);
+    loadDropMenu(x);
+    click(at(item("button"), 0.5));
+    QTRY_VERIFY(object("menu")->property("opened").toBool());
+    auto* rows = view_->contentItem();
+    auto* more = showing(rows, "More");
+    QTRY_VERIFY(grown(more));
+    click(at(more, 0.5));
+    auto* submenu = object("submenu");
+    QTRY_VERIFY(submenu->property("opened").toBool());
+    const auto place = [](QObject* menu) {
+        auto* list = menu->property("contentItem").value<QQuickItem*>();
+        return list->mapRectToScene({0, 0, list->width(), list->height()});
+    };
+    const auto lies = [&] {
+        const QRectF outer = place(object("menu"));
+        const QRectF inner = place(submenu);
+        // Beside it, it covers no more than the edge.
+        return inner.left() > outer.right() - 20 ? 1 : inner.right() < outer.left() + 20 ? -1 : 0;
+    };
+    QTRY_COMPARE(lies(), side);
+    QTRY_VERIFY(QRectF(rows->boundingRect()).contains(place(submenu)));
+    // What is in it can be chosen, and that closes all.
+    auto* inner = showing(rows, "Inner");
+    QTRY_VERIFY(grown(inner));
+    click(at(inner, 0.5));
+    QTRY_VERIFY(!object("menu")->property("visible").toBool());
+    QCOMPARE(view_->rootObject()->property("chosen").toString(), QStringLiteral("Inner"));
+}
+
+void ControlsTest::titleOfASubmenuLeadsBack()
+{
+    loadDropMenu(160); // no room beside the menu
+    click(at(item("button"), 0.5));
+    auto* menu = object("menu");
+    auto* submenu = object("submenu");
+    QTRY_VERIFY(menu->property("opened").toBool());
+    auto* row = showing(view_->contentItem(), "More");
+    QTRY_VERIFY(grown(row));
+    const QPoint place = at(row, 0.5);
+    click(place);
+    QTRY_VERIFY(submenu->property("opened").toBool());
+    // The title lies where the row was.
+    click(place);
+    QTRY_VERIFY(!submenu->property("visible").toBool());
+    QVERIFY(menu->property("opened").toBool());
+    click(at(showing(view_->contentItem(), "Last"), 0.5));
+    QTRY_VERIFY(!menu->property("visible").toBool());
+    QCOMPARE(view_->rootObject()->property("chosen").toString(), QStringLiteral("Last"));
+}
+
+// Press, pull to a row, let go, as in every menu of Apple.
+void ControlsTest::pressOnAButtonGoesOnIntoItsMenu()
+{
+    loadDropMenu(20);
+    auto* menu = object("menu");
+    const QPoint button = at(item("button"), 0.5);
+    press(button);
+    QMetaObject::invokeMethod(menu, "show");
+    QTRY_VERIFY(menu->property("opened").toBool());
+    auto* rows = view_->contentItem();
+    auto* more = showing(rows, "More");
+    QTRY_VERIFY(grown(more));
+    move(at(more, 0.5));
+    // The submenu comes without a click and is reached in the same pull.
+    QTRY_VERIFY(object("submenu")->property("opened").toBool());
+    auto* inner = showing(rows, "Inner");
+    QTRY_VERIFY(grown(inner));
+    move(at(inner, 0.5));
+    release(at(inner, 0.5));
+    QTRY_VERIFY(!menu->property("visible").toBool());
+    QCOMPARE(view_->rootObject()->property("chosen").toString(), QStringLiteral("Inner"));
 }
 
 void ControlsTest::submenuStaysWhileThePointerHeadsForIt()

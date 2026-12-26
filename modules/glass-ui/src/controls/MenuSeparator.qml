@@ -11,9 +11,9 @@ T.MenuSeparator {
         Rectangle {
             x: control.list?.titleColumn ?? 11 * GlassTheme.unit
             y: Math.floor((parent.height - height) / 2)
-            width: parent.width - x - 11 * GlassTheme.unit
+            width: parent.width - x - (control.list?.lineEnd ?? 11 * GlassTheme.unit)
             height: 1
-            color: GlassTheme.ink(GlassTheme.dark ? 0.14 : 0.1)
+            color: GlassTheme.ink(control.list?.lineOpacity ?? 0.1)
         }
     }
 }

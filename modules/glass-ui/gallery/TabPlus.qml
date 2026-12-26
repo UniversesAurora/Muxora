@@ -16,10 +16,10 @@ ToolGroup {
         horizontalPadding: 0
         tip: "新建标签；右键或按住选择类型"
         onClicked: plus.tabs.add("PowerShell", "terminal")
-        onPressAndHold: newMenu.open()
+        onPressAndHold: newMenu.show()
     }
-    TapHandler { acceptedButtons: Qt.RightButton; onTapped: newMenu.open() }
-    Timer { running: plus.openAtOnce && plus.visible; interval: 1000; onTriggered: newMenu.open() }
+    TapHandler { acceptedButtons: Qt.RightButton; onTapped: newMenu.show() }
+    Timer { running: plus.openAtOnce && plus.visible; interval: 1000; onTriggered: newMenu.show() }
     DropMenu {
         id: newMenu
         parent: plus
@@ -29,7 +29,22 @@ ToolGroup {
         DropMenuItem { text: "命令提示符"; icon.name: "terminal"; onTriggered: plus.tabs.add(text, "terminal") }
         DropMenuItem { text: "Ubuntu"; icon.name: "terminal"; onTriggered: plus.tabs.add(text, "terminal") }
         MenuSeparator {}
-        DropMenuItem { text: "SSH 连接…"; icon.name: "server"; onTriggered: plus.tabs.add("新的 SSH", "server") }
+        DropSubmenu {
+            title: "SSH"
+            icon.name: "server"
+            DropMenuItem { text: "构建服务器"; icon.name: "server"; onTriggered: plus.tabs.add(text, "server") }
+            DropMenuItem { text: "预发布"; icon.name: "server"; onTriggered: plus.tabs.add(text, "server") }
+            DropSubmenu {
+                title: "更多"
+                icon.name: "folder"
+                DropMenuItem { text: "数据库"; icon.name: "server"; onTriggered: plus.tabs.add(text, "server") }
+                DropMenuItem { text: "备份"; icon.name: "server"; onTriggered: plus.tabs.add(text, "server") }
+            }
+            DropMenuItem { text: "离线的服务器"; enabled: false }
+            DropMenuItem { text: "记住上次的服务器"; checkable: true; checked: true }
+            MenuSeparator {}
+            DropMenuItem { text: "新建连接…"; icon.name: "add"; onTriggered: plus.tabs.add("新的 SSH", "server") }
+        }
         DropMenuItem { text: "文件传输"; icon.name: "transfers"; onTriggered: plus.tabs.add(text, "transfers") }
         DropMenuItem { text: "串口"; icon.name: "connect"; onTriggered: plus.tabs.add(text, "connect") }
         MenuSeparator {}

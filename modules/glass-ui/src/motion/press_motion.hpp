@@ -9,10 +9,20 @@
 
 namespace glass_ui {
 
-// How a piece of glass gives way under the pointer, as on iPadOS: it
-// grows and swings, is drawn a little towards a pointer that pulls away, and a light spreads under the pointer.
+// How a piece of glass gives way under the pointer, as on iPadOS: a button
+// grows and swings, any is drawn a little towards a pointer that pulls away,
+// and a light spreads under the pointer.
+//
+// How a menu is pulled follows UiUi, Copyright (c) 2025-2026 ktiays, MIT
+// license (third_party/licenses/uiui.txt), checked against the layers of
+// iPadOS 27.3.
 class PressMotion {
 public:
+    enum class Kind {
+        Button,
+        Menu, // does not grow, and swings along when the pointer goes up or down quickly
+    };
+
     struct Light {
         QPointF position;   // in the glass
         double size = 0;    // of the glare
@@ -21,6 +31,7 @@ public:
         double spread = 1;  // scale of the glare
     };
 
+    void setKind(Kind kind) { kind_ = kind; }
     void setSize(const QSizeF& size);
     void press(const QPointF& position);
     void move(const QPointF& position);
@@ -33,13 +44,15 @@ public:
 
     // Around the middle of the glass.
     QPointF scale() const { return {scaleX_.value, scaleY_.value}; }
-    QPointF translation() const { return {translationX_.value, translationY_.value}; }
+    QPointF translation() const { return {translationX_.value * scaleX_.value, translationY_.value * scaleY_.value}; }
     Light light() const;
 
 private:
     void aim();
+    void swing(double seconds);
     bool settled() const;
 
+    Kind kind_ = Kind::Button;
     QSizeF size_;
     QPointF start_;
     QPointF position_;
@@ -56,6 +69,7 @@ private:
     SpringState wide_;
     SpringState narrow_;
     SpringState spread_{1, 0, 1};
+    SpringState swing_; // goes up and down after the pointer in a menu
 };
 
 } // namespace glass_ui

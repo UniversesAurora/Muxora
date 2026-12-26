@@ -2,6 +2,7 @@
 #include "motion/menu_motion.hpp"
 #include "motion/press_motion.hpp"
 #include "motion/slide_motion.hpp"
+#include "motion/submenu_motion.hpp"
 
 #include <QLineF>
 #include <QTest>
@@ -27,6 +28,12 @@ private slots:
     void menu_movesAsInIos_data();
     void menu_movesAsInIos();
     void menu_comesOutOfItsButtonThoughItsSizeIsKnownLater();
+    void pulledMenu_givesWayAsInIpadOs_data();
+    void pulledMenu_givesWayAsInIpadOs();
+    void submenu_movesAsInIpadOs_data();
+    void submenu_movesAsInIpadOs();
+    void submenu_goesBackToItsRow_data();
+    void submenu_goesBackToItsRow();
 };
 
 void MotionTest::spring_isWhereItWouldBeAtAnyFrameRate_data()
@@ -299,6 +306,107 @@ void MotionTest::menu_comesOutOfItsButtonThoughItsSizeIsKnownLater()
     QCOMPARE(motion.menu().rect, known.menu().rect);
     QCOMPARE(motion.menu().radius, known.menu().radius);
     QCOMPARE(motion.button().rect, known.button().rect);
+}
+
+// A menu of 236 x 316 points in the layers of iPadOS 27.3, pressed at (103, 35).
+void MotionTest::pulledMenu_givesWayAsInIpadOs_data()
+{
+    QTest::addColumn<QPointF>("to");
+    QTest::addColumn<double>("seconds"); // that the way there takes
+    QTest::addColumn<double>("at");
+    QTest::addColumn<QPointF>("scale");
+    QTest::addColumn<QPointF>("translation");
+    QTest::newRow("on its way to the right") << QPointF(503, 35) << 0.5 << 0.306 << QPointF(1.0224, 0.9776) << QPointF(5.42, 0);
+    QTest::newRow("held at the right") << QPointF(503, 35) << 0.5 << 0.889 << QPointF(1.0482, 0.9518) << QPointF(11.94, 0);
+    QTest::newRow("swinging along with a way down") << QPointF(103, 119) << 0.4 << 0.312 << QPointF(0.9933, 1.0040) << QPointF(0, 0.94);
+}
+
+void MotionTest::pulledMenu_givesWayAsInIpadOs()
+{
+    QFETCH(QPointF, to);
+    QFETCH(double, seconds);
+    QFETCH(double, at);
+    QFETCH(QPointF, scale);
+    QFETCH(QPointF, translation);
+    const QPointF from(103, 35);
+    PressMotion motion;
+    motion.setKind(PressMotion::Kind::Menu);
+    motion.setSize({236, 316});
+    motion.press(from);
+    motion.advance(1);
+    const double frame = 1 / 120.0;
+    for (double time = frame; time <= at; time += frame) {
+        motion.move(from + (to - from) * std::min(1.0, time / seconds));
+        motion.advance(frame);
+    }
+    const QPointF off = motion.scale() - scale;
+    QVERIFY2(std::hypot(off.x() * 236, off.y() * 316) < 0.7, qPrintable(QDebug::toString(motion.scale())));
+    QVERIFY2(QLineF(motion.translation(), translation).length() < 0.7, qPrintable(QDebug::toString(motion.translation())));
+}
+
+// The frame of a submenu in the layers of iPadOS 27.3, and of iOS 27.3 where
+// it lies over its menu.
+void MotionTest::submenu_movesAsInIpadOs_data()
+{
+    QTest::addColumn<bool>("over");
+    QTest::addColumn<double>("milliseconds");
+    QTest::addColumn<QRectF>("frame");
+    QTest::newRow("beside, a flat drop") << false << 33.1 << QRectF(226.69, 144.93, 103.70, 40.91);
+    QTest::newRow("beside, halfway") << false << 66.5 << QRectF(225.20, 138.26, 174.20, 113.93);
+    QTest::newRow("beside, nearly there") << false << 99.8 << QRectF(224.36, 133.03, 213.97, 171.28);
+    QTest::newRow("beside, at rest") << false << 2000.0 << QRectF(223.94, 130.04, 233.64, 203.94);
+    QTest::newRow("over, leaving its row") << true << 33.0 << QRectF(8.8, 153.8, 232.0, 67.5);
+    QTest::newRow("over, halfway") << true << 100.0 << QRectF(4.4, 144.4, 240.2, 169.3);
+    QTest::newRow("over, nearly there") << true << 166.0 << QRectF(1.6, 141.0, 246.2, 244.1);
+}
+
+void MotionTest::submenu_movesAsInIpadOs()
+{
+    QFETCH(bool, over);
+    QFETCH(double, milliseconds);
+    QFETCH(QRectF, frame);
+    SubmenuMotion motion;
+    motion.setOver(over);
+    if (over)
+        motion.setPlaces({0, 140.3, 250, 292}, {10, 157, 230, 42});
+    else
+        motion.setPlaces({223.89, 129.67, 236, 206}, {8, 137.67, 218, 38});
+    motion.setOpen(true);
+    motion.advance(milliseconds / 1000);
+    const QRectF rect = motion.rect();
+    QVERIFY2(QLineF(rect.topLeft(), frame.topLeft()).length() < 1, qPrintable(QDebug::toString(rect)));
+    QVERIFY2(QLineF(rect.bottomRight(), frame.bottomRight()).length() < 1.5, qPrintable(QDebug::toString(rect)));
+}
+
+void MotionTest::submenu_goesBackToItsRow_data()
+{
+    QTest::addColumn<bool>("over");
+    QTest::newRow("beside") << false;
+    QTest::newRow("over") << true;
+}
+
+void MotionTest::submenu_goesBackToItsRow()
+{
+    QFETCH(bool, over);
+    const QRectF row(8, 100, 218, 38);
+    const auto settles = [](SubmenuMotion& motion) {
+        for (int frame = 0; frame < 300 && !motion.settled(); ++frame)
+            motion.advance(1 / 60.0);
+        return motion.settled();
+    };
+    SubmenuMotion motion;
+    motion.setOver(over);
+    motion.setPlaces(over ? QRectF(0, 90, 236, 260) : QRectF(224, 92, 236, 260), row);
+    motion.setOpen(true);
+    QVERIFY(settles(motion));
+    QCOMPARE(motion.shown(), 1.0);
+    motion.setOpen(false);
+    QVERIFY(settles(motion));
+    QCOMPARE(motion.shown(), 0.0);
+    if (over)
+        QCOMPARE(motion.rect(), row);
+    else
+        QVERIFY(motion.scale() < 0.5);
 }
 
 QTEST_APPLESS_MAIN(MotionTest)
