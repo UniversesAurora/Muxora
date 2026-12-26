@@ -78,7 +78,7 @@ private slots:
     void dragAfterClicksInARowGoesByWordsAndParagraphs_data();
     void dragAfterClicksInARowGoesByWordsAndParagraphs();
     void onlyTheLatestToolTipIsSeen();
-    void scrollBarOutOfSightLeavesThePointerToTheContent();
+    void scrollBarTakesThePointerOnlyFromItsKnobOn();
     void progressBarEndsAtTheLatestValue();
     void buttonWithAToolTipIsPressedByTheLeftButtonOnly();
     void tableSelectsActivatesAndSorts();
@@ -1360,7 +1360,7 @@ void ControlsTest::toolTipIsOpaqueWhenItComesBackWhileItFades()
 }
 
 // The one before is still fading then.
-void ControlsTest::scrollBarOutOfSightLeavesThePointerToTheContent()
+void ControlsTest::scrollBarTakesThePointerOnlyFromItsKnobOn()
 {
     load(R"(
         property int clicks: 0
@@ -1368,19 +1368,37 @@ void ControlsTest::scrollBarOutOfSightLeavesThePointerToTheContent()
             objectName: "list"
             anchors.fill: parent
             contentHeight: 2000
-            MouseArea { width: 500; height: 2000; onClicked: clicks += 1 }
+            MouseArea { objectName: "content"; width: 500; height: 2000; hoverEnabled: true; onClicked: clicks += 1 }
             T.ScrollBar.vertical: ScrollBar { objectName: "bar" }
         })");
     const auto clicks = [&] { return view_->rootObject()->property("clicks").toInt(); };
     auto* bar = item("bar");
+    auto* knob = bar->property("contentItem").value<QQuickItem*>();
     const QPoint edge(int(view_->width()) - 6, 300);
-    QTRY_VERIFY(!bar->property("interactive").toBool());
+    QTRY_VERIFY(!knob->isVisible());
+    QTest::mouseMove(view_.get(), {100, 300});
+    QVERIFY(!knob->isVisible());
+    // In its strip it shows, and what lies below has the pointer nevertheless.
+    QTest::mouseMove(view_.get(), edge);
+    QTRY_VERIFY(knob->isVisible());
+    QVERIFY(object("content")->property("containsMouse").toBool());
     click(edge);
     QCOMPARE(clicks(), 1);
-    object("list")->setProperty("contentY", 100);
-    QTRY_VERIFY(bar->property("interactive").toBool());
+    QCOMPARE(object("list")->property("contentY").toDouble(), 0.0);
+    // On the knob it gets wide, and all of the strip is its own.
+    const double narrow = knob->width();
+    QTest::mouseMove(view_.get(), at(knob, 0.5));
+    QTRY_VERIFY(knob->width() > narrow);
     click(edge);
     QCOMPARE(clicks(), 1);
+    QTRY_VERIFY(object("list")->property("contentY").toDouble() > 0);
+    // Until the pointer has left and it is gone.
+    QTest::mouseMove(view_.get(), {100, 300});
+    QTRY_VERIFY(!knob->isVisible());
+    QTest::mouseMove(view_.get(), {edge.x(), 390});
+    QTRY_VERIFY(knob->isVisible());
+    click({edge.x(), 390});
+    QCOMPARE(clicks(), 2);
 }
 
 void ControlsTest::progressBarEndsAtTheLatestValue()

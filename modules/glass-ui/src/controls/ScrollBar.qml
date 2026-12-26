@@ -3,15 +3,20 @@ import QtQuick
 import QtQuick.Templates as T
 import GlassUi
 
-// Lies over what scrolls and shows only while it does. Under the pointer it
-// gets wide, and stays so until it goes. The times are those of macOS 27.3.
+// Lies over what scrolls, and shows while that moves or the pointer is in its
+// strip. It takes the pointer only once that has been on the knob: then it gets
+// wide, and stays so until it goes. The times are those of macOS 27.3.
 T.ScrollBar {
     id: control
     readonly property real inset: 3 * GlassTheme.unit
     readonly property real thickness: Math.round(6 + 5 * grown) * GlassTheme.unit
+    property bool kept: false      // in sight though nothing moves
+    property bool showsMoves: true // comes into sight when something moves
+    property color knobColor: GlassTheme.ink(0.5)
+    property bool wide: false
     property real grown: 0
-    // While it is out of sight, what lies below takes the pointer.
-    interactive: knob.opacity > 0
+    interactive: wide
+    hoverEnabled: wide
     padding: inset
     leftPadding: orientation === Qt.Vertical ? width - inset - thickness : inset
     topPadding: orientation === Qt.Horizontal ? height - inset - thickness : inset
@@ -20,11 +25,29 @@ T.ScrollBar {
     minimumSize: 26 * GlassTheme.unit / Math.max(26 * GlassTheme.unit, orientation === Qt.Vertical ? availableHeight : availableWidth)
     visible: policy !== T.ScrollBar.AlwaysOff && size < 1
     // Keys scroll too, without a gesture.
-    onPositionChanged: still.restart()
+    onPositionChanged: if (showsMoves) still.restart()
     Timer { id: still; interval: 1 }
 
+    // Watches from what the bar lies in: Qt tells of two siblings that lie over
+    // each other only the upper one, and then the content would not be hovered.
+    HoverHandler {
+        id: pointer
+        parent: control.parent
+        readonly property bool inStrip: hovered && control.visible && over(control)
+        readonly property bool onKnob: inStrip && knob.visible && over(knob)
+        // Out to the edge as well, beside the knob. `position` would be in what
+        // a Flickable scrolls.
+        function over(item: Item): bool {
+            const at = control.mapFromItem(null, point.scenePosition)
+            const from = item === knob ? Qt.point(knob.x, knob.y) : Qt.point(0, 0)
+            return at.x >= from.x && at.x < (control.orientation === Qt.Vertical ? control.width : from.x + item.width)
+                && at.y >= from.y && at.y < (control.orientation === Qt.Vertical ? from.y + item.height : control.height)
+        }
+        onOnKnobChanged: if (onKnob) control.wide = true
+    }
+
     SequentialAnimation {
-        running: control.hovered && control.interactive && control.grown < 1
+        running: control.wide && control.grown < 1
         PauseAnimation { duration: 70 }
         PropertyAction { target: track; property: "visible"; value: true }
         NumberAnimation { target: control; property: "grown"; to: 1; duration: GlassTheme.reduceMotion ? 0 : 150; easing.type: Easing.InOutQuad }
@@ -46,12 +69,12 @@ T.ScrollBar {
     contentItem: RoundRect {
         id: knob
         radius: control.thickness / 2
-        color: GlassTheme.ink(0.5)
+        color: control.knobColor
         opacity: 0
         visible: opacity > 0
         states: State {
             name: "shown"
-            when: control.active || still.running || control.policy === T.ScrollBar.AlwaysOn
+            when: control.active || pointer.inStrip || still.running || control.kept || control.policy === T.ScrollBar.AlwaysOn
             PropertyChanges { knob.opacity: 1 }
         }
         transitions: Transition {
@@ -61,6 +84,7 @@ T.ScrollBar {
                 NumberAnimation { property: "opacity"; duration: 250; easing.type: Easing.InOutQuad }
                 ScriptAction {
                     script: {
+                        control.wide = false
                         control.grown = 0
                         track.visible = false
                     }

@@ -28,7 +28,6 @@ class TerminalView : public QQuickItem {
     Q_PROPERTY(qreal scrollSize READ scrollSize NOTIFY scrolled)
     // For what lies over the text and should not cover this.
     Q_PROPERTY(QRectF cursorRectangle READ cursorRectangle NOTIFY cursorMoved)
-    Q_PROPERTY(bool pointerInside READ pointerInside NOTIFY pointerInsideChanged)
 
 public:
     explicit TerminalView(QQuickItem* parent = nullptr);
@@ -81,7 +80,6 @@ public:
     [[nodiscard]] qreal scrollPosition() const { return scrollable() ? qreal(frame_.firstRow) / qreal(frame_.totalRows) : 0; }
     [[nodiscard]] qreal scrollSize() const { return scrollable() ? qreal(frame_.rows.size()) / qreal(frame_.totalRows) : 1; }
     [[nodiscard]] QRectF cursorRectangle() const { return cellRectangle(frame_.cursor.column, frame_.cursor.row); }
-    [[nodiscard]] bool pointerInside() const { return hovered_.has_value(); }
     Q_INVOKABLE void scrollTo(qreal position);
 
     [[nodiscard]] QVariant inputMethodQuery(Qt::InputMethodQuery query) const override;
@@ -101,7 +99,6 @@ signals:
     void atEndChanged();
     void scrolled();
     void cursorMoved();
-    void pointerInsideChanged();
     // Ctrl and a click on a link. The address is whatever the program wrote.
     void linkActivated(const QString& address);
 
@@ -133,7 +130,6 @@ private:
     void updateGrid();
     void updateMetrics();
     void requestFrame();
-    void setHovered(std::optional<QPointF> position);
     void searchOn();
     void updateMarking();
     void restartCursor();

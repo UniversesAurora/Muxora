@@ -220,11 +220,13 @@ private slots:
         QTRY_VERIFY(bar() && view.scrollable());
         QVERIFY(view.atEnd());
         view.scrollTo(0.5); // It then stays in sight.
-        QTRY_VERIFY(!view.atEnd() && bar()->property("shown").toBool());
-        QTRY_COMPARE(bar()->property("position").toReal(), view.scrollPosition());
         auto* thumb = bar()->property("contentItem").value<QQuickItem*>();
+        QTRY_VERIFY(!view.atEnd() && thumb->isVisible());
+        QTRY_COMPARE(bar()->property("position").toReal(), view.scrollPosition());
         const QPoint from = thumb->mapToScene(QRectF({}, thumb->size()).center()).toPoint();
         const QPoint top(from.x(), qCeil(bar()->mapToScene({}).y()));
+        QTest::mouseMove(window, from); // The bar takes the pointer only from here on.
+        QTRY_VERIFY(bar()->property("interactive").toBool());
         QTest::mousePress(window, Qt::LeftButton, {}, from);
         QTest::mouseMove(window, (from + top) / 2);
         QTest::mouseMove(window, top);
