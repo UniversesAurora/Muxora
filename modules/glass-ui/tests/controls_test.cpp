@@ -70,6 +70,8 @@ private slots:
     void dragAfterClicksInARowGoesByWordsAndParagraphs_data();
     void dragAfterClicksInARowGoesByWordsAndParagraphs();
     void onlyTheLatestToolTipIsSeen();
+    void scrollBarOutOfSightLeavesThePointerToTheContent();
+    void progressBarEndsAtTheLatestValue();
     void buttonWithAToolTipIsPressedByTheLeftButtonOnly();
     void tableSelectsActivatesAndSorts();
     void tableLeavesTheSelectionToItsModel();
@@ -1209,6 +1211,40 @@ void ControlsTest::toolTipIsOpaqueWhenItComesBackWhileItFades()
 }
 
 // The one before is still fading then.
+void ControlsTest::scrollBarOutOfSightLeavesThePointerToTheContent()
+{
+    load(R"(
+        property int clicks: 0
+        Flickable {
+            objectName: "list"
+            anchors.fill: parent
+            contentHeight: 2000
+            MouseArea { width: 500; height: 2000; onClicked: clicks += 1 }
+            T.ScrollBar.vertical: ScrollBar { objectName: "bar" }
+        })");
+    const auto clicks = [&] { return view_->rootObject()->property("clicks").toInt(); };
+    auto* bar = item("bar");
+    const QPoint edge(int(view_->width()) - 6, 300);
+    QTRY_VERIFY(!bar->property("interactive").toBool());
+    click(edge);
+    QCOMPARE(clicks(), 1);
+    object("list")->setProperty("contentY", 100);
+    QTRY_VERIFY(bar->property("interactive").toBool());
+    click(edge);
+    QCOMPARE(clicks(), 1);
+}
+
+void ControlsTest::progressBarEndsAtTheLatestValue()
+{
+    load(R"(ProgressBar { objectName: "bar"; width: 200; value: 0.2 })");
+    auto* bar = item("bar");
+    QCOMPARE(bar->property("shownPosition").toDouble(), 0.2);
+    // The second comes while it is still on its way to the first.
+    bar->setProperty("value", 0.9);
+    bar->setProperty("value", 0.4);
+    QTRY_COMPARE(bar->property("shownPosition").toDouble(), 0.4);
+}
+
 void ControlsTest::onlyTheLatestToolTipIsSeen()
 {
     load(R"(Item {

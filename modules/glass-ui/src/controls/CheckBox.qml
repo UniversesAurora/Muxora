@@ -23,7 +23,7 @@ T.CheckBox {
             id: box
             anchors.fill: parent
             opacity: control.enabled ? 1 : GlassTheme.disabledFill
-            radius: GlassTheme.bySize(control.controlSize, 3.5, 4.6, 5.2, 6.5)
+            radius: GlassTheme.bySize(control.controlSize, 3.5, 4.5, 5.5, 6.5)
             color: !control.marked ? GlassTheme.trackFill
                  : control.Window.active ? GlassTheme.accentFill : GlassTheme.inactiveFill
             RoundRect {

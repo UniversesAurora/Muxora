@@ -22,15 +22,25 @@ T.AbstractButton {
         Mark {
             anchors.centerIn: parent
             anchors.alignWhenCentered: false
-            width: 4.5 * GlassTheme.unit
-            height: 8 * GlassTheme.unit
+            anchors.horizontalCenterOffset: 0.5 * GlassTheme.unit
+            width: 3.5 * GlassTheme.unit
+            height: 7 * GlassTheme.unit
+            thickness: 1.4 * GlassTheme.unit
             path: "M 0 0 L 1 0.5 L 0 1"
-            color: control.down ? GlassTheme.label : GlassTheme.secondaryLabel
+            readonly property bool dark: control.down || turning.running
+            color: GlassTheme.dark ? (dark ? "#e6e6e6" : "#808080") : (dark ? "#7f7f7f" : "#bfbfbf")
         }
         rotation: control.checked ? 90 : 0
+        // Not smooth on macOS either: one picture halfway, drawn as pressed.
         Behavior on rotation {
             enabled: !GlassTheme.reduceMotion
-            NumberAnimation { duration: 200; easing.type: Easing.InOutQuad }
+            SequentialAnimation {
+                id: turning
+                PauseAnimation { duration: 80 }
+                PropertyAction { value: 45 }
+                PauseAnimation { duration: 75 }
+                PropertyAction {}
+            }
         }
         FocusRing {
             shown: control.visualFocus
