@@ -11,14 +11,13 @@ install(FILES ${muxora_terminal_files} ${muxora_ssh_files} DESTINATION . COMPONE
 # libraries, so the tool is told where to look for the modules they import; it
 # looks while installing, whereas the list qt_generate_deploy_qml_app_script
 # uses is not made again when such a file changes. The interface shows no image
-# files and Qt makes no network connection, so those plugins stay out, and so
-# does the shader compiler for Direct3D 12, which Qt Quick does not use by
-# default.
+# files, so those plugins stay out, and so does the shader compiler for
+# Direct3D 12, which Qt Quick does not use by default.
 qt_policy(SET QTP0007 NEW) # Paths with spaces reach the tool whole.
 qt_generate_deploy_app_script(TARGET muxora OUTPUT_SCRIPT muxora_deploy_script
     NO_TRANSLATIONS NO_COMPILER_RUNTIME
     DEPLOY_TOOL_OPTIONS --no-system-dxc-compiler
-        --skip-plugin-types imageformats,iconengines,networkinformation,tls,qmltooling
+        --skip-plugin-types imageformats,iconengines,networkinformation,qmltooling
         --qmldir "${PROJECT_SOURCE_DIR}/src/workspace_host/qml"
         --qmldir "${PROJECT_SOURCE_DIR}/modules/window-system/src/quick")
 install(CODE "set(QT_DEPLOY_BIN_DIR .)" COMPONENT Muxora)

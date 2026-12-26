@@ -17,12 +17,19 @@ class AppScriptServices final : public QObject {
   public:
     explicit AppScriptServices(window_system::WindowManager *manager, ShowNotification notify = {}, QObject *parent = nullptr);
     ~AppScriptServices() override;
+    void attach(lua_runtime::ScriptRuntime *runtime, QString userDirectory = {});
     lua_runtime::ScriptResult invoke(const QString& method, QVariantList args, const QVariantMap& context);
+    void stop();
     void reset();
+    [[nodiscard]] bool hasActiveOperations() const;
     [[nodiscard]] int pendingLaunchCount() const;
+    [[nodiscard]] int activeWatchCount() const;
+    [[nodiscard]] int pendingHttpCount() const;
+    [[nodiscard]] int runningProcessCount() const;
   signals:
     void launchCompleted(QString request, qint64 pid, QString error);
     void eventPublished(QString name, QVariant payload);
+    void scriptError(QString message);
     void launchRequested(quint64 request, quint64 generation, QString program, QStringList arguments,
                          QString directory);
 

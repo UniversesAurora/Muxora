@@ -45,10 +45,18 @@ if(WIN32)
     target_link_libraries(MuxoraWorkspaceContent PRIVATE winmm shlwapi windowsapp)
 endif()
 
+set(muxora_script_service_sources
+    script_services.cpp script_services.hpp
+    script_services/clipboard_service.cpp script_services/clipboard_service.hpp
+    script_services/files_service.cpp script_services/files_service.hpp
+    script_services/http_service.cpp script_services/http_service.hpp
+    script_services/process_service.cpp script_services/process_service.hpp
+    script_services/storage_service.cpp script_services/storage_service.hpp)
+
 qt_add_executable(muxora WIN32 main.cpp app_commands.cpp app_commands.hpp
     layout_file.cpp layout_file.hpp layout_store.cpp layout_store.hpp running_instance.cpp running_instance.hpp
     state_paths.cpp user_preferences.cpp
-    scripting_setup.cpp scripting_setup.hpp script_services.cpp script_services.hpp)
+    scripting_setup.cpp scripting_setup.hpp ${muxora_script_service_sources})
 muxora_use_utf8_process_manifest(muxora)
 set_target_properties(muxora PROPERTIES AUTOMOC ON)
 qt_add_lrelease(TS_FILES translations/muxora_en.ts translations/muxora_zh_CN.ts
@@ -208,9 +216,9 @@ if(BUILD_TESTING)
     target_link_libraries(muxora-script-child PRIVATE Qt6::Core)
     target_compile_features(muxora-script-child PRIVATE cxx_std_20)
     qt_add_executable(muxora-scripting-test tests/scripting_test.cpp
-        scripting_setup.cpp scripting_setup.hpp script_services.cpp script_services.hpp beep.cpp beep.hpp user_preferences.cpp)
+        scripting_setup.cpp scripting_setup.hpp ${muxora_script_service_sources} beep.cpp beep.hpp user_preferences.cpp)
     muxora_use_utf8_process_manifest(muxora-scripting-test)
-    target_link_libraries(muxora-scripting-test PRIVATE WindowSystemLua::Host WindowSystemQuick Jsonc MuxoraCommon Qt6::GuiPrivate Qt6::Test WindowSystemTestEnvironment)
+    target_link_libraries(muxora-scripting-test PRIVATE WindowSystemLua::Host WindowSystemQuick Jsonc MuxoraCommon Qt6::GuiPrivate Qt6::Network Qt6::Test WindowSystemTestEnvironment)
     if(WIN32)
         target_link_libraries(muxora-scripting-test PRIVATE winmm)
     endif()
@@ -220,9 +228,9 @@ if(BUILD_TESTING)
     qt_add_resources(muxora-scripting-test muxora_scripting_translations PREFIX "/muxora/i18n"
         BASE "${CMAKE_CURRENT_BINARY_DIR}" FILES ${muxora_translation_files})
     qt_add_executable(muxora-scripting-exit-child tests/scripting_exit_child.cpp
-        scripting_setup.cpp scripting_setup.hpp script_services.cpp script_services.hpp beep.cpp beep.hpp user_preferences.cpp)
+        scripting_setup.cpp scripting_setup.hpp ${muxora_script_service_sources} beep.cpp beep.hpp user_preferences.cpp)
     muxora_use_utf8_process_manifest(muxora-scripting-exit-child)
-    target_link_libraries(muxora-scripting-exit-child PRIVATE WindowSystemLua::Host Jsonc MuxoraCommon Qt6::GuiPrivate)
+    target_link_libraries(muxora-scripting-exit-child PRIVATE WindowSystemLua::Host Jsonc MuxoraCommon Qt6::GuiPrivate Qt6::Network)
     if(WIN32)
         target_link_libraries(muxora-scripting-exit-child PRIVATE winmm)
     endif()
@@ -232,6 +240,22 @@ if(BUILD_TESTING)
     add_dependencies(muxora-scripting-test muxora-script-child muxora-scripting-exit-child muxora)
     window_system_add_desktop_test(muxora.scripting muxora-scripting-test desktop
         -o ${CMAKE_CURRENT_BINARY_DIR}/scripting-results.txt,txt)
+
+    qt_add_executable(muxora-script-services-test tests/script_services_test.cpp
+        scripting_setup.cpp scripting_setup.hpp ${muxora_script_service_sources} beep.cpp beep.hpp user_preferences.cpp)
+    muxora_use_utf8_process_manifest(muxora-script-services-test)
+    target_link_libraries(muxora-script-services-test PRIVATE WindowSystemLua::Host Jsonc MuxoraCommon Qt6::GuiPrivate Qt6::Network Qt6::Test WindowSystemTestEnvironment)
+    if(WIN32)
+        target_link_libraries(muxora-script-services-test PRIVATE winmm)
+    endif()
+    target_compile_features(muxora-script-services-test PRIVATE cxx_std_20)
+    target_include_directories(muxora-script-services-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    set_target_properties(muxora-script-services-test PROPERTIES AUTOMOC ON)
+    add_dependencies(muxora-script-services-test muxora-script-child)
+    add_test(NAME muxora.script-services COMMAND muxora-script-services-test
+        -o ${CMAKE_CURRENT_BINARY_DIR}/script-services-results.txt,txt)
+    set_tests_properties(muxora.script-services PROPERTIES LABELS widget
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=null")
 endif()
 
 # /utf-8: MSVC reads sources in the system code page unless told otherwise.

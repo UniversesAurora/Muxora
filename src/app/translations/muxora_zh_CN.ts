@@ -252,6 +252,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>系统通知显示不了。</translation>
     </message>
     <message>
+        <source>Unsupported program option: %1.</source>
+        <translation>不支持的程序选项：%1。</translation>
+    </message>
+    <message>
         <source>Launching a program requires valid program and cwd strings.</source>
         <translation>启动程序需要有效的 program 和 cwd 字符串。</translation>
     </message>
@@ -262,6 +266,26 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>Program arguments exceed the count or length limit.</source>
         <translation>程序参数超过数量或长度限制。</translation>
+    </message>
+    <message>
+        <source>Program timeout_ms must be between 1 and %1.</source>
+        <translation>程序的 timeout_ms 必须在 1 到 %1 之间。</translation>
+    </message>
+    <message>
+        <source>Running a program requires an active Lua task.</source>
+        <translation>只能在 Lua 任务里运行程序。</translation>
+    </message>
+    <message>
+        <source>At most 8 external programs may run at once.</source>
+        <translation>最多同时运行 8 个外部程序。</translation>
+    </message>
+    <message>
+        <source>Program execution timed out.</source>
+        <translation>程序运行超时。</translation>
+    </message>
+    <message>
+        <source>Program output exceeds the 16 MiB limit.</source>
+        <translation>程序输出超过了 16 MiB 上限。</translation>
     </message>
     <message>
         <source>At most 8 program launch requests may be pending at once.</source>
@@ -3905,6 +3929,110 @@ They are kept in %2</source>
     <message>
         <source>Bottom right</source>
         <translation>右下</translation>
+    </message>
+    <message>
+        <source>Clipboard text exceeds the transfer byte limit.</source>
+        <translation>剪贴板文本超过了传输的字节上限。</translation>
+    </message>
+    <message>
+        <source>Clipboard text must be a string.</source>
+        <translation>剪贴板文本必须是字符串。</translation>
+    </message>
+    <message>
+        <source>Watching a path requires a valid callback.</source>
+        <translation>监视路径需要有效的回调。</translation>
+    </message>
+    <message>
+        <source>Watched path must be a non-empty string.</source>
+        <translation>要监视的路径必须是非空字符串。</translation>
+    </message>
+    <message>
+        <source>At most 64 file watches may be active at once.</source>
+        <translation>最多同时监视 64 个路径。</translation>
+    </message>
+    <message>
+        <source>File watch ID must be a string.</source>
+        <translation>文件监视 ID 必须是字符串。</translation>
+    </message>
+    <message>
+        <source>Lua runtime is overloaded; stopped file watch %1.</source>
+        <translation>Lua 运行时过载，已停止文件监视 %1。</translation>
+    </message>
+    <message>
+        <source>HTTP requests require an active Lua task.</source>
+        <translation>只能在 Lua 任务里发送 HTTP 请求。</translation>
+    </message>
+    <message>
+        <source>HTTP requests require a URL or request descriptor.</source>
+        <translation>HTTP 请求需要网址或请求描述表。</translation>
+    </message>
+    <message>
+        <source>Unsupported HTTP request option: %1.</source>
+        <translation>不支持的 HTTP 请求选项：%1。</translation>
+    </message>
+    <message>
+        <source>HTTP requests require a valid http or https URL.</source>
+        <translation>HTTP 请求需要有效的 http 或 https 网址。</translation>
+    </message>
+    <message>
+        <source>HTTP method must be a valid token string.</source>
+        <translation>HTTP 方法必须是有效的标记字符串。</translation>
+    </message>
+    <message>
+        <source>HTTP headers must be a string-to-string table.</source>
+        <translation>HTTP 请求头必须是键和值都为字符串的表。</translation>
+    </message>
+    <message>
+        <source>HTTP request exceeds the header count limit.</source>
+        <translation>HTTP 请求头的数量超过上限。</translation>
+    </message>
+    <message>
+        <source>Invalid HTTP header: %1.</source>
+        <translation>无效的 HTTP 请求头：%1。</translation>
+    </message>
+    <message>
+        <source>HTTP request body must be a string.</source>
+        <translation>HTTP 请求正文必须是字符串。</translation>
+    </message>
+    <message>
+        <source>HTTP request body exceeds the 16 MiB limit.</source>
+        <translation>HTTP 请求正文超过了 16 MiB 上限。</translation>
+    </message>
+    <message>
+        <source>HTTP timeout_ms must be between 1 and %1.</source>
+        <translation>HTTP 的 timeout_ms 必须在 1 到 %1 之间。</translation>
+    </message>
+    <message>
+        <source>At most 16 HTTP requests may run at once.</source>
+        <translation>最多同时进行 16 个 HTTP 请求。</translation>
+    </message>
+    <message>
+        <source>HTTP request timed out.</source>
+        <translation>HTTP 请求超时。</translation>
+    </message>
+    <message>
+        <source>HTTP response exceeds the 16 MiB limit.</source>
+        <translation>HTTP 响应超过了 16 MiB 上限。</translation>
+    </message>
+    <message>
+        <source>Script storage directory is not configured.</source>
+        <translation>没有设置脚本存储目录。</translation>
+    </message>
+    <message>
+        <source>Script storage exceeds the 10 MiB limit.</source>
+        <translation>脚本存储超过了 10 MiB 上限。</translation>
+    </message>
+    <message>
+        <source>Script storage file does not contain a valid JSON object.</source>
+        <translation>脚本存储文件的内容不是有效的 JSON 对象。</translation>
+    </message>
+    <message>
+        <source>Storage keys must be non-empty strings.</source>
+        <translation>存储的键必须是非空字符串。</translation>
+    </message>
+    <message>
+        <source>Storage values cannot be nil; use storage.remove to delete a key.</source>
+        <translation>存储的值不能是 nil；删除键请用 storage.remove。</translation>
     </message>
 </context>
 <context>

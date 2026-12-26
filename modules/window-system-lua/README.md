@@ -2,7 +2,7 @@
 
 为 [WindowSystem](../window-system/README.md) 提供 Lua API 的可选适配模块。脚本使用值描述和稳定 ID 操作窗口、标签、窗格、停靠、工具条、状态项、设置和主题；命令、菜单、快捷键共用窗口模块的执行路径，关闭许可和布局校验仍然生效。
 
-模块不依赖 Muxora 的配置目录、SSH、终端或传输服务。用户配置、弹窗、启动程序和声音等应用服务由 `src/app/` 接入。
+模块不依赖 Muxora 的配置目录、SSH、终端或传输服务。用户配置、弹窗、存储、剪贴板、文件监听、网络请求、运行外部程序和声音等应用服务由 `src/app/` 接入。
 
 ## 构建与接入
 
@@ -59,7 +59,7 @@
 
 用户脚本、快捷键、工具条和事件示例见 [Lua 使用说明](../../docs/lua-guide.md)，架构约束见 [设计文档](../../docs/design/lua-scripting-design.md)。
 
-本模块的 CTest 入口为 `window-system.lua`、`window-system.lua-lifecycle`，运行时入口为 `lua-runtime.runtime`；应用接入由 `muxora.scripting` 覆盖。测试以程序断言检查脚本结果、上下文、资源清理、注册重载和窗口内容身份，不依赖截图检查。
+本模块的 CTest 入口为 `window-system.lua`、`window-system.lua-lifecycle`，运行时入口为 `lua-runtime.runtime`；应用接入与服务由 `muxora.scripting`、`muxora.script-services` 覆盖。测试以程序断言检查脚本结果、上下文、资源清理、注册重载和窗口内容身份，不依赖截图检查。
 
 生命周期场景在完整窗口和浮动窗口上运行 24 代重载、768 个有序事件。每代断言 3 个回调，以及各 1 个命令、工具条、状态项、计时器和订阅，排空后的事件积压为零；同时核验工具条布局、内容实例及预热后的 QObject 类型数量。卸载后 VM 与注册资源归零，原生内存和句柄另作记录。窗口未显示，该检查不代表实际应用峰值或长期资源验收。实际执行与通过情况以 [预览状态](../../docs/development.md) 和测试日志为准。
 

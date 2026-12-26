@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
 #include "script_services.hpp"
 #include "beep.hpp"
+#include "script_services/clipboard_service.hpp"
+#include "script_services/files_service.hpp"
+#include "script_services/http_service.hpp"
+#include "script_services/process_service.hpp"
+#include "script_services/storage_service.hpp"
 #include <window_system/window_manager.hpp>
 #include <QCoreApplication>
 #include <QFileInfo>
@@ -57,7 +62,12 @@ class DetachedLauncher final : public QObject {
 
 struct AppScriptServices::Private {
     QPointer<window_system::WindowManager> manager;
+    QPointer<lua_runtime::ScriptRuntime> runtime;
     ShowNotification notify;
+    StorageService storage;
+    FilesService files;
+    HttpService http;
+    ProcessService processes;
     QSet<quint64> pending;
     quint64 nextLaunch = 0;
     std::shared_ptr<std::atomic<quint64>> generation = std::make_shared<std::atomic<quint64>>(1);
@@ -69,6 +79,8 @@ AppScriptServices::AppScriptServices(window_system::WindowManager *manager, Show
     : QObject(parent), d(std::make_unique<Private>()) {
     d->manager = manager;
     d->notify = std::move(notify);
+    connect(&d->storage, &StorageService::saveFailed, this, &AppScriptServices::scriptError);
+    connect(&d->files, &FilesService::scriptError, this, &AppScriptServices::scriptError);
 }
 
 AppScriptServices::~AppScriptServices() {
@@ -82,14 +94,39 @@ AppScriptServices::~AppScriptServices() {
     }
 }
 
+void AppScriptServices::attach(lua_runtime::ScriptRuntime *runtime, QString userDirectory) {
+    d->runtime = runtime;
+    d->storage.setUserDirectory(std::move(userDirectory));
+    d->files.setRuntime(runtime);
+    d->http.setRuntime(runtime);
+    d->processes.setRuntime(runtime);
+}
+
+void AppScriptServices::stop() {
+    d->storage.flush();
+    d->files.stop();
+    d->http.stop();
+    d->processes.stop();
+}
+
 void AppScriptServices::reset() {
     ++*d->generation;
     d->pending.clear();
+    d->storage.reset();
+    d->files.stop();
+    d->http.reset();
+    d->processes.stop();
 #ifdef Q_OS_WIN
     PlaySoundW(nullptr, nullptr, 0);
 #endif
 }
+bool AppScriptServices::hasActiveOperations() const {
+    return d->files.activeCount() > 0 || d->http.pendingCount() > 0 || d->processes.runningCount() > 0;
+}
 int AppScriptServices::pendingLaunchCount() const { return d->pending.size(); }
+int AppScriptServices::activeWatchCount() const { return d->files.activeCount(); }
+int AppScriptServices::pendingHttpCount() const { return d->http.pendingCount(); }
+int AppScriptServices::runningProcessCount() const { return d->processes.runningCount(); }
 
 lua_runtime::ScriptResult AppScriptServices::invoke(const QString& method, QVariantList args, const QVariantMap& context) {
     if (!d->manager)
@@ -116,34 +153,9 @@ lua_runtime::ScriptResult AppScriptServices::invoke(const QString& method, QVari
         return success();
     }
     if (method == QStringLiteral("app.launch")) {
-        const auto options = args.value(0).toMap();
-        const auto programValue =
-            options.isEmpty() ? args.value(0) : options.value(QStringLiteral("program"));
-        auto argumentsValue = options.isEmpty() ? args.value(1, QVariantList{})
-                                                : options.value(QStringLiteral("args"), QVariantList{});
-        const auto directoryValue = options.value(QStringLiteral("cwd"), QString());
-        if (programValue.metaType().id() != QMetaType::QString ||
-            programValue.toString().trimmed().isEmpty() || programValue.toString().size() > 32768 ||
-            programValue.toString().contains(QChar::Null) ||
-            directoryValue.metaType().id() != QMetaType::QString ||
-            directoryValue.toString().contains(QChar::Null))
-            return failure(
-                QCoreApplication::translate("Muxora", "Launching a program requires valid program and cwd strings."));
-        if (argumentsValue.metaType().id() == QMetaType::QVariantMap && argumentsValue.toMap().isEmpty())
-            argumentsValue = QVariantList{};
-        if (argumentsValue.metaType().id() != QMetaType::QVariantList &&
-            argumentsValue.metaType().id() != QMetaType::QStringList)
-            return failure(QCoreApplication::translate("Muxora", "Program args must be an array of strings."));
-        QStringList arguments;
-        qsizetype bytes = 0;
-        for (const auto &argument : argumentsValue.toList()) {
-            if (argument.metaType().id() != QMetaType::QString || argument.toString().contains(QChar::Null))
-                return failure(QCoreApplication::translate("Muxora", "Program args must be an array of strings."));
-            arguments.append(argument.toString());
-            bytes += argument.toString().size();
-        }
-        if (arguments.size() > 128 || bytes > 32768)
-            return failure(QCoreApplication::translate("Muxora", "Program arguments exceed the count or length limit."));
+        ProgramRequest request;
+        if (const QString error = parseProgramRequest(args, false, 0, request); !error.isEmpty())
+            return failure(error);
         if (d->pending.size() >= maximumLaunches)
             return failure(QCoreApplication::translate("Muxora", "At most 8 program launch requests may be pending at once."));
         if (!d->thread) {
@@ -172,8 +184,8 @@ lua_runtime::ScriptResult AppScriptServices::invoke(const QString& method, QVari
         }
         const auto id = ++d->nextLaunch;
         d->pending.insert(id);
-        emit launchRequested(id, d->generation->load(), programValue.toString(), arguments,
-                             directoryValue.toString());
+        emit launchRequested(id, d->generation->load(), request.program, request.arguments,
+                             request.workingDirectory);
         return success(QStringLiteral("launch.%1").arg(id));
     }
     if (method == QStringLiteral("app.play_sound")) {
@@ -197,6 +209,17 @@ lua_runtime::ScriptResult AppScriptServices::invoke(const QString& method, QVari
         return failure(QCoreApplication::translate("Muxora", "Only the beep sound is supported on this platform."));
 #endif
     }
+    if (method.startsWith(QStringLiteral("storage.")))
+        return d->storage.invoke(method, args);
+    if (method.startsWith(QStringLiteral("clipboard.")))
+        return invokeClipboardService(
+            method, args, d->runtime ? d->runtime->limits().maximumStringBytes : lua_runtime::RuntimeLimits{}.maximumStringBytes);
+    if (method.startsWith(QStringLiteral("files.")))
+        return d->files.invoke(method, args, context);
+    if (method.startsWith(QStringLiteral("http.")))
+        return d->http.invoke(method, args);
+    if (method == QStringLiteral("app.run"))
+        return d->processes.invoke(args);
     return failure(QCoreApplication::translate("Muxora", "Unknown script service: %1").arg(method));
 }
 } // namespace muxora

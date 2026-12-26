@@ -98,7 +98,9 @@ muxora.keymap.set({ 'ctrl+alt+k ctrl+alt+j', 'ctrl+alt+f8' },
 | `toolbars` / `status` | 注册命令工具条和状态项，调整位置、宽度、弹性、按钮、文本和显隐。 |
 | `layout` | `snapshot()` / `restore(snapshot)`，保持宿主内容工厂与布局校验。 |
 | `settings` / `theme` | 按设置 ID 读写与声明设置项；主题令牌和尺寸；语言请求重启生效。 |
-| `ui` / `app` | Windows 系统通知、设置／命令面板、正常退出、打开外部程序、beep 和 Windows 本地 WAV。 |
+| `storage` / `clipboard` | 每个脚本独立的 JSON 键值持久化存储（`User/lua-storage/<脚本名>.json`）；读写系统剪贴板纯文本。 |
+| `files` / `http` | 监听本地文件或目录变化（`watch`／`unwatch`）；异步 HTTP／HTTPS 请求（`http.request`）。 |
+| `ui` / `app` | Windows 系统通知、设置／命令面板、正常退出、启动或等待外部程序（`launch`／`run`）、beep 和 Windows 本地 WAV。 |
 | `events` / `timers` | 订阅宿主事件、自定义 `user.*` 事件、一次／重复计时器及取消。 |
 | `clock` / `runtime` | 本地／UTC 时间、日期字段，以及 Lua 分配、队列和注册资源计数。 |
 
@@ -295,7 +297,55 @@ end)
 
 `events.on` 返回订阅 ID，`events.off(id)` 撤销它；脚本可用 `events.emit('user.name', data)` 发布自己的事件。同一订阅串行处理；`layout.changed` 允许合并，其余事件按顺序有界排队。队列或数据超过传输上限会报告错误并撤销对应订阅，不会静默丢弃。高流量组件应按业务需要控制事件粒度。
 
-`app.launch({ program = 'notepad.exe', args = {} })` 按独立参数打开程序，返回启动请求 ID；结果通过 `app.launch.completed` 事件返回。程序独立运行，Muxora 不在重载或退出时强杀它，也不捕获其输出。声音可用 `app.play_sound('beep')` 或 Windows 本地 WAV 路径。
+`app.launch({ program = 'notepad.exe', args = {} })` 按独立参数打开程序，返回启动请求 ID；结果通过 `app.launch.completed` 事件返回。程序独立运行，Muxora 不在重载或退出时强杀它，也不捕获其输出。需要等待程序结束并取得输出时使用 `app.run`：
+
+```lua
+local result = muxora.app.run({
+  program = 'git',
+  args = { 'status', '--short' },
+  cwd = 'C:/path/to/project',
+  timeout_ms = 5000,
+})
+if result.ok then
+  print(result.stdout)
+end
+```
+
+`app.run` 与 `app.launch` 共用参数校验，按参数数组直接启动进程、不经过 shell，等待期间仅挂起当前任务而不阻塞其他脚本，返回 `{ ok, exit_code, stdout, stderr }`；停止脚本、重载或卸载时会结束仍在运行的 `app.run` 子进程。声音可用 `app.play_sound('beep')` 或 Windows 本地 WAV 路径。
+
+## 存储、剪贴板、文件监听与网络请求
+
+`muxora.storage` 为每个脚本在 `User/lua-storage/<脚本名>.json` 中维护独立的键值对象，支持任意 JSON 值（含显式 JSON `null` 和空数组），同一轮事件循环内的多次修改合并后原子写入，重载或卸载脚本后文件仍保留：
+
+```lua
+local runs = muxora.storage.get('runs', 0) + 1
+assert(muxora.storage.set('runs', runs))
+local keys = muxora.storage.keys()
+```
+
+`muxora.clipboard.text()` 和 `muxora.clipboard.set_text(text)` 读写系统剪贴板纯文本。
+
+文件读写与目录遍历直接使用标准库 `io`／`os`；`muxora.files.watch(path, fn)` 提供标准库没有的文件或目录变化监听，写入稳定后回调 `(context, event)`（`event` 含 `id`、`path`、`exists`），返回监听 ID 供 `muxora.files.unwatch(id)` 取消：
+
+```lua
+local watch_id = muxora.files.watch('C:/path/to/deploy.json', function(context, event)
+  if event.exists then
+    print('Updated:', event.path)
+  end
+end)
+```
+
+`muxora.http.request` 发送异步 HTTP／HTTPS 请求，等待响应期间不阻塞界面和其他脚本任务，返回 `{ ok, status, status_text, url, headers, body }`（响应头键名为小写，`body` 是按 UTF-8 解码的文字；4xx／5xx 仍返回响应表并将 `ok` 设为 `false`，连接失败、TLS 校验失败、超时或响应超限则报错）：
+
+```lua
+local response = muxora.http.request({
+  method = 'POST',
+  url = 'https://example.com/api/ping',
+  headers = { ['Content-Type'] = 'application/json' },
+  body = '{"ping":true}',
+  timeout_ms = 10000,
+})
+```
 
 ## 组件扩展与重载
 
@@ -323,7 +373,7 @@ end)
 | 单任务日志／单条日志 | 128 条／16 KiB |
 | 等待宿主显示的日志 | 256 条 |
 
-界面贡献另有限制：每代脚本最多 256 个命令、512 个快捷键目标、32 条工具条、64 个状态项、128 个事件订阅和 128 个计时器。事件积压最多 128 项、256 MiB；超过上限会报告并停用该订阅。窗口内容仍由窗口模块维护，不通过复制完整内容保存订阅状态。
+界面贡献另有限制：每代脚本最多 256 个命令、512 个快捷键目标、32 条工具条、64 个状态项、128 个事件订阅和 128 个计时器。事件积压最多 128 项、256 MiB；超过上限会报告并停用该订阅。应用服务上限：每个脚本的持久化存储 `storage` 最多 10 MiB；剪贴板文本遵循单个传输字符串 64 MiB 上限；文件监听最多同时 64 个；`http.request` 最多同时 16 个请求、请求体与响应体各最多 16 MiB、默认超时 30 秒；`app.run` 最多同时 8 个进程、标准输出与标准错误合计最多 16 MiB、默认超时 30 秒。停止脚本、重载或卸载会撤销文件监听并终止进行中的网络请求和 `app.run` 子进程。窗口内容仍由窗口模块维护，不通过复制完整内容保存订阅状态。
 
 `runtime.stats()` 提供 Lua 当前／峰值字节、待处理任务和各类注册资源计数。这些数字不包含 Qt 界面、应用缓存或外部程序占用，不能代表整个进程的内存。
 

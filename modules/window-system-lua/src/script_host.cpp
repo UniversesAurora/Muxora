@@ -54,17 +54,23 @@ end
 function muxora.events.on(name, fn) return registerCallback(fn,function(id)return host('events.on',name,id)end) end
 function muxora.timers.after(ms, fn) return registerCallback(fn,function(id)return host('timers.create',ms,id,false)end) end
 function muxora.timers.every(ms, fn) return registerCallback(fn,function(id)return host('timers.create',ms,id,true)end) end
+function muxora.files.watch(path, fn) return registerCallback(fn,function(id)return host('files.watch',path,id)end) end
 do
   local getinfo = debug.getinfo
-  function muxora.settings.register(spec)
-    local caller = ''
-    for level = 2, 16 do
+  local function caller()
+    for level = 3, 16 do
       local info = getinfo(level, 'S')
       if not info then break end
-      if info.source ~= '@muxora/api' and info.source ~= '=[C]' then caller = info.source; break end
+      local s = info.source
+      if s ~= '@muxora/api' and s ~= '=[C]' and s ~= '=runtime/protected-calls' then return s end
     end
-    return host('settings.register', spec, caller)
+    return ''
   end
+  function muxora.settings.register(spec) return host('settings.register', spec, caller()) end
+  function muxora.storage.get(key, default) return host('storage.get', key, default, caller()) end
+  function muxora.storage.set(key, value) return host('storage.set', key, value, caller()) end
+  function muxora.storage.remove(key) return host('storage.remove', key, caller()) end
+  function muxora.storage.keys() return host('storage.keys', caller()) end
 end
 if moduleDirectory ~= '' then
   package.path = moduleDirectory..'/?.lua;'..moduleDirectory..'/?/init.lua;'..package.path

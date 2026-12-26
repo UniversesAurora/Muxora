@@ -252,6 +252,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Could not show the system notification.</translation>
     </message>
     <message>
+        <source>Unsupported program option: %1.</source>
+        <translation>Unsupported program option: %1.</translation>
+    </message>
+    <message>
         <source>Launching a program requires valid program and cwd strings.</source>
         <translation>Launching a program requires valid program and cwd strings.</translation>
     </message>
@@ -262,6 +266,26 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>Program arguments exceed the count or length limit.</source>
         <translation>Program arguments exceed the count or length limit.</translation>
+    </message>
+    <message>
+        <source>Program timeout_ms must be between 1 and %1.</source>
+        <translation>Program timeout_ms must be between 1 and %1.</translation>
+    </message>
+    <message>
+        <source>Running a program requires an active Lua task.</source>
+        <translation>Running a program requires an active Lua task.</translation>
+    </message>
+    <message>
+        <source>At most 8 external programs may run at once.</source>
+        <translation>At most 8 external programs may run at once.</translation>
+    </message>
+    <message>
+        <source>Program execution timed out.</source>
+        <translation>Program execution timed out.</translation>
+    </message>
+    <message>
+        <source>Program output exceeds the 16 MiB limit.</source>
+        <translation>Program output exceeds the 16 MiB limit.</translation>
     </message>
     <message>
         <source>At most 8 program launch requests may be pending at once.</source>
@@ -3912,6 +3936,110 @@ They are kept in %2</translation>
     <message>
         <source>Bottom right</source>
         <translation>Bottom right</translation>
+    </message>
+    <message>
+        <source>Clipboard text exceeds the transfer byte limit.</source>
+        <translation>Clipboard text exceeds the transfer byte limit.</translation>
+    </message>
+    <message>
+        <source>Clipboard text must be a string.</source>
+        <translation>Clipboard text must be a string.</translation>
+    </message>
+    <message>
+        <source>Watching a path requires a valid callback.</source>
+        <translation>Watching a path requires a valid callback.</translation>
+    </message>
+    <message>
+        <source>Watched path must be a non-empty string.</source>
+        <translation>Watched path must be a non-empty string.</translation>
+    </message>
+    <message>
+        <source>At most 64 file watches may be active at once.</source>
+        <translation>At most 64 file watches may be active at once.</translation>
+    </message>
+    <message>
+        <source>File watch ID must be a string.</source>
+        <translation>File watch ID must be a string.</translation>
+    </message>
+    <message>
+        <source>Lua runtime is overloaded; stopped file watch %1.</source>
+        <translation>Lua runtime is overloaded; stopped file watch %1.</translation>
+    </message>
+    <message>
+        <source>HTTP requests require an active Lua task.</source>
+        <translation>HTTP requests require an active Lua task.</translation>
+    </message>
+    <message>
+        <source>HTTP requests require a URL or request descriptor.</source>
+        <translation>HTTP requests require a URL or request descriptor.</translation>
+    </message>
+    <message>
+        <source>Unsupported HTTP request option: %1.</source>
+        <translation>Unsupported HTTP request option: %1.</translation>
+    </message>
+    <message>
+        <source>HTTP requests require a valid http or https URL.</source>
+        <translation>HTTP requests require a valid http or https URL.</translation>
+    </message>
+    <message>
+        <source>HTTP method must be a valid token string.</source>
+        <translation>HTTP method must be a valid token string.</translation>
+    </message>
+    <message>
+        <source>HTTP headers must be a string-to-string table.</source>
+        <translation>HTTP headers must be a string-to-string table.</translation>
+    </message>
+    <message>
+        <source>HTTP request exceeds the header count limit.</source>
+        <translation>HTTP request exceeds the header count limit.</translation>
+    </message>
+    <message>
+        <source>Invalid HTTP header: %1.</source>
+        <translation>Invalid HTTP header: %1.</translation>
+    </message>
+    <message>
+        <source>HTTP request body must be a string.</source>
+        <translation>HTTP request body must be a string.</translation>
+    </message>
+    <message>
+        <source>HTTP request body exceeds the 16 MiB limit.</source>
+        <translation>HTTP request body exceeds the 16 MiB limit.</translation>
+    </message>
+    <message>
+        <source>HTTP timeout_ms must be between 1 and %1.</source>
+        <translation>HTTP timeout_ms must be between 1 and %1.</translation>
+    </message>
+    <message>
+        <source>At most 16 HTTP requests may run at once.</source>
+        <translation>At most 16 HTTP requests may run at once.</translation>
+    </message>
+    <message>
+        <source>HTTP request timed out.</source>
+        <translation>HTTP request timed out.</translation>
+    </message>
+    <message>
+        <source>HTTP response exceeds the 16 MiB limit.</source>
+        <translation>HTTP response exceeds the 16 MiB limit.</translation>
+    </message>
+    <message>
+        <source>Script storage directory is not configured.</source>
+        <translation>Script storage directory is not configured.</translation>
+    </message>
+    <message>
+        <source>Script storage exceeds the 10 MiB limit.</source>
+        <translation>Script storage exceeds the 10 MiB limit.</translation>
+    </message>
+    <message>
+        <source>Script storage file does not contain a valid JSON object.</source>
+        <translation>Script storage file does not contain a valid JSON object.</translation>
+    </message>
+    <message>
+        <source>Storage keys must be non-empty strings.</source>
+        <translation>Storage keys must be non-empty strings.</translation>
+    </message>
+    <message>
+        <source>Storage values cannot be nil; use storage.remove to delete a key.</source>
+        <translation>Storage values cannot be nil; use storage.remove to delete a key.</translation>
     </message>
 </context>
 <context>

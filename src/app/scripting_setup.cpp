@@ -27,6 +27,7 @@ AppScriptingSetup::AppScriptingSetup(window_system::WindowManager *manager, User
       host_(new window_system_lua::ScriptHost(manager, this)),
       services_(new AppScriptServices(manager, std::move(notify), this)), saveTimer_(new QTimer(this)) {
     host_->setModuleDirectory(QDir(preferences_.directory()).filePath(QStringLiteral("lua")));
+    services_->attach(host_->runtime(), preferences_.directory());
     const QPointer<AppScriptServices> services(services_);
     host_->setServiceHandler([services](const QString& method, QVariantList args, const QVariantMap& context) {
         return services
@@ -35,6 +36,7 @@ AppScriptingSetup::AppScriptingSetup(window_system::WindowManager *manager, User
     });
     connect(services_, &AppScriptServices::eventPublished, host_,
             [this](const QString &name, const QVariant &payload) { host_->publishEvent(name, payload); });
+    connect(services_, &AppScriptServices::scriptError, this, &AppScriptingSetup::report);
     connect(host_, &window_system_lua::ScriptHost::scriptError, this, &AppScriptingSetup::report);
     connect(host_, &window_system_lua::ScriptHost::logMessage, this,
             [](const QString &message) { qInfo().noquote() << "Lua:" << message; });
@@ -88,12 +90,16 @@ AppScriptingSetup::AppScriptingSetup(window_system::WindowManager *manager, User
              [self](const window_system::CommandContext &) {
                  return self && !self->shuttingDown_ &&
                         (self->host_->runtime()->isRunning() ||
-                         self->host_->runtime()->suspendedJobs() > 0);
+                         self->host_->runtime()->suspendedJobs() > 0 ||
+                         self->services_->hasActiveOperations());
              },
              [self](const window_system::CommandContext &) {
                  if (!self || self->shuttingDown_)
                      return false;
                  self->host_->runtime()->cancelAll();
+                 self->services_->stop();
+                 if (self->manager_)
+                     self->manager_->commandsChanged();
                  return true;
              },
              {QStringLiteral("tools"), QStringLiteral("Lua")},

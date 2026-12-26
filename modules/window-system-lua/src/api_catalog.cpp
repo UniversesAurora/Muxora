@@ -438,6 +438,39 @@ constexpr LuaApiParameter timersCancelParams[] = {
     {"timer_id", "string", false, "Timer ID returned by timers.after() or timers.every()."},
 };
 
+constexpr LuaApiParameter appRunParams[] = {
+    {"program", "string|table", false, "Executable path or { program, args, cwd, timeout_ms } run descriptor."},
+    {"args", "string[]", true, "Command-line arguments when program is passed as a string."},
+};
+
+constexpr LuaApiParameter storageGetParams[] = {
+    {"key", "string", false, "Storage key to look up."},
+    {"default", "any", true, "Fallback value returned when key is absent."},
+};
+constexpr LuaApiParameter storageSetParams[] = {
+    {"key", "string", false, "Storage key to write."},
+    {"value", "any", false, "JSON-compatible value to store."},
+};
+constexpr LuaApiParameter storageRemoveParams[] = {
+    {"key", "string", false, "Storage key to remove."},
+};
+
+constexpr LuaApiParameter clipboardSetTextParams[] = {
+    {"text", "string", false, "Plain text to place on the system clipboard."},
+};
+
+constexpr LuaApiParameter filesWatchParams[] = {
+    {"path", "string", false, "File or directory path to watch for settled changes."},
+    {"fn", "fun(context: table, event: table)", false, "Callback receiving context and { id, path, exists } event."},
+};
+constexpr LuaApiParameter filesUnwatchParams[] = {
+    {"watch_id", "string", false, "Watch ID returned by files.watch()."},
+};
+
+constexpr LuaApiParameter httpRequestParams[] = {
+    {"request", "string|table", false, "HTTP/HTTPS URL or { url, method, headers, body, timeout_ms } descriptor."},
+};
+
 constexpr LuaApiFunction catalog[] = {
     {"", "context", {}, "table",
      "Return the active window, group, tab, pane IDs and arguments for the source window.",
@@ -822,6 +855,9 @@ constexpr LuaApiFunction catalog[] = {
     {"app", "exit", {}, "boolean",
      "Request normal application exit after saving workspace state and checking close permission.",
      "", true},
+    {"app", "run", appRunParams, "table",
+     "Run an external program without a shell, wait for completion and return { ok, exit_code, stdout, stderr }.",
+     "", true},
 
     {"events", "on", eventsOnParams, "string",
      "Subscribe to a host or user.* event and return the subscription ID.",
@@ -842,6 +878,37 @@ constexpr LuaApiFunction catalog[] = {
     {"timers", "cancel", timersCancelParams, "boolean",
      "Cancel an active timer and release its callback.",
      "timers.cancel", true},
+
+    {"storage", "get", storageGetParams, "any",
+     "Return the value stored for key in this script's persistent storage, or default when absent.",
+     "", false},
+    {"storage", "set", storageSetParams, "boolean",
+     "Store a JSON-compatible value under key in this script's persistent storage.",
+     "", false},
+    {"storage", "remove", storageRemoveParams, "boolean",
+     "Remove key from this script's persistent storage and return whether it existed.",
+     "", false},
+    {"storage", "keys", {}, "string[]",
+     "List all keys in this script's persistent storage.",
+     "", false},
+
+    {"clipboard", "text", {}, "string",
+     "Return the current plain text from the system clipboard.",
+     "", true},
+    {"clipboard", "set_text", clipboardSetTextParams, "boolean",
+     "Replace the system clipboard contents with plain text.",
+     "", true},
+
+    {"files", "watch", filesWatchParams, "string",
+     "Watch a file or directory for settled changes and return its watch ID.",
+     "", false},
+    {"files", "unwatch", filesUnwatchParams, "boolean",
+     "Cancel a file or directory watch and release its callback.",
+     "", true},
+
+    {"http", "request", httpRequestParams, "table",
+     "Send an asynchronous HTTP or HTTPS request and return { ok, status, status_text, url, headers, body }.",
+     "", true},
 };
 
 } // namespace
