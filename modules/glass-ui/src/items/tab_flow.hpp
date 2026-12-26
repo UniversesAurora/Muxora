@@ -108,13 +108,19 @@ public:
     // The user picked a tab with the pointer: it is current at once, nothing
     // slides over to it. Whoever has the tabs changes `current`.
     Q_INVOKABLE void choose(glass_ui::TabItem* tab);
+    // The next tab before or after another one, or 0.
+    Q_INVOKABLE int tabBeside(int tab, int by) const;
     // By a wheel over `at`, or a touch pad that does not need any smoothing.
     // False if there is nothing to scroll there.
     Q_INVOKABLE bool scrollBy(double distance, QPointF at, bool smooth);
 
     // Dragging, with places in the coordinates of this item. Nothing changes
-    // in the model until `dropped` or `detached` is answered.
+    // in the model until `dropped` or `detached` is answered. The tabs of a
+    // folder stay out of sight while its head is dragged.
     Q_INVOKABLE void take(glass_ui::TabItem* tab, QPointF at);
+    // A tab from elsewhere, which the model has just got anywhere: it is under
+    // the pointer from now on. Whoever brings it also takes it away again.
+    void welcome(int tab, QPointF at);
     Q_INVOKABLE void carry(QPointF at);
     Q_INVOKABLE void drop();
     Q_INVOKABLE void cancel();
@@ -129,7 +135,10 @@ signals:
     void arranged();
 
     void chosen(int tab);
-    void dropped(int tab, int index, bool pinned);
+    // To the place before another one, or at the end for 0, and into a folder
+    // or none.
+    void dropped(int tab, int before, bool pinned, int folder);
+    // It left the bar and is still held.
     void detached(int tab, QPointF at);
 
 protected:
@@ -145,6 +154,7 @@ private:
         int line = 0;
         bool compact = false;
         bool pinned = false; // as it is shown
+        bool hidden = false; // while its folder is dragged
         bool placed = false;
         bool leaving = false;
     };
@@ -184,6 +194,8 @@ private:
 
     void followPointer();
     int slotAt(QPointF at);
+    // The folder that a tab is in at such a place among the shown ones.
+    int folderAt(const Tabs& shown, int place) const;
     void endDrag();
     void scrollAtEnds(double seconds);
 
@@ -222,7 +234,7 @@ private:
     QPointF pointer_;
     QPointF grab_; // where the pointer has it, as a share of its size
     int slot_ = -1; // in the order of the shown tabs
-    bool away_ = false;
+    bool guest_ = false;
     SpringState lift_;
     Ticker ticker_;
 };

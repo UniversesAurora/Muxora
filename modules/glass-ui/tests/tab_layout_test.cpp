@@ -11,7 +11,9 @@ constexpr double kTolerance = 0.001;
 
 bool within(const QRectF& outer, const QRectF& inner)
 {
-    return outer.adjusted(-kTolerance, -kTolerance, kTolerance, kTolerance).contains(inner);
+    // QRectF::contains() has it that nothing contains a rectangle without width.
+    return inner.left() >= outer.left() - kTolerance && inner.right() <= outer.right() + kTolerance
+        && inner.top() >= outer.top() - kTolerance && inner.bottom() <= outer.bottom() + kTolerance;
 }
 
 } // namespace
@@ -21,6 +23,7 @@ class TabLayoutTest : public QObject {
 private slots:
     void tabsFillTheBarWithoutLyingOverEachOther_data();
     void tabsFillTheBarWithoutLyingOverEachOther();
+    void fewTabsAreSeenAtTheEndsOfALine();
     void currentTabIsWhole_data();
     void currentTabIsWhole();
     void tabsInRowsAreAsWideAsAsked();
@@ -74,6 +77,15 @@ void TabLayoutTest::tabsFillTheBarWithoutLyingOverEachOther()
     // Nothing is left free at the end of a line.
     if (arrangement == TabArrangement::Row && pinned < count)
         QVERIFY(std::abs(layout.places.back().rect.right() - layout.area.right()) < kTolerance);
+}
+
+void TabLayoutTest::fewTabsAreSeenAtTheEndsOfALine()
+{
+    for (double scroll = 0; scroll < 9000; scroll += 330) {
+        const TabLayout layout = arrangeTabs({.width = 700, .leastWidth = 120, .scroll = scroll}, 90, 0, 45);
+        const auto pressed = std::ranges::count_if(layout.places, [](const TabPlace& place) { return place.rect.width() > 0 && place.rect.width() < 119; });
+        QVERIFY2(pressed <= 8, qPrintable(QString::number(pressed)));
+    }
 }
 
 void TabLayoutTest::currentTabIsWhole_data()

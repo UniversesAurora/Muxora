@@ -8,14 +8,14 @@ QtObject {
     property int current: 3
     property int next: 9
     readonly property ListModel list: ListModel {
-        ListElement { tabId: 1; pinned: true; title: "web-01"; symbol: "server" }
-        ListElement { tabId: 2; pinned: true; title: "数据库"; symbol: "drive" }
-        ListElement { tabId: 3; pinned: false; title: "PowerShell"; symbol: "terminal" }
-        ListElement { tabId: 4; pinned: false; title: "~/develop/muxora"; symbol: "terminal" }
-        ListElement { tabId: 5; pinned: false; title: "git log"; symbol: "terminal" }
-        ListElement { tabId: 6; pinned: false; title: "root@router: /etc/config"; symbol: "server" }
-        ListElement { tabId: 7; pinned: false; title: "文件传输"; symbol: "transfers" }
-        ListElement { tabId: 8; pinned: false; title: "nvim main.cpp"; symbol: "file" }
+        ListElement { tabId: 1; pinned: true; title: "web-01"; folder: 0; head: false; tint: "transparent"; count: 1; folded: false; symbol: "server" }
+        ListElement { tabId: 2; pinned: true; title: "数据库"; folder: 0; head: false; tint: "transparent"; count: 1; folded: false; symbol: "drive" }
+        ListElement { tabId: 3; pinned: false; title: "PowerShell"; folder: 0; head: false; tint: "transparent"; count: 1; folded: false; symbol: "terminal" }
+        ListElement { tabId: 4; pinned: false; title: "~/develop/muxora"; folder: 0; head: false; tint: "transparent"; count: 1; folded: false; symbol: "terminal" }
+        ListElement { tabId: 5; pinned: false; title: "git log"; folder: 0; head: false; tint: "transparent"; count: 1; folded: false; symbol: "terminal" }
+        ListElement { tabId: 6; pinned: false; title: "root@router: /etc/config"; folder: 0; head: false; tint: "transparent"; count: 1; folded: false; symbol: "server" }
+        ListElement { tabId: 7; pinned: false; title: "文件传输"; folder: 0; head: false; tint: "transparent"; count: 1; folded: false; symbol: "transfers" }
+        ListElement { tabId: 8; pinned: false; title: "nvim main.cpp"; folder: 0; head: false; tint: "transparent"; count: 1; folded: false; symbol: "file" }
     }
     readonly property var currentTab: list.get(indexOf(current)) ?? null
     signal menuWanted(tab: int, pinned: bool)
@@ -31,7 +31,7 @@ QtObject {
         return count
     }
     function add(title: string, symbol: string) {
-        list.append({ tabId: next, pinned: false, title: title, symbol: symbol })
+        list.append({ tabId: next, pinned: false, title: title, symbol: symbol, folder: 0, head: false, tint: "transparent", count: 1, folded: false })
         current = next++
     }
     function close(tab: int) {
@@ -43,6 +43,10 @@ QtObject {
     function pin(tab: int, wanted: bool) {
         const to = pinnedCount() - (wanted ? 0 : 1)
         place(tab, to, wanted)
+    }
+    function placeBefore(tab: int, before: int, pinned: bool) {
+        const to = before === 0 ? list.count : indexOf(before)
+        place(tab, to > indexOf(tab) ? to - 1 : to, pinned)
     }
     function place(tab: int, index: int, pinned: bool) {
         const at = indexOf(tab)

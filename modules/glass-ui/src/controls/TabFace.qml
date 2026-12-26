@@ -5,17 +5,18 @@ import GlassUi
 
 // One tab of a TabBar. It only draws over the pill of the bar; what is below
 // the text belongs to the bar where the tab is the current one.
-TabItem {
+TabShell {
     id: tab
     required property string title
     required property string symbol
-    required property TabBar bar
+    // More than one where it stands for all that is dragged.
+    required property int count
 
-    readonly property bool column: bar.arrangement === TabFlow.Column
     readonly property real buttonSize: (column ? 20 : 16) * GlassTheme.unit
     readonly property real symbolSize: (column ? 16 : 13) * GlassTheme.unit
     readonly property real gap: (column ? 10 : 5) * GlassTheme.unit
-    readonly property bool closes: !amongPinned && !compact && !leaving
+    // Without a title the symbol is in the middle, where a click is for the tab.
+    readonly property bool closes: !amongPinned && titled && label.opacity > 0.9 && !leaving
     readonly property bool unpins: amongPinned && !compact && !column
     // A pin says so where nothing else tells a pinned tab from the others.
     readonly property bool marked: unpins && !bar.pinnedApart
@@ -38,19 +39,23 @@ TabItem {
     // would jump otherwise as the pointer comes.
     readonly property real before: column || symbol !== "" || marked ? sideRoom : buttonRoom
     readonly property real after: listed && !amongPinned ? 2 * gap + buttonSize : column ? sideRoom : before
-    readonly property real sideRoom: (column ? 10 : 8) * GlassTheme.unit
+    readonly property real sideRoom: indent + (column ? 10 : 8) * GlassTheme.unit
     readonly property real buttonRoom: 25 * GlassTheme.unit
     readonly property real markRoom: marked ? buttonSize + gap : 0
     readonly property real symbolRoom: symbol !== "" ? symbolSize + gap : 0
 
     // For the width that the tab is about to have: the text is not cut anew
     // on the way there. Where it will not be seen, it fades as it is.
+    // One that would be cut down to a few letters is not shown at all.
     function measure() {
         const wide = listed ? restWidth + bar.restWidth - bar.width : restWidth
-        if (compact || wide < 60 * GlassTheme.unit) return
-        titleRoom = Math.max(0, wide - before - after - markRoom - symbolRoom)
+        const room = wide - before - after - markRoom - symbolRoom
+        titled = !compact && room >= Math.min(Math.ceil(label.implicitWidth), 44 * GlassTheme.unit)
+        if (titled) titleRoom = room
     }
     property real titleRoom: 0
+    property bool titled: false
+    onTitleChanged: measure()
     onRestWidthChanged: measure()
     onCompactChanged: measure()
     onBeforeChanged: measure()
@@ -71,6 +76,16 @@ TabItem {
         enabled: !GlassTheme.reduceMotion
         response: 0.344
         tolerance: 0.002
+    }
+    // Smaller than it is high it is a dot, which fits into the round end of the
+    // bar.
+    RoundRect {
+        anchors.centerIn: parent
+        width: parent.width
+        height: tab.column ? parent.height : Math.min(parent.height, width)
+        radius: height / 2
+        color: Qt.alpha(tab.tint, tab.tint.a * (tab.current ? 0.2 : GlassTheme.dark ? 0.32 : 0.24))
+        visible: tab.tint.a > 0
     }
     RoundRect {
         anchors.fill: parent
@@ -107,18 +122,19 @@ TabItem {
         // The title gives its room away as it fades.
         readonly property real shown: alone + (groupWidth - alone) * label.opacity
         readonly property real inMiddle: Math.max((tab.width - shown) / 2, tab.before * label.opacity)
-        readonly property real start: atSide + (inMiddle - atSide) * tab.centered
+        readonly property real start: atSide + (inMiddle - atSide) * tab.centered + tab.indent
         width: tab.width
         height: tab.height
         clip: tab.width < groupWidth + 2 * tab.gap
-        opacity: tab.compact || tab.column ? 1 : Math.max(0, Math.min(1, tab.width / (16 * GlassTheme.unit) - 1.5))
+        opacity: tab.buried ? 0 : 1
+        Behavior on opacity { NumberAnimation { duration: 150 } }
         Symbol {
             id: symbolSpace
             x: content.start + tab.markRoom
             y: (tab.height - height) / 2
             size: tab.symbolSize
             name: tab.symbol
-            color: label.color
+            color: tab.tint.a > 0 ? Qt.tint(GlassTheme.label, Qt.alpha(tab.tint, 0.75)) : label.color
             visible: tab.symbol !== "" && opacity > 0
             opacity: tab.swaps ? 1 - action.opacity : 1
             scale: 0.7 + 0.3 * opacity
@@ -138,15 +154,22 @@ TabItem {
                 return font
             }
             color: GlassTheme.label
-            opacity: Math.max(0, Math.min(1, (tab.width - tab.symbolSize - 24 * GlassTheme.unit) / (32 * GlassTheme.unit)))
-            visible: opacity > 0 && tab.titleRoom > 12 * GlassTheme.unit
+            property real shown: tab.titled ? 1 : 0
+            // A new one is in place at once.
+            Behavior on shown { enabled: tab.visible && tab.opacity === 1; NumberAnimation { duration: 150 } }
+            // Comes and goes with the width as well.
+            readonly property real least: tab.symbolSize + 24 * GlassTheme.unit
+            readonly property real range: tab.restWidth > least ? Math.min(32 * GlassTheme.unit, tab.restWidth - least) : 32 * GlassTheme.unit
+            opacity: Math.min(shown, Math.max(0, (tab.width - least) / range))
+            visible: opacity > 0
+            onImplicitWidthChanged: tab.measure()
         }
     }
 
     Loader {
         id: action
         readonly property bool wanted: tab.marked || (tab.hovered && (tab.closes || tab.unpins))
-        active: (wanted || opacity > 0) && tab.restWidth > 60 * GlassTheme.unit
+        active: wanted || opacity > 0
         opacity: wanted ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 160 } }
         x: tab.column ? tab.width - width - 8 * GlassTheme.unit
@@ -178,20 +201,31 @@ TabItem {
         }
     }
 
-    HoverHandler { id: hover }
-    hovered: hover.hovered
+    // How many tabs come along, at the corner as on all that is dragged on macOS.
+    RoundRect {
+        visible: tab.count > 1
+        anchors { right: parent.right; top: parent.top; margins: -4 * GlassTheme.unit }
+        width: Math.max(height, number.implicitWidth + 8 * GlassTheme.unit)
+        height: 16 * GlassTheme.unit
+        radius: height / 2
+        color: GlassTheme.destructive
+        Text {
+            id: number
+            anchors.centerIn: parent
+            text: tab.count
+            color: "white"
+            font: ControlFont.sized(GlassTheme.baseFont, 11 * GlassTheme.unit)
+        }
+    }
+    ToolTip {
+        text: tab.title
+        visible: tab.hovered && !tab.held && !tab.bar.dragging && (tab.compact || label.truncated || !label.visible)
+    }
+
+    draggable: !(action.item as T.AbstractButton)?.down
     TapHandler {
+        enabled: !tab.buried
         onPressedChanged: if (pressed && !(action.item as T.AbstractButton)?.hovered) tab.bar.flow.choose(tab)
     }
-    TapHandler { acceptedButtons: Qt.MiddleButton; onTapped: tab.bar.closeWanted(tab.tabId) }
-    TapHandler { acceptedButtons: Qt.RightButton; onTapped: tab.bar.menuWanted(tab.tabId) }
-    DragHandler {
-        target: null
-        dragThreshold: 4
-        enabled: !(action.item as T.AbstractButton)?.down
-        function place(): point { return tab.bar.flow.mapFromItem(null, centroid.scenePosition) }
-        onActiveChanged: active ? tab.bar.flow.take(tab, place()) : Qt.callLater(tab.bar.flow.drop)
-        onCentroidChanged: if (active) tab.bar.flow.carry(place())
-        onCanceled: tab.bar.flow.cancel() // comes after the end
-    }
+    TapHandler { enabled: !tab.buried; acceptedButtons: Qt.MiddleButton; onTapped: tab.bar.middleClicked(tab.tabId) }
 }

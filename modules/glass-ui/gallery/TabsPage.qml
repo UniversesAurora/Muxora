@@ -87,7 +87,7 @@ Item {
             onCloseWanted: tab => tabSet.close(tab)
             onUnpinWanted: tab => tabSet.pin(tab, false)
             onMenuWanted: tab => tabSet.showMenu(tab)
-            onDropped: (tab, index, pinned) => tabSet.place(tab, index, pinned)
+            onDropped: (tab, before, pinned) => tabSet.placeBefore(tab, before, pinned)
             onDetached: (tab, at) => root.detach(tab, bar.mapToGlobal(at))
         }
     }
@@ -186,7 +186,7 @@ Item {
             onCloseWanted: tab => tabSet.close(tab)
             onUnpinWanted: tab => tabSet.pin(tab, false)
             onMenuWanted: tab => tabSet.showMenu(tab)
-            onDropped: (tab, index, pinned) => tabSet.place(tab, index, pinned)
+            onDropped: (tab, before, pinned) => tabSet.placeBefore(tab, before, pinned)
             onDetached: (tab, at) => root.detach(tab, sheet.bar.mapToGlobal(at))
         }
         TabPlus {

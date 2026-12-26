@@ -2,6 +2,17 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="zh_CN" sourcelanguage="en">
 <context>
+    <name>FolderFace</name>
+    <message>
+        <source>Folder</source>
+        <translation>标签夹</translation>
+    </message>
+    <message>
+        <source>New Tab in Folder</source>
+        <translation>在标签夹里新建标签</translation>
+    </message>
+</context>
+<context>
     <name>SearchField</name>
     <message>
         <source>Search</source>

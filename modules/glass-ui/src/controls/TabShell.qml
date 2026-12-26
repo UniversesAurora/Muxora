@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: MIT
+import QtQuick
+import GlassUi
+
+// What a tab and the head of a folder have in common in a TabBar: they can be
+// dragged, and lie on the ground of the folder.
+TabItem {
+    id: shell
+    required property TabBar bar
+    readonly property bool column: bar.arrangement === TabFlow.Column
+    property bool draggable: true
+    default property alias content: content.data
+
+    // In a column the tabs of a folder stand back below its head, in a line a
+    // capsule lies around them and the head, within the one of the bar.
+    readonly property real indent: indentation.value
+    SpringValue {
+        id: indentation
+        target: shell.column && shell.inFolder && !shell.head && shell.width > 60 * GlassTheme.unit ? 18 * GlassTheme.unit : 0
+        enabled: !GlassTheme.reduceMotion
+        response: 0.344
+        tolerance: 0.002
+    }
+    Item {
+        // Of each its part, across the gaps between them.
+        id: ground
+        readonly property real round: 12 * GlassTheme.unit
+        readonly property real before: shell.folderBegins ? 0 : 0.5 * GlassTheme.unit
+        readonly property real after: shell.folderEnds ? 0 : 0.5 * GlassTheme.unit
+        visible: shell.inFolder && !shell.column
+        x: -before
+        width: shell.width + before + after
+        height: shell.height
+        clip: !(shell.folderBegins && shell.folderEnds)
+        RoundRect {
+            // The rounding of the ends that it does not have lies outside.
+            x: shell.folderBegins ? 0 : -ground.round
+            width: ground.width - x + (shell.folderEnds ? 0 : ground.round)
+            height: ground.height
+            radius: Math.min(width, height) / 2
+            color: GlassTheme.ink(GlassTheme.dark ? 0.08 : 0.06)
+        }
+    }
+    Item {
+        id: content
+        anchors.fill: parent
+    }
+
+    HoverHandler { id: hover; enabled: !shell.buried }
+    hovered: hover.hovered && !shell.buried
+    TapHandler {
+        enabled: !shell.buried
+        acceptedButtons: Qt.RightButton
+        gesturePolicy: TapHandler.ReleaseWithinBounds
+        onTapped: event => shell.bar.menuWanted(shell.tabId, shell.mapToItem(shell.bar, event.position))
+    }
+    DragHandler {
+        target: null
+        dragThreshold: 4
+        enabled: shell.held || (shell.draggable && !shell.buried)
+        function place(): point { return shell.bar.flow.mapFromItem(null, centroid.scenePosition) }
+        onActiveChanged: active ? shell.bar.flow.take(shell, place()) : Qt.callLater(shell.bar.flow.drop)
+        onCentroidChanged: if (active) shell.bar.flow.carry(place())
+        onCanceled: shell.bar.flow.cancel() // comes after the end
+    }
+}

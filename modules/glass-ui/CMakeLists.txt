@@ -48,6 +48,7 @@ set(controls
     src/controls/EmptyNote.qml
     src/controls/FieldFrame.qml
     src/controls/FocusRing.qml
+    src/controls/FolderFace.qml
     src/controls/GlassBackdrop.qml
     src/controls/GlassPanel.qml
     src/controls/Arrival.qml
@@ -86,6 +87,7 @@ set(controls
     src/controls/SymbolTile.qml
     src/controls/TabBar.qml
     src/controls/TabFace.qml
+    src/controls/TabShell.qml
     src/controls/TabSheet.qml
     src/controls/Table.qml
     src/controls/TableCell.qml

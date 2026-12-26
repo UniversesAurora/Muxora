@@ -3,6 +3,7 @@
 
 #include <QRectF>
 
+#include <span>
 #include <vector>
 
 namespace glass_ui {
@@ -48,13 +49,18 @@ struct TabLayout {
     double height = 0;
     double range = 0;  // how far the two parts can be scrolled
     double pinnedRange = 0;
+    // Where the tabs of a scrolling line begin and the last one ends, before
+    // anything is pressed together: of the pinned ones apart and the others.
+    std::vector<double> pinnedEdges;
+    std::vector<double> edges;
 
     int count() const { return int(places.size()); }
 };
 
 // The first `pinned` of `count` tabs are the pinned ones. The `current` one is
-// never covered at the ends of a line; -1 is none.
-TabLayout arrangeTabs(const TabBarShape& shape, int count, int pinned, int current);
+// never covered at the ends of a line; -1 is none. `widths` has the width of
+// each that keeps its own in a line that scrolls, and 0 for all others.
+TabLayout arrangeTabs(const TabBarShape& shape, int count, int pinned, int current, std::span<const double> widths = {});
 
 // The scroll position nearest to the one in `shape` that shows a whole tab.
 double scrollToTab(const TabBarShape& shape, const TabLayout& layout, int pinned, int tab);

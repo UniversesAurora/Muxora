@@ -144,6 +144,7 @@ TabFlow::Tab* TabFlow::create(int index)
         tab->pinned = tab->item->pinned();
         disturb();
     });
+    connect(item, &TabItem::ownWidthChanged, this, &TabFlow::disturb);
     all_.push_back(std::move(tab));
     return all_.back().get();
 }
@@ -153,10 +154,10 @@ TabFlow::Tab* TabFlow::create(int index)
 void TabFlow::letGo(Tab* tab)
 {
     std::erase(laidOut_, tab);
-    const bool flew = tab == held_ && away_;
-    if (tab == held_)
+    const bool taken = tab == held_;
+    if (taken)
         endDrag();
-    if (flew || !tab->placed) {
+    if (taken || !tab->placed) {
         destroy(tab);
         return;
     }
@@ -208,6 +209,15 @@ void TabFlow::choose(TabItem* tab)
     choosing_ = false;
 }
 
+int TabFlow::tabBeside(int tab, int by) const
+{
+    int at = int(std::ranges::find_if(order_, [&](const Tab* one) { return one->item->tabId() == tab; }) - order_.begin());
+    do
+        at += by;
+    while (at >= 0 && at < int(order_.size()) && order_[at]->item->head());
+    return at >= 0 && at < int(order_.size()) ? order_[at]->item->tabId() : 0;
+}
+
 void TabFlow::setPill(QQuickItem* pill)
 {
     if (pill_ == pill)
@@ -257,9 +267,10 @@ TabFlow::Tabs TabFlow::shownOrder() const
     Tabs shown = order_;
     if (!held_)
         return shown;
-    std::erase(shown, held_);
-    if (!away_)
-        shown.insert(shown.begin() + std::clamp(slot_, 0, int(shown.size())), held_);
+    std::erase_if(shown, [&](const Tab* tab) {
+        return tab == held_ || (held_->item->head() && tab->item->folder() == held_->item->tabId());
+    });
+    shown.insert(shown.begin() + std::clamp(slot_, 0, int(shown.size())), held_);
     return shown;
 }
 
@@ -283,12 +294,14 @@ void TabFlow::arrange()
     shape_.width = width();
     shape_.height = column ? height() : greatestHeight_;
 
-    TabLayout next = arrangeTabs(shape_, int(shown.size()), pinned, current);
+    std::vector<double> widths(shown.size());
+    std::ranges::transform(shown, widths.begin(), [](const Tab* tab) { return tab->item->head() ? tab->item->ownWidth() : 0; });
+    TabLayout next = arrangeTabs(shape_, int(shown.size()), pinned, current, widths);
     const auto scrollTo = [&](double& scroll, double wanted) {
         if (scroll == wanted)
             return;
         scroll = wanted;
-        next = arrangeTabs(shape_, int(shown.size()), pinned, current);
+        next = arrangeTabs(shape_, int(shown.size()), pinned, current, widths);
     };
     scrollTo(shape_.scroll, std::clamp(shape_.scroll, 0.0, next.range));
     scrollTo(shape_.pinnedScroll, std::clamp(shape_.pinnedScroll, 0.0, next.pinnedRange));
@@ -305,6 +318,12 @@ void TabFlow::arrange()
     placeTroughs(next, glides);
     for (int i = 0; i < next.count(); ++i)
         place(*shown[i], next.places[i], glides);
+    for (Tab* tab : order_) {
+        if (!tab->hidden && std::ranges::find(shown, tab) == shown.end()) {
+            tab->hidden = true;
+            tab->motion.leave();
+        }
+    }
     // Those that leave go up with the lines that are not needed any more.
     for (Tab* tab : leaving_) {
         QRectF rect = tab->motion.end();
@@ -360,7 +379,7 @@ void TabFlow::place(Tab& tab, const TabPlace& place, bool glides)
     const QRectF rect = onPixels(place.rect);
     const int line = std::exchange(tab.line, place.line);
     tab.compact = place.compact;
-    if (!std::exchange(tab.placed, true)) {
+    if (!std::exchange(tab.placed, true) || std::exchange(tab.hidden, false)) {
         // In a new line it comes along with the edge of the bar.
         const bool below = shape_.arrangement != TabArrangement::Column && place.line > (laidOut_.empty() ? 0 : laidOut_.back()->line);
         const double behind = below && glides ? height_.value - height_.target : 0;
@@ -401,6 +420,7 @@ void TabFlow::movePill()
 void TabFlow::tellStates()
 {
     const auto quiet = [&](const Tab* tab) { return tab->item->tabId() != current_ && !tab->item->hovered() && tab != held_; };
+    const auto folderOf = [&](const Tab* tab) { return tab == held_ ? folderAt(laidOut_, slot_) : tab->item->folder(); };
     for (const auto& one : all_) {
         const Tab* tab = one.get();
         TabItem::State state;
@@ -410,10 +430,23 @@ void TabFlow::tellStates()
         state.held = tab == held_;
         state.leaving = tab->leaving;
         state.restWidth = tab->motion.end().width();
+        state.buried = !tab->compact && shape_.arrangement != TabArrangement::Column && state.restWidth < 30 * shape_.unit;
         const auto place = std::ranges::find(laidOut_, tab);
         if (place != laidOut_.end() && place != laidOut_.begin() && shape_.arrangement != TabArrangement::Column) {
             const Tab* before = *(place - 1);
-            state.parted = before->line == tab->line && !before->pinned && !tab->pinned && quiet(before) && quiet(tab);
+            // Not where tabs are pressed together so far that lines crowd.
+            const auto bare = [&](const Tab* tab) {
+                return quiet(tab) && !tab->pinned && tab->item->tint().alpha() == 0 && tab->motion.end().width() > 8 * shape_.unit;
+            };
+            state.parted = before->line == tab->line && folderOf(before) == folderOf(tab) && bare(before) && bare(tab);
+        }
+        if (const int folder = folderOf(tab); folder != 0 && place != laidOut_.end()) {
+            const auto goesOn = [&](const Tab* other) {
+                return folderOf(other) == folder && other->line == tab->line && other->motion.end().width() > 0;
+            };
+            state.inFolder = true;
+            state.folderBegins = place == laidOut_.begin() || !goesOn(*(place - 1));
+            state.folderEnds = place + 1 == laidOut_.end() || !goesOn(*(place + 1));
         }
         tab->item->setState(state);
     }
@@ -557,13 +590,30 @@ void TabFlow::take(TabItem* item, QPointF at)
         return;
     const QRectF rect = tab->motion.rect();
     held_ = lifted_ = tab;
+    guest_ = false;
     pointer_ = at;
     grab_ = {(at.x() - rect.x()) / std::max(1.0, rect.width()), (at.y() - rect.y()) / std::max(1.0, rect.height())};
     slot_ = int(std::ranges::find(order_, tab) - order_.begin());
-    away_ = false;
     lift_.target = still_ ? 0 : 1;
-    disturb();
-    start();
+    glides_ = true;
+    arrange(); // Now: with a folder others go out of sight, and places count without them.
+}
+
+void TabFlow::welcome(int id, QPointF at)
+{
+    const auto found = std::ranges::find_if(order_, [&](const Tab* tab) { return tab->item->tabId() == id; });
+    Q_ASSERT(found != order_.end() && !held_);
+    held_ = lifted_ = *found;
+    std::erase(laidOut_, held_); // It has no place yet.
+    guest_ = true;
+    pointer_ = at;
+    grab_ = {0.5, 0.5};
+    slot_ = slotAt(at);
+    lift_ = still_ ? SpringState{} : SpringState{1, 0, 1};
+    glides_ = true;
+    arrange();
+    followPointer();
+    showNow();
 }
 
 void TabFlow::carry(QPointF at)
@@ -580,23 +630,25 @@ void TabFlow::followPointer()
     const QRectF bar(0, 0, width(), layout_.height);
     const int slot = slot_;
     const bool pinned = held_->pinned;
-    const bool away = away_;
-    if (away_ ? bar.contains(pointer_) : distanceTo(bar, pointer_) > kDetachDistance * shape_.unit)
-        away_ = !away_;
-    if (!away_)
-        slot_ = slotAt(pointer_);
-    if (slot_ != slot || held_->pinned != pinned || away_ != away) {
+    // Later: this runs in the middle of an event of the tab, which goes away
+    // with the answer.
+    if (!guest_ && distanceTo(bar, pointer_) > kDetachDistance * shape_.unit) {
+        QMetaObject::invokeMethod(this, [this, tab = held_] {
+            if (tab == held_ && !guest_)
+                emit detached(tab->item->tabId(), pointer_);
+        }, Qt::QueuedConnection);
+    }
+    slot_ = slotAt(pointer_);
+    if (slot_ != slot || held_->pinned != pinned) {
         glides_ = true;
         arrange();
     }
     RectMotion& way = held_->motion.way();
     const QSizeF size(way.width.value, way.height.value);
     QPointF corner = pointer_ - QPointF(grab_.x() * size.width(), grab_.y() * size.height());
-    if (!away_) {
-        const QRectF& area = layout_.area;
-        corner = {std::clamp(corner.x(), area.left(), std::max(area.left(), area.right() - size.width())),
-                  std::clamp(corner.y(), area.top(), std::max(area.top(), area.bottom() - size.height()))};
-    }
+    const QRectF& area = layout_.area;
+    corner = {std::clamp(corner.x(), area.left(), std::max(area.left(), area.right() - size.width())),
+              std::clamp(corner.y(), area.top(), std::max(area.top(), area.bottom() - size.height()))};
     way.x = {corner.x(), 0, corner.x()};
     way.y = {corner.y(), 0, corner.y()};
 }
@@ -624,17 +676,40 @@ int TabFlow::slotAt(QPointF at)
         return 0;
     if (nearest == held_)
         return slot_;
-    held_->pinned = nearest->pinned;
     const int index = int(std::ranges::find(laidOut_, nearest) - laidOut_.begin());
-    const bool comesBack = std::ranges::find(laidOut_, held_) == laidOut_.end();
+    const bool isNew = std::ranges::find(laidOut_, held_) == laidOut_.end();
     const bool column = shape_.arrangement == TabArrangement::Column && !nearest->pinned;
     const bool behind = column ? at.y() > place.center().y() : at.x() > place.center().x();
-    return comesBack && behind ? index + 1 : index;
+    const int slot = isNew && behind ? index + 1 : index;
+    if (!held_->item->head()) {
+        held_->pinned = nearest->pinned;
+        return slot;
+    }
+    // Folders do not lie in others, nor among the pinned tabs.
+    Tabs others = laidOut_;
+    std::erase(others, held_);
+    int free = std::clamp(slot, int(std::ranges::count_if(others, &Tab::pinned)), int(others.size()));
+    while (free > 0 && free < int(others.size()) && others[free]->item->folder() != 0 && !others[free]->item->head()
+           && others[free]->item->folder() == others[free - 1]->item->folder())
+        free += slot > slot_ ? 1 : -1;
+    return free;
+}
+
+int TabFlow::folderAt(const Tabs& shown, int place) const
+{
+    const Tab* tab = shown[place];
+    if (tab->item->head())
+        return tab->item->folder();
+    if (tab->pinned || place == 0)
+        return 0;
+    const int before = shown[place - 1]->item->folder();
+    const bool between = place + 1 < int(shown.size()) && shown[place + 1]->item->folder() == before && !shown[place + 1]->item->head();
+    return between || tab->item->folder() == before ? before : 0;
 }
 
 void TabFlow::scrollAtEnds(double seconds)
 {
-    if (!held_ || away_ || held_->pinned || layout_.range <= 0)
+    if (!held_ || held_->pinned || layout_.range <= 0)
         return;
     const bool line = shape_.arrangement == TabArrangement::Row;
     const double at = line ? pointer_.x() : pointer_.y();
@@ -654,14 +729,18 @@ void TabFlow::drop()
     if (!held_)
         return;
     Tab* tab = held_;
-    const int id = tab->item->tabId();
-    if (away_) {
-        emit detached(id, pointer_);
-    } else {
-        const int index = int(std::ranges::find(order_, tab) - order_.begin());
-        if (slot_ != index || tab->pinned != tab->item->pinned())
-            emit dropped(id, slot_, tab->pinned);
-    }
+    const Tabs shown = shownOrder();
+    const auto place = std::ranges::find(shown, tab);
+    const Tab* before = place + 1 == shown.end() ? nullptr : *(place + 1);
+    const int folder = folderAt(shown, int(place - shown.begin()));
+    const auto isNext = [&] {
+        for (auto at = std::ranges::find(order_, tab) + 1; at != order_.end(); ++at)
+            if (std::ranges::find(shown, *at) != shown.end())
+                return *at == before;
+        return before == nullptr;
+    };
+    if (guest_ || !isNext() || tab->pinned != tab->item->pinned() || folder != tab->item->folder())
+        emit dropped(tab->item->tabId(), before ? before->item->tabId() : 0, tab->pinned, folder);
     if (held_ == tab)
         endDrag();
 }
@@ -676,7 +755,7 @@ void TabFlow::endDrag()
 {
     held_->pinned = held_->item->pinned();
     held_ = nullptr;
-    away_ = false;
+    guest_ = false;
     lift_.target = 0;
     disturb();
 }

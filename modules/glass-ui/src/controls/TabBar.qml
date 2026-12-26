@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import QtQuick.Effects
+import QtQml.Models
 import GlassUi
 
 // The tabs of a window or a part of it, after Finder and Safari of macOS 27,
@@ -8,6 +9,7 @@ import GlassUi
 // in; at the side they lie on what the bar lies on.
 //
 // The model has the roles of TabFace. The bar changes nothing in it, it asks.
+// With the focus, the arrow keys go through the tabs.
 Item {
     id: root
     property alias model: flow.model
@@ -28,17 +30,36 @@ Item {
     readonly property TabFlow flow: flow
     readonly property bool column: arrangement === TabFlow.Column
 
+    // Whether it belongs to what the window is about right now. Where there
+    // are more bars, the current tab of the others stands out less.
+    property bool strong: true
+
     signal chosen(tab: int)
     signal closeWanted(tab: int)
+    signal middleClicked(tab: int)
     signal unpinWanted(tab: int)
-    signal menuWanted(tab: int)
-    // Where a drag has brought a tab to: to a place in the model, or out of
-    // the bar, to a point of this item.
-    signal dropped(tab: int, index: int, pinned: bool)
+    // 0 is the bar itself.
+    signal menuWanted(tab: int, at: point)
+    signal folderClicked(folder: int)
+    signal newInFolderWanted(folder: int)
+    // Where a drag has brought a tab to, see TabFlow.
+    signal dropped(tab: int, before: int, pinned: bool, folder: int)
     signal detached(tab: int, at: point)
 
     implicitHeight: flow.implicitHeight
     Accessible.role: Accessible.PageTabList
+    activeFocusOnTab: true
+    Keys.onPressed: event => {
+        const by = event.key === (column ? Qt.Key_Up : Qt.Key_Left) ? -1 : event.key === (column ? Qt.Key_Down : Qt.Key_Right) ? 1 : 0
+        const tab = by !== 0 ? flow.tabBeside(current, by) : 0
+        event.accepted = true
+        if (tab !== 0) chosen(tab)
+        else if (event.key === Qt.Key_Delete) closeWanted(current)
+        else if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier)) {
+            const pill = flow.pill
+            menuWanted(current, pill.mapToItem(root, pill.width / 2, pill.height))
+        } else event.accepted = by !== 0
+    }
 
     component Trough: RoundRect {
         property rect place
@@ -71,11 +92,16 @@ Item {
         greatestPinnedWidth: 200 * GlassTheme.unit
         still: GlassTheme.reduceMotion
         onChosen: tab => root.chosen(tab)
-        onDropped: (tab, index, pinned) => root.dropped(tab, index, pinned)
+        onDropped: (tab, before, pinned, folder) => root.dropped(tab, before, pinned, folder)
         onDetached: (tab, at) => root.detached(tab, at)
-        delegate: TabFace { bar: root }
+        delegate: DelegateChooser {
+            role: "head"
+            DelegateChoice { roleValue: true; FolderFace { bar: root } }
+            DelegateChoice { TabFace { bar: root } }
+        }
         pill: Item {
             id: pill
+            readonly property real strength: root.strong ? 1 : 0.45
             RectangularShadow {
                 anchors.fill: parent
                 radius: height / 2
@@ -89,12 +115,19 @@ Item {
                 radius: height / 2
                 // At the side only a shade of what is below, until it is lifted.
                 readonly property color solid: GlassTheme.dark ? "#4a4a50" : "#fdfdfd"
+                opacity: Math.max(flow.lift, pill.strength)
+                Behavior on opacity { NumberAnimation { duration: 150 } }
                 color: root.column ? Qt.tint(GlassTheme.ink(GlassTheme.dark ? 0.14 : 0.09), Qt.alpha(solid, flow.lift)) : solid
                 borderWidth: 1
                 borderColor: GlassTheme.dark ? Qt.rgba(1, 1, 1, root.column ? 0.05 : 0.1) : Qt.rgba(0, 0, 0, root.column ? 0 : 0.05)
             }
+            FocusRing {
+                shown: root.activeFocus
+                cornerRadius: parent.height / 2
+            }
         }
     }
+    TapHandler { acceptedButtons: Qt.RightButton; onTapped: event => root.menuWanted(0, event.position) }
     Shortcut { sequence: "Escape"; enabled: flow.dragging; onActivated: flow.cancel() }
     WheelHandler {
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad

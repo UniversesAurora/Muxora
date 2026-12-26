@@ -30,6 +30,13 @@ private slots:
     void everythingFollowsTheWidthOfTheBarAtOnce();
     void draggedTabGoesWhereItIsDropped_data();
     void draggedTabGoesWhereItIsDropped();
+    void tabPressedToASliverTakesNoClick();
+    void draggedTabJoinsAFolderBetweenItsTabs_data();
+    void draggedTabJoinsAFolderBetweenItsTabs();
+    void draggedFolderTakesItsTabsAlong_data();
+    void draggedFolderTakesItsTabsAlong();
+    void tabFromElsewhereIsUnderThePointer();
+    void arrowKeysGoThroughTheTabs();
     void tabDraggedAwayLeavesTheBar();
     void escapeEndsADragWithoutAnyChange();
     void closeButtonOnlyCloses();
@@ -80,10 +87,19 @@ void TabBarTest::init()
             id: page
             property int next: 1
             property string asked
+            function row(tab, pinned, folder, head) {
+                return { tabId: tab, pinned: pinned, folder: folder, head: head, tint: "#208020", title: "Tab " + tab, symbol: "terminal",
+                         count: 1, folded: false }
+            }
             function add(pinned) {
-                tabs.append({ tabId: next, pinned: pinned, title: "Tab " + next, symbol: "terminal" })
+                tabs.append(row(next, pinned, 0, false))
                 return next++
             }
+            function addFolder(count) {
+                const head = next
+                for (let i = 0; i <= count; ++i) tabs.append(row(next++, false, head, i === 0))
+            }
+            function addAt(index) { tabs.insert(index, row(next, false, 0, false)); return next++ }
             function indexOf(tab) {
                 for (let i = 0; i < tabs.count; ++i) if (tabs.get(i).tabId === tab) return i
             }
@@ -93,6 +109,11 @@ void TabBarTest::init()
                     if (i > 0 && !tabs.get(i).pinned && tabs.get(i - 1).pinned) text += "."
                     text += tabs.get(i).tabId
                 }
+                return text
+            }
+            function foldersOf() {
+                let text = ""
+                for (let i = 0; i < tabs.count; ++i) text += tabs.get(i).folder
                 return text
             }
             ListModel { id: tabs; dynamicRoles: false }
@@ -107,10 +128,15 @@ void TabBarTest::init()
                 current: 3
                 onChosen: tab => { page.asked += "choose "; current = tab }
                 onCloseWanted: tab => { page.asked += "close "; tabs.remove(page.indexOf(tab)) }
-                onDropped: (tab, index, pinned) => {
+                onMiddleClicked: tab => closeWanted(tab)
+                onDropped: (tab, before, pinned, folder) => {
                     const from = page.indexOf(tab)
                     tabs.setProperty(from, "pinned", pinned)
-                    if (from !== index) tabs.move(from, index, 1)
+                    tabs.setProperty(from, "folder", folder)
+                    let count = 1
+                    if (tabs.get(from).head) while (from + count < tabs.count && tabs.get(from + count).folder === tab) ++count
+                    const to = before === 0 ? tabs.count : page.indexOf(before)
+                    tabs.move(from, to > from ? to - count : to, count)
                 }
                 onDetached: tab => { page.asked += "detach " + tab; tabs.remove(page.indexOf(tab)) }
             }
@@ -270,12 +296,111 @@ void TabBarTest::draggedTabGoesWhereItIsDropped()
     QTRY_COMPARE(this->order(), order);
 }
 
+void TabBarTest::tabPressedToASliverTakesNoClick()
+{
+    add(12);
+    waitUntilStill();
+    int slivers = 0;
+    for (int id = 4; id < 18; ++id) {
+        const TabItem* item = tab(id);
+        if (!item->isVisible() || item->width() > 24)
+            continue;
+        ++slivers;
+        click(middleOf(id));
+        QCOMPARE(current(), 3);
+    }
+    QVERIFY(slivers > 0);
+}
+
+void TabBarTest::draggedTabJoinsAFolderBetweenItsTabs_data()
+{
+    QTest::addColumn<int>("dragged");
+    QTest::addColumn<int>("over");
+    QTest::addColumn<QString>("order");
+    QTest::addColumn<QString>("folders");
+    // 6 is the head, 7 to 9 are its tabs.
+    QTest::newRow("into it") << 5 << 7 << "12.3467589" << "000066666";
+    QTest::newRow("behind it") << 5 << 9 << "12.3467895" << "000066660";
+    QTest::newRow("within it") << 7 << 8 << "12.3456879" << "000006666";
+    QTest::newRow("to its end") << 7 << 9 << "12.3456897" << "000006666";
+    QTest::newRow("out of it") << 7 << 5 << "12.3475689" << "000000666";
+}
+
+void TabBarTest::draggedTabJoinsAFolderBetweenItsTabs()
+{
+    QFETCH(const int, dragged);
+    QFETCH(const int, over);
+    QFETCH(const QString, order);
+    QFETCH(const QString, folders);
+    flow_->setLeastWidth(40);
+    QMetaObject::invokeMethod(view_->rootObject(), "addFolder", QVariant(3));
+    waitUntilStill();
+    const QPoint to = middleOf(over);
+    take(dragged);
+    move(to - QPoint(1, 0));
+    move(to);
+    release(to);
+    QTRY_COMPARE(this->order(), order);
+    QVariant now;
+    QMetaObject::invokeMethod(view_->rootObject(), "foldersOf", Q_RETURN_ARG(QVariant, now));
+    QCOMPARE(now.toString(), folders);
+}
+
+void TabBarTest::draggedFolderTakesItsTabsAlong_data()
+{
+    QTest::addColumn<int>("over");
+    QTest::addColumn<QString>("order");
+    QTest::newRow("before another tab") << 4 << "12.3678459";
+    QTest::newRow("never among the pinned ones") << 1 << "12.6783459";
+}
+
+void TabBarTest::draggedFolderTakesItsTabsAlong()
+{
+    QFETCH(const int, over);
+    QFETCH(const QString, order);
+    flow_->setLeastWidth(40);
+    QMetaObject::invokeMethod(view_->rootObject(), "addFolder", QVariant(2));
+    add(1);
+    waitUntilStill();
+    const QPoint to = middleOf(over);
+    take(6);
+    move(to + QPoint(1, 0));
+    move(to);
+    QTRY_VERIFY(!tab(7)->isVisible());
+    release(to);
+    QTRY_COMPARE(this->order(), order);
+    QTRY_VERIFY(tab(7)->isVisible() && tab(7)->opacity() == 1);
+}
+
+void TabBarTest::tabFromElsewhereIsUnderThePointer()
+{
+    const QPointF at = rectOf(tab(4)).center() - QPointF(8, 0);
+    QMetaObject::invokeMethod(view_->rootObject(), "addAt", QVariant(5));
+    flow_->welcome(6, at);
+    QVERIFY(flow_->dragging());
+    QTRY_VERIFY(std::abs(tab(6)->width() - tab(3)->width()) < 0.5);
+    QVERIFY(std::abs(rectOf(tab(6)).center().x() - at.x()) < 1);
+    flow_->drop();
+    QTRY_COMPARE(order(), "12.3645");
+}
+
+void TabBarTest::arrowKeysGoThroughTheTabs()
+{
+    bar_->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(view_.get(), Qt::Key_Right);
+    QCOMPARE(current(), 4);
+    QTest::keyClick(view_.get(), Qt::Key_Left);
+    QTest::keyClick(view_.get(), Qt::Key_Left);
+    QCOMPARE(current(), 2);
+    QTest::keyClick(view_.get(), Qt::Key_Delete);
+    QCOMPARE(order(), "1.345");
+}
+
 void TabBarTest::tabDraggedAwayLeavesTheBar()
 {
     take(4);
     const QPoint away(300, 300);
     move(away);
-    release(away);
     QTRY_VERIFY(view_->rootObject()->property("asked").toString().endsWith("detach 4"));
     QCOMPARE(order(), "12.35");
 }

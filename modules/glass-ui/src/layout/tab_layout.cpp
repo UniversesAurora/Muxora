@@ -23,45 +23,52 @@ constexpr double kColumnTabHeight = 36;
 constexpr double kColumnLineRoom = 17;
 constexpr double kTileGap = 4;
 constexpr double kLeastTile = 44;
-constexpr double kSqueeze = 60;
+constexpr double kLeastSliver = 8;
 
 // Presses the part of a line beyond [low, high] into its ends, the further
-// away the more, as macOS does. `first` and `last`, the ends of the line, go
-// to the ends of the view.
+// away the more. `first` and `last`, the ends of the line, go to the ends of
+// the view. In NSTabBar the edges of all tabs stay in sight there, closer and
+// closer; here an end never takes more than one `pitch`, the width of a tab,
+// and what would be a mere sliver there goes under the one before. So about
+// three edges are seen however many tabs there are.
 class Squeeze {
 public:
-    Squeeze(double low, double high, double first, double last, double unit)
-        : low_(low), high_(std::max(low, high)), scale_(kSqueeze * unit)
-        , before_(depth(low - first)), after_(depth(last - high))
+    Squeeze(double low, double high, double first, double last, double pitch, double sliver)
+        : low_(low), high_(std::max(low, high)), pitch_(pitch), sliver_(sliver), before_(depth(low - first)), after_(depth(last - high))
     {
     }
     double operator()(double x) const
     {
         if (after_ > 0 && x > high_ - after_)
-            x = high_ - after_ + pressed(x - high_ + after_);
+            x = high_ - clear(after_ - pressed(x - high_ + after_));
         if (before_ > 0 && x < low_ + before_)
-            x = low_ + before_ - pressed(low_ + before_ - x);
+            x = low_ + clear(before_ - pressed(low_ + before_ - x));
         return std::clamp(x, low_, high_);
     }
 
 private:
-    double pressed(double x) const { return scale_ * std::log1p(x / scale_); }
+    double pressed(double x) const { return -pitch_ * std::expm1(-x / pitch_); }
+    // How far from the end an edge is, or 0 where it is too close to it.
+    double clear(double x) const { return x < 3 * sliver_ ? std::max(0.0, x - sliver_) * 1.5 : x; }
     // How much of the view is needed for `hidden` more than fits into it, so
     // that pressed(depth + hidden) is the depth.
     double depth(double hidden) const
     {
         if (hidden <= 0)
             return 0;
-        const double wanted = hidden / scale_;
-        double u = wanted + std::sqrt(2 * wanted);
-        for (int i = 0; i < 8; ++i)
-            u -= (u - std::log1p(u) - wanted) * (1 + u) / u;
-        return scale_ * std::log1p(u);
+        const double wanted = hidden / pitch_;
+        double u = std::min(1.0, std::sqrt(2 * wanted));
+        for (int i = 0; i < 8; ++i) {
+            const double left = std::exp(-u - wanted);
+            u -= (u + left - 1) / (1 - left);
+        }
+        return pitch_ * u;
     }
 
     double low_;
     double high_;
-    double scale_;
+    double pitch_;
+    double sliver_;
     double before_;
     double after_;
 };
@@ -69,33 +76,46 @@ private:
 struct Line {
     double left = 0;
     double right = 0;
-    double width = 0; // of each tab
     double range = 0;
+    std::vector<double> edges; // of the tabs with half a gap at each side, from 0
 };
 
-// Shares a line equally between tabs, none narrower than `least`.
-Line shareLine(double left, double right, int count, double least, double greatest, double gap)
+// Shares a line equally between tabs, none narrower than `least`, but for
+// those with a width of their own.
+Line shareLine(double left, double right, int count, double least, double greatest, double gap, std::span<const double> widths = {})
 {
     const double room = std::max(0.0, right - left);
-    const double share = (room + gap) / std::max(1, count) - gap;
+    double taken = 0;
+    int shared = count;
+    for (const double width : widths) {
+        taken += width > 0 ? width + gap : 0;
+        shared -= width > 0;
+    }
+    const double share = (room + gap - taken) / std::max(1, shared) - gap;
     const double width = std::max(0.0, std::max(std::min(least, room), std::min(share, greatest)));
-    return {left, right, width, std::max(0.0, count * (width + gap) - gap - room)};
+    Line line{left, right, 0, {0}};
+    for (int i = 0; i < count; ++i)
+        line.edges.push_back(line.edges.back() + (!widths.empty() && widths[i] > 0 ? widths[i] : width) + gap);
+    line.range = std::max(0.0, line.edges.back() - gap - room);
+    return line;
 }
 
-// The tabs [first, first + count) in a line that may be longer than its room.
+// The tabs from `first` on in a line that may be longer than its room.
 void fillLine(TabLayout& layout, const Line& line, double top, double height, double gap, double scroll, double unit, int first,
-              int count, int current, int number)
+              int current, int number)
 {
-    const double pitch = line.width + gap;
+    const int count = int(line.edges.size()) - 1;
     const double start = line.left - gap / 2 - std::clamp(scroll, 0.0, line.range);
     const double low = line.left - gap / 2;
-    const double high = line.range > 0 ? line.right + gap / 2 : start + count * pitch;
-    const auto edge = [&](int i) { return start + i * pitch; };
+    const auto edge = [&](int i) { return start + line.edges[i]; };
+    const double usual = line.edges.back() / std::max(1, count);
+    const double sliver = kLeastSliver * unit;
+    const double high = line.range > 0 ? line.right + gap / 2 : edge(count);
     const auto put = [&](int i, double from, double to) {
-        layout.places[first + i] = {QRectF(from + gap / 2, top, std::max(0.0, to - from - gap), height), number, false};
+        layout.places[first + i] = {QRectF(std::min(from + gap / 2, line.right), top, std::max(0.0, to - from - gap), height), number, false};
     };
     const auto fill = [&](int from, int to, double lowest, double highest) {
-        const Squeeze squeeze(lowest, highest, edge(from), edge(to), unit);
+        const Squeeze squeeze(lowest, highest, edge(from), edge(to), usual, sliver);
         for (int i = from; i < to; ++i)
             put(i, squeeze(edge(i)), squeeze(edge(i + 1)));
     };
@@ -105,7 +125,8 @@ void fillLine(TabLayout& layout, const Line& line, double top, double height, do
         return;
     }
     // The current one is whole. The others share what is left at its sides.
-    const Squeeze squeeze(low, high, edge(0), edge(count), unit);
+    const double pitch = edge(chosen + 1) - edge(chosen);
+    const Squeeze squeeze(low, high, edge(0), edge(count), usual, sliver);
     const double whole = std::min(edge(chosen), squeeze(edge(chosen + 1)) - pitch);
     const double pushed = squeeze(edge(chosen)); // to the right, at the left end
     const double place = std::clamp(pushed > edge(chosen) ? pushed : whole, low, std::max(low, high - pitch));
@@ -114,7 +135,7 @@ void fillLine(TabLayout& layout, const Line& line, double top, double height, do
     fill(chosen + 1, count, place + pitch, high);
 }
 
-void arrangeLines(const TabBarShape& shape, TabLayout& layout, int count, int pinned, int current)
+void arrangeLines(const TabBarShape& shape, TabLayout& layout, int count, int pinned, int current, std::span<const double> widths)
 {
     const double unit = shape.unit;
     const double inset = kInset * unit;
@@ -128,9 +149,10 @@ void arrangeLines(const TabBarShape& shape, TabLayout& layout, int count, int pi
     int first = 0;
 
     if (shape.pinnedApart && pinned > 0) {
-        const Line line = shareLine(left, right, pinned, least, std::max(least, shape.greatestPinnedWidth), gap);
-        fillLine(layout, line, inset, tabHeight, gap, shape.pinnedScroll, unit, 0, pinned, current, number++);
-        const double end = line.range > 0 ? right : left + pinned * (line.width + gap) - gap;
+        Line line = shareLine(left, right, pinned, least, std::max(least, shape.greatestPinnedWidth), gap);
+        fillLine(layout, line, inset, tabHeight, gap, shape.pinnedScroll, unit, 0, current, number++);
+        const double end = line.range > 0 ? right : left + line.edges.back() - gap;
+        layout.pinnedEdges = std::move(line.edges);
         layout.pinnedTrough = QRectF(0, 0, end + inset, tabHeight + 2 * inset);
         layout.pinnedRange = line.range;
         layout.height = layout.pinnedTrough.height();
@@ -156,9 +178,10 @@ void arrangeLines(const TabBarShape& shape, TabLayout& layout, int count, int pi
             }
             first = pinned;
         }
-        const Line line = shareLine(start, right, count - first, least, 1e9, gap);
-        fillLine(layout, line, top + inset, tabHeight, gap, shape.scroll, unit, first, count - first, current, number);
+        Line line = shareLine(start, right, count - first, least, 1e9, gap, widths.empty() ? widths : widths.subspan(first));
+        fillLine(layout, line, top + inset, tabHeight, gap, shape.scroll, unit, first, current, number);
         layout.range = line.range;
+        layout.edges = std::move(line.edges);
         layout.openTrough = QRectF(0, top, shape.width, tabHeight + 2 * inset);
     } else {
         const int tabs = count - first;
@@ -220,9 +243,9 @@ void arrangeColumn(const TabBarShape& shape, TabLayout& layout, int count, int p
 
 } // namespace
 
-TabLayout arrangeTabs(const TabBarShape& shape, int count, int pinned, int current)
+TabLayout arrangeTabs(const TabBarShape& shape, int count, int pinned, int current, std::span<const double> widths)
 {
-    Q_ASSERT(pinned >= 0 && pinned <= count);
+    Q_ASSERT(pinned >= 0 && pinned <= count && (widths.empty() || int(widths.size()) == count));
     TabLayout layout;
     layout.places.resize(count);
     double inset = kInset;
@@ -230,7 +253,7 @@ TabLayout arrangeTabs(const TabBarShape& shape, int count, int pinned, int curre
         arrangeColumn(shape, layout, count, pinned);
         inset = kColumnInset;
     } else {
-        arrangeLines(shape, layout, count, pinned, current);
+        arrangeLines(shape, layout, count, pinned, current, widths);
     }
     inset *= shape.unit;
     layout.area = QRectF(0, 0, shape.width, layout.height).adjusted(inset, inset, -inset, -inset);
@@ -257,11 +280,11 @@ double scrollToTab(const TabBarShape& shape, const TabLayout& layout, int pinned
     const double scroll = inPinned ? shape.pinnedScroll : shape.scroll;
     if (range <= 0)
         return 0;
+    const std::vector<double>& edges = inPinned ? layout.pinnedEdges : layout.edges;
     const double gap = kGap * shape.unit;
-    const double left = layout.places[first].rect.left();
-    const double room = layout.places[last].rect.right() - left;
-    const double pitch = (room + range + gap) / (last - first + 1);
-    const double start = (tab - first) * pitch;
+    const double room = edges.back() - gap - range;
+    const double start = edges[tab - first];
+    const double pitch = edges[tab - first + 1] - start;
     const double margin = std::min(pitch / 2, std::max(0.0, (room - pitch) / 2));
     const double least = tab == last ? range : start + pitch - gap + margin - room;
     const double most = tab == first ? 0 : start - margin;
