@@ -27,20 +27,13 @@ T.AbstractButton {
             height: 7 * GlassTheme.unit
             thickness: 1.4 * GlassTheme.unit
             path: "M 0 0 L 1 0.5 L 0 1"
-            readonly property bool dark: control.down || turning.running
-            color: GlassTheme.dark ? (dark ? "#e6e6e6" : "#808080") : (dark ? "#7f7f7f" : "#bfbfbf")
+            color: GlassTheme.dark ? (control.down ? "#e6e6e6" : "#808080") : (control.down ? "#7f7f7f" : "#bfbfbf")
         }
         rotation: control.checked ? 90 : 0
-        // Not smooth on macOS either: one picture halfway, drawn as pressed.
+        // As long as the rows below take to come out in the lists of SwiftUI.
         Behavior on rotation {
             enabled: !GlassTheme.reduceMotion
-            SequentialAnimation {
-                id: turning
-                PauseAnimation { duration: 80 }
-                PropertyAction { value: 45 }
-                PauseAnimation { duration: 75 }
-                PropertyAction {}
-            }
+            NumberAnimation { duration: 250; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.25, 0.1, 0.25, 1, 1, 1] }
         }
         FocusRing {
             shown: control.visualFocus
