@@ -50,10 +50,14 @@ protected:
     bool eventFilter(QObject* object, QEvent* event) override;
 
 private slots:
+    // Reckons what is available, which the size of the popup follows; so it
+    // must not be asked for by a change of that size, as place() is.
+    void measure();
     void place();
     void leave();
 
 private:
+    [[nodiscard]] QRectF bounds() const;
     void attach();
     void uncover();
     bool isOutsideOfAll(QPointF at) const; // Also of the menus it belongs to.

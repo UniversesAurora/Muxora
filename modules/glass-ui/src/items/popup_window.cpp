@@ -25,6 +25,7 @@ void PopupWindow::setPopup(QObject* popup)
     popup_ = popup;
     connect(static_cast<QQuickPopup*>(popup), &QQuickPopup::heightChanged, this, &PopupWindow::place);
     // Its size is asked for before there is a window.
+    connect(static_cast<QQuickPopup*>(popup), &QQuickPopup::aboutToShow, this, &PopupWindow::measure);
     connect(static_cast<QQuickPopup*>(popup), &QQuickPopup::aboutToShow, this, &PopupWindow::place);
     connect(static_cast<QQuickPopup*>(popup), &QQuickPopup::aboutToShow, this, [this] { leaving_ = pressedHere_ = false; });
     connect(static_cast<QQuickPopup*>(popup), &QQuickPopup::aboutToHide, this, &PopupWindow::leave);
@@ -188,32 +189,47 @@ bool PopupWindow::eventFilter(QObject* object, QEvent* event)
     return QQuickItem::eventFilter(object, event);
 }
 
+// Of the screen where it is asked for.
+QRectF PopupWindow::bounds() const
+{
+    auto* popup = qobject_cast<QQuickPopup*>(popup_);
+    const auto* asked = QQuickPopupPrivate::get(popup);
+    const QScreen* screen = QGuiApplication::screenAt(popup->parentItem()->mapToGlobal(QPointF(asked->x, asked->y)).toPoint());
+    if (!screen)
+        screen = popup->parentItem()->window()->screen();
+    const double margin = qMax(0.0, popup->margins());
+    return screen->availableGeometry().toRectF().adjusted(margin, margin, -margin, -margin);
+}
+
+void PopupWindow::measure()
+{
+    auto* popup = qobject_cast<QQuickPopup*>(popup_);
+    if (!popup || !popup->parentItem() || !popup->parentItem()->window())
+        return;
+    int highest = popup->parentItem()->window()->height();
+    for (const QWindow* other : QGuiApplication::topLevelWindows()) {
+        if (other->isVisible() && other->type() == Qt::Window)
+            highest = qMax(highest, other->height());
+    }
+    const QRectF bounds = this->bounds();
+    const QSizeF available(bounds.width(), qMin(bounds.height(), double(highest)));
+    if (available_ != available) {
+        available_ = available;
+        emit availableChanged();
+    }
+}
+
 void PopupWindow::place()
 {
     auto* popup = qobject_cast<QQuickPopup*>(popup_);
     if (!popup || !popup->parentItem() || !popup->parentItem()->window())
         return;
     const auto* d = QQuickPopupPrivate::get(popup);
-    const QPointF asked(d->x, d->y);
-    QRectF rect(popup->parentItem()->mapToGlobal(asked), popup->popupItem()->size());
-    const QScreen* screen = QGuiApplication::screenAt(rect.topLeft().toPoint());
-    if (!screen)
-        screen = popup->parentItem()->window()->screen();
-    const double margin = qMax(0.0, popup->margins());
-    const QRectF bounds = screen->availableGeometry().toRectF().adjusted(margin, margin, -margin, -margin);
-    int highest = popup->parentItem()->window()->height();
-    for (const QWindow* other : QGuiApplication::topLevelWindows()) {
-        if (other->isVisible() && other->type() == Qt::Window)
-            highest = qMax(highest, other->height());
-    }
-    const QSizeF available(bounds.width(), qMin(bounds.height(), double(highest)));
-    if (available_ != available) {
-        available_ = available;
-        emit availableChanged();
-    }
     if (!d->popupWindow || d->popupWindow != window())
         return;
-
+    const QRectF bounds = this->bounds();
+    const QPointF asked(d->x, d->y);
+    QRectF rect(popup->parentItem()->mapToGlobal(asked), popup->popupItem()->size());
     if (above_)
         rect.translate(0, -rect.height());
     // As Qt does it: to the other side of the item it belongs to, if it is to
