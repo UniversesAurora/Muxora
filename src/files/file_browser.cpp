@@ -120,6 +120,69 @@ void FileBrowser::up(int levels)
     selectNext_ = std::move(from);
 }
 
+void FileBrowser::findBeside(int levels)
+{
+    FilePath self = folder_;
+    while (levels-- > 0)
+        self = self.parent();
+    jobs_.add([browser = QPointer(this), place = place_, from = folder_, self, hidden = showsHidden_](const std::stop_token& stop) {
+        struct Found {
+            QCollatorSortKey key;
+            QString name;
+            FilePath path;
+        };
+        const QCollator order = nameOrder();
+        std::vector<Found> found;
+        FileError error;
+        bool listed = false;
+        // The connection may have been lost while nobody used it.
+        for (int attempt = 0; attempt < 2 && !listed && !stop.stop_requested(); ++attempt) {
+            const std::shared_ptr<FileSystem> files = place->open(stop, &error);
+            if (!files)
+                break;
+            found.clear();
+            QList<FileInfo> all;
+            listed = files->list(self.parent(), [&](const QList<FileInfo>& infos) {
+                all << infos;
+                return !stop.stop_requested();
+            }, &error);
+            if (!listed && error.kind != FileError::Kind::Lost)
+                break;
+            for (const FileInfo& info : all) {
+                const FilePath path = self.parent().child(info.name);
+                if (path != self) {
+                    if ((!hidden && info.name.startsWith('.')) || stop.stop_requested())
+                        continue;
+                    FileError none;
+                    const auto target = info.kind == FileInfo::Kind::Link ? files->stat(path, true, &none) : info;
+                    if (!target || target->kind != FileInfo::Kind::Directory)
+                        continue;
+                }
+                const QString name = QString::fromUtf8(info.name);
+                found.push_back({order.sortKey(name), name, path});
+            }
+        }
+        if (stop.stop_requested())
+            return;
+        std::ranges::sort(found, [](const Found& a, const Found& b) { return a.key < b.key; });
+        QMetaObject::invokeMethod(qApp, [browser, place, from, self, found = std::move(found), listed, error] {
+            if (!browser || browser->place_ != place || browser->folder_ != from)
+                return;
+            if (!listed) {
+                emit browser->changeFailed(place->text(self.parent()) + u": "_s + error.text);
+                return;
+            }
+            browser->beside_.clear();
+            QStringList names;
+            for (const Found& folder : found) {
+                names << folder.name;
+                browser->beside_ << folder.path;
+            }
+            emit browser->besideFound(names, int(browser->beside_.indexOf(self)));
+        });
+    });
+}
+
 QStringList FileBrowser::names() const
 {
     QStringList names;

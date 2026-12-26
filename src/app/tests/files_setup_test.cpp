@@ -68,6 +68,19 @@ private slots:
         QTRY_VERIFY(itemNamed(content(tab), u"FilesList"_s)->hasActiveFocus()); // For the next keys.
     }
 
+    void theMarkBeforeAFolderLeadsToThoseBesideIt()
+    {
+        const TabId tab = show(LocalPlace::localId, u"here"_s);
+        QTRY_VERIFY(file(tab, u"b.txt"_s));
+        click(tab, u"FilesBeside/here"_s);
+        const auto* menu = itemNamed(content(tab), u"FilesBeside"_s)->property("popup").value<QObject*>();
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QTest::keyClick(window(), Qt::Key_Down); // From this one to the next.
+        QTest::keyClick(window(), Qt::Key_Return);
+        QTRY_VERIFY(file(tab, u"a.txt"_s));
+        QTRY_VERIFY(itemNamed(content(tab), u"FilesList"_s)->hasActiveFocus());
+    }
+
     void showsTheSameFolderAfterARestart()
     {
         const TabId tab = show(LocalPlace::localId, u"here"_s);

@@ -333,13 +333,43 @@ FocusScope {
                         required property int index
                         required property string modelData
                         height: folders.height
-                        Mark {
-                            anchors.verticalCenter: parent.verticalCenter
+                        // Opens the folders beside this one.
+                        Item {
+                            id: chevron
+                            objectName: "FilesBeside/" + folder.modelData
+                            readonly property bool opens: beside.opened && beside.level === folder.index
+                            z: 1
                             visible: folder.index > 0
-                            width: 3 * view.unit
-                            height: 6 * view.unit
-                            path: "M 0 0 L 1 0.5 L 0 1"
-                            color: GlassTheme.tertiaryLabel
+                            width: 7 * view.unit
+                            height: parent.height
+                            Accessible.role: Accessible.ButtonMenu
+                            Accessible.name: qsTranslate("Muxora", "Folders beside %1").arg(folder.modelData)
+                            Accessible.onPressAction: beside.find(folder.index, title)
+                            RoundRect {
+                                anchors.centerIn: parent
+                                width: 13 * view.unit
+                                height: 18 * view.unit
+                                radius: 5 * view.unit
+                                visible: around.containsMouse || chevron.opens
+                                color: GlassTheme.fill
+                            }
+                            Mark {
+                                anchors.centerIn: parent
+                                width: 3 * view.unit
+                                height: 6 * view.unit
+                                rotation: chevron.opens ? 90 : 0
+                                path: "M 0 0 L 1 0.5 L 0 1"
+                                color: around.containsMouse || chevron.opens ? GlassTheme.label : GlassTheme.tertiaryLabel
+                            }
+                            MouseArea {
+                                id: around
+                                anchors.fill: parent
+                                anchors.leftMargin: -3 * view.unit
+                                anchors.rightMargin: -3 * view.unit
+                                hoverEnabled: true
+                                cursorShape: Qt.ArrowCursor
+                                onClicked: beside.find(folder.index, title)
+                            }
                         }
                         Symbol { // Of the top, which has no name.
                             visible: folder.index === 0
@@ -349,6 +379,7 @@ FocusScope {
                             color: mouse.containsMouse ? GlassTheme.label : GlassTheme.secondaryLabel
                         }
                         Label {
+                            id: title
                             objectName: "FilesFolder/" + folder.modelData
                             height: parent.height
                             leftPadding: 5 * view.unit
@@ -369,10 +400,46 @@ FocusScope {
                                 anchors.fill: parent
                                 anchors.leftMargin: folder.index === 0 ? -14 * view.unit : 0
                                 hoverEnabled: true
+                                cursorShape: Qt.ArrowCursor
                                 onClicked: parent.open()
                             }
                         }
                     }
+                }
+            }
+        }
+        // Only its list is seen, with the folder of the way over its name.
+        ComboBox {
+            id: beside
+            objectName: "FilesBeside"
+            property int level: -1
+            readonly property bool opened: popup.visible
+            function find(index: int, title: Item) {
+                level = index
+                const at = title.mapToItem(foot, 0, 0)
+                x = at.x
+                width = title.width
+                view.browser.findBeside(view.browser.names.length - 1 - index)
+            }
+            height: parent.height
+            leftPadding: 5 * view.unit
+            controlSize: GlassTheme.Small
+            opacity: 0
+            z: -1 // The path gets the pointer.
+            activeFocusOnTab: false
+            Accessible.ignored: true
+            onActivated: index => view.browser.openBeside(index)
+            Connections {
+                target: beside.popup
+                function onClosed() { if (beside.activeFocus) table.forceActiveFocus() }
+            }
+            Connections {
+                target: view.browser
+                function onBesideFound(names: list<string>, current: int) {
+                    beside.model = names
+                    beside.currentIndex = current
+                    beside.forceActiveFocus() // For the keys.
+                    beside.popup.open()
                 }
             }
         }

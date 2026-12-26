@@ -102,6 +102,18 @@ private slots:
         QCOMPARE(browser.selectedCount(), 1);
     }
 
+    void goesToAFolderBesideOneOfTheWay()
+    {
+        FileBrowser browser(place_, place_->start.child("docs").child("deep"));
+        QSignalSpy found(&browser, &FileBrowser::besideFound);
+        browser.findBeside(1);
+        QTRY_COMPARE(found.size(), 1);
+        QCOMPARE(found[0][0].toStringList(), QStringList({u"Album"_s, u"docs"_s}));
+        QCOMPARE(found[0][1].toInt(), 1);
+        browser.openBeside(0);
+        QCOMPARE(browser.folder(), place_->start.child("Album"));
+    }
+
     void findsTheWayBack()
     {
         FileBrowser browser(place_, {});

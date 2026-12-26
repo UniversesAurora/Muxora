@@ -479,6 +479,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>转到文件夹</translation>
     </message>
     <message>
+        <source>Folders beside %1</source>
+        <translation>和 %1 同一级的文件夹</translation>
+    </message>
+    <message>
         <source>Filter</source>
         <translation>筛选</translation>
     </message>

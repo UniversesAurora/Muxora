@@ -480,6 +480,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Go to a folder by its path</translation>
     </message>
     <message>
+        <source>Folders beside %1</source>
+        <translation>Folders beside %1</translation>
+    </message>
+    <message>
         <source>Filter</source>
         <translation>Filter</translation>
     </message>

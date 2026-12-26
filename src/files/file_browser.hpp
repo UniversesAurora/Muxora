@@ -64,6 +64,9 @@ public:
     Q_INVOKABLE void forward() { travel(1); }
     Q_INVOKABLE void up(int levels = 1);
     Q_INVOKABLE void refresh();
+    // The folders beside the one so many levels up; besideFound() tells them.
+    Q_INVOKABLE void findBeside(int levels);
+    Q_INVOKABLE void openBeside(int index) { open(beside_.at(index)); }
     [[nodiscard]] bool canGoBack() const { return position_ > 0; }
     [[nodiscard]] bool canGoForward() const { return position_ + 1 < way_.size(); }
 
@@ -98,6 +101,7 @@ signals:
     void activated(const muxora::FilePath& file);
     void changed(); // By change(), at least in part.
     void changeFailed(const QString& text);
+    void besideFound(const QStringList& names, int current); // For openBeside().
 
 private:
     struct Entry {
@@ -141,6 +145,8 @@ private:
     QByteArray current_;
     QByteArray anchor_; // Where a range starts.
     QByteArray selectNext_; // Once the list is there.
+
+    QList<FilePath> beside_;
 
     QTimer idle_;
     BackgroundJobs jobs_;
