@@ -8,6 +8,7 @@
 #include <QMargins>
 #include <QPointer>
 #include <QQuickItem>
+#include <QVariantList>
 #include <functional>
 #include <qqmlintegration.h>
 
@@ -81,12 +82,16 @@ class GroupItem final : public QQuickItem {
     // In the title bar of the window: the bar lies there if there is one.
     Q_PROPERTY(QQuickItem* titlePlace READ titlePlace NOTIFY titlePlaceChanged FINAL)
     // A menu of the bar is open.
-    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged FINAL)
+    Q_PROPERTY(bool busy READ busy WRITE setBusy NOTIFY busyChanged FINAL)
+    // What a new tab can be, each with an id, a title and whether it can be
+    // now, and the separators between them. Up to date from the time it was
+    // asked for until the bar is no longer busy.
+    Q_PROPERTY(QVariantList kinds READ kinds NOTIFY kindsChanged FINAL)
 public:
     enum Ask {
         Choose, Close, MiddleClick, Unpin, FoldFolder, NewInFolder, // a tab or folder
         Menu, // the same or none, at a place
-        NewTab, NewTabMenu, TabList, UnpinCurrent, UnpinAll, // from a button
+        NewTab, Kinds, TabList, UnpinCurrent, UnpinAll, // from a button
         Detach // a tab or folder that is still held
     };
     Q_ENUM(Ask)
@@ -105,6 +110,8 @@ public:
     void setTitlePlace(QQuickItem* place);
     [[nodiscard]] bool busy() const { return busy_; }
     void setBusy(bool busy);
+    [[nodiscard]] QVariantList kinds() const { return kinds_; }
+    void setKinds(const QVariantList& kinds);
 
     // The page of the current tab, which belongs to the host.
     void setPage(QQuickItem* page);
@@ -134,6 +141,7 @@ public:
     // From the view.
     Q_INVOKABLE void ask(window_system::quick::GroupItem::Ask what, int tab = 0, QRectF where = {});
     Q_INVOKABLE void drop(int tab, int before, bool pinned, int folder);
+    Q_INVOKABLE void newTab(const QString& kind) { emit kindChosen(kind); }
     Q_INVOKABLE void changeColumn(double width, bool folded);
 
 signals:
@@ -142,10 +150,12 @@ signals:
     void frameChanged();
     void titlePlaceChanged();
     void busyChanged();
+    void kindsChanged();
     void minimumChanged(); // of what lies around the page
 
     void asked(window_system::quick::GroupItem::Ask what, QUuid id, QRect where); // in global coordinates
     void dropped(QUuid id, const window_system::quick::TabSpot& spot);
+    void kindChosen(const QString& kind);
     void columnChanged(int width, bool folded);
 
     // To the view.
@@ -172,6 +182,7 @@ private:
     bool busy_ = false;
     QQuickItem* view_ = nullptr;
     QQuickItem* place_ = nullptr; // of the page, in the view
+    QVariantList kinds_;
     QPointer<QQuickItem> page_;
     PictureItem* preview_ = nullptr;
     std::optional<TabSpot> spot_; // of a guest just dropped

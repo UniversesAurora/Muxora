@@ -386,7 +386,6 @@ PopupMenu* DockSurfaceItem::createMenu(const CommandContext& context, GroupItem*
     // The end of the one before must not fold up the bar of the new one.
     delete menu_.data();
     tabListGroup_ = GroupId();
-    newTabMenuGroup_ = GroupId();
     auto* menu = new PopupMenu(manager_.interfaceTheme(), this);
     menu_ = menu;
     const QPointer<WindowManager> owner(&manager_);
@@ -414,10 +413,6 @@ PopupMenu* DockSurfaceItem::createMenu(const CommandContext& context, GroupItem*
             return;
         }
         if (item.kind == MenuItemDescription::Kind::Tab) { tabAction(item, {}); return; }
-        if (item.kind == MenuItemDescription::Kind::TabCreation) {
-            owner->requestNewTab(context.window, context.group, item.commandId);
-            return;
-        }
         auto captured = context;
         for (auto it = item.arguments.cbegin(); it != item.arguments.cend(); ++it) captured.args.insert(it.key(), it.value());
         owner->executeInContext(item.commandId, captured);
@@ -505,6 +500,10 @@ GroupItem* DockSurfaceItem::ensureGroup(GroupId id)
     });
     // Its tabs are laid out later than the sync that shows them.
     connect(view, &GroupItem::minimumChanged, &host_, &ContentHost::minimumChanged);
+    connect(view, &GroupItem::kindChosen, this, [this, id](const QString& kind) { manager_.requestNewTab(window_, id, kind); });
+    const auto keepKinds = [this, view, id] { if (view->busy() && !view->kinds().isEmpty()) offerKinds(*view, id); };
+    connect(&manager_, &WindowManager::commandsChanged, view, keepKinds);
+    connect(&manager_, &WindowManager::layoutChanged, view, keepKinds);
     connect(view, &GroupItem::columnChanged, this, [this, id](int width, bool folded) { manager_.setGroupTabStrip(id, width, folded); });
     return view;
 }
@@ -538,7 +537,7 @@ void DockSurfaceItem::answer(GroupId group, GroupItem::Ask what, QUuid item, QRe
         } else showContextMenu(item.isNull() ? CommandMenuSurface::Group : CommandMenuSurface::Tab, group, item, where.topLeft(), groups_.value(group));
         break;
     case GroupItem::NewTab: manager_.requestNewTab(window_, group); break;
-    case GroupItem::NewTabMenu: showNewTabMenu(group, where); break;
+    case GroupItem::Kinds: offerKinds(*groups_.value(group), group); break;
     case GroupItem::TabList: showTabList(group, where); break;
     case GroupItem::UnpinCurrent: manager_.pinTab(record->activeTab, false); break;
     case GroupItem::UnpinAll: manager_.pinEdge(window_, record->edge, false); break;
@@ -550,24 +549,14 @@ void DockSurfaceItem::answer(GroupId group, GroupItem::Ask what, QUuid item, QRe
     }
 }
 
-void DockSurfaceItem::showNewTabMenu(GroupId id, QRect trigger)
+void DockSurfaceItem::offerKinds(GroupItem& view, GroupId group)
 {
-    if (menu_ && menu_->isOpen() && newTabMenuGroup_ == id) return menu_->dismiss();
-    const QPointer<DockSurfaceItem> self(this);
-    const QPointer<WindowManager> owner(&manager_);
-    auto captured = manager_.context(window_);
-    captured.group = id;
-    const auto describe = [owner, window = window_, id] {
-        return owner ? describeTabCreationMenu(owner, window, id) : QVector<MenuItemDescription>{};
-    };
-    const auto items = describe();
-    if (!self || !owner) return;
-    auto* menu = showMenu(items, captured, trigger, groups_.value(id));
-    if (!menu) return;
-    menu->setRefreshHandler(describe);
-    connect(owner, &WindowManager::commandsChanged, menu, &PopupMenu::requestRefresh);
-    connect(owner, &WindowManager::layoutChanged, menu, &PopupMenu::requestRefresh);
-    newTabMenuGroup_ = id;
+    QVariantList kinds;
+    const QPointer<GroupItem> alive(&view);
+    for (const auto& item : describeTabCreationMenu(&manager_, window_, group))
+        kinds.append(QVariantMap{{"id", item.commandId}, {"title", item.action.title}, {"enabled", item.action.enabled},
+                                 {"separator", item.kind == MenuItemDescription::Kind::Separator}});
+    if (alive) view.setKinds(kinds);
 }
 
 void DockSurfaceItem::showTabList(GroupId id, QRect trigger)

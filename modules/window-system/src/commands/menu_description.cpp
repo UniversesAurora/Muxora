@@ -406,7 +406,6 @@ QVector<MenuItemDescription> describeTabCreationMenu(WindowManager* manager, Win
         const auto* current = manager->model().group(group);
         if (!current || current->windowId != window) return {};
         MenuItemDescription item;
-        item.kind = MenuItemDescription::Kind::TabCreation;
         item.id = id;
         item.commandId = id;
         item.action.title = definition.title;

@@ -72,6 +72,13 @@ void GroupItem::setTitlePlace(QQuickItem* place)
 }
 
 void GroupItem::setBusy(bool busy)
+void GroupItem::setKinds(const QVariantList& kinds)
+{
+    if (kinds_ == kinds) return;
+    kinds_ = kinds;
+    emit kindsChanged();
+}
+
 {
     if (std::exchange(busy_, busy) != busy) emit busyChanged();
 }

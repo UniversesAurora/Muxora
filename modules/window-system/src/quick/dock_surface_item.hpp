@@ -141,7 +141,7 @@ private:
     PopupMenu* createMenu(const CommandContext& context, GroupItem* bar, QQuickItem* editor);
     GroupItem* ensureGroup(GroupId id);
     void answer(GroupId group, GroupItem::Ask what, QUuid item, QRect where);
-    void showNewTabMenu(GroupId group, QRect trigger);
+    void offerKinds(GroupItem& view, GroupId group);
     void showTabList(GroupId group, QRect trigger);
     void releaseGroup(GroupId id);
     void syncGroup(GroupItem& view, const GroupRecord& record, bool barShown);
@@ -167,7 +167,6 @@ private:
     QPointer<TabDrag> drag_;
     QPointer<PopupMenu> menu_;
     GroupId tabListGroup_;
-    GroupId newTabMenuGroup_;
     GroupId guestGroup_;
     GroupId previewGroup_;
     std::optional<Edge> railInsertion_;

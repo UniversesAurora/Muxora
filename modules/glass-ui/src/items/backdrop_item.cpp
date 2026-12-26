@@ -29,8 +29,10 @@ void BackdropItem::addUser()
 void BackdropItem::removeUser()
 {
     Q_ASSERT(users_ > 0);
+    // Later: as a window goes with its glass, it is still going through the
+    // layer that is given up on this.
     if (--users_ == 0)
-        emit usedChanged();
+        QMetaObject::invokeMethod(this, &BackdropItem::usedChanged, Qt::QueuedConnection);
 }
 
 std::shared_ptr<BackdropTexture> BackdropItem::texture()

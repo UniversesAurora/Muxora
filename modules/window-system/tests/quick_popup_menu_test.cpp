@@ -979,18 +979,21 @@ private slots:
         QQuickItem* button = nullptr;
         QTRY_VERIFY((button = groupControl(view, group, QStringLiteral("NewTabButton"))) && button->isVisible());
         QTest::mouseClick(view, Qt::RightButton, Qt::NoModifier, button->mapToScene(button->boundingRect().center()).toPoint());
-        QTRY_VERIFY(popup(view));
-        auto* menu = popup(view); QVERIFY(QTest::qWaitForWindowExposed(menu));
-        auto* create = namedItem(menu->contentItem(), QStringLiteral("test.create")); QVERIFY(create);
-        QVERIFY(!create->isEnabled());
+        const auto create = [&] { return namedItem(view->contentItem(), QStringLiteral("test.create")); };
+        QTRY_VERIFY(create());
+        QVERIFY(!create()->isEnabled());
         allowed = true;
         QVERIFY(manager.commands().setShortcut("test.create", QKeySequence("Ctrl+Alt+N")));
-        QTRY_VERIFY(create->isEnabled());
+        QTRY_VERIFY(create() && create()->isEnabled());
         QCOMPARE(manager.context().tab, first);
-        QTest::keyClick(menu, Qt::Key_Home); QTest::keyClick(menu, Qt::Key_Return);
+        QTest::keyClick(view, Qt::Key_Down); QTest::keyClick(view, Qt::Key_Return);
         QTRY_COMPARE(executed, targetGroup);
-        QTRY_VERIFY(!popup(view));
+        QTRY_VERIFY(!create());
         QVERIFY(manager.model().tab(first)); QVERIFY(manager.model().tab(target));
+
+        // The window may go while the menu is open.
+        QTest::mouseClick(view, Qt::RightButton, Qt::NoModifier, button->mapToScene(button->boundingRect().center()).toPoint());
+        QTRY_VERIFY(create());
     }
 
     void structureUpdatesRetainInputAndReleaseRetiredRows_data()

@@ -73,6 +73,9 @@ MenuBase {
         const at = list.contentItem.mapFromItem(null, scene)
         return list.itemAt(at.x, at.y)
     }
+    // As the menu comes up under the pointer that opened it, no row is chosen
+    // before that moves.
+    function rests(at: point): bool { return false }
     function endHold() { for (let each = control; each; each = each.inner) each.held = false }
     function levelAt(scene: point): DropLevel {
         const within = inner?.levelAt(scene) ?? null
@@ -143,7 +146,7 @@ MenuBase {
     contentItem: MenuList {
         id: list
         open: control.opened && !control.covered
-        onPointed: (row, at) => { if (open) control.pointer.move(row, at) }
+        onPointed: (row, at) => { if (open && !control.rests(at)) control.pointer.move(row, at) }
         onUnpointed: if (open && !hold.held) control.pointer.leave()
         implicitWidth: control.widestItem
         model: control.contentModel

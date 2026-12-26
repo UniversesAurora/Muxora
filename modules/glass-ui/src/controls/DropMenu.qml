@@ -23,7 +23,15 @@ DropLevel {
 
     // Until all is at rest: sooner, the button would jump to its place.
     exit: Transition { PauseAnimation { duration: GlassTheme.reduceMotion ? 250 : 800 } }
+    property bool fresh: false
+    property point opener
+    function rests(at: point): bool {
+        if (fresh) opener = button.contains(button.mapFromItem(null, at)) ? at : Qt.point(-1, -1)
+        fresh = false
+        return Math.hypot(at.x - opener.x, at.y - opener.y) < 0.5
+    }
     onAboutToShow: {
+        fresh = true
         const right = button.mapToItem(parent, button.width, 0).x
         morph.pressedScale = button.width > 0 ? (right - button.mapToItem(parent, 0, 0).x) / button.width : 1
     }

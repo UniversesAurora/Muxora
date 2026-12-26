@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
+import QtQml.Models
 import QtQuick.Templates as T
 import GlassUi
 import WindowSystem.Internal
 
-// A click opens a tab of the usual kind, the right button or holding it the
-// menu of all kinds.
+// A click opens a tab of the usual kind. The right button or holding it makes
+// the menu of all kinds come out of it, as on iPadOS.
 ToolGroup {
     id: root
     required property GroupItem owner
-    function menu() { owner.ask(GroupItem.NewTabMenu, 0, Qt.rect(mapToGlobal(0, 0).x, mapToGlobal(0, 0).y, width, height)) }
+    function menu() {
+        owner.ask(GroupItem.Kinds)
+        if (owner.kinds.length === 0) return
+        // Towards the side of the window that has more room.
+        kinds.alignRight = mapToItem(null, width / 2, 0).x > Window.width / 2
+        kinds.show()
+    }
     buttonHeight: 28 * GlassTheme.unit
     ToolButton {
         objectName: "NewTabButton"
@@ -22,4 +29,42 @@ ToolGroup {
         onPressAndHold: root.menu()
     }
     T.ContextMenu.onRequested: root.menu()
+
+    DropMenu {
+        id: kinds
+        objectName: "NewTabMenu"
+        button: root
+        symbolSize: 16 * GlassTheme.unit
+        backdrop: contents
+        onVisibleChanged: root.owner.busy = visible
+        Instantiator {
+            model: root.owner.kinds
+            delegate: DelegateChooser {
+                role: "separator"
+                DelegateChoice { roleValue: true; MenuSeparator {} }
+                DelegateChoice {
+                    DropMenuItem {
+                        required property var modelData
+                        objectName: modelData.id
+                        text: modelData.title
+                        enabled: modelData.enabled
+                        onTriggered: root.owner.newTab(modelData.id)
+                    }
+                }
+            }
+            onObjectAdded: (index, object) => kinds.insertItem(index, object)
+            onObjectRemoved: (index, object) => kinds.removeItem(object)
+        }
+    }
+    // Around the menu.
+    WindowContents {
+        id: contents
+        user: root
+        readonly property real reach: 140 * GlassTheme.unit
+        readonly property Item menuItem: kinds.contentItem.parent
+        x: kinds.visible ? menuItem.x - reach : 0
+        y: kinds.visible ? menuItem.y - reach : 0
+        width: kinds.width + 2 * reach
+        height: kinds.height + 2 * reach
+    }
 }

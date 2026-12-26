@@ -492,32 +492,35 @@ private slots:
         QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, sceneCenter(plus));
         QTRY_COMPARE(runs.size(), 1);
         QCOMPARE(runs.first(), (QPair<QString, GroupId>{QStringLiteral("test.default"), targetGroup}));
-        QVERIFY(!popup(view));
+
+        // The menu comes out of the button, in the window; its rows can be
+        // clicked once they are in place.
+        const auto kind = [&](const char* name) { return namedItem(view->contentItem(), QString::fromLatin1(name)); };
+        const auto inPlace = [&](const char* name) {
+            const auto* row = kind(name);
+            return row && row->isEnabled() && qFuzzyCompare(row->mapToScene({100, 0}).x() - row->mapToScene({0, 0}).x(), 100);
+        };
+        QVERIFY(!kind("test.default"));
 
         // Right-clicking "+" opens the type menu.
         QTRY_VERIFY((plus = groupControl(view, group, QStringLiteral("NewTabButton"))) && plus->isVisible());
         QTest::mouseClick(view, Qt::RightButton, Qt::NoModifier, sceneCenter(plus));
-        QTRY_VERIFY(popup(view));
-        QVERIFY(QTest::qWaitForWindowExposed(popup(view)));
-        QVERIFY(namedItem(popup(view)->contentItem(), QStringLiteral("test.default")));
-        QVERIFY(namedItem(popup(view)->contentItem(), QStringLiteral("test.alternate")));
-        QTest::keyClick(popup(view), Qt::Key_Escape);
-        QTRY_VERIFY(!popup(view));
+        QTRY_VERIFY(inPlace("test.default"));
+        QVERIFY(kind("test.alternate"));
+        QTest::keyClick(view, Qt::Key_Escape);
+        QTRY_VERIFY(!kind("test.default"));
 
         // Holding "+" opens the same menu and executes the chosen type in that group.
         QTRY_VERIFY((plus = groupControl(view, group, QStringLiteral("NewTabButton"))) && plus->isVisible());
         const QPoint holdAt = sceneCenter(plus);
         QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, holdAt);
-        QTRY_VERIFY(popup(view));
+        QTRY_VERIFY(kind("test.alternate"));
         QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, holdAt);
-        auto* menu = popup(view);
-        QVERIFY(menu && QTest::qWaitForWindowExposed(menu));
-        auto* alternate = namedItem(menu->contentItem(), QStringLiteral("test.alternate"));
-        QVERIFY(alternate);
-        QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, sceneCenter(alternate));
+        QTRY_VERIFY(inPlace("test.alternate"));
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, sceneCenter(kind("test.alternate")));
         QTRY_COMPARE(runs.size(), 2);
         QCOMPARE(runs.last(), (QPair<QString, GroupId>{QStringLiteral("test.alternate"), targetGroup}));
-        QTRY_VERIFY(!popup(view));
+        QTRY_VERIFY(!kind("test.default"));
     }
 
     // Clicking a folder's head collapses and expands its tabs (keeping the
