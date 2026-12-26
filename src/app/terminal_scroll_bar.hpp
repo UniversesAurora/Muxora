@@ -10,7 +10,8 @@ namespace muxora {
 
 class TerminalPane;
 
-// Gives a terminal its scroll bar as soon as there is something to scroll to.
-void addScrollBar(TerminalPane& pane, QQmlEngine& engine);
+// Lets the wheel scroll a terminal, and gives it a scroll bar as soon as there
+// is something to scroll to.
+void addScrolling(TerminalPane& pane, QQmlEngine& engine);
 
 } // namespace muxora

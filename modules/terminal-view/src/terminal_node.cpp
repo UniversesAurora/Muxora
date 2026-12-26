@@ -60,6 +60,7 @@ TerminalNode::TerminalNode(QQuickWindow* window, std::shared_ptr<GlyphAtlas> atl
     , atlas_(std::move(atlas))
     , material_(atlas_)
     , background_(std::make_unique<Layer>(&material_))
+    , shownGeometry_(QSGGeometry::defaultAttributes_Point2D(), 4)
     , link_(std::make_unique<Layer>(&material_))
     , cursor_(std::make_unique<Layer>(&material_))
     , composition_(std::make_unique<Layer>(&material_))
@@ -68,11 +69,15 @@ TerminalNode::TerminalNode(QQuickWindow* window, std::shared_ptr<GlyphAtlas> atl
         images.setFlag(OwnedByParent, false);
     appendChildNode(background_.get());
     appendChildNode(&backgroundPicture_);
+    shown_.setFlag(OwnedByParent, false);
+    shown_.setIsRectangular(true);
+    shown_.setGeometry(&shownGeometry_);
+    appendChildNode(&shown_);
     for (Images& images : images_)
-        appendChildNode(&images);
-    appendChildNode(link_.get());
-    appendChildNode(cursor_.get());
-    appendChildNode(composition_.get());
+        shown_.appendChildNode(&images);
+    shown_.appendChildNode(link_.get());
+    shown_.appendChildNode(cursor_.get());
+    shown_.appendChildNode(composition_.get());
 }
 
 void TerminalNode::update(const Picture& picture)
@@ -87,6 +92,12 @@ void TerminalNode::update(const Picture& picture)
     colors_ = picture.colors;
     blinkOn_ = picture.blinkOn;
 
+    const QRectF shown = picture.cells.isEmpty() ? picture.area : picture.cells;
+    if (shown_.clipRect() != shown) {
+        shown_.setClipRect(shown);
+        QSGGeometry::updateRectGeometry(&shownGeometry_, shown);
+        shown_.markDirty(DirtyGeometry);
+    }
     updateImages(picture);
     updateRows(picture);
     updateLink(picture);
@@ -107,7 +118,8 @@ void TerminalNode::updateImages(const Picture& picture)
     std::vector<Texture> previous = std::exchange(textures_, {});
     const CellMetrics& metrics = face_.metrics;
     const qreal ratio = face_.devicePixelRatio;
-    const QRectF cells(0, 0, picture.frame.columns * metrics.width, picture.frame.rows.size() * metrics.height);
+    const qsizetype rows = picture.frame.rows.size() + (picture.cells.isEmpty() ? 0 : 1);
+    const QRectF cells(0, 0, picture.frame.columns * metrics.width, rows * metrics.height);
     for (const terminal_core::PlacedImage& placed : picture.frame.images) {
         const QRectF shown = placed.target & cells;
         if (shown.isEmpty())
@@ -150,7 +162,9 @@ void TerminalNode::updateRows(const Picture& picture)
             layer->row.reset();
         backgrounds_.clear();
     }
-    const auto& wanted = picture.frame.rows;
+    QList<std::shared_ptr<const Row>> wanted = picture.frame.rows;
+    if (!picture.cells.isEmpty())
+        wanted.append(picture.frame.rowBelow);
     std::vector<std::unique_ptr<Layer>> previous = std::exchange(rows_, {});
     rows_.resize(size_t(wanted.size()));
     // Keep the nodes of rows that are still shown, wherever they moved to.
@@ -180,7 +194,7 @@ void TerminalNode::updateRows(const Picture& picture)
                 rows_[y] = std::move(*spare);
             } else {
                 rows_[y] = std::make_unique<Layer>(&material_);
-                insertChildNodeBefore(rows_[y].get(), &images_[size_t(terminal_core::ImageLayer::AboveText)]);
+                shown_.insertChildNodeBefore(rows_[y].get(), &images_[size_t(terminal_core::ImageLayer::AboveText)]);
             }
             RowBuilder builder(*atlas_, face_, colors_);
             if (apart)
@@ -199,7 +213,7 @@ void TerminalNode::updateRows(const Picture& picture)
     for (size_t y = 0; y < rows_.size(); ++y) {
         if (!backgrounds_[y]) {
             backgrounds_[y] = std::make_unique<Layer>(&material_);
-            insertChildNodeBefore(backgrounds_[y].get(), &images_[belowText]);
+            shown_.insertChildNodeBefore(backgrounds_[y].get(), &images_[belowText]);
         }
         RowBuilder builder(*atlas_, face_, colors_);
         builder.addBackgrounds(*wanted.at(qsizetype(y)));

@@ -63,6 +63,8 @@ FrameReader::FrameReader()
     , cells_(create<RowCellsHandle>(ghostty_render_state_row_cells_new))
     , imageIterator_(create<ImageIteratorHandle>(ghostty_render_state_image_iterator_new))
 {
+    const GhosttyRenderStateOverscan beyond{0, 1};
+    ghostty_render_state_set(state_.get(), GHOSTTY_RENDER_STATE_OPT_OVERSCAN, &beyond);
 }
 
 Frame FrameReader::read(GhosttyTerminal terminal, const QSize& cell)
@@ -74,12 +76,14 @@ Frame FrameReader::read(GhosttyTerminal terminal, const QSize& cell)
     quint16 rowCount = 0;
     ghostty_render_state_get(state_.get(), GHOSTTY_RENDER_STATE_DATA_COLS, &columns);
     ghostty_render_state_get(state_.get(), GHOSTTY_RENDER_STATE_DATA_ROWS, &rowCount);
+    GhosttyRenderStateOverscan beyond{};
+    ghostty_render_state_get(state_.get(), GHOSTTY_RENDER_STATE_DATA_OVERSCAN, &beyond);
 
     // Scrolling moves rows that stay the same, so look for the previous object
     // by identity. They move together, so the search starts where the last
     // one was found.
     const QList<IdentifiedRow> previous = rows_;
-    rows_.resize(rowCount);
+    rows_.resize(rowCount + beyond.below);
     qsizetype near = 0;
     const auto findPrevious = [&](const GhosttyRenderStateRowId& id) -> std::shared_ptr<const Row> {
         for (qsizetype step = 0; step < previous.size(); ++step) {
@@ -107,8 +111,10 @@ Frame FrameReader::read(GhosttyTerminal terminal, const QSize& cell)
     Frame frame;
     frame.columns = columns;
     frame.rows.reserve(rowCount);
-    for (const IdentifiedRow& row : std::as_const(rows_))
+    for (const IdentifiedRow& row : std::as_const(rows_).first(rowCount))
         frame.rows.append(row.row);
+    if (beyond.below > 0)
+        frame.rowBelow = rows_.constLast().row;
     frame.foreground = rgb(colors_.foreground);
     frame.background = rgb(colors_.background);
     if (colors_.cursor_has_value)

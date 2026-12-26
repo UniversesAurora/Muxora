@@ -79,10 +79,16 @@ public:
 
     [[nodiscard]] bool scrollable() const { return frame_.totalRows > frame_.rows.size(); }
     [[nodiscard]] bool atEnd() const { return frame_.firstRow + frame_.rows.size() >= frame_.totalRows; }
-    [[nodiscard]] qreal scrollPosition() const { return scrollable() ? qreal(frame_.firstRow) / qreal(frame_.totalRows) : 0; }
+    [[nodiscard]] qreal scrollPosition() const { return scrollable() ? qreal(pixelsAbove()) / qreal(frame_.totalRows * rowPixels()) : 0; }
     [[nodiscard]] qreal scrollSize() const { return scrollable() ? qreal(frame_.rows.size()) / qreal(frame_.totalRows) : 1; }
     [[nodiscard]] QRectF cursorRectangle() const { return cellRectangle(frame_.cursor.column, frame_.cursor.row); }
     Q_INVOKABLE void scrollTo(qreal position);
+    // In device pixels, so also to a place between two rows, down if positive.
+    void scrollBy(int pixels);
+    [[nodiscard]] int rowPixels() const { return grid_.cellHeight; }
+    // Out of sight above and below, in device pixels.
+    [[nodiscard]] qint64 pixelsAbove() const { return frame_.firstRow * rowPixels() + shift_; }
+    [[nodiscard]] qint64 pixelsBelow() const { return (frame_.totalRows - frame_.rows.size()) * rowPixels() - pixelsAbove(); }
 
     [[nodiscard]] QVariant inputMethodQuery(Qt::InputMethodQuery query) const override;
 
@@ -97,6 +103,9 @@ signals:
     void markingChanged();
     // The text that was selected while marking is not there any more.
     void markedTextGone();
+    // The wheel wants to see so many rows further down, or up if negative. Who
+    // shows the view scrolls it there, as smoothly as all else.
+    void wheelTurned(int rows);
     void scrollableChanged();
     void scrolled();
     // Somewhere else in the history is seen; not just more output at its end.
@@ -187,6 +196,8 @@ private:
     bool control_ = false;
     bool rectangle_ = false;
     QPoint wheelRest_;
+    int shift_ = 0; // How far the rows of `frame_` are moved up, in device pixels; less than a row.
+    int nextShift_ = 0; // With the next frame.
 };
 
 } // namespace terminal_view

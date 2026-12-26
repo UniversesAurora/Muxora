@@ -106,6 +106,8 @@ struct PlacedImage {
 struct Frame {
     int columns = 0;
     QList<std::shared_ptr<const Row>> rows;
+    // Just out of sight, for a view that stands between two rows. None at the end.
+    std::shared_ptr<const Row> rowBelow;
     Cursor cursor;
     Rgb foreground = 0;
     Rgb background = 0;

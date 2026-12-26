@@ -57,6 +57,7 @@ private slots:
     void leavesMouseToProgram();
     void opensLinks();
     void scrollsWithWheel();
+    void standsBetweenTwoRows();
     void showsComposedText();
     void dropsNodesWhenHidden();
     void showsOutputFromAnotherThread();
@@ -93,6 +94,7 @@ void TerminalViewTest::init()
     view_ = new TerminalView(window_->contentItem());
     view_->setSize(QSizeF(400, 200));
     view_->setTerminal(terminal_);
+    connect(view_, &TerminalView::wheelTurned, view_, [this](int rows) { view_->scrollBy(rows * view_->rowPixels()); });
     // The font for fixed widths is the user's to change, and these tests look at
     // what letters cover. This one is part of Windows, and at this size its stems
     // are wide enough to fill a whole pixel wherever they lie.
@@ -799,6 +801,38 @@ void TerminalViewTest::scrollsWithWheel()
     QCOMPARE(sent_, "");
     turn(120);
     QVERIFY(!sent_.isEmpty());
+}
+
+void TerminalViewTest::standsBetweenTwoRows()
+{
+    for (int i = 0; i < 40; ++i)
+        write("\x1b[4" + QByteArray::number(i % 6 + 1) + "m\x1b[K\r\n");
+    write("\x1b[m\x1b[?25l");
+    (void)picture();
+    const int row = view_->rowPixels();
+    view_->scrollBy(-5 * row);
+    const QImage whole = picture();
+    // While it stands on whole rows.
+    const int bottom = int(terminal_->takeFrame().rows.size()) - 1;
+    const QPoint firstCell = (view_->cellRectangle(0, 0).topLeft() * window_->effectiveDevicePixelRatio()).toPoint();
+    const auto color = [&](const QImage& image, int at, int further = 0) {
+        return image.pixelColor(QPoint(row / 4, at * row + row / 2 + further) + firstCell);
+    };
+    view_->scrollBy(row / 3);
+    const QImage between = picture();
+    QVERIFY(between != whole);
+    // The rest of a row, and then the next one.
+    QCOMPARE(color(between, 0), color(whole, 0));
+    QCOMPARE(color(between, 0, row / 3), color(whole, 1));
+    // The row that comes into sight below.
+    view_->scrollBy(row - row / 3);
+    const QImage next = picture();
+    QCOMPARE(color(between, bottom, row / 3), color(next, bottom));
+    // Nothing comes after the end.
+    view_->scrollBy(100 * row + 7);
+    (void)picture();
+    QVERIFY(view_->atEnd());
+    QCOMPARE(view_->pixelsBelow(), 0);
 }
 
 void TerminalViewTest::showsComposedText()

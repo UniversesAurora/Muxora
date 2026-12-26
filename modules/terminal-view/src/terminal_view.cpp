@@ -284,7 +284,7 @@ QPointF TerminalView::origin() const
     const qreal ratio = pixelRatio();
     const QPointF scene = mapToScene({padding_, padding_});
     const QPointF whole(std::round(scene.x() * ratio) / ratio, std::round(scene.y() * ratio) / ratio);
-    return QPointF(padding_, padding_) + whole - scene;
+    return QPointF(padding_, padding_ - shift_ / ratio) + whole - scene;
 }
 
 QPointF TerminalView::toTerminal(QPointF position) const
@@ -343,7 +343,20 @@ void TerminalView::scrollTo(qreal position)
 {
     if (!terminal_)
         return;
+    nextShift_ = 0;
     terminal_->access([&](Terminal& terminal) { terminal.scrollToRow(qRound64(position * qreal(frame_.totalRows))); });
+    requestFrame();
+}
+
+void TerminalView::scrollBy(int pixels)
+{
+    if (!terminal_)
+        return;
+    const int to = nextShift_ + pixels;
+    const int rows = int(std::floor(double(to) / rowPixels()));
+    nextShift_ = to - rows * rowPixels();
+    if (rows != 0)
+        terminal_->access([&](Terminal& terminal) { terminal.scroll(rows); });
     requestFrame();
 }
 
@@ -355,9 +368,10 @@ void TerminalView::updatePolish()
     const terminal_core::Cursor previous = frame_.cursor;
     const bool couldScroll = scrollable();
     const bool wasAtEnd = atEnd();
-    const auto range = [this] { return std::tuple(frame_.firstRow, frame_.rows.size(), frame_.totalRows); };
+    const auto range = [this] { return std::tuple(pixelsAbove(), frame_.rows.size(), frame_.totalRows); };
     const auto previousRange = range();
     frame_ = terminal_->takeFrame();
+    shift_ = nextShift_ = frame_.rowBelow ? nextShift_ : 0; // Nothing comes after the end.
     const bool hadMarked = marking_.value_or(terminal_core::MarkSelection::None) != terminal_core::MarkSelection::None;
     updateMarking();
     if (hadMarked && marking_ == terminal_core::MarkSelection::None)
@@ -366,7 +380,7 @@ void TerminalView::updatePolish()
         emit scrollableChanged();
     if (previousRange != range())
         emit scrolled();
-    if (std::get<0>(previousRange) != frame_.firstRow && !(wasAtEnd && atEnd()))
+    if (std::get<0>(previousRange) != pixelsAbove() && !(wasAtEnd && atEnd()))
         emit browsed();
     if (searching_)
         searchOn(); // There may be output to look through.
@@ -408,6 +422,9 @@ QSGNode* TerminalView::updatePaintNode(QSGNode* node, UpdatePaintNodeData*)
     picture.background = background_;
     picture.area = backgroundArea_.isEmpty() ? boundingRect() : backgroundArea_;
     picture.origin = origin();
+    if (shift_ != 0)
+        picture.cells = QRectF(picture.area.x(), picture.origin.y() + shift_ / picture.devicePixelRatio, picture.area.width(),
+                               frame_.rows.size() * rowPixels() / picture.devicePixelRatio);
     picture.colors = {frame_.foreground, frame_.background, selectionBackground_, selectionForeground_,
                       matchBackground_, currentMatchBackground_, matchForeground_};
     picture.cursorColor = frame_.cursorColor;
@@ -749,7 +766,9 @@ void TerminalView::wheelEvent(QWheelEvent* event)
     // Whole steps; dividing the point itself would round.
     const QPoint steps(wheelRest_.x() / wheelStep, wheelRest_.y() / wheelStep);
     wheelRest_ -= steps * wheelStep;
-    const int lines = QGuiApplication::styleHints()->wheelScrollLines();
+    const int wanted = QGuiApplication::styleHints()->wheelScrollLines();
+    const int lines = wanted < 0 ? grid_.rows : wanted; // Windows can turn whole pages.
+    int rows = 0;
     MouseInput input{MouseInput::Action::Press, {}, event->modifiers(), toTerminal(event->position())};
     terminal_->access([&](Terminal& terminal) {
         const bool program = terminal.wantsMouse() && !(event->modifiers() & Qt::ShiftModifier);
@@ -762,7 +781,7 @@ void TerminalView::wheelEvent(QWheelEvent* event)
             for (int i = 0; used && i < count; ++i)
                 used = terminal.sendMouse(input);
             if (!used)
-                terminal.scroll(-steps.y() * lines);
+                rows = -steps.y() * lines;
         }
         if (steps.x() != 0 && program) {
             input.button = steps.x() > 0 ? MouseInput::Button::WheelLeft : MouseInput::Button::WheelRight;
@@ -771,6 +790,8 @@ void TerminalView::wheelEvent(QWheelEvent* event)
         }
     });
     requestFrame();
+    if (rows != 0)
+        emit wheelTurned(rows);
 }
 
 void TerminalView::focusInEvent(QFocusEvent* event)

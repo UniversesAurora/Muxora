@@ -23,6 +23,8 @@ struct Picture {
     BackgroundPicture background;
     QRectF area; // That the background fills, in item units.
     QPointF origin; // Of the first cell, in item units.
+    // Where cells show, while they stand between two rows; else empty.
+    QRectF cells;
     RowColors colors;
     terminal_core::Rgb cursorColor = 0;
     terminal_core::CursorShape cursorShape = terminal_core::CursorShape::Block;
@@ -82,6 +84,8 @@ private:
     bool blinkOn_ = true;
     std::unique_ptr<Layer> background_;
     BackgroundNode backgroundPicture_;
+    QSGClipNode shown_; // All that follows lies in it.
+    QSGGeometry shownGeometry_;
     std::vector<Texture> textures_;
     std::array<Images, 3> images_; // By ImageLayer.
     // Only while a picture lies between them and the text: otherwise each row

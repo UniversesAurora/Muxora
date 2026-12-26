@@ -16,6 +16,7 @@
 #include <QFile>
 #include <QQuickWindow>
 #include <QSignalSpy>
+#include <QStyleHints>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -220,6 +221,16 @@ private slots:
         QTRY_VERIFY(bar() && view.scrollable());
         QVERIFY(view.atEnd());
         auto* thumb = bar()->property("contentItem").value<QQuickItem*>();
+        const qint64 end = view.pixelsAbove();
+        const auto turn = [&](int angle) {
+            for (int i = 0; i < 4; ++i)
+                QTest::wheelEvent(window, view.mapToScene(view.boundingRect().center()), {0, angle});
+        };
+        turn(120);
+        QTRY_COMPARE(view.pixelsAbove(), end - 4 * QGuiApplication::styleHints()->wheelScrollLines() * view.rowPixels());
+        turn(-120);
+        QTRY_VERIFY(view.atEnd());
+        QCOMPARE(view.pixelsAbove(), end);
         view.scrollTo(0.5);
         QTRY_VERIFY(!view.atEnd() && thumb->isVisible());
         QTRY_COMPARE(bar()->property("position").toReal(), view.scrollPosition());
@@ -567,7 +578,7 @@ private:
         histories_ = std::make_unique<TerminalHistories>(*manager_, histories());
         connect(terminals_, &TerminalSetup::terminalCreated, histories_.get(), &TerminalHistories::follow);
         TerminalFind::addCommands(*manager_, *workspace_, QuickWorkspace::engine());
-        connect(terminals_, &TerminalSetup::terminalCreated, terminals_, [this](TerminalPane* pane) { addScrollBar(*pane, QuickWorkspace::engine()); });
+        connect(terminals_, &TerminalSetup::terminalCreated, terminals_, [this](TerminalPane* pane) { addScrolling(*pane, QuickWorkspace::engine()); });
         workspace_->setContentFactory([this](const TabOptions& tab, PaneId pane) { return terminals_->create(tab, pane); });
     }
     [[nodiscard]] QString histories() const { return directory_->filePath(u"histories"_s); }
