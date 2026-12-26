@@ -4,7 +4,6 @@
 #include "files/local_files.hpp"
 #include "common/socket.hpp"
 
-#include <QElapsedTimer>
 #include <QDataStream>
 #include <QDir>
 #include <QFile>
@@ -403,10 +402,8 @@ public:
         if (ssh_handle_key_exchange(session_) == SSH_OK) {
             const ssh_event event = ssh_event_new();
             ssh_event_add_session(event, session_);
-            QElapsedTimer age;
-            age.start();
             while (ssh_is_connected(session_) && !over_ && !server_.stopping_) {
-                if (const int patience = server_.patience_; patience > 0 && !loggedIn_ && age.hasExpired(patience))
+                if (!loggedIn_ && givenUp_ != server_.givenUp_)
                     break;
                 if (frozen_) {
                     std::this_thread::sleep_for(std::chrono::milliseconds(pollMs));
@@ -805,6 +802,7 @@ private:
     }
 
     SshTestServer& server_;
+    const int givenUp_ = server_.givenUp_; // When it came.
     const Accepts& accepts_;
     ssh_session session_;
     ssh_callbacks_struct callbacks_{};

@@ -630,15 +630,15 @@ private slots:
     void connectsAgainWhenTheUserTookTooLong()
     {
         serve({"secret"});
-        server_->setPatience(500);
         Client client(target());
         QTRY_COMPARE(client.questions().size(), 1); // Whether to trust it.
+        server_->giveUpOnLogins();
         QTRY_COMPARE(server_->connections(), 0);
         client.reply(yes);
         QTRY_COMPARE(client.questions().size(), 2);
+        server_->giveUpOnLogins();
         QTRY_COMPARE(server_->connections(), 0);
         client.reply(QStringList(u"secret"_s));
-        server_->setPatience(0);
         QTRY_COMPARE(client.questions().size(), 3); // Nobody here remembers it.
         client.reply(QStringList(u"secret"_s));
         QTRY_VERIFY2(client.output().contains("size"), client.output());
