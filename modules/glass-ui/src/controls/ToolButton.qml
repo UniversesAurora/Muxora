@@ -53,9 +53,7 @@ T.ToolButton {
         }
         Rectangle {
             y: (parent.height - height) / 2
-            visible: control.separated && !beside
-            readonly property T.ToolButton held: control.group?.heldButton ?? null
-            readonly property bool beside: held !== null && (held === control || held.x + held.width === control.x)
+            visible: control.separated
             width: 1
             height: 20 * GlassTheme.unit
             color: GlassTheme.ink(GlassTheme.dark ? 0.27 : 0.2)
