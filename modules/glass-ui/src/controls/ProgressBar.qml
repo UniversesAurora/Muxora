@@ -22,6 +22,7 @@ T.ProgressBar {
         moving.to = position
         moving.start()
     }
+    onVisibleChanged: if (!visible) moving.complete()
     NumberAnimation {
         id: moving
         target: control
