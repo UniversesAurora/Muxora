@@ -27,6 +27,7 @@ public:
     bool remove(const FilePath& path, bool directory, FileError* error) override;
     bool setPermissions(const FilePath& path, quint32 permissions, FileError* error) override;
     bool setModified(const FilePath& path, qint64 seconds, FileError* error) override;
+    std::optional<QByteArray> checksum(const FilePath& file, Checksum algorithm, const std::stop_token& stop, FileError* error) override;
     std::optional<quint64> freeSpace(const FilePath& directory, FileError* error) override;
     bool trash(const FilePath& path, FileError* error) override;
 };

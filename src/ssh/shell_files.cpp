@@ -1,8 +1,11 @@
 #include "shell_files.hpp"
 
 #include <QDateTime>
+#include <QRegularExpression>
 #include <QTimeZone>
 #include <algorithm>
+
+using namespace Qt::StringLiterals;
 
 namespace muxora {
 namespace {
@@ -64,40 +67,32 @@ public:
             || failed(error);
     }
 
-    int receive(std::span<char> bytes, FileError* error)
+    // For longer than a network gets when a command works without a word.
+    int receive(std::span<char> bytes, FileError* error, const std::stop_token& stop = {}, bool works = false)
     {
-        const FileSession::Turn turn(*state_);
-        if (!state_->ready()) {
-            failed(error);
-            return -1;
+        for (;;) {
+            const FileSession::Turn turn(*state_);
+            if (!state_->ready()) {
+                failed(error);
+                return -1;
+            }
+            const int n = ssh_channel_read_timeout(channel_, bytes.data(), uint32_t(std::min<size_t>(bytes.size(), block)),
+                                                   0, works ? 200 : int(FileSession::waitSeconds * 1000));
+            if (n > 0)
+                return n;
+            if (works && !ssh_channel_is_eof(channel_) && !ssh_channel_is_closed(channel_) && ssh_is_connected(state_->connection->session())) {
+                if (!stop.stop_requested())
+                    continue;
+                *error = {};
+                return -1;
+            }
+            uint32_t status = 0;
+            if (n < 0 || ssh_channel_get_exit_state(channel_, &status, nullptr, nullptr) != SSH_OK) {
+                failed(error);
+                return -1;
+            }
+            return exitStatus(status, error);
         }
-        const int n = ssh_channel_read_timeout(channel_, bytes.data(), uint32_t(std::min<size_t>(bytes.size(), block)),
-                                               0, int(FileSession::waitSeconds * 1000));
-        if (n > 0)
-            return n;
-        uint32_t status = 0;
-        if (n || ssh_channel_get_exit_state(channel_, &status, nullptr, nullptr) != SSH_OK) {
-            failed(error);
-            return -1;
-        }
-        if (!status)
-            return 0;
-        const QByteArray reason = message_.trimmed();
-        const QByteArray lower = reason.toLower();
-        if (status == 73 || lower.endsWith("file exists") || lower.endsWith("cannot overwrite existing file"))
-            *error = FileSession::exists();
-        else if (status == 127 || lower.contains("invalid option") || lower.startsWith("usage:") || lower.endsWith("not supported"))
-            *error = FileSession::unsupported();
-        else if (lower.endsWith("no such file or directory") || lower.endsWith("nonexistent directory"))
-            *error = {Error::NotFound, QCoreApplication::translate("Muxora", "It does not exist.")};
-        else if (status == 77 || lower.endsWith("permission denied") || lower.endsWith("operation not permitted")
-                 || lower.endsWith("read-only file system"))
-            *error = {Error::Denied, QCoreApplication::translate("Muxora", "The server does not permit it.")};
-        else
-            *error = {lower.endsWith("no space left on device") ? Error::Full : Error::Other,
-                      reason.isEmpty() ? QCoreApplication::translate("Muxora", "The command failed (exit code %1).").arg(status)
-                                       : QString::fromUtf8(reason)};
-        return -1;
     }
 
     bool run(const QByteArray& script, FileError* error, QByteArray* output = nullptr)
@@ -135,6 +130,28 @@ public:
     }
 
 protected:
+    int exitStatus(uint32_t status, FileError* error)
+    {
+        if (!status)
+            return 0;
+        const QByteArray reason = message_.trimmed();
+        const QByteArray lower = reason.toLower();
+        if (status == 73 || lower.endsWith("file exists") || lower.endsWith("cannot overwrite existing file"))
+            *error = FileSession::exists();
+        else if (status == 127 || lower.contains("invalid option") || lower.startsWith("usage:") || lower.endsWith("not supported"))
+            *error = FileSession::unsupported();
+        else if (lower.endsWith("no such file or directory") || lower.endsWith("nonexistent directory"))
+            *error = {Error::NotFound, QCoreApplication::translate("Muxora", "It does not exist.")};
+        else if (status == 77 || lower.endsWith("permission denied") || lower.endsWith("operation not permitted")
+                 || lower.endsWith("read-only file system"))
+            *error = {Error::Denied, QCoreApplication::translate("Muxora", "The server does not permit it.")};
+        else
+            *error = {lower.endsWith("no space left on device") ? Error::Full : Error::Other,
+                      reason.isEmpty() ? QCoreApplication::translate("Muxora", "The command failed (exit code %1).").arg(status)
+                                       : QString::fromUtf8(reason)};
+        return -1;
+    }
+
     bool failed(FileError* error)
     {
         if (!state_->disconnected(error))
@@ -271,6 +288,7 @@ std::optional<FileInfo> entry(const QByteArray& record, FileError* error)
     const auto target = field();
     result.leadsToDirectory = result.kind == FileInfo::Kind::Link && target == "d";
     result.name = record.sliced(pos);
+    result.hidden = result.name.startsWith('.');
     if (target.isEmpty() || result.name.isEmpty() || result.name.contains('/'))
         return invalid();
     return result;
@@ -304,6 +322,48 @@ bool copyByCommand(const std::shared_ptr<FileSession>& session, const FilePath& 
             return false;
     }
     return true;
+}
+
+std::optional<QByteArray> checksumByCommand(const std::shared_ptr<FileSession>& session, const FilePath& file,
+                                            FileSystem::Checksum algorithm, const std::stop_token& stop, FileError* error)
+{
+    const QByteArray name = [algorithm] {
+        switch (algorithm) {
+        case QCryptographicHash::Md5: return "md5";
+        case QCryptographicHash::Sha1: return "sha1";
+        case QCryptographicHash::Sha256: return "sha256";
+        case QCryptographicHash::Sha512: return "sha512";
+        default: Q_UNREACHABLE();
+        }
+    }();
+    // Of Linux, of BSD and of macOS. The name of the file would change how they
+    // write the answer.
+    const QByteArray script = "p=" + quote(file) + "; [ ! -d \"$p\" ] || { echo Is a directory >&2; exit 1; }; exec <\"$p\" || exit\n"
+        "command -v " + name + "sum >/dev/null && exec " + name + "sum\n"
+        "command -v " + name + " >/dev/null && exec " + name + " -q\n"
+        "exec openssl dgst -" + name + " -r";
+    Command command(session);
+    // A server may run SFTP whatever it is asked for, which ends without input.
+    if (!command.start(script, error) || !command.endInput(error)) {
+        if (error->kind != Error::Lost)
+            *error = FileSession::unsupported();
+        return {};
+    }
+    QByteArray output;
+    char bytes[512];
+    while (const int n = command.receive(bytes, error, stop, true)) {
+        if (n < 0)
+            return {};
+        output.append(bytes, n);
+        if (output.size() > block)
+            break;
+    }
+    static const QRegularExpression answer(u"\\A([0-9A-Fa-f]+)(\\s+\\*?(-|stdin))?\\s*\\z"_s);
+    const auto match = answer.match(QString::fromLatin1(output));
+    if (match.hasMatch() && match.capturedLength(1) == 2 * QCryptographicHash::hashLength(algorithm))
+        return match.captured(1).toLatin1().toLower();
+    *error = FileSession::unsupported();
+    return {};
 }
 
 std::shared_ptr<ShellFiles> ShellFiles::open(std::shared_ptr<SshConnection> connection, FileError* error)
@@ -479,6 +539,11 @@ bool ShellFiles::remove(const FilePath& path, bool directory, FileError* error)
 bool ShellFiles::setPermissions(const FilePath& path, quint32 permissions, FileError* error)
 {
     return Command(state_).run("chmod " + QByteArray::number(permissions, 8) + ' ' + quote(path), error);
+}
+
+bool ShellFiles::setOwner(const FilePath& path, const QString& user, const QString& group, FileError* error)
+{
+    return Command(state_).run("chown -- " + word((group.isEmpty() ? user : user + u':' + group).toUtf8()) + ' ' + quote(path), error);
 }
 
 bool ShellFiles::setModified(const FilePath& path, qint64 seconds, FileError* error)

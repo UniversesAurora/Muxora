@@ -34,6 +34,7 @@ FileInfo info(const sftp_attributes_struct& from)
 {
     FileInfo result;
     result.name = from.name;
+    result.hidden = result.name.startsWith('.');
     switch (from.type) {
     case SSH_FILEXFER_TYPE_DIRECTORY: result.kind = FileInfo::Kind::Directory; break;
     case SSH_FILEXFER_TYPE_SYMLINK: result.kind = FileInfo::Kind::Link; break;
@@ -138,6 +139,7 @@ struct SftpFiles::Session : FileSession {
 
     sftp_session sftp = nullptr;
     int reads = 0; // Under way, of all files.
+    bool commands = false; // Commands on the connection see the same files.
     std::atomic<bool> copies = true; // By a command, as far as it is known.
 };
 
@@ -363,7 +365,7 @@ std::shared_ptr<SftpFiles> SftpFiles::open(std::shared_ptr<SshConnection> connec
                   QCoreApplication::translate("Muxora", "The server does not give access to files: %1").arg(session->connection->lastError())};
         return nullptr;
     }
-    session->copies = command.isEmpty(); // Or else as another user.
+    session->copies = session->commands = command.isEmpty(); // Or else as another user.
     return std::shared_ptr<SftpFiles>(new SftpFiles(session));
 }
 
@@ -572,6 +574,36 @@ bool SftpFiles::setModified(const FilePath& path, qint64 seconds, FileError* err
     times.flags = SSH_FILEXFER_ATTR_ACMODTIME;
     times.atime = times.mtime = quint32(seconds);
     return session_->ask([&] { return sftp_setstat(session_->sftp, path.bytes.constData(), &times); }, error);
+}
+
+bool SftpFiles::setOwner(const FilePath& path, const QString& user, const QString& group, FileError* error)
+{
+    // Both go together, and only as numbers.
+    const auto current = stat(path, true, error);
+    if (!current)
+        return false;
+    bool known = true;
+    const auto id = [&](const QString& text, std::optional<quint32> before) {
+        bool number = before.has_value();
+        const quint32 value = text.isEmpty() ? before.value_or(0) : text.toUInt(&number);
+        known = known && number;
+        return value;
+    };
+    const uid_t uid = id(user, current->user);
+    const gid_t gid = id(group, current->group);
+    if (!known) {
+        *error = {FileError::Kind::Unsupported, QCoreApplication::translate("Muxora", "SFTP needs a numeric user or group ID.")};
+        return false;
+    }
+    return session_->ask([&] { return sftp_chown(session_->sftp, path.bytes.constData(), uid, gid); }, error);
+}
+
+std::optional<QByteArray> SftpFiles::checksum(const FilePath& file, Checksum algorithm, const std::stop_token& stop, FileError* error)
+{
+    if (session_->commands)
+        return checksumByCommand(session_, file, algorithm, stop, error);
+    *error = Session::unsupported();
+    return {};
 }
 
 std::optional<quint64> SftpFiles::freeSpace(const FilePath& directory, FileError* error)

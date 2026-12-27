@@ -120,7 +120,9 @@ public:
     bool rename(const FilePath& from, const FilePath& to, bool replace, FileError* error) override;
     bool remove(const FilePath& path, bool directory, FileError* error) override;
     bool setPermissions(const FilePath& path, quint32 permissions, FileError* error) override;
+    bool setOwner(const FilePath& path, const QString& user, const QString& group, FileError* error) override;
     bool setModified(const FilePath& path, qint64 seconds, FileError* error) override;
+    std::optional<QByteArray> checksum(const FilePath& file, Checksum algorithm, const std::stop_token& stop, FileError* error) override;
     void keepAttributes(const FilePath& path, std::optional<quint32> permissions, std::optional<qint64> modified) override;
     std::optional<quint64> freeSpace(const FilePath& directory, FileError* error) override;
 

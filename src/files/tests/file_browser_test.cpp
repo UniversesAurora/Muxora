@@ -13,6 +13,10 @@
 #include <atomic>
 #include <mutex>
 
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
+
 using namespace muxora;
 using namespace Qt::StringLiterals;
 
@@ -110,9 +114,11 @@ FileInfo makeFile(QByteArray name, quint64 size = 0, std::optional<qint64> modif
                   std::optional<quint32> permissions = {}, QString userName = {}, std::optional<quint32> user = {},
                   QString groupName = {}, std::optional<quint32> group = {})
 {
+    const bool hidden = name.startsWith('.');
     return FileInfo{
         .name = std::move(name),
         .kind = FileInfo::Kind::File,
+        .hidden = hidden,
         .size = size,
         .modified = modified,
         .permissions = permissions,
@@ -151,6 +157,9 @@ private slots:
         put(u"File9"_s, 3);
         put(u"b"_s, 2);
         put(u".hidden"_s, 4);
+#ifdef Q_OS_WIN
+        QVERIFY(SetFileAttributesW(reinterpret_cast<const wchar_t*>(directory.filePath(u".hidden"_s).utf16()), FILE_ATTRIBUTE_HIDDEN));
+#endif
     }
 
     void showsFoldersFirstThenByWhatIsAsked()

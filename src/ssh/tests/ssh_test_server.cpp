@@ -24,6 +24,7 @@
 #include <libssh/sftp.h>
 #include <list>
 #include <memory>
+#include <utility>
 #include <winsock2.h>
 #include <ws2tcpip.h>
 
@@ -142,8 +143,11 @@ private:
     sftp_attributes_struct attributes(const FileInfo& info, const FilePath& file) const
     {
         sftp_attributes_struct attr{};
-        attr.flags = SSH_FILEXFER_ATTR_SIZE | SSH_FILEXFER_ATTR_PERMISSIONS | SSH_FILEXFER_ATTR_ACMODTIME;
+        attr.flags = SSH_FILEXFER_ATTR_SIZE | SSH_FILEXFER_ATTR_UIDGID | SSH_FILEXFER_ATTR_PERMISSIONS | SSH_FILEXFER_ATTR_ACMODTIME;
         attr.size = info.size;
+        const auto [uid, gid] = owners_.value(file.bytes, {1000u, 1000u});
+        attr.uid = uid;
+        attr.gid = gid;
         attr.atime = attr.mtime = uint32_t(info.modified.value_or(0));
         const bool directory = info.kind == FileInfo::Kind::Directory;
         attr.permissions = modes_.value(file.bytes, directory ? 0755 : 0644);
@@ -281,6 +285,8 @@ private:
                 ok = files_.setModified(file, attr->mtime, &error);
             if (ok && (attr->flags & SSH_FILEXFER_ATTR_PERMISSIONS))
                 modes_[file.bytes] = attr->permissions & 07777;
+            if (ok && (attr->flags & SSH_FILEXFER_ATTR_UIDGID))
+                owners_[file.bytes] = {attr->uid, attr->gid};
             done(ok);
             break;
         }
@@ -312,6 +318,7 @@ private:
         case SSH_FXP_REMOVE:
             if (files_.remove(file, msg->type == SSH_FXP_RMDIR, &error)) {
                 modes_.remove(file.bytes);
+                owners_.remove(file.bytes);
                 status(SSH_FX_OK);
             } else {
                 done(false);
@@ -332,6 +339,9 @@ private:
                 modes_.remove(to.bytes);
                 if (modes_.contains(file.bytes))
                     modes_[to.bytes] = modes_.take(file.bytes);
+                owners_.remove(to.bytes);
+                if (owners_.contains(file.bytes))
+                    owners_[to.bytes] = owners_.take(file.bytes);
                 status(SSH_FX_OK);
             } else {
                 done(false);
@@ -352,6 +362,7 @@ private:
     LocalFiles files_;
     std::list<Handle> handles_;
     QHash<QByteArray, quint32> modes_;
+    QHash<QByteArray, std::pair<quint32, quint32>> owners_;
 };
 
 } // namespace

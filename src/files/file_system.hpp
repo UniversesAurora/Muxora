@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QCryptographicHash>
 #include <QByteArray>
 #include <QList>
 #include <QString>
@@ -7,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <stop_token>
 
 namespace muxora {
 
@@ -34,6 +36,7 @@ struct FileInfo {
     QByteArray name;
     Kind kind = Kind::File;
     bool leadsToDirectory = false; // A link that does. Known after stat(), not in a list.
+    bool hidden = false; // Told by lists only: as Windows marks files, and elsewhere by the "." of the name.
     quint64 size = 0;
     std::optional<qint64> modified; // Seconds since 1970, UTC.
     std::optional<quint32> permissions; // As chmod has them. None on Windows.
@@ -79,6 +82,7 @@ public:
 class FileSystem {
 public:
     enum class Open { New, Replace, Continue }; // New: must not exist. Continue: must exist; from a place on.
+    using Checksum = QCryptographicHash::Algorithm; // Of Md5, Sha1, Sha256 and Sha512.
 
     virtual ~FileSystem() = default;
 
@@ -120,7 +124,19 @@ public:
         return false;
     }
     virtual bool setPermissions(const FilePath& path, quint32 permissions, FileError* error) = 0;
+    // By name or number; what is empty stays.
+    virtual bool setOwner(const FilePath&, const QString&, const QString&, FileError* error)
+    {
+        *error = {FileError::Kind::Unsupported, {}};
+        return false;
+    }
     virtual bool setModified(const FilePath& path, qint64 seconds, FileError* error) = 0;
+    // In hexadecimal digits. Never by reading a file of a server from here.
+    virtual std::optional<QByteArray> checksum(const FilePath&, Checksum, const std::stop_token&, FileError* error)
+    {
+        *error = {FileError::Kind::Unsupported, {}};
+        return {};
+    }
     // Both, as far as it may be done.
     virtual void keepAttributes(const FilePath& path, std::optional<quint32> permissions, std::optional<qint64> modified)
     {

@@ -1,6 +1,6 @@
 #include "file_operations.hpp"
 
-#include <algorithm>
+#include "file_search.hpp"
 
 namespace muxora {
 namespace {
@@ -32,40 +32,80 @@ bool removeThis(FileSystem& files, const FilePath& path, bool directory, const s
     return files.remove(path, directory, error) || error->kind == FileError::Kind::NotFound;
 }
 
-bool changeThis(FileSystem& files, const FilePath& path, const FileInfo& info, const PermissionChange& change,
-                const std::stop_token& stop, FileError* error)
+// `error` is the first one.
+void changeThis(FileSystem& files, const FilePath& path, const FileInfo& info, const PermissionChange& change,
+                const std::stop_token& stop, std::optional<FileError>& error)
 {
     if (info.kind == FileInfo::Kind::Link)
-        return true; // It has none of its own.
+        return; // It has none of its own.
     const bool directory = info.kind == FileInfo::Kind::Directory;
+    FileError problem;
+    const auto goesOn = [&](bool done) {
+        if (!done && !error)
+            error = problem;
+        return !stop.stop_requested() && (done || problem.kind != FileError::Kind::Lost);
+    };
+    // First, as another owner takes away the bits for running as the owner.
+    if ((!change.user.isEmpty() || !change.group.isEmpty()) && !goesOn(files.setOwner(path, change.user, change.group, &problem)))
+        return;
     quint32 wanted = (info.permissions.value_or(0) & ~change.clear) | change.set;
     if (directory && change.entersFolders)
         wanted |= (wanted & 0444) >> 2;
-    if (!files.setPermissions(path, wanted, error))
-        return false;
+    if ((change.set || change.clear || change.entersFolders) && !goesOn(files.setPermissions(path, wanted, &problem)))
+        return;
     if (!directory || !change.below)
-        return true;
-    const auto below = contents(files, path, stop, error);
-    if (!below)
-        return false;
-    return std::ranges::all_of(*below, [&](const FileInfo& child) {
-        return !stop.stop_requested() && changeThis(files, path.child(child.name), child, change, stop, error);
-    });
+        return;
+    const auto below = contents(files, path, stop, &problem);
+    if (!goesOn(below.has_value()) || !below)
+        return;
+    for (const FileInfo& child : *below) {
+        changeThis(files, path.child(child.name), child, change, stop, error);
+        if (stop.stop_requested() || (error && error->kind == FileError::Kind::Lost))
+            return;
+    }
 }
 
 } // namespace
 
 bool removeTree(FileSystem& files, const FilePath& path, const std::stop_token& stop, FileError* error)
 {
+    Q_ASSERT(error);
     const std::optional<FileInfo> info = files.stat(path, false, error);
     return info ? removeThis(files, path, info->kind == FileInfo::Kind::Directory, stop, error) : error->kind == FileError::Kind::NotFound;
 }
 
-bool changePermissions(FileSystem& files, const FilePath& path, const PermissionChange& change, const std::stop_token& stop,
-                       FileError* error)
+std::optional<TreeSize> sizeOfTree(FileSystem& files, const FilePath& path, const std::stop_token& stop,
+                                   const std::function<void(const TreeSize&)>& progress, FileError* error)
 {
-    const std::optional<FileInfo> info = files.stat(path, false, error);
-    return info && changeThis(files, path, *info, change, stop, error);
+    TreeSize size;
+    const auto add = [&](const FileInfo& info) {
+        if (info.kind == FileInfo::Kind::File)
+            size.bytes += info.size;
+        ++(info.kind == FileInfo::Kind::Directory ? size.folders : size.files);
+    };
+    const auto info = files.stat(path, false, error);
+    if (!info)
+        return {};
+    add(*info);
+    if (info->kind != FileInfo::Kind::Directory)
+        return size;
+    const auto skipped = searchFiles(files, path, [&](const QByteArray&, const FileInfo& found) { add(found); }, [&] { progress(size); }, stop, error);
+    if (!skipped)
+        return {};
+    size.skipped = *skipped;
+    return size;
+}
+
+bool changePermissions(FileSystem& files, const FilePath& path, const PermissionChange& change, const std::stop_token& stop, FileError* error)
+{
+    const auto info = files.stat(path, true, error);
+    if (!info)
+        return false;
+    std::optional<FileError> problem;
+    changeThis(files, path, *info, change, stop, problem);
+    if (problem)
+        *error = *problem;
+    return !problem && !stop.stop_requested();
 }
 
 } // namespace muxora

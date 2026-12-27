@@ -4138,6 +4138,10 @@ They are kept in %2</translation>
         <translation>Nothing was sent: no terminal there can receive it now</translation>
     </message>
     <message>
+        <source>SFTP needs a numeric user or group ID.</source>
+        <translation>SFTP needs a numeric user or group ID.</translation>
+    </message>
+    <message>
         <source>There can be only one “|”, before what is left out.</source>
         <translation>There can be only one “|”, before what is left out.</translation>
     </message>

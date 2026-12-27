@@ -4131,6 +4131,10 @@ They are kept in %2</source>
         <translation>没有发送：那里现在没有能接收的终端</translation>
     </message>
     <message>
+        <source>SFTP needs a numeric user or group ID.</source>
+        <translation>SFTP 只认数字形式的用户和组 ID。</translation>
+    </message>
+    <message>
         <source>There can be only one “|”, before what is left out.</source>
         <translation>只能有一个“|”，后面是要排除的。</translation>
     </message>

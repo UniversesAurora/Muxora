@@ -1,11 +1,12 @@
 # Files of this computer and of servers, and the way between them.
 add_library(MuxoraFiles STATIC
     directory_compare.cpp directory_compare.hpp
-    folder_sync.cpp folder_sync.hpp file_browser.cpp file_browser.hpp file_copy.cpp file_copy.hpp file_masks.cpp file_masks.hpp file_operations.cpp file_operations.hpp file_place.hpp
+    folder_sync.cpp folder_sync.hpp file_browser.cpp file_browser.hpp file_copy.cpp file_copy.hpp file_masks.cpp file_masks.hpp file_operations.cpp file_operations.hpp file_place.hpp file_search.cpp file_search.hpp
     file_system.cpp file_system.hpp local_files.cpp local_files.hpp offered_files.hpp
     remote_edits.cpp remote_edits.hpp speed_limit.hpp transfer_queue.cpp transfer_queue.hpp watched_tree.hpp)
 if(WIN32)
-    target_sources(MuxoraFiles PRIVATE ../platform/windows/offered_files.cpp ../platform/windows/offered_files.hpp
+    target_sources(MuxoraFiles PRIVATE ../platform/windows/file_attributes.cpp ../platform/windows/file_attributes.hpp
+        ../platform/windows/offered_files.cpp ../platform/windows/offered_files.hpp
         ../platform/windows/watched_tree.cpp)
     target_link_libraries(MuxoraFiles PRIVATE ole32 runtimeobject shell32 uuid)
 endif()

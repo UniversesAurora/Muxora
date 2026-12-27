@@ -174,7 +174,7 @@ void FileBrowser::findBeside(int levels)
             for (const FileInfo& info : all) {
                 const FilePath path = self.parent().child(info.name);
                 if (path != self) {
-                    if ((!hidden && info.name.startsWith('.')) || stop.stop_requested())
+                    if ((!hidden && info.hidden) || stop.stop_requested())
                         continue;
                     FileError none;
                     const auto target = info.kind == FileInfo::Kind::Link ? files->stat(path, true, &none) : info;
@@ -472,7 +472,7 @@ void FileBrowser::arrange()
     const QDateTime now = QDateTime::currentDateTime();
     for (size_t i = 0; i < entries_.size(); ++i) {
         const auto& [info, name, key] = entries_[i];
-        if (!showsHidden_ && info.name.startsWith('.')) {
+        if (!showsHidden_ && info.hidden) {
             ++hiddenCount_;
             continue;
         }

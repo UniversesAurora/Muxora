@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <barrier>
 #include <thread>
+#include <utility>
 
 using namespace muxora;
 using namespace Qt::StringLiterals;
@@ -271,7 +272,9 @@ private slots:
     void attributes()
     {
         const auto file = root_.child("data");
+        const auto dot = root_.child(".hidden");
         QVERIFY(put(file, "abc"));
+        QVERIFY(put(dot, "h"));
         for (const auto& path : {file, root_}) {
             constexpr qint64 time = 1'600'000'000;
             QVERIFY2(files_->setModified(path, time, &error_), qPrintable(error_.text));
@@ -279,14 +282,27 @@ private slots:
             QVERIFY(info);
             QCOMPARE(info->modified.value_or(-1), time);
         }
-#ifdef Q_OS_WIN
         QFETCH(bool, shell);
+        if (server_) {
+            QByteArrayList hidden;
+            QVERIFY(files_->list(root_, [&](const QList<FileInfo>& entries) {
+                for (const FileInfo& entry : entries) {
+                    if (entry.hidden)
+                        hidden << entry.name;
+                }
+                return true;
+            }, &error_));
+            QCOMPARE(hidden, QByteArrayList{".hidden"});
+        }
+#ifdef Q_OS_WIN
         if (shell)
             return; // Git for Windows synthesizes Unix modes.
         if (!server_) {
             const auto info = files_->stat(file, false, &error_);
             QVERIFY(info && !info->permissions);
             QVERIFY(!files_->setPermissions(file, 0600, &error_));
+            QCOMPARE(error_.kind, Error::Unsupported);
+            QVERIFY(!files_->setOwner(file, u"1000"_s, u"1000"_s, &error_));
             QCOMPARE(error_.kind, Error::Unsupported);
             return;
         }
@@ -295,6 +311,66 @@ private slots:
         const auto info = files_->stat(file, false, &error_);
         QVERIFY(info);
         QCOMPARE(info->permissions.value_or(0), 0600u);
+        if (server_ && !shell) {
+            QVERIFY2(files_->setOwner(file, u"1234"_s, u"5678"_s, &error_), qPrintable(error_.text));
+            auto owned = files_->stat(file, false, &error_);
+            QVERIFY(owned);
+            QCOMPARE(owned->user.value_or(0), 1234u);
+            QCOMPARE(owned->group.value_or(0), 5678u);
+
+            QVERIFY2(files_->setOwner(file, u"2000"_s, {}, &error_), qPrintable(error_.text));
+            owned = files_->stat(file, false, &error_);
+            QVERIFY(owned);
+            QCOMPARE(owned->user.value_or(0), 2000u);
+            QCOMPARE(owned->group.value_or(0), 5678u);
+
+            QVERIFY2(files_->setOwner(file, {}, u"3000"_s, &error_), qPrintable(error_.text));
+            owned = files_->stat(file, false, &error_);
+            QVERIFY(owned);
+            QCOMPARE(owned->user.value_or(0), 2000u);
+            QCOMPARE(owned->group.value_or(0), 3000u);
+
+            QVERIFY(!files_->setOwner(file, u"alice"_s, {}, &error_));
+            QCOMPARE(error_.kind, Error::Unsupported);
+        }
+    }
+
+    void checksums_data() { listsNames_data(); }
+    void checksums()
+    {
+        const auto file = root_.child("data");
+        const auto empty = root_.child("empty");
+        const auto folder = root_.child("folder");
+        QVERIFY(put(file, "a\r\nb"));
+        QVERIFY(put(empty, {}));
+        QVERIFY(files_->makeDirectory(folder, &error_));
+
+        QFETCH(bool, shell);
+        if (server_ && !shell) {
+            // SFTP without exec must report Unsupported rather than downloading.
+            QVERIFY(!files_->checksum(file, QCryptographicHash::Sha256, {}, &error_));
+            QCOMPARE(error_.kind, Error::Unsupported);
+            return;
+        }
+        const std::pair<FileSystem::Checksum, QByteArray> crlf[] = {
+            {QCryptographicHash::Md5, "65d5f03c46e62e3f2babbe712d2ce464"_ba},
+            {QCryptographicHash::Sha1, "ec6cb5b8c69f8b476a380c9b6e38e18c2733ae7b"_ba},
+            {QCryptographicHash::Sha256, "18745f36a05e29072709042d6062ce54f1b08ff36c27ba80c39f81fb010c8ce2"_ba},
+            {QCryptographicHash::Sha512, "28812982bf1a0b46a2900c05b800808c3268b41e90b06fba3ad4711aa12e30be"
+                               "4e040e35f918ceb5ecd4cc6b8bf9d5955d47d2904ae59753f319455805bb346d"_ba},
+        };
+        for (const auto& [algorithm, expected] : crlf) {
+            const auto digest = files_->checksum(file, algorithm, {}, &error_);
+            QVERIFY2(digest, qPrintable(error_.text));
+            QCOMPARE(*digest, expected);
+        }
+        const auto emptySha256 = files_->checksum(empty, QCryptographicHash::Sha256, {}, &error_);
+        QVERIFY2(emptySha256, qPrintable(error_.text));
+        QCOMPARE(*emptySha256, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"_ba);
+
+        QVERIFY(!files_->checksum(folder, QCryptographicHash::Sha256, {}, &error_));
+        QVERIFY(!files_->checksum(root_.child("missing"), QCryptographicHash::Sha256, {}, &error_));
+        QCOMPARE(error_.kind, Error::NotFound);
     }
 
     void links_data() { listsNames_data(); }

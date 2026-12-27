@@ -1,5 +1,6 @@
 #include "local_files.hpp"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -7,6 +8,9 @@
 #include <QStorageInfo>
 #include <chrono>
 #include <filesystem>
+#ifdef Q_OS_WIN
+#include "platform/windows/file_attributes.hpp"
+#endif
 
 namespace muxora {
 namespace {
@@ -107,6 +111,7 @@ FileInfo describe(const fs::directory_entry& entry, bool follow, std::error_code
     info.group = owned.groupId();
     info.userName = owned.owner();
     info.groupName = owned.group();
+    info.hidden = owned.isHidden();
 #endif
     return info;
 }
@@ -243,10 +248,16 @@ bool LocalFiles::list(const FilePath& directory, const std::function<bool(QList<
         return true;
     }
     // QDirListing does not tell an error from the end.
+#ifdef Q_OS_WIN
+    const auto hidden = windows::hiddenNames(disk(directory));
+#endif
     std::error_code code;
     for (fs::directory_iterator it(disk(directory), code); !code && it != fs::directory_iterator(); it.increment(code)) {
         std::error_code unknown; // Its name is still worth showing.
         batch.append(describe(*it, false, unknown));
+#ifdef Q_OS_WIN
+        batch.last().hidden = hidden.contains(it->path().filename().native());
+#endif
         if (batch.size() == 512 && !take(std::exchange(batch, {})))
             return true;
     }
@@ -377,6 +388,28 @@ bool LocalFiles::setModified(const FilePath& file, qint64 seconds, FileError* er
     std::error_code code;
     fs::last_write_time(disk(file), clock_cast<file_clock>(sys_seconds{std::chrono::seconds(seconds)}), code);
     return result(code, error);
+}
+
+std::optional<QByteArray> LocalFiles::checksum(const FilePath& file, Checksum algorithm, const std::stop_token& stop, FileError* error)
+{
+    QFile input(native(file));
+    if (!input.open(QIODevice::ReadOnly)) {
+        failed(input, error);
+        return {};
+    }
+    QCryptographicHash hash(algorithm);
+    QByteArray part(256 * 1024, Qt::Uninitialized);
+    while (!stop.stop_requested()) {
+        const qint64 count = input.read(part.data(), part.size());
+        if (count < 0) {
+            failed(input, error);
+            return {};
+        }
+        if (count == 0)
+            return hash.result().toHex();
+        hash.addData(QByteArrayView(part).first(count));
+    }
+    return {};
 }
 
 QByteArray LocalFiles::nameKey(const QByteArray& name) const
