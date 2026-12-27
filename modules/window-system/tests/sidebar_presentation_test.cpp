@@ -2,7 +2,6 @@
 #include <window_system/window_manager.hpp>
 #include <window_system/quick_workspace.hpp>
 #include "quick/dock_surface_item.hpp"
-#include "quick/button_item.hpp"
 #include "quick/peek_item.hpp"
 #include "commands/menu_definition.hpp"
 #include "commands/menu_description.hpp"
@@ -42,7 +41,7 @@ private slots:
     void hidingKeepsPinnedContentAndCentralTabs_data();
     void hidingKeepsPinnedContentAndCentralTabs();
     void hiddenSidebarsStayHiddenAfterRestoring();
-    void hiddenRailsDoNotOccupySpaceWhenExplicitlyOpeningATab();
+    void tabOfAHiddenSidebarOpensByCommand();
 };
 
 void SidebarPresentationTest::hidingKeepsPinnedContentAndCentralTabs_data()
@@ -52,7 +51,7 @@ void SidebarPresentationTest::hidingKeepsPinnedContentAndCentralTabs_data()
     QTest::newRow("floating-bottom") << int(Edge::Bottom) << true;
 }
 // Hiding the sidebars of one window closes its open panel and keeps its
-// pinned content and central tab bars; new rails follow the setting.
+// pinned content and central tab bars; new bars follow the setting.
 void SidebarPresentationTest::hidingKeepsPinnedContentAndCentralTabs()
 {
     QFETCH(int, edge); QFETCH(bool, floating);
@@ -82,7 +81,7 @@ void SidebarPresentationTest::hidingKeepsPinnedContentAndCentralTabs()
     QTRY_VERIFY(!surface->peek());
     QCOMPARE(surface->tabBarRects().size(), 2);
     QVERIFY(pinnedContent && pinnedContent->isVisible());
-    QVERIFY(hiddenContent); QVERIFY(!hiddenContent->isVisible() || hiddenContent->window() != window);
+    QVERIFY(hiddenContent); QTRY_VERIFY(!hiddenContent->isVisible() || hiddenContent->window() != window);
     QCOMPARE(manager.model().toJson(), model); QVERIFY(!changes.isEmpty());
     const auto* command = manager.commands().find("window.sideBars.toggle"); QVERIFY(command);
     QCOMPARE(command->shortcut, QKeySequence("Ctrl+Alt+B")); QVERIFY(command->enabled(manager.context(id)));
@@ -90,7 +89,7 @@ void SidebarPresentationTest::hidingKeepsPinnedContentAndCentralTabs()
     const auto entry = menuEntry(describeApplicationMenu(floating ? CommandMenuSurface::FloatingApplication
         : CommandMenuSurface::Application, &manager, id), "window.sideBars.toggle");
     QVERIFY(entry); QVERIFY(entry->action.checkable); QCOMPARE(entry->action.checked, std::optional<bool>(false));
-    // Rebuild while hidden: new rails follow the setting, pinned content
+    // Rebuild while hidden: new bars follow the setting, pinned content
     // stays, and the tab bars' setting is separate.
     const auto extra = manager.addTab(id, {"extra", "label", {}});
     QVERIFY(manager.moveTabToEdge(extra, Edge(edge)));
@@ -108,7 +107,7 @@ void SidebarPresentationTest::hidingKeepsPinnedContentAndCentralTabs()
     if (floating) QVERIFY(manager.sideBarsVisible(root));
 }
 
-// A layout saved with hidden sidebars restores without rails; they come back
+// A layout saved with hidden sidebars restores without their bars; they come back
 // once the sidebars show again.
 void SidebarPresentationTest::hiddenSidebarsStayHiddenAfterRestoring()
 {
@@ -128,9 +127,9 @@ void SidebarPresentationTest::hiddenSidebarsStayHiddenAfterRestoring()
     QTRY_COMPARE(surface->edgeBarRects().size(), 1);
 }
 
-// With the sidebars hidden, a sidebar tab opened by command shows its panel
-// from the surface's own edge: no space is kept for the hidden rail.
-void SidebarPresentationTest::hiddenRailsDoNotOccupySpaceWhenExplicitlyOpeningATab()
+// With the sidebars hidden, a tab put away still opens in its panel by a
+// command, and their bar stays hidden.
+void SidebarPresentationTest::tabOfAHiddenSidebarOpensByCommand()
 {
     WindowManager manager;
     QuickWorkspace workspace(manager);
@@ -142,8 +141,8 @@ void SidebarPresentationTest::hiddenRailsDoNotOccupySpaceWhenExplicitlyOpeningAT
     QVERIFY(QTest::qWaitForWindowExposed(workspace.window(id)));
     auto* surface = surfaceOf(workspace, id); QVERIFY(surface);
     QVERIFY(manager.setSideBarsVisible(id, false)); QVERIFY(manager.activateTab(tab));
-    QTRY_VERIFY(surface->peek() && surface->peek()->isVisible());
-    QCOMPARE(qRound(surface->peek()->mapToItem(surface, QPointF()).x()), 0);
+    QTRY_COMPARE(surface->peekTab(), tab);
+    QTRY_VERIFY(workspace.content(manager.model().tab(tab)->activePane)->isVisible());
     QVERIFY(surface->edgeBarRects().isEmpty());
 }
 WINDOW_SYSTEM_TEST_MAIN(SidebarPresentationTest, "sidebar-presentation", Gui)

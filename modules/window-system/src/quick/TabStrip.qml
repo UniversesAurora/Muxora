@@ -116,7 +116,7 @@ Item {
         onWheelLeft: turn => root.wheel(turn)
         onCurrentChanged: if (root.lies && !dragging) root.open = false
     }
-    TabAnswers { group: root.group; bar: bar }
+    TabAnswers { owner: root.group; bar: bar }
 
     GlassBackdrop {
         id: below
@@ -203,7 +203,9 @@ Item {
     Shortcut { sequence: "Escape"; enabled: root.open && root.lies && !bar.dragging; onActivated: root.open = false }
     // A press anywhere else closes them too, and still does what it does.
     MouseArea {
-        parent: root.Window.contentItem
+        // It stays there while the bar leaves the window, as in WindowContents.
+        readonly property Item place: root.Window.contentItem
+        onPlaceChanged: if (place) parent = place
         anchors.fill: parent
         z: 1000
         visible: root.open && root.lies

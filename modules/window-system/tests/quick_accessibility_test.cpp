@@ -6,8 +6,6 @@
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
 #include "quick/qml_scene_component.hpp"
-#include "quick/rail_button_item.hpp"
-#include "quick/rail_item.hpp"
 #include "quick_menu_test_support.hpp"
 #include "quick_tabs.hpp"
 #include "support/test_main.hpp"
@@ -96,46 +94,6 @@ private slots:
         const auto id = QAccessible::uniqueId(accessible);
         delete button;
         QVERIFY(!QAccessible::accessibleInterface(id));
-    }
-
-    void sidebarActionsAndKeyboardUseTheSameTarget()
-    {
-        QQuickWindow window;
-        window.resize(500, 300);
-        auto* rail = new quick::RailItem(Edge::Left, defaultTheme(), window.contentItem());
-        rail->setSize(QSizeF(40, 300));
-        QVector<quick::RailButtonItem*> buttons;
-        int clicked = 0;
-        for (int index = 0; index < 3; ++index) {
-            auto* button = new quick::RailButtonItem(defaultTheme(), QUuid::createUuid(), QStringLiteral("Full sidebar title %1").arg(index), true, 24, rail);
-            button->clicked = [button, &clicked] { ++clicked; button->setChecked(true); };
-            rail->addButton(button);
-            buttons.append(button);
-        }
-        window.show(); window.requestActivate();
-        QVERIFY(QTest::qWaitForWindowActive(&window));
-        auto* accessible = QAccessible::queryAccessibleInterface(buttons.first());
-        QVERIFY(accessible);
-        buttons.first()->setTitleClipping(true, 0);
-        QCOMPARE(accessible->text(QAccessible::Name), QStringLiteral("Full sidebar title 0"));
-        QVERIFY(accessible->state().checkable && !accessible->state().checked);
-        auto* actions = accessible->actionInterface();
-        QVERIFY(actions);
-        actions->doAction(QAccessibleActionInterface::pressAction());
-        QCOMPARE(clicked, 1);
-        QVERIFY(accessible->state().checked);
-        buttons.first()->forceActiveFocus();
-        QTest::keyClick(&window, Qt::Key_Space);
-        QCOMPARE(clicked, 2);
-        QTest::keyPress(&window, Qt::Key_Space);
-        QTest::keyClick(&window, Qt::Key_Escape);
-        QTest::keyRelease(&window, Qt::Key_Space);
-        QCOMPARE(clicked, 2);
-        buttons.at(1)->setEnabled(false);
-        QTest::keyClick(&window, Qt::Key_Down);
-        QTRY_VERIFY(buttons.at(2)->hasActiveFocus());
-        QTest::keyClick(&window, Qt::Key_Up);
-        QTRY_VERIFY(buttons.first()->hasActiveFocus());
     }
 
     void groupFocusMovesFromTabBarToContentAndTitlesFollowState()

@@ -8,8 +8,8 @@
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
 #include "quick/peek_item.hpp"
-#include "quick/rail_button_item.hpp"
-#include "quick/rail_item.hpp"
+#include "quick/edge_bar_item.hpp"
+#include "quick_tabs.hpp"
 #include "quick/tab_content_item.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
@@ -64,18 +64,6 @@ QQuickItem* tabBarOf(const quick::GroupItem* group)
 
 QRect globalArea(const QQuickItem* item) { return {item->mapToGlobal(QPointF()).toPoint(), item->size().toSize()}; }
 
-// The dock inside its shown rails, in global coordinates.
-QRect room(const quick::DockSurfaceItem* dock)
-{
-    auto available = globalArea(dock);
-    const auto rails = dock->edgeBarRects();
-    if (rails.contains(Edge::Left)) available.setLeft(rails.value(Edge::Left).right() + 1);
-    if (rails.contains(Edge::Right)) available.setRight(rails.value(Edge::Right).left() - 1);
-    if (rails.contains(Edge::Top)) available.setTop(rails.value(Edge::Top).bottom() + 1);
-    if (rails.contains(Edge::Bottom)) available.setBottom(rails.value(Edge::Bottom).top() - 1);
-    return available;
-}
-
 // `inner` lies inside `outer`, the same few pixels (the margin around group
 // cards) from each side.
 bool insetEqually(QRect inner, QRect outer)
@@ -108,12 +96,6 @@ struct Fixture {
     }
     PaneId pane(TabId tab) const { return manager->model().tab(tab)->activePane; }
     QQuickItem* content(TabId tab) const { return workspace->content(pane(tab)); }
-    quick::RailButtonItem* railButton(WindowId id, TabId tab) const
-    {
-        for (auto* button : view(id)->contentItem()->findChildren<quick::RailButtonItem*>())
-            if (button->tab() == tab && shown(button)) return button;
-        return nullptr;
-    }
 };
 
 void settle()
@@ -139,7 +121,7 @@ private slots:
         QTest::newRow("autohide") << int(GroupLocation::AutoHide) << int(Edge::Top);
     }
     // Group fullscreen shows the target group alone, central or from a
-    // sidebar, filling the room inside the rails; the rails stay, and hide
+    // sidebar, filling the dock; the bars at its sides stay, and hide
     // and return with the sidebars. Hiding tab bars keeps a sidebar
     // group's header. The content stays the same item, and back in normal
     // the other groups return with the layout unchanged.
@@ -157,8 +139,8 @@ private slots:
             QVERIFY(manager.moveTab(targetTab, manager.model().groupForTab(firstTab), Placement::Right));
         else
             QVERIFY(manager.moveTabToEdge(targetTab, Edge(edge), GroupLocation(location) == GroupLocation::Pinned));
-        const auto railTab = manager.addTab(id, {QStringLiteral("rail")});
-        QVERIFY(manager.moveTabToEdge(railTab, Edge::Bottom));
+        const auto awayTab = manager.addTab(id, {QStringLiteral("away")});
+        QVERIFY(manager.moveTabToEdge(awayTab, Edge::Bottom));
         QVERIFY(f.show(id));
         QVERIFY(manager.activateTab(targetTab));
         auto* dock = f.dock(id);
@@ -166,12 +148,12 @@ private slots:
         QTRY_VERIFY(shown(target));
         const auto model = manager.model().toJson();
         const auto group = manager.model().groupForTab(targetTab);
-        const auto railEdges = dock->edgeBarRects().keys();
+        const auto awayEdges = dock->edgeBarRects().keys();
         QVERIFY(manager.setViewMode(id, ViewMode::GroupFullscreen));
         QTRY_COMPARE(dock->groupRects().keys(), QList<GroupId>{group});
-        QTRY_VERIFY(insetEqually(dock->groupRects().value(group), room(dock)));
+        QTRY_VERIFY(insetEqually(dock->groupRects().value(group), globalArea(dock)));
         const auto scopedEdges = dock->edgeBarRects().keys();
-        QCOMPARE(QSet<Edge>(scopedEdges.cbegin(), scopedEdges.cend()), QSet<Edge>(railEdges.cbegin(), railEdges.cend()));
+        QCOMPARE(QSet<Edge>(scopedEdges.cbegin(), scopedEdges.cend()), QSet<Edge>(awayEdges.cbegin(), awayEdges.cend()));
         QTRY_COMPARE(dock->tabBarRects().size(), 1);
         QVERIFY(shown(target)); QVERIFY(!shown(first)); QVERIFY(!shown(third));
         QCOMPARE(f.content(targetTab), target.data());
@@ -181,7 +163,7 @@ private slots:
         QTRY_VERIFY(insetEqually(dock->groupRects().value(group), globalArea(dock)));
         QCOMPARE(manager.viewMode(id), ViewMode::GroupFullscreen);
         QVERIFY(manager.setSideBarsVisible(id, true));
-        QTRY_VERIFY(insetEqually(dock->groupRects().value(group), room(dock)));
+        QTRY_VERIFY(insetEqually(dock->groupRects().value(group), globalArea(dock)));
         QVERIFY(manager.setTabBarsVisible(id, false));
         QTRY_COMPARE(dock->tabBarRects().size(), GroupLocation(location) == GroupLocation::Central ? 0 : 1);
         QVERIFY(shown(target));
@@ -400,18 +382,18 @@ private slots:
         auto& manager = *f.manager;
         const auto id = f.window();
         const auto center = manager.addTab(id, {QStringLiteral("center")});
-        const auto rail = manager.addTab(id, {QStringLiteral("rail")});
-        QVERIFY(manager.moveTabToEdge(rail, Edge::Left));
+        const auto away = manager.addTab(id, {QStringLiteral("away")});
+        QVERIFY(manager.moveTabToEdge(away, Edge::Left));
         QVERIFY(f.show(id));
         QVERIFY(manager.activateTab(center)); QVERIFY(manager.setViewMode(id, ViewMode::PaneFullscreen));
-        quick::RailButtonItem* button = nullptr;
-        QTRY_VERIFY((button = f.railButton(id, rail)));
         QTRY_VERIFY(f.dock(id)->groupRects().size() == 1);
-        QTest::mouseClick(f.view(id), Qt::LeftButton, Qt::NoModifier, button->mapToScene(button->boundingRect().center()).toPoint());
+        const auto* bar = f.dock(id)->edgeBar(Edge::Left);
+        QVERIFY(test::pointAtTab(bar, away));
+        QTest::mouseClick(f.view(id), Qt::LeftButton, Qt::NoModifier, f.view(id)->mapFromGlobal(test::tabPoint(bar, away)));
         QTRY_COMPARE(manager.viewMode(id), ViewMode::WindowFullscreen);
-        QTRY_VERIFY(shown(f.content(rail)));
-        QCOMPARE(manager.model().groupForTab(rail), manager.context(id).group);
-        QVERIFY(f.dock(id)->peek()); QCOMPARE(f.dock(id)->peekTab(), rail);
+        QTRY_VERIFY(shown(f.content(away)));
+        QCOMPARE(manager.model().groupForTab(away), manager.context(id).group);
+        QVERIFY(f.dock(id)->peek()); QCOMPARE(f.dock(id)->peekTab(), away);
     }
 
     void hiddenHeadersKeepTheirPlace_data()
@@ -446,8 +428,8 @@ private slots:
         const auto pinned = GroupLocation(location) == GroupLocation::Pinned ? 1 : 0;
         QTRY_COMPARE(dock->tabBarRects().size(), pinned);
         const auto peekTitled = [&] { return GroupLocation(location) != GroupLocation::AutoHide || (shown(dock->peek()) && dock->peek()->page()
-            && dock->peek()->page()->y() > 1); };
-        QVERIFY(peekTitled());
+            && dock->peek()->page()->mapToItem(dock->peek(), QPointF()).y() > dock->peek()->place().y() + 1); };
+        QTRY_VERIFY(peekTitled());
         const auto model = manager.model().toJson();
         QVERIFY(manager.setViewMode(id, ViewMode(mode)));
         QTRY_COMPARE(dock->tabBarRects().size(), GroupLocation(location) == GroupLocation::Central ? 0 : 1);
@@ -605,7 +587,7 @@ private slots:
             settle(); QVERIFY(!content);
         } else if (change == "open-other-tab") {
             QCOMPARE(dock->peekTab(), other);
-            QTRY_VERIFY(shown(otherContent)); QVERIFY(!shown(content));
+            QTRY_VERIFY(shown(otherContent)); QTRY_VERIFY(!shown(content));
             QCOMPARE(manager.context(id).tab, other);
             QCOMPARE(f.workspace->content(pane), content.data());
         } else {
@@ -623,16 +605,17 @@ private slots:
                 QVERIFY(manager.activateTab(tab));
                 QTRY_COMPARE(dock->peekTab(), tab);
                 QTRY_VERIFY(shown(content));
-                QVERIFY(dock->peek()->y() < dock->height() / 2 && dock->peek()->width() > dock->peek()->height());
+                const auto place = dock->peek()->place();
+                QVERIFY(place.y() < dock->height() / 2 && place.width() > place.height());
             } else {
-                QVERIFY(!shown(dock->peek())); QVERIFY(!shown(content));
+                QVERIFY(!shown(dock->peek())); QTRY_VERIFY(!shown(content));
             }
         }
         QVERIFY(manager.model().validate());
     }
 
-    // Closing the old panel parks its page; if the host opens another panel
-    // from that change, the newer panel wins over the one being replaced.
+    // The host hears that an old panel closes before the next one opens. If it
+    // opens another one then, that wins over the one that was asked for.
     void closingAnExistingPanelKeepsTheNewerRequest()
     {
         Fixture f;
@@ -652,21 +635,20 @@ private slots:
         QTRY_VERIFY(f.content(newerTab));
         QPointer<QQuickItem> newer = f.content(newerTab);
         QPointer<quick::TabContentItem> firstPage = dock->existingPage(firstTab); QVERIFY(firstPage);
-        QPointer<QQuickItem> panel = dock->peek();
         const auto firstGroup = manager.model().groupForTab(firstTab);
         const auto newerGroup = manager.model().groupForTab(newerTab);
         bool reopened = false;
-        connect(firstPage.data(), &QQuickItem::parentChanged, this, [&] {
-            // The old panel parks the page: the host opens another one.
-            if (reopened || firstPage->parentItem()) return;
+        const auto listening = connect(first.data(), &QQuickItem::enabledChanged, this, [&] {
+            if (reopened) return;
             reopened = true;
             dock->showPeek(newerGroup, newerTab);
         });
         dock->showPeek(firstGroup, firstTab);
-        QVERIFY(reopened); QVERIFY(firstPage); QVERIFY(!panel);
+        disconnect(listening);
+        QVERIFY(reopened); QVERIFY(firstPage);
         QCOMPARE(dock->peekTab(), newerTab);
-        QCOMPARE(dock->findChildren<quick::PeekItem*>().size(), 1);
-        QTRY_VERIFY(shown(newer)); QVERIFY(!shown(first));
+        QTRY_COMPARE(dock->findChildren<quick::PeekItem*>().size(), 1);
+        QTRY_VERIFY(shown(newer)); QTRY_VERIFY(!shown(first));
         QCOMPARE(manager.context(id).tab, newerTab);
         QCOMPARE(f.content(firstTab), first.data()); QCOMPARE(f.content(newerTab), newer.data());
         QVERIFY(manager.model().validate());

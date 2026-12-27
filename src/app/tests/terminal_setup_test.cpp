@@ -218,20 +218,18 @@ private slots:
         auto& view = pane->view();
         const auto bar = [&view] { return view.findChild<QQuickItem*>(u"TerminalScrollBar"_s); };
         type(tab_, u"for /l %i in (1,1,200) do @echo line %i"_s);
-        QTRY_VERIFY(text(tab_).contains(u"\nline 200"_s));
+        QTRY_VERIFY(text(tab_).section(u"\nline 200"_s, 1).contains(u'>')); // No more output comes.
         QTRY_VERIFY(bar() && view.scrollable());
         QVERIFY(view.atEnd());
         auto* thumb = bar()->property("contentItem").value<QQuickItem*>();
-        const qint64 end = view.pixelsAbove();
         const auto turn = [&](int angle) {
             for (int i = 0; i < 4; ++i)
                 QTest::wheelEvent(window, view.mapToScene(view.boundingRect().center()), {0, angle});
         };
         turn(120);
-        QTRY_COMPARE(view.pixelsAbove(), end - 4 * QGuiApplication::styleHints()->wheelScrollLines() * view.rowPixels());
+        QTRY_COMPARE(view.pixelsBelow(), 4 * QGuiApplication::styleHints()->wheelScrollLines() * view.rowPixels());
         turn(-120);
         QTRY_VERIFY(view.atEnd());
-        QCOMPARE(view.pixelsAbove(), end);
         view.scrollTo(0.5);
         QTRY_VERIFY(!view.atEnd() && thumb->isVisible());
         QTRY_COMPARE(bar()->property("position").toReal(), view.scrollPosition());

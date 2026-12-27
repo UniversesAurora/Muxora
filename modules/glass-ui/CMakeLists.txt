@@ -42,6 +42,7 @@ set(controls
     src/controls/ColorDots.qml
     src/controls/ColorPanel.qml
     src/controls/ComboBox.qml
+    src/controls/CountMark.qml
     src/controls/Disclosure.qml
     src/controls/DisclosureMark.qml
     src/controls/DropLevel.qml
@@ -88,6 +89,7 @@ set(controls
     src/controls/Sheet.qml
     src/controls/SheetPanel.qml
     src/controls/Slider.qml
+    src/controls/SnugTab.qml
     src/controls/SpinBox.qml
     src/controls/StatusDot.qml
     src/controls/Switch.qml

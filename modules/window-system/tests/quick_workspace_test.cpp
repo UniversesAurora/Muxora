@@ -3,15 +3,14 @@
 // manager's notifications. Every model window gets a Quick window, the
 // active tab's panes show their content, and pane content keeps its identity
 // while its tab moves between windows.
-#include "quick/button_item.hpp"
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
 #include "quick/peek_item.hpp"
-#include "quick/rail_button_item.hpp"
-#include "quick/rail_item.hpp"
+#include "quick/edge_bar_item.hpp"
 #include "quick/split_tree_item.hpp"
 #include "quick/strip_host_item.hpp"
 #include "quick/tab_content_item.hpp"
+#include "quick_menu_test_support.hpp"
 #include "quick_tabs.hpp"
 #include <window_system/interface_appearance.hpp>
 #include <window_system/quick_workspace.hpp>
@@ -295,73 +294,55 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(quickWindow));
         auto* dock = quickWindow->contentItem()->findChild<quick::DockSurfaceItem*>();
         QVERIFY(dock);
-        QTRY_VERIFY(dock->rail(Edge::Bottom));
-        auto* rail = dock->rail(Edge::Bottom);
-        QCOMPARE(rail->buttons().size(), 2);
-        QVERIFY(!dock->rail(Edge::Left));
-        // The rail spans the bottom; the groups end above it.
-        QCOMPARE(int(rail->y() + rail->height()), int(dock->height()));
-        QCOMPARE(int(rail->width()), int(dock->width()));
-        QVERIFY(dock->groupRect(manager.model().groupForTab(center)).bottom() < rail->y());
+        const auto* bar = dock->edgeBar(Edge::Bottom);
+        QTRY_VERIFY(test::tabReady(bar, second));
+        QVERIFY(!dock->edgeBar(Edge::Left)->shown());
 
-        const auto click = [&](const QQuickItem* item) {
-            QTest::mouseClick(quickWindow, Qt::LeftButton, Qt::NoModifier,
-                              item->mapToScene(item->boundingRect().center()).toPoint());
+        const auto click = [&] {
+            QTest::mouseClick(quickWindow, Qt::LeftButton, Qt::NoModifier, quickWindow->mapFromGlobal(test::tabPoint(bar, second)));
         };
-        auto* button = rail->buttons().at(1);
-        QCOMPARE(button->tab(), second);
-        click(button);
+        click();
         QTRY_VERIFY(dock->peek());
         QCOMPARE(dock->peekTab(), second);
-        QVERIFY(button->isChecked());
+        QCOMPARE(bar->current(), second);
         QTRY_COMPARE(manager.model().group(manager.model().groupForTab(second))->activeTab, second);
-        // The panel rests on the rail, across the window, with the tab's content.
+        // The panel lies over the bar, with the tab's content.
         auto* peek = dock->peek();
-        QCOMPARE(int(peek->y() + peek->height()), int(rail->y()));
-        QCOMPARE(int(peek->width()), int(dock->width()));
         QPointer<QQuickItem> content = workspace.content(manager.model().tab(second)->activePane);
         QTRY_VERIFY(shownIn(content, quickWindow));
-        QVERIFY(content->mapRectToItem(dock, content->boundingRect()).bottom() <= rail->y());
+        const auto bottom = [&] { return peek->mapToGlobal(peek->place().bottomLeft()).y(); };
+        QTRY_VERIFY(bottom() <= bar->barRectGlobal().top());
 
         QTest::keyClick(quickWindow, Qt::Key_Escape);
-        QVERIFY(!dock->peek());
-        QVERIFY(!button->isChecked());
-        QVERIFY(!shownIn(content, quickWindow));
+        QTRY_VERIFY(!dock->peek());
+        QVERIFY(bar->current().isNull());
+        QTRY_VERIFY(!shownIn(content, quickWindow));
 
-        // A click elsewhere closes the panel; clicking its button toggles it.
-        click(button);
+        // A click elsewhere closes the panel; clicking its tab toggles it.
+        click();
         QTRY_VERIFY(dock->peek());
-        click(dock->group(manager.model().groupForTab(center)));
-        QVERIFY(!dock->peek());
-        click(button);
+        const auto* other = dock->group(manager.model().groupForTab(center));
+        QTest::mouseClick(quickWindow, Qt::LeftButton, Qt::NoModifier, other->mapToScene(QPointF(other->width() / 2, other->height() / 3)).toPoint());
+        QTRY_VERIFY(!dock->peek());
+        click();
         QTRY_VERIFY(dock->peek());
-        click(button);
-        QVERIFY(!dock->peek());
-
-        // The handle on its free side resizes the panel, and the tab keeps
-        // that size.
-        click(button);
+        click();
+        QTRY_VERIFY(!dock->peek());
+        click();
         QTRY_VERIFY(dock->peek());
         peek = dock->peek();
-        auto* handle = peek->findChild<QQuickItem*>(QStringLiteral("PeekResizeHandle"));
-        QVERIFY(handle);
-        const int height = int(peek->height());
-        const auto grip = handle->mapToScene(handle->boundingRect().center()).toPoint();
-        QTest::mousePress(quickWindow, Qt::LeftButton, {}, grip);
-        moveHeld(quickWindow, grip, grip - QPoint(0, 40));
-        QTest::mouseRelease(quickWindow, Qt::LeftButton, {}, grip - QPoint(0, 40));
-        QTRY_COMPARE(int(dock->peek()->height()), height + 40);
-        QCOMPARE(int(dock->peek()->y() + dock->peek()->height()), int(rail->y()));
-        QCOMPARE(manager.peekSizePolicy(second, Edge::Bottom).height, std::optional<int>(height + 40));
 
-        // Its title drags the tab out as the rail button does, its page in
-        // the carrying window; Escape puts it back on the rail.
+        // Its title drags the tab out as its place in the bar does, its page in
+        // the carrying window; Escape puts it back.
         const QPointer<QQuickItem> page = workspace.content(manager.model().tab(second)->activePane);
         QVERIFY(page);
-        const auto title = peek->mapToScene(QPointF(peek->width() / 4, 6)).toPoint();
+        auto* head = quick_menu_test::namedItem(peek, QStringLiteral("PeekHead"));
+        QVERIFY(head);
+        QTRY_VERIFY(head->isEnabled());
+        const auto title = head->mapToScene(QPointF(head->width() / 4, head->height() / 2)).toPoint();
         QTest::mousePress(quickWindow, Qt::LeftButton, {}, title);
         moveHeld(quickWindow, title, title - QPoint(0, 120));
-        QVERIFY(!dock->peek());
+        QTRY_VERIFY(!dock->peek());
         const auto carrier = manager.model().group(manager.model().groupForTab(second))->windowId;
         QVERIFY(carrier != window);
         QCOMPARE(manager.model().windows().size(), 2);
@@ -372,13 +353,13 @@ private slots:
         QCOMPARE(manager.model().windows().size(), 1);
         QCOMPARE(manager.model().group(manager.model().groupForTab(second))->location, GroupLocation::AutoHide);
         QCOMPARE(workspace.content(manager.model().tab(second)->activePane), page.data());
-        QTRY_VERIFY(dock->rail(Edge::Bottom) && dock->rail(Edge::Bottom)->buttons().size() == 2);
+        QTRY_COMPARE(bar->count(), 2);
 
-        // Pinning the tab takes it off the rail; the last one removes the rail.
+        // Pinning a tab takes it out of the bar; without any there is none.
         QVERIFY(manager.pinTab(second, true));
-        QTRY_COMPARE(dock->rail(Edge::Bottom)->buttons().size(), 1);
+        QTRY_COMPARE(bar->count(), 1);
         QVERIFY(manager.pinTab(first, true));
-        QTRY_VERIFY(!dock->rail(Edge::Bottom));
+        QTRY_VERIFY(!bar->shown());
     }
 
     // A sidebar panel on any edge shows only its chosen tab, without a
@@ -418,16 +399,15 @@ private slots:
         const auto peekItems = dock->peek()->findChildren<QQuickItem*>();
         QVERIFY(std::none_of(peekItems.cbegin(), peekItems.cend(),
                              [](const QQuickItem* item) { return item->inherits("glass_ui::TabFlow"); }));
-        quick::ButtonItem* pin = nullptr;
-        for (auto* button : dock->peek()->findChildren<quick::ButtonItem*>())
-            if (button->toolTip() == QCoreApplication::translate("WindowSystem", "Pin and reserve layout space")) pin = button;
+        auto* pin = quick_menu_test::namedItem(dock->peek(), QStringLiteral("PeekPinButton"));
         QVERIFY(pin);
+        QTRY_VERIFY(pin->isEnabled());
         QTest::mouseClick(quickWindow, Qt::LeftButton, {}, pin->mapToScene(pin->boundingRect().center()).toPoint());
         QTRY_COMPARE(manager.model().group(manager.model().groupForTab(a))->location, GroupLocation::Pinned);
         QCOMPARE(manager.model().group(manager.model().groupForTab(b))->location, GroupLocation::AutoHide);
         QTRY_VERIFY(!dock->peek());
-        QTRY_VERIFY(dock->rail(side) && dock->rail(side)->buttons().size() == 1);
-        QCOMPARE(dock->rail(side)->buttons().first()->tab(), b);
+        QTRY_COMPARE(dock->edgeBar(side)->count(), 1);
+        QCOMPARE(dock->edgeBar(side)->tabs()->rows().first().id, b);
         QCOMPARE(workspace.content(manager.model().tab(a)->activePane), aContent);
         QTRY_VERIFY(shownIn(aContent, quickWindow));
         auto* pinned = dock->group(manager.model().groupForTab(a)); QVERIFY(pinned);
@@ -443,8 +423,8 @@ private slots:
         QVERIFY(manager.model().validate().ok);
     }
 
-    // The rail's pin-all pins every tab on its side; on the pinned group,
-    // unpin current returns only the active tab and unpin all every tab.
+    // One command pins every tab on a side; on the pinned group, unpin current returns only
+    // the active tab and unpin all every tab.
     void pinAndUnpinActionsReachTheirTabs()
     {
         WindowManager manager;
@@ -467,9 +447,7 @@ private slots:
             quick::arrangeItems(quickWindow->contentItem());
             for (auto* item : in->findChildren<QQuickItem*>()) {
                 if (!shownIn(item, quickWindow)) continue;
-                const auto* button = qobject_cast<quick::ButtonItem*>(item);
-                const auto text = button ? button->toolTip() : item->property("tip").toString();
-                if (text == expected) return item;
+                if (item->property("tip").toString() == expected) return item;
             }
             return nullptr;
         };
@@ -477,13 +455,11 @@ private slots:
             QTest::mouseClick(quickWindow, Qt::LeftButton, {}, button->mapToScene(button->boundingRect().center()).toPoint());
         };
         const auto location = [&](TabId tab) { return manager.model().group(manager.model().groupForTab(tab))->location; };
-        QTRY_VERIFY(dock->rail(Edge::Left));
-        QQuickItem* pinAll = nullptr;
-        QTRY_VERIFY((pinAll = action(dock->rail(Edge::Left), "Pin all sidebar tabs")));
-        click(pinAll);
+        QTRY_VERIFY(dock->edgeBar(Edge::Left)->shown());
+        QVERIFY(manager.execute(QStringLiteral("workspace.pinEdge"), {{"edge", int(Edge::Left)}}, window));
         QTRY_COMPARE(location(a), GroupLocation::Pinned);
         QCOMPARE(location(b), GroupLocation::Pinned);
-        QTRY_VERIFY(!dock->rail(Edge::Left));
+        QTRY_VERIFY(!dock->edgeBar(Edge::Left)->shown());
         QVERIFY(manager.activateTab(a));
         QTRY_VERIFY(dock->group(manager.model().groupForTab(a)));
         QQuickItem* unpin = nullptr;
@@ -499,7 +475,7 @@ private slots:
         click(unpinAll);
         QTRY_COMPARE(location(a), GroupLocation::AutoHide);
         QCOMPARE(location(b), GroupLocation::AutoHide);
-        QTRY_VERIFY(dock->rail(Edge::Left) && dock->rail(Edge::Left)->buttons().size() == 2);
+        QTRY_COMPARE(dock->edgeBar(Edge::Left)->count(), 2);
         QVERIFY(manager.model().validate().ok);
     }
 
@@ -749,88 +725,7 @@ private slots:
         QVERIFY(manager->model().validate());
     }
 
-    // Any set of rails shares the corners without overlapping: the bottom
-    // rail spans the window, the side rails stop above it, the top rail
-    // runs between them; each all-pin action stays inside its own rail and
-    // the groups stay inside what the rails leave. Hiding the sidebars
-    // gives the groups the whole area; showing them puts the rails back.
-    void railsShareTheCorners_data()
-    {
-        QTest::addColumn<int>("edges"); // bits: left, right, top, bottom
-        QTest::newRow("all") << 0b1111;
-        QTest::newRow("sides") << 0b0011;
-        QTest::newRow("left-top") << 0b0101;
-        QTest::newRow("right-bottom") << 0b1010;
-    }
-    void railsShareTheCorners()
-    {
-        QFETCH(int, edges);
-        WindowManager manager;
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto window = manager.createWindow();
-        manager.addTab(window, named(QStringLiteral("Central")));
-        const QVector<Edge> all{Edge::Left, Edge::Right, Edge::Top, Edge::Bottom};
-        for (int index = 0; index < all.size(); ++index) if (edges & (1 << index)) {
-            const auto tab = manager.addTab(window, named(QStringLiteral("Edge %1").arg(index)));
-            QVERIFY(manager.moveTabToEdge(tab, all[index]));
-        }
-        QTRY_VERIFY(workspace.window(window));
-        auto* quickWindow = workspace.window(window);
-        QVERIFY(QTest::qWaitForWindowExposed(quickWindow));
-        auto* dock = quickWindow->contentItem()->findChild<quick::DockSurfaceItem*>();
-        QVERIFY(dock);
-        QTRY_COMPARE(dock->edgeBarRects().size(), qPopulationCount(uint(edges)));
-        const auto bars = dock->edgeBarRects();
-        const auto area = dock->globalRect();
-        for (int index = 0; index < all.size(); ++index) QCOMPARE(bars.contains(all[index]), bool(edges & (1 << index)));
-        for (const auto edge : {Edge::Left, Edge::Right}) if (bars.contains(edge)) {
-            const auto bar = bars[edge];
-            QCOMPARE(edge == Edge::Left ? bar.left() : bar.right(), edge == Edge::Left ? area.left() : area.right());
-            QCOMPARE(bar.top(), area.top());
-            if (bars.contains(Edge::Bottom)) QVERIFY(bar.bottom() < bars[Edge::Bottom].top());
-            else QCOMPARE(bar.bottom(), area.bottom());
-        }
-        if (bars.contains(Edge::Top)) {
-            const auto top = bars[Edge::Top];
-            QCOMPARE(top.top(), area.top());
-            if (bars.contains(Edge::Left)) QVERIFY(top.left() > bars[Edge::Left].right()); else QCOMPARE(top.left(), area.left());
-            if (bars.contains(Edge::Right)) QVERIFY(top.right() < bars[Edge::Right].left()); else QCOMPARE(top.right(), area.right());
-        }
-        if (bars.contains(Edge::Bottom)) {
-            const auto bottom = bars[Edge::Bottom];
-            QCOMPARE(bottom.bottom(), area.bottom());
-            QCOMPARE(bottom.left(), area.left()); QCOMPARE(bottom.right(), area.right());
-        }
-        for (auto first = bars.cbegin(); first != bars.cend(); ++first)
-            for (auto second = bars.cbegin(); second != bars.cend(); ++second)
-                if (first.key() != second.key()) QVERIFY(!first.value().intersects(second.value()));
-        for (auto bar = bars.cbegin(); bar != bars.cend(); ++bar) {
-            quick::ButtonItem* pinAll = nullptr;
-            for (auto* button : dock->rail(bar.key())->findChildren<quick::ButtonItem*>())
-                if (button->toolTip() == QCoreApplication::translate("WindowSystem", "Pin all sidebar tabs")) pinAll = button;
-            QVERIFY(pinAll);
-            const QRect button(pinAll->mapToGlobal(QPointF()).toPoint(), pinAll->size().toSize());
-            QVERIFY(bar.value().contains(button));
-            for (auto other = bars.cbegin(); other != bars.cend(); ++other)
-                if (other.key() != bar.key()) QVERIFY(!button.adjusted(-1, -1, 1, 1).intersects(other.value()));
-        }
-        QRect free = area;
-        if (bars.contains(Edge::Left)) free.setLeft(bars[Edge::Left].right() + 1);
-        if (bars.contains(Edge::Right)) free.setRight(bars[Edge::Right].left() - 1);
-        if (bars.contains(Edge::Top)) free.setTop(bars[Edge::Top].bottom() + 1);
-        if (bars.contains(Edge::Bottom)) free.setBottom(bars[Edge::Bottom].top() - 1);
-        QVERIFY(free.contains(dock->centralRectGlobal()));
-        QVERIFY(manager.setSideBarsVisible(window, false));
-        QTRY_VERIFY(dock->edgeBarRects().isEmpty());
-        QVERIFY(area.contains(dock->centralRectGlobal()));
-        QTRY_VERIFY(!free.contains(dock->centralRectGlobal()));
-        QVERIFY(manager.setSideBarsVisible(window, true));
-        QTRY_COMPARE(dock->edgeBarRects(), bars);
-        QTRY_VERIFY(free.contains(dock->centralRectGlobal()));
-    }
-
-    void reorderShortcutsMoveARailTabAndKeepItsContent()
+    void reorderShortcutsMoveATabPutAwayAndKeepItsContent()
     {
         WindowManager manager;
         QuickWorkspace workspace(manager);

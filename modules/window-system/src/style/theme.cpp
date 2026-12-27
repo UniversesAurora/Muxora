@@ -2,11 +2,6 @@
 #include "window_system/theme.hpp"
 #include <window_system/interface_appearance.hpp>
 
-#include <QGuiApplication>
-#include <QFontMetrics>
-
-#include <algorithm>
-
 namespace window_system {
 
 Theme withAccent(Theme theme, const QColor& accent)
@@ -29,11 +24,8 @@ Theme scaledInterfaceTheme(const Theme& theme)
     auto resolved = theme;
     auto& m = resolved.metrics;
     for (auto* value : {&m.headerHeight, &m.statusHeight,
-         &m.edgeThickness, &m.splitterWidth, &m.cornerRadius,
+         &m.splitterWidth, &m.cornerRadius,
          &m.padding, &m.spacing, &m.iconSize, &m.groupSplitterWidth}) *value = uiPixels(*value);
-    // Font size is independent of interface zoom. Rails must fit the current
-    // interface font, and their geometry must agree with the dock surface's insets.
-    if (qGuiApp) m.edgeThickness = std::max(m.edgeThickness, QFontMetrics(QGuiApplication::font()).height() + uiPixels(4));
     return resolved;
 }
 

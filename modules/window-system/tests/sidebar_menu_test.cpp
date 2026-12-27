@@ -2,11 +2,10 @@
 #include "quick_menu_test_support.hpp"
 #include <window_system/window_manager.hpp>
 #include <window_system/quick_workspace.hpp>
-#include "quick/button_item.hpp"
 #include "quick/dock_surface_item.hpp"
 #include "quick/peek_item.hpp"
-#include "quick/rail_button_item.hpp"
-#include "quick/rail_item.hpp"
+#include "quick/edge_bar_item.hpp"
+#include "quick_tabs.hpp"
 
 #include <QCoreApplication>
 #include <QGuiApplication>
@@ -44,18 +43,12 @@ struct Shown {
         return QTest::qWaitForWindowActive(view);
     }
     quick::DockSurfaceItem* dock() const { return view->contentItem()->findChild<quick::DockSurfaceItem*>(); }
-    quick::RailButtonItem* railButton(TabId tab) const
+    quick::EdgeBarItem* bar(Edge edge) const { return dock()->edgeBar(edge); }
+    void rightClick(Edge edge, TabId tab) const
     {
-        for (const auto edge : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom})
-            if (auto* rail = dock()->rail(edge)) for (auto* button : rail->buttons()) if (button->tab() == tab) return button;
-        return nullptr;
+        QTest::mouseClick(view, Qt::RightButton, Qt::NoModifier, view->mapFromGlobal(test::tabPoint(bar(edge), tab)));
     }
-    quick::ButtonItem* peekClose() const
-    {
-        for (auto* button : dock()->peek()->findChildren<quick::ButtonItem*>())
-            if (button->toolTip() == QCoreApplication::translate("WindowSystem", "Close tab")) return button;
-        return nullptr;
-    }
+    QQuickItem* peekClose() const { return namedItem(dock()->peek(), QStringLiteral("PeekCloseButton")); }
 };
 
 } // namespace
@@ -72,7 +65,7 @@ private slots:
 };
 
 // The panel's close button asks the guard about its own tab and closes it
-// with its content and rail button.
+// with its content and its place at the side.
 void SidebarMenuTest::peekCloseRemovesTheActualTab()
 {
     Shown s;
@@ -99,7 +92,7 @@ void SidebarMenuTest::peekCloseRemovesTheActualTab()
     QVERIFY(manager.model().tab(kept));
     processDeletes();
     QTRY_VERIFY(peek.isNull());
-    QVERIFY(!s.railButton(tab));
+    QTRY_VERIFY(!s.bar(Edge::Right)->shown());
     QTRY_VERIFY(content.isNull());
     QVERIFY(manager.model().validate().ok);
 }
@@ -132,10 +125,10 @@ void SidebarMenuTest::rejectedPeekCloseKeepsThePanelAndContent()
     QCOMPARE(s.workspace.content(pane), content.data());
     QCOMPARE(content->objectName(), QStringLiteral("retained contents"));
     QVERIFY(peek->isAncestorOf(content));
-    QVERIFY(s.railButton(tab));
+    QVERIFY(s.bar(Edge::Left)->shown());
 }
 
-// A rail button's menu offers the tab commands of a strip's tab, and opening
+// The menu of a tab put away offers the tab commands of a strip's tab, and opening
 // it changes neither the selection nor the layout nor opens the panel.
 void SidebarMenuTest::sidebarContextMenuUsesTheExistingTabCommands()
 {
@@ -147,8 +140,8 @@ void SidebarMenuTest::sidebarContextMenuUsesTheExistingTabCommands()
     QVERIFY(s.show());
     QVERIFY(manager.activateTab(active));
     const auto original = manager.model().toJson();
-    QTRY_VERIFY(s.railButton(tab));
-    QTest::mouseClick(s.view, Qt::RightButton, Qt::NoModifier, centre(s.railButton(tab)));
+    QVERIFY(test::pointAtTab(s.bar(Edge::Top), tab));
+    s.rightClick(Edge::Top, tab);
     QTRY_VERIFY(popup(s.view));
     auto* menu = popup(s.view); QVERIFY(QTest::qWaitForWindowExposed(menu));
     QCOMPARE(manager.context(s.window).tab, active);
@@ -169,8 +162,8 @@ void SidebarMenuTest::sidebarContextMenuUsesTheExistingTabCommands()
     QVERIFY(!s.dock()->peek());
 }
 
-// Pinning from the menu of an inactive rail tab pins that tab, while its
-// group's active tab stays in the rail; the menu leaves the selection.
+// Pinning from the menu of an inactive tab put away pins that tab, while its
+// group's active tab stays there; the menu leaves the selection.
 void SidebarMenuTest::sidebarContextMenuCanPinTheClickedInactiveTab()
 {
     Shown s;
@@ -183,8 +176,8 @@ void SidebarMenuTest::sidebarContextMenuCanPinTheClickedInactiveTab()
     QVERIFY(manager.activateTab(other));
     QTRY_VERIFY(s.workspace.content(manager.model().tab(clicked)->activePane));
     QPointer<QQuickItem> content = s.workspace.content(manager.model().tab(clicked)->activePane);
-    QTRY_VERIFY(s.railButton(clicked));
-    QTest::mouseClick(s.view, Qt::RightButton, Qt::NoModifier, centre(s.railButton(clicked)));
+    QVERIFY(test::pointAtTab(s.bar(Edge::Left), clicked));
+    s.rightClick(Edge::Left, clicked);
     QTRY_VERIFY(popup(s.view));
     auto* menu = popup(s.view); QVERIFY(QTest::qWaitForWindowExposed(menu));
     QCOMPARE(manager.context(s.window).tab, other);

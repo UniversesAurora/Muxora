@@ -13,7 +13,6 @@ namespace window_system {
 struct ThemeMetrics {
     int headerHeight = 32;
     int statusHeight = 22; // Minimum; larger fonts still expand the global status bar.
-    int edgeThickness = 22;
     int splitterWidth = 1;
     int cornerRadius = 2;
     int padding = 6;

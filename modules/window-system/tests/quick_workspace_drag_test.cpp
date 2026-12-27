@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Tabs dragged between a manager's Quick windows. A tab moves to another
-// group, window or rail; a folder tears out with its tabs, and a floating
+// group, or window; a folder tears out with its tabs, and a floating
 // window joins a strip by its title. A drag shows a collapsed strip's rows
 // and scrolls another window's strip. What a drag does in and out of its
 // own strip is in quick-drag-drops.
@@ -10,8 +10,6 @@
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
 #include "quick/picture_item.hpp"
-#include "quick/rail_button_item.hpp"
-#include "quick/rail_item.hpp"
 #include "quick_pointer.hpp"
 #include "quick_settle.hpp"
 #include "quick_tabs.hpp"
@@ -436,63 +434,6 @@ private slots:
         QCOMPARE(workspace.content(pane), page.data());
     }
 
-    void aRailTakesATabFromAStrip()
-    {
-        WindowManager manager;
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Rails"), QSize(560, 400)});
-        const auto moving = manager.addTab(window, named(QStringLiteral("Moving")));
-        manager.addTab(window, named(QStringLiteral("Staying")));
-        const auto first = manager.addTab(window, named(QStringLiteral("First")));
-        const auto second = manager.addTab(window, named(QStringLiteral("Second")));
-        QVERIFY(manager.moveTabToEdge(first, Edge::Left));
-        QVERIFY(manager.moveTabToEdge(second, Edge::Left));
-        QTRY_VERIFY(workspace.window(window));
-        auto* quickWindow = workspace.window(window);
-        QVERIFY(QTest::qWaitForWindowExposed(quickWindow));
-        auto* dock = quickWindow->contentItem()->findChild<quick::DockSurfaceItem*>();
-        const auto central = manager.model().groupForTab(moving);
-        QTRY_VERIFY(dock && dock->rail(Edge::Left) && dock->rail(Edge::Left)->buttons().size() == 2
-                    && test::tabReady(dock->group(central), moving));
-        const auto rail = [&] { return manager.model().autoHiddenTabs(window, Edge::Left); };
-        // A rail button's point a quarter along it, in global coordinates.
-        const auto along = [&](TabId tab, qreal fraction) {
-            for (auto* button : dock->rail(Edge::Left)->buttons()) if (button->tab() == tab)
-                return button->mapToGlobal(QPointF(button->width() / 2, button->height() * fraction)).toPoint();
-            return QPoint();
-        };
-
-        // A strip's tab dropped at the second button's leading quarter goes
-        // between the two; the rail opens a gap while the tab is over it.
-        // The torn-out window hides there and the tab shows under the
-        // pointer as the checked rail button it will become.
-        test::QuickPointer pointer(quickWindow);
-        const auto from = test::tabPoint(dock->group(central), moving);
-        const auto to = along(second, 0.25);
-        pointer.press(from);
-        pointer.move(from + QPoint(0, 80));
-        QTRY_VERIFY(manager.model().groupForTab(moving) != central);
-        pointer.move(to);
-        QTRY_VERIFY(!dock->railInsertionRectGlobal(Edge::Left).isEmpty());
-        const auto carrier = workspace.window(manager.model().group(manager.model().groupForTab(moving))->windowId);
-        QVERIFY(carrier && carrier != quickWindow);
-        QCOMPARE(carrier->opacity(), 0.0);
-        const auto carried = [&] {
-            const auto buttons = dock->findChildren<quick::RailButtonItem*>();
-            const auto found = std::find_if(buttons.cbegin(), buttons.cend(), [&](const quick::RailButtonItem* button) {
-                return button->tab() == moving && button->isVisible()
-                    && QRectF(button->mapToGlobal(QPointF()), button->size()).contains(QPointF(to));
-            });
-            return found == buttons.cend() ? nullptr : *found;
-        };
-        QVERIFY(carried() && carried()->isChecked());
-        pointer.release(to);
-        QTRY_COMPARE(rail(), (QVector<TabId>{first, moving, second}));
-        QVERIFY(dock->railInsertionRectGlobal(Edge::Left).isEmpty());
-        QVERIFY(!carried() || dock->rail(Edge::Left)->isAncestorOf(carried()));
-    }
-
     void aFolderTearsOutWithItsTabs()
     {
         WindowManager manager;
@@ -504,8 +445,6 @@ private slots:
         const auto second = manager.addTab(source, named(QStringLiteral("Second")));
         const auto folder = manager.createTabFolder({first, second}, QStringLiteral("Pair"));
         QVERIFY(!folder.isNull());
-        const auto railed = manager.addTab(source, named(QStringLiteral("Railed")));
-        QVERIFY(manager.moveTabToEdge(railed, Edge::Left));
         QTRY_VERIFY(workspace.window(source));
         auto* from = workspace.window(source);
         QVERIFY(QTest::qWaitForWindowExposed(from));
@@ -568,31 +507,6 @@ private slots:
         QVERIFY(torn != source);
         QCOMPARE(manager.model().tab(second)->folder, folder);
         QCOMPARE(manager.model().group(group)->tabs, QVector<TabId>{kept});
-
-        // Onto a rail its tabs go one by one; a rail holds no folders.
-        QTRY_VERIFY(workspace.window(torn));
-        auto* tornWindow = workspace.window(torn);
-        QVERIFY(QTest::qWaitForWindowExposed(tornWindow));
-        auto* tornDock = tornWindow->contentItem()->findChild<quick::DockSurfaceItem*>();
-        const auto holder = manager.model().groupForTab(first);
-        QTRY_VERIFY(tornDock && test::tabReady(tornDock->group(holder), folder));
-        QTRY_VERIFY(dock->rail(Edge::Left) && dock->rail(Edge::Left)->buttons().size() == 1);
-        auto* button = dock->rail(Edge::Left)->buttons().first();
-        const auto start = test::tabPoint(tornDock->group(holder), folder);
-        const auto onRail = button->mapToGlobal(QPointF(button->width() / 2, button->height() * 0.75)).toPoint();
-        // Tearing the folder out into a new window closes the emptied one;
-        // later events go through a surviving window to the drag filter.
-        const auto tornOut = start + QPoint(0, 150);
-        test::QuickPointer tornPointer(tornWindow);
-        tornPointer.press(start);
-        tornPointer.jump(start + QPoint(12, 0));
-        tornPointer.jump(tornOut);
-        QTRY_VERIFY(windowOf(first) != torn);
-        pointer.last = tornOut;
-        pointer.move(onRail);
-        pointer.release(onRail);
-        QTRY_COMPARE(manager.model().autoHiddenTabs(source, Edge::Left), (QVector<TabId>{railed, first, second}));
-        QVERIFY(!manager.model().folder(folder));
     }
 
     // The picture taken for a drag, shown over the page it was taken from,

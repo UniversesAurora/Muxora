@@ -29,7 +29,7 @@ inline constexpr int maximumTabTitleWidth = 1000000;
 inline constexpr int defaultTabTitleWidth = 160;
 
 // Every state is explicit. Hosts need not derive text or icon colors from a
-// background, and the auto-hide rail remains independent of central tabs.
+// background, and those of auto-hide tabs are independent of central ones.
 struct TabVisualColors {
     QColor background;
     QColor text;
@@ -71,7 +71,7 @@ struct TabAppearance {
     bool showGroupNames = true;
     bool showSidebarIcons = false;
     bool showSidebarNumbers = false;
-    // On the rails of hidden sidebars. Limits the displayed text in Qt logical
+    // Of the panels that are put away. Limits the displayed text in Qt logical
     // pixels, never the stored title or the space of icons and numbers.
     bool clipSidebarTitles = false;
     int maximumSidebarTitleWidth = defaultTabTitleWidth;

@@ -25,17 +25,16 @@ namespace window_system::quick {
 class ContentHost;
 class ContentBars;
 class DockGuideItem;
+class EdgeBarItem;
 class PeekItem;
-class RailButtonItem;
-class RailItem;
 class SplitTreeItem;
 class TabContentItem;
 class PopupMenu;
 
 // One window's docking area in Quick, built from the model on every
 // layoutChanged: the central tree of tab groups, the pinned regions around
-// it and the auto-hide rails at the window's edges, whose tabs open in a
-// panel over the rest. Groups and pages keep their identity across
+// it and the bars with the tabs put away at its sides, which open in a panel
+// over the rest. Groups and pages keep their identity across
 // rebuilds; user actions go through the manager's API. Drags read it through
 // the shared drop-target queries, in global coordinates.
 class DockSurfaceItem final : public QQuickItem, public DropSurface {
@@ -50,7 +49,7 @@ public:
     [[nodiscard]] GroupItem* group(GroupId id) const;
     // In this item's coordinates.
     [[nodiscard]] QRect groupRect(GroupId id) const;
-    [[nodiscard]] RailItem* rail(Edge edge) const;
+    [[nodiscard]] EdgeBarItem* edgeBar(Edge edge) const { return edges_[size_t(edge)]; }
     [[nodiscard]] PeekItem* peek() const;
     [[nodiscard]] TabId peekTab() const { return peekTab_; }
     // The tab's page when this surface built one.
@@ -59,6 +58,7 @@ public:
     void setTitlePlace(QQuickItem* place) { titlePlace_ = place; }
     [[nodiscard]] bool titleTaken() const { return titleTaken_; }
     void showPeek(GroupId group, TabId tab);
+    // What was active before has the keys again.
     void closePeek();
     // The workspace went during a layout pass that called host code, as a
     // content resize does: the rest of that pass, here and in the pages,
@@ -67,9 +67,11 @@ public:
     // Doing what a group asks may close the window, whose view is still in
     // the middle of asking then.
     [[nodiscard]] bool answering() const { return answering_ > 0; }
-    void showContextMenu(CommandMenuSurface surface, const CommandContext& context, QPoint global, GroupItem* bar = nullptr, QQuickItem* source = nullptr);
+    void showContextMenu(CommandMenuSurface surface, const CommandContext& context, QPoint global, TabBarOwner* bar = nullptr, QQuickItem* source = nullptr);
     // The workspace's drag, which the strips start.
     void setTabDrag(TabDrag* drag) { drag_ = drag; }
+    // What the menu of a tab at the top or bottom has on the strip it is in.
+    std::function<QVector<MenuItemDescription>(Edge)> stripItems;
 
     [[nodiscard]] QRect globalRect() const override;
     [[nodiscard]] QHash<GroupId, QRect> groupRects() const override;
@@ -78,18 +80,18 @@ public:
     [[nodiscard]] QHash<GroupId, QRect> tabBarRects() const override;
     [[nodiscard]] QVector<DockStrip> dockStrips() const override;
     [[nodiscard]] QHash<Edge, QRect> edgeBarRects() const override;
-    [[nodiscard]] int edgeTabInsertionIndex(Edge edge, QPoint global, QRect carriedGlobal) const override;
-    [[nodiscard]] QRect edgeTabInsertionRect(Edge edge, int index) const override;
 
-    // The drag's presentation. The tabs it carries have a place in one bar; a
-    // null group takes them out of it.
-    void showGuest(GroupId group, const TabRow& guest, QPoint global);
-    // They stay in that bar as `now` until its group has them, or not.
+    // The bar that the target means, if any.
+    [[nodiscard]] TabBarOwner* barOf(const DropTarget& target) const;
+    // The drag's presentation. The tabs it carries have a place in one bar;
+    // none takes them out of it.
+    void showGuest(TabBarOwner* bar, const TabRow& guest, QPoint global);
+    // They stay in that bar as `now` until it has them, or not.
     [[nodiscard]] TabSpot dropGuest(QUuid now);
-    // Shows the tabs that the group has now, before the next sync.
-    void syncTabs(GroupId group);
-    // The place of a spot among the tabs of the group without the moving ones.
-    [[nodiscard]] int indexOf(GroupId group, const TabSpot& spot, const QVector<TabId>& moving) const;
+    // Shows the tabs that the bar has now, before the next sync.
+    void syncBar(const DropTarget& target);
+    // The place of a spot among the tabs of the bar without the moving ones.
+    [[nodiscard]] int indexOf(const DropTarget& target, const TabSpot& spot, const QVector<TabId>& moving) const;
     void showGuides(const DropTarget& target, int count, bool whole);
     void clearGuides();
     // The active group's page as a picture, and a picture shown over one
@@ -97,30 +99,19 @@ public:
     [[nodiscard]] QImage activeContentPicture() const;
     void takeActiveContentPicture(std::function<void(QImage)> taken) const;
     void showContentPreview(GroupId group, const QImage& picture);
-    // The gap in one rail; no edge closes it. The extent is the carried
-    // tabs' length along that rail.
-    void showRailInsertion(std::optional<Edge> edge, int index, int extent);
-    [[nodiscard]] int railExtent(Edge edge, const QVector<TabId>& tabs) const;
-    [[nodiscard]] QRect railInsertionRectGlobal(Edge edge) const;
-    // The carried tabs as checked rail buttons under the pointer, while
-    // the carrier hides over that rail; no edge clears them.
-    void showRailCarrier(std::optional<Edge> edge, const QVector<TabId>& tabs, QPoint global);
     void clearDragPresentation();
-    // The pointer of a drag, for rails to scroll under it; a far
-    // point leaves them.
-    void setDragHover(QPoint global);
-    // A wheel step during a drag goes to the strip or rail under the
-    // pointer; false when none scrolls.
     // Lets the user name a tab or tab folder in its bar. False where that
     // does not show it, or not its name.
     bool nameInPlace(QUuid item);
+    // A wheel step during a drag goes to the bar under the pointer; false when
+    // none scrolls.
     bool scrollStripAt(QPoint global, QPoint delta, bool smooth);
 
     // Runs a chosen command item in the given context; tab, text editing
     // and new-tab items act on their targets.
-    PopupMenu* showMenu(const QVector<MenuItemDescription>& items, const CommandContext& context, QPoint global, GroupItem* bar = nullptr, QQuickItem* editor = nullptr);
+    PopupMenu* showMenu(const QVector<MenuItemDescription>& items, const CommandContext& context, QPoint global, TabBarOwner* bar = nullptr, QQuickItem* editor = nullptr);
     // A menu dropped from a trigger rectangle in global coordinates.
-    PopupMenu* showMenu(const QVector<MenuItemDescription>& items, const CommandContext& context, const QRect& trigger, GroupItem* bar);
+    PopupMenu* showMenu(const QVector<MenuItemDescription>& items, const CommandContext& context, const QRect& trigger, TabBarOwner* bar);
 signals:
     void paneMenuRequested(TabId tab, PaneId pane, QPoint global, QQuickItem* source);
 
@@ -141,25 +132,32 @@ private:
         std::optional<int> dragged;
     };
     // A themed menu wired to run its rows in the context, not yet open.
-    PopupMenu* createMenu(const CommandContext& context, GroupItem* bar, QQuickItem* editor);
+    PopupMenu* createMenu(const CommandContext& context, TabBarOwner* bar, QQuickItem* editor);
     GroupItem* ensureGroup(GroupId id);
-    void answer(GroupId group, GroupItem::Ask what, QUuid item, QRect where);
+    void connectBar(TabBarOwner& bar, std::function<void(TabBarOwner::Ask, QUuid, QRect)> answer,
+                    std::function<void(QUuid, const TabSpot&)> drop);
+    void answer(GroupId group, TabBarOwner::Ask what, QUuid item, QRect where);
+    void answer(EdgeBarItem& bar, TabBarOwner::Ask what, TabId tab, QRect where);
     void offerKinds(GroupItem& view, GroupId group);
     void showTabList(GroupId group, QRect trigger);
     void releaseGroup(GroupId id);
+    void syncTabs(GroupId group);
     void syncGroup(GroupItem& view, const GroupRecord& record, bool barShown);
     [[nodiscard]] QList<TabRow> rowsOf(const GroupRecord& record) const;
     [[nodiscard]] QColor tint(const QString& colorId) const;
     TabContentItem* page(TabId tab);
     void layoutCenter();
-    void syncRails();
-    // Its preset, title clipping, icon and number; buttons in a rail count
-    // from one.
-    void configureRailButton(RailButtonItem& button, int ordinal) const;
-    void placePeek();
+    void syncEdges();
+    [[nodiscard]] QString putAwaySymbol(TabId tab) const;
+    [[nodiscard]] bool isPutAway(TabId tab) const;
+    // Closes it without a change of what is active.
+    void leavePeek();
+    void placePeek(bool leaps);
+    [[nodiscard]] QRectF peekEntry(TabId tab, Edge edge) const;
+    void resizePeek(const QRectF& place);
     [[nodiscard]] LayoutTree composedTree(QSize area);
     void resizePinned(Edge edge, double ratio);
-    void showContextMenu(CommandMenuSurface surface, GroupId group, TabId tab, QPoint global, GroupItem* bar = nullptr);
+    void showContextMenu(CommandMenuSurface surface, GroupId group, TabId tab, QPoint global, TabBarOwner* bar = nullptr);
 
     WindowManager& manager_;
     ContentHost& host_;
@@ -170,12 +168,8 @@ private:
     QPointer<TabDrag> drag_;
     QPointer<PopupMenu> menu_;
     GroupId tabListGroup_;
-    GroupId guestGroup_;
+    QPointer<TabBarOwner> guestBar_;
     GroupId previewGroup_;
-    std::optional<Edge> railInsertion_;
-    QPointer<QQuickItem> railCarrier_;
-    std::optional<Edge> railCarrierEdge_;
-    QVector<TabId> railCarrierTabs_;
     int divider_ = 1;
     int margin_ = 0; // Around the groups, which have the same around them.
     LayoutTree central_;
@@ -184,15 +178,21 @@ private:
     QPointer<QQuickItem> titlePlace_;
     bool titleTaken_ = false;
     QHash<TabId, QPointer<TabContentItem>> pages_;
-    std::array<QPointer<RailItem>, 4> rails_;
-    // The tabs and titles each rail was built from; a change rebuilds it.
-    std::array<QVector<QPair<TabId, QString>>, 4> railTabs_;
-    bool railsShown_ = true;
+    // Above everything else in the window, over the same part of it as this:
+    // the glass there shows what lies below.
+    QQuickItem* overlay_;
+    std::array<EdgeBarItem*, 4> edges_;
+    bool edgesShown_ = true;
     QPointer<PeekItem> peek_;
     GroupId peekGroup_;
     TabId peekTab_;
-    // Inside the visible rails.
-    QRect inner_;
+    TabId beforePeek_; // The active one until then.
+    // Where the user pulled its edges to, as long as it has that size.
+    std::optional<QRectF> pulledPeek_;
+    PeekSizePolicy pulledSize_;
+    // On its way back, from where it may be opened again.
+    QPointer<PeekItem> folding_;
+    TabId foldingTab_;
     // Group or pane fullscreen: only this group fills the surface.
     GroupId focusGroup_;
     bool released_ = false;

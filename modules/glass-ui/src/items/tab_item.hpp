@@ -21,7 +21,8 @@ class TabItem : public QQuickItem {
     Q_PROPERTY(bool head MEMBER head_ NOTIFY told REQUIRED FINAL)
     // Of a folder, or of a tab that has a color; transparent is none.
     Q_PROPERTY(QColor tint MEMBER tint_ NOTIFY told REQUIRED FINAL)
-    // The width of a head in a line that scrolls.
+    // The width of a head in a line that scrolls, and of any tab where they
+    // are snug.
     Q_PROPERTY(double ownWidth MEMBER ownWidth_ NOTIFY ownWidthChanged FINAL)
     // The pointer is over it.
     Q_PROPERTY(bool hovered MEMBER hovered_ NOTIFY told FINAL)

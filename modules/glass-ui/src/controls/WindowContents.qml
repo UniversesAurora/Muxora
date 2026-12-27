@@ -10,11 +10,15 @@ BackdropItem {
     id: root
     // In the window: what the menu comes out of, or the glass itself.
     required property Item user
-    // Of glass that is not in a popup, what it lies in is left out.
+    // Glass that is not in a popup shows only what lies below the part of the
+    // window that it is in: what is above may be such glass itself, and the two
+    // would show each other.
     property bool inPopup: true
-    function holds(item: Item): bool {
-        for (let each = user; each; each = each.parent) if (each === item) return true
-        return false
+    function below(items: list<Item>): list<Item> {
+        let own = user
+        while (own && own.parent !== parent) own = own.parent
+        const at = items.indexOf(own)
+        return items.filter((item, index) => item.z < own?.z || (item.z === own?.z && index < at))
     }
     // It leaves a window only for another one: what goes along with it in the
     // window is still on its way out when that is told.
@@ -32,8 +36,12 @@ BackdropItem {
         Rectangle { anchors.fill: parent; color: GlassTheme.window }
         Repeater {
             // Not what other such glass lies over: each would show the other.
-            model: root.used && root.parent ? Array.from(root.parent.children).filter(item =>
-                !(item instanceof WindowContents) && item !== T.Overlay.overlay && (root.inPopup || !root.holds(item))) : []
+            // One that is being destroyed is null.
+            model: {
+                if (!root.used || !root.parent) return []
+                const items = Array.from(root.parent.children).filter(item => item && !(item instanceof WindowContents) && item !== T.Overlay.overlay)
+                return root.inPopup ? items : root.below(items)
+            }
             LiveLayer {
                 required property Item modelData
                 sourceItem: modelData

@@ -37,6 +37,7 @@ private slots:
     void tabsFillTheBarWithoutLyingOverEachOther();
     void fewTabsAreSeenAtTheEndsOfALine();
     void allTabsFitIntoTheNeededWidth();
+    void snugTabsGiveUpTheirNamesBeforeAnyLeaves();
     void currentTabIsWhole_data();
     void currentTabIsWhole();
     void tabsInRowsAreAsWideAsAsked();
@@ -120,6 +121,25 @@ void TabLayoutTest::allTabsFitIntoTheNeededWidth()
     }
 }
 
+void TabLayoutTest::snugTabsGiveUpTheirNamesBeforeAnyLeaves()
+{
+    const std::vector<TabTraits> traits{{90}, {60}, {150}};
+    TabBarShape shape{.snug = true};
+    const double wanted = arrangeTabs(shape, 3, 0, -1, traits).needed;
+    for (shape.width = wanted; shape.width >= 60; shape.width -= 7) {
+        const TabLayout layout = arrangeTabs(shape, 3, 0, -1, traits);
+        double end = 0;
+        for (int i = 0; i < layout.count(); ++i) {
+            const QRectF& rect = layout.places[i].rect;
+            QVERIFY(std::abs(rect.left() - end) < kTolerance);
+            QVERIFY(rect.width() >= 32 - kTolerance && rect.width() <= traits[i].width + kTolerance);
+            end = rect.right();
+        }
+        QVERIFY(std::abs(end - std::max(shape.width, 3 * 32.0)) < kTolerance);
+        QCOMPARE(layout.range > kTolerance, shape.width < 3 * 32);
+    }
+}
+
 void TabLayoutTest::currentTabIsWhole_data()
 {
     QTest::addColumn<int>("current");
@@ -166,21 +186,27 @@ void TabLayoutTest::rowsEndAtTheGreatestHeight()
 void TabLayoutTest::tabIsInSightAfterScrollingToIt_data()
 {
     QTest::addColumn<TabArrangement>("arrangement");
-    QTest::newRow("line") << TabArrangement::Row;
-    QTest::newRow("rows") << TabArrangement::Rows;
-    QTest::newRow("column") << TabArrangement::Column;
+    QTest::addColumn<bool>("snug");
+    QTest::newRow("line") << TabArrangement::Row << false;
+    QTest::newRow("rows") << TabArrangement::Rows << false;
+    QTest::newRow("column") << TabArrangement::Column << false;
+    QTest::newRow("snug line") << TabArrangement::Row << true;
+    QTest::newRow("snug column") << TabArrangement::Column << true;
 }
 
 void TabLayoutTest::tabIsInSightAfterScrollingToIt()
 {
     QFETCH(const TabArrangement, arrangement);
-    TabBarShape shape{.arrangement = arrangement, .width = 400, .height = 200};
+    QFETCH(const bool, snug);
+    TabBarShape shape{.arrangement = arrangement, .snug = snug, .width = 400, .height = 200};
     for (const int tab : {39, 20, 2, 38, 0}) {
         const std::vector<TabTraits> traits = foldersOf(40);
         shape.scroll = scrollToTab(shape, arrangeTabs(shape, 40, 0, tab, traits), 0, tab, traits);
         const TabLayout layout = arrangeTabs(shape, 40, 0, tab, traits);
         const QRectF rect = layout.places[tab].rect;
         QVERIFY(within(layout.view, rect));
+        if (snug)
+            continue;
         QVERIFY(rect.width() >= (traits[tab].width > 0 ? traits[tab].width : shape.leastWidth) - kTolerance);
         const int head = traits[tab].head;
         QVERIFY(arrangement == TabArrangement::Rows || head < 0 || head == tab || !rect.intersects(layout.places[head].rect));

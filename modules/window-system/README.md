@@ -12,7 +12,7 @@
 | `WindowSystem::Core` | 窗口管理器、命令、设置与工具栏描述、布局保存、主题和本地化；与呈现无关，依赖 Model 和 Qt Gui。 |
 | `WindowSystem::Quick` | Qt Quick 呈现（`QuickWorkspace`）；依赖 Core、Qt Quick 和控件库 [`GlassUi`](../glass-ui/README.md)。QML 文件编译进库的资源，安装时连同资源对象库一起导出。 |
 
-内部 `WindowSystemPresentation` 只依赖 Qt Core，是工具条排布、窗格分割和平滑滚动的纯计算；`WindowSystemSurfaces` 另用 Qt Gui，是收纳条标签的尺寸、落点、默认主题和图标。两者随静态库依赖导出，没有供宿主调用的头文件，也不拥有窗口、输入设备或 GPU 资源。
+内部 `WindowSystemPresentation` 只依赖 Qt Core，是工具条排布、窗格分割和平滑滚动的纯计算；`WindowSystemSurfaces` 另用 Qt Gui，是落点、默认主题和图标。两者随静态库依赖导出，没有供宿主调用的头文件，也不拥有窗口、输入设备或 GPU 资源。
 
 内部 `WindowSystemPlatform` 以 Qt Gui 和模型身份承载 QWindow 原生框架、系统菜单与输入法状态；安装时随静态依赖导出，不提供新的宿主头文件。内容和输入法值类型集中在 `content_options.hpp`，`window_manager.hpp` 包含它。
 
@@ -116,15 +116,13 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 全屏状态、禅模式和临时目标只在当前运行中有效，不写入窗口快照。恢复使用正常矩形、最大化状态和原栏偏好，不恢复全屏或禅模式。窗口快照只接受当前格式的字段，不记录临时模式。`zenFullscreenMode` 是进入禅模式的行为偏好，继续保存。
 
-侧栏标签首次固定时，新分区位于该侧最靠外的位置；此前取消固定的标签恢复其记录的位置。单标签、整组和整侧 API 采用同一位置规则，整侧首次固定保留组间顺序。
-
 各侧固定区使用独立的二维 `pinnedLayouts` 树，中央树和其他侧的比例不受其内部调整影响。取消固定还保留有界的分割恢复骨架，重新固定只重建缺失槽位，不回写整侧旧快照覆盖后续编辑；没有隐藏标签引用的记录会清理。`pinnedLayouts` 必须包含四侧树（空侧写为 null），缺失、重复、错侧和无效引用均拒绝。标签排序计数也必须显式保存，不在读取时补建。
 
-临时展开面板可从边缘或角调整宽高。`setPeekSize(tab, edge, QSize(width, height))` 按标签分别保存左右侧和上下侧的请求；同方向两边共享，两个方向互不影响。默认左右宽 250 并填满可用高度，上下高 170 并填满可用宽度。`setPeekSizePolicy(tab, edge, PeekSizePolicy{width, height})` 的两个维度均可省略，省略时使用对应默认行为；`resetPeekSize(tab, edge)` 重置该方向。宽度有效范围 140..16777215，高度 100..16777215；实际可用区域限制显示尺寸，不改写请求，也不影响固定分区尺寸。
+临时展开面板可从边缘或角调整宽高。`setPeekSize(tab, edge, QSize(width, height))` 按标签分别保存左右侧和上下侧的请求；同方向两边共享，两个方向互不影响。`setPeekSizePolicy(tab, edge, PeekSizePolicy{width, height})` 的两个维度均可省略，省略时用默认值；`resetPeekSize(tab, edge)` 重置该方向。宽度有效范围 140..16777215，高度 100..16777215；实际可用区域限制显示尺寸，不改写请求，也不影响固定分区尺寸。
 
 方向策略随标签跨组、换边和跨窗口移动并保存到布局。`setPeekSize`、`peekSize` 和 `resetPeekSize` 都必须指定 `edge`；重置只作用于指定方向，不修改另一方向。命令 `tab.peek.setSize` 接受可选 `tab` 和同时提供的 `width` / `height`，其中 0 表示该维度默认值；无参数时显示可键盘编辑的对话框。`tab.peek.resetSize` 只重置标签当前所在方向。两项命令均可绑定快捷键，自动隐藏标签的菜单入口位于“边栏 → 临时展开大小”。
 
-临时面板沿条带方向缩短时尽量对齐触发标签的起始边，再限制到可用范围。整侧固定按钮独立于条带滚动内容，始终可见；相邻显示的收纳条在交界保留 2 个逻辑像素的间隙。
+收纳条、临时面板和固定到哪里的规则见 [边栏与窗格](../../docs/design/window-interaction-design.md#边栏与窗格)。
 
 新建标签默认插在本组当前标签之后。`WindowBehavior.newTabPosition` 可选择 `Beginning`、`BeforeActive`、`AfterActive`、`End`；它和其他 `WindowBehavior`、`TabAppearance` 的值都是 `WindowManager::settings()` 里的设置，由宿主保存，不在布局里。`WindowManager::addTab` 的末尾参数 `insertionIndex` 为非负数时使用显式位置，-1 跟随行为设置；独立 `LayoutModel::addTab` 的 -1 仍表示追加，避免模型依赖宿主偏好。
 
@@ -134,7 +132,7 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 ### 标签外观、排序与整组移动
 
-[TabAppearance](include/window_system/tab_appearance.hpp) 通过 `tabAppearance()` / `setTabAppearance()` 读取和完整校验后应用。`centralPlacement` 与 `pinnedPlacement` 分别选择中央和固定侧栏标签位于哪一边，`joinToolbars` 决定窗口里唯一的一条横向标签栏是否并进工具条。中央栏使用 `showIcons`、`showNumbers`；固定和非固定侧栏使用独立的 `showSidebarIcons`、`showSidebarNumbers`，默认均关闭。编号从 1 开始：中央与固定栏按本组顺序，非固定收纳条按整侧顺序，跨内部组继续递增。`showNewTabButton` 控制各标签栏末尾的新建入口。右键打开目标菜单，不切换标签；菜单含本栏适用的显隐、多行和上下位置设置。
+[TabAppearance](include/window_system/tab_appearance.hpp) 通过 `tabAppearance()` / `setTabAppearance()` 读取和完整校验后应用。`centralPlacement` 与 `pinnedPlacement` 分别选择中央和固定侧栏标签位于哪一边，`joinToolbars` 决定窗口里唯一的一条横向标签栏是否并进工具条。中央栏使用 `showIcons`、`showNumbers`；侧栏使用独立的 `showSidebarIcons`、`showSidebarNumbers`，默认均关闭，其中图标只管固定的，收着的面板总有图标。编号从 1 开始：中央与固定栏按本组顺序，非固定收纳条按整侧顺序，跨内部组继续递增。`showNewTabButton` 控制各标签栏末尾的新建入口。右键打开目标菜单，不切换标签；菜单含本栏适用的显隐、多行和上下位置设置。
 
 `minimumTabWidth` 是横向标签最窄的宽度，`maximumStickyTabWidth` 是单独一行的置顶标签最宽的宽度。`multiline`、`showAllRows`、`rowExpansion`（`TabRowExpansion::Push`／`Overlay`）和 `wheelExpandRows` 控制多行，见 [多行](../../docs/design/tab-strip-design.md#31-多行)。
 

@@ -35,11 +35,11 @@ std::optional<CommandActionDescription> describeCommandAction(
     if (id == "window.demote") result.visible = window && window->kind == WindowKind::Workbench && enabled;
     if (id == "window.promote" || id == "window.redock" || id == "window.reassignFamily") result.visible = window && window->kind == WindowKind::Floating && enabled;
     if (id == "window.drag.selectTarget" || id == "window.drag.cancel") result.visible = enabled;
-    if (id == "workspace.pinTab" || id == "workspace.pinGroup") result.visible = group && group->location == GroupLocation::AutoHide;
+    if (id == "workspace.pinTab" || id == "workspace.pinGroup" || id == "workspace.pinEdge") result.visible = group && group->location == GroupLocation::AutoHide;
     if (id == "tab.stick" || id == "tab.unstick") result.visible = enabled;
     if (id == "tab.peek.setSize" || id == "tab.peek.resetSize") result.visible = group && group->location == GroupLocation::AutoHide;
-    if (id == "workspace.unpinTab" || id == "workspace.unpinGroup") result.visible = group && group->location == GroupLocation::Pinned;
-    if (id == "workspace.pinEdge" || id == "workspace.unpinEdge" || id == "workspace.restoreGroupToCenter")
+    if (id == "workspace.unpinTab" || id == "workspace.unpinGroup" || id == "workspace.unpinEdge") result.visible = group && group->location == GroupLocation::Pinned;
+    if (id == "workspace.restoreGroupToCenter")
         result.visible = group && group->location != GroupLocation::Central;
     std::optional<bool> appearanceChecked;
     if (id == "presentation.toggleIcons") appearanceChecked = manager->tabAppearance().showIcons;
@@ -438,7 +438,7 @@ QVector<MenuItemDescription> describeTabPresentationMenu(
         return true;
     };
     if (autoHide) {
-        for (const auto* id : {"presentation.toggleSidebarIcons", "presentation.toggleSidebarNumbers", "presentation.toggleSidebarTitleClipping"})
+        for (const auto* id : {"presentation.toggleSidebarNumbers", "presentation.toggleSidebarTitleClipping"})
             if (!addFlag(QString::fromLatin1(id))) return {};
         return result;
     }

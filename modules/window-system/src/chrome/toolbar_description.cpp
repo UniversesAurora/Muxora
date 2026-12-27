@@ -79,8 +79,8 @@ MenuItemDescription lockItem(const ToolbarEditor& editor)
         QStringLiteral("window.toggleStripsLock"), {{"locked", !locked}}, locked);
 }
 
-// The tabs are there whenever they have no other place.
-bool canHide(const QString& strip) { return strip != QStringLiteral("tabs") && !isBlankStrip(strip); }
+// Tabs and panels are there whenever they have no other place.
+bool canHide(const QString& strip) { return strip != QStringLiteral("tabs") && !isBlankStrip(strip) && !isPanelStrip(strip); }
 
 QVector<MenuItemDescription> visibilityItems(const ToolbarEditor& editor)
 {

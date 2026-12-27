@@ -7,8 +7,7 @@
 #include "quick/group_item.hpp"
 #include "quick/peek_item.hpp"
 #include "quick/qml_scene_component.hpp"
-#include "quick/rail_item.hpp"
-#include "quick/rail_button_item.hpp"
+#include "quick/edge_bar_item.hpp"
 #include "native_input.hpp"
 #include "platform/keyboard_cues.hpp"
 #include "quick_menu_test_support.hpp"
@@ -450,9 +449,11 @@ private slots:
         if (source == 2) {
             dock->showPeek(manager.model().groupForTab(target), target);
             QTRY_VERIFY(dock->peek());
-            auto* panel = dock->peek();
-            const QPoint point(30, 5);
-            QContextMenuEvent event(QContextMenuEvent::Mouse, panel->mapToScene(point).toPoint(), panel->mapToGlobal(point).toPoint());
+            auto* head = namedItem(dock->peek(), QStringLiteral("PeekHead"));
+            QVERIFY(head);
+            QTRY_VERIFY(head->isEnabled());
+            const QPointF point(30, head->height() / 2);
+            QContextMenuEvent event(QContextMenuEvent::Mouse, head->mapToScene(point).toPoint(), head->mapToGlobal(point).toPoint());
             QCoreApplication::sendEvent(view, &event);
             QTRY_VERIFY(popup(view));
             QTest::keyClick(popup(view), Qt::Key_Escape);
@@ -460,10 +461,9 @@ private slots:
             QVERIFY(dock->peek());
             QCoreApplication::sendEvent(view, &event);
         } else if (source == 1) {
-            QTRY_VERIFY(dock->rail(Edge::Left));
-            auto* button = dock->rail(Edge::Left)->buttons().first();
-            QTest::mouseClick(view, Qt::RightButton, Qt::NoModifier,
-                button->mapToScene(button->boundingRect().center()).toPoint());
+            const auto* bar = dock->edgeBar(Edge::Left);
+            QVERIFY(test::pointAtTab(bar, target));
+            QTest::mouseClick(view, Qt::RightButton, Qt::NoModifier, view->mapFromGlobal(test::tabPoint(bar, target)));
         } else {
             quick::GroupItem* group = nullptr;
             QTRY_VERIFY((group = dock->group(manager.model().groupForTab(target))));

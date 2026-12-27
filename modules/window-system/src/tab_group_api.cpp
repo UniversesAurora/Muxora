@@ -88,7 +88,7 @@ bool WindowManager::moveGroupToEdge(GroupId group, WindowId target, Edge edge, b
     if (!applyResult(d->model.moveGroupToEdge(group, target, edge, pinned)) || !self) return false;
     showWindow(target);
     // Auto-hide is a completed collection action. Focusing its hidden content
-    // would select the rail tab and immediately reopen the transient panel.
+    // would select its tab and immediately reopen the transient panel.
     return self && (!pinned || focusGroup(group));
 }
 WindowId WindowManager::detachGroup(GroupId group, WindowKind kind)

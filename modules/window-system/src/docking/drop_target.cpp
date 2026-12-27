@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: MIT
 #include "drop_target.hpp"
+#include <window_system/ui_scale.hpp>
 
 #include <QCoreApplication>
 #include <algorithm>
 
 namespace window_system {
 namespace {
+// About what the bar of the tabs put away at a side covers, with its margins.
+constexpr int putAwayExtent = 48;
+
 template <typename Key>
 Key keyAt(const QHash<Key, QRect>& rects, QPoint point)
 {
@@ -19,10 +23,11 @@ DropTarget dropTargetAt(const DropSurface& surface, const LayoutModel& model, co
     const auto global = query.global;
     DropTarget result;
     result.windowRect = surface.globalRect();
-    // The bar of a window with a single group lies in its title, above the
-    // rest of the surface.
+    // Bars may lie among the strips around the surface.
     const auto barGroup = keyAt(surface.tabBarRects(), global);
-    if (!result.windowRect.contains(global) && barGroup.isNull()) return {};
+    const auto edgeBars = surface.edgeBarRects();
+    const bool overBar = !barGroup.isNull() || std::ranges::any_of(edgeBars, [&](const QRect& bar) { return bar.contains(global); });
+    if (!result.windowRect.contains(global) && !overBar) return {};
     const auto groups = surface.groupRects();
     result.group = keyAt(groups, global);
     bool retainedCross = false;
@@ -38,14 +43,9 @@ DropTarget dropTargetAt(const DropSurface& surface, const LayoutModel& model, co
     if (const auto* group = model.group(result.group)) result.splitGroup = group->location != GroupLocation::AutoHide;
     result.groupRect = groups.value(result.group, surface.centralRectGlobal());
     if (result.groupRect.isEmpty()) result.groupRect = result.windowRect;
-    // A displayed side bar is an insertion strip along its full axis, including
-    // the area where the outer guide would otherwise overlap that strip.
-    const auto edgeBars = surface.edgeBarRects();
     for (auto it = edgeBars.cbegin(); it != edgeBars.cend(); ++it) if (!retainedCross && it.value().contains(global)) {
         result.accepted = true; result.toEdge = true; result.edge = it.key(); result.pinned = false;
         result.toEdgeBar = true;
-        result.insertionIndex = surface.edgeTabInsertionIndex(it.key(), global,
-            query.carriedEdgeRect ? query.carriedEdgeRect(it.key()) : QRect{});
         break;
     }
     // A visible tab strip is an insertion target. Content bodies and invisible
@@ -69,14 +69,14 @@ DropTarget dropTargetAt(const DropSurface& surface, const LayoutModel& model, co
     result.preview = result.groupRect;
     if (result.toEdge) {
         const auto bounds = result.windowRect;
-        const int extent = result.pinned ? 160 : query.edgeThickness;
+        const int extent = result.pinned ? 160 : uiPixels(putAwayExtent);
         switch (result.edge) {
         case Edge::Left: result.preview = QRect(bounds.topLeft(), QSize(extent, bounds.height())); break;
         case Edge::Right: result.preview = QRect(bounds.right() - extent + 1, bounds.top(), extent, bounds.height()); break;
         case Edge::Top: result.preview = QRect(bounds.topLeft(), QSize(bounds.width(), extent)); break;
         case Edge::Bottom: result.preview = QRect(bounds.left(), bounds.bottom() - extent + 1, bounds.width(), extent); break;
         }
-        if (result.toEdgeBar) result.preview = surface.edgeTabInsertionRect(result.edge, result.insertionIndex);
+        if (result.toEdgeBar) result.preview = edgeBars.value(result.edge);
     } else {
         const auto center = result.preview.center();
         switch (result.placement) {

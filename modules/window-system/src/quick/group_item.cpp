@@ -12,17 +12,9 @@
 #include <utility>
 
 namespace window_system::quick {
-namespace {
-
-QRect globalRect(const QQuickItem* item)
-{
-    return QRectF(item->mapToGlobal(QPointF()), item->size()).toRect();
-}
-
-} // namespace
 
 GroupItem::GroupItem(QQuickItem* parent)
-    : QQuickItem(parent), accessibility_(attachAccessibility(this, QAccessible::Grouping))
+    : TabBarOwner(parent), accessibility_(attachAccessibility(this, QAccessible::Grouping))
 {
     view_ = createSceneItem(SceneComponent::TabGroup, *this, {{QStringLiteral("group"), QVariant::fromValue(this)}});
     place_ = view_->property("place").value<QQuickItem*>();
@@ -35,19 +27,6 @@ GroupItem::~GroupItem()
 {
     if (page_ && page_->parentItem() == place_) setPage(nullptr);
     delete view_; // While what it is bound to is still there.
-}
-
-void GroupItem::setCurrent(QUuid tab)
-{
-    if (current_ == tab) return;
-    current_ = tab;
-    emit currentChanged();
-}
-
-int GroupItem::currentNumber() const
-{
-    const auto& guest = tabs_->guest();
-    return tabs_->number(guest && !guest->head ? guest->id : current_);
 }
 
 void GroupItem::setLook(const GroupLook& look)
@@ -77,11 +56,6 @@ void GroupItem::setKinds(const QVariantList& kinds)
     if (kinds_ == kinds) return;
     kinds_ = kinds;
     emit kindsChanged();
-}
-
-void GroupItem::setBusy(bool busy)
-{
-    if (std::exchange(busy_, busy) != busy) emit busyChanged();
 }
 
 void GroupItem::setPage(QQuickItem* page)
@@ -128,57 +102,12 @@ QRect GroupItem::barRectGlobal() const
     return bar && bar->isVisible() ? globalRect(bar) : QRect{};
 }
 
-void GroupItem::carryGuest(const TabRow& guest, QPoint global)
-{
-    if (tabs_->guest()) {
-        emit guestMoved(global);
-        return;
-    }
-    const int number = tabs_->welcome(guest);
-    emit guestCame(number, global);
-    emit currentChanged();
-}
-
-TabSpot GroupItem::dropGuest(QUuid now)
-{
-    spot_.reset();
-    emit guestDropped();
-    if (!tabs_->guest()->head) current_ = now;
-    tabs_->adoptGuest(now);
-    return spot_.value_or(TabSpot{});
-}
-
-void GroupItem::dismissGuest()
-{
-    if (!tabs_->guest()) return;
-    emit guestLeft();
-    tabs_->dismissGuest();
-    emit currentChanged();
-}
-
 bool GroupItem::startNaming(QUuid id)
 {
-    const int number = tabs_->number(id);
+    const int number = tabs()->number(id);
     if (!look_.shown || number == 0) return false;
     emit namingWanted(number);
     return true;
-}
-
-bool GroupItem::scrollBar(QPoint global, qreal distance, bool smooth)
-{
-    if (!barRectGlobal().contains(global)) return false;
-    emit scrolled(global, distance, smooth);
-    return true;
-}
-
-void GroupItem::ask(Ask what, int tab, QRectF where) { emit asked(what, tabs_->id(tab), where.toAlignedRect()); }
-
-void GroupItem::drop(int tab, int before, bool pinned, int folder)
-{
-    const TabSpot spot{tabs_->id(before), pinned, tabs_->id(folder)};
-    const auto id = tabs_->id(tab);
-    if (tabs_->guest() && tabs_->rows().last().id == id) spot_ = spot;
-    else emit dropped(id, spot);
 }
 
 void GroupItem::changeColumn(double width, bool folded) { emit columnChanged(qRound(width), folded); }

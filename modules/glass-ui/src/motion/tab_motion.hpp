@@ -38,6 +38,8 @@ public:
     // lines.
     void hop(const QRectF& rect);
     void leave() { shown_.target = 0; }
+    // Gone at once.
+    void vanish() { shown_ = {0, 0, 0}; }
 
     QRectF rect() const { return rect_.now(); }
     QRectF end() const;

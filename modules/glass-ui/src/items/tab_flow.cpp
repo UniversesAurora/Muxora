@@ -216,11 +216,18 @@ void TabFlow::choose(TabItem* tab)
 
 int TabFlow::tabBeside(int tab, int by) const
 {
-    int at = int(std::ranges::find_if(order_, [&](const Tab* one) { return one->item->tabId() == tab; }) - order_.begin());
+    const auto found = std::ranges::find_if(order_, [&](const Tab* one) { return one->item->tabId() == tab; });
+    int at = found == order_.end() && by > 0 ? -1 : int(found - order_.begin()); // Of none, the first or the last.
     do
         at += by;
     while (at >= 0 && at < int(order_.size()) && order_[at]->item->head());
     return at >= 0 && at < int(order_.size()) ? order_[at]->item->tabId() : 0;
+}
+
+QRectF TabFlow::placeOf(int id) const
+{
+    const auto found = std::ranges::find_if(laidOut_, [&](const Tab* tab) { return tab->item->tabId() == id; });
+    return found == laidOut_.end() ? QRectF() : layout_.places[found - laidOut_.begin()].rect;
 }
 
 void TabFlow::setPill(QQuickItem* pill)
@@ -312,7 +319,9 @@ void TabFlow::arrange()
     std::vector<TabTraits> traits(shown.size());
     for (int i = 0; i < int(shown.size()); ++i) {
         const TabItem& item = *shown[i]->item;
-        if (item.head())
+        if (shape_.snug)
+            traits[i].width = item.ownWidth();
+        else if (item.head())
             traits[i] = {item.ownWidth(), i};
         else if (const int head = i > 0 ? traits[i - 1].head : -1; head >= 0) {
             const int folder = shown[i] == held_ ? folderAt(shown, i) : item.folder();
@@ -371,7 +380,7 @@ void TabFlow::placeTroughs(const TabLayout& next, bool glides)
     const auto put = [&](TabMotion& trough, const QRectF& wanted) {
         const QRectF rect = onPixels(wanted);
         if (rect.isEmpty())
-            ready_ ? trough.leave() : trough.appear({}, true);
+            ready_ ? trough.leave() : trough.vanish();
         else if (trough.leaves())
             trough.appear(rect, ready_);
         else
@@ -552,7 +561,7 @@ void TabFlow::showNow()
     scroller_->setPosition(view.topLeft());
     scroller_->setSize(view.size());
     const bool unfolding = shape_.arrangement == TabArrangement::Rows && std::abs(view.height() - layout_.view.height()) > 0.5;
-    scroller_->setClip(shape_.arrangement != TabArrangement::Row && (layout_.range > 0 || unfolding));
+    scroller_->setClip(clips() && (layout_.range > 0 || unfolding));
     const auto stuck = std::ranges::find_if(order_, [&](const Tab* tab) { return column && tab->stuck && tab != lifted_; });
     const double covered = stuck == order_.end() ? 0 : std::clamp((*stuck)->motion.rect().bottom() - view.top(), 0.0, view.height());
     below_->setPosition({0, covered});
@@ -561,7 +570,7 @@ void TabFlow::showNow()
 
     const Tab* chosen = currentTab();
     const auto show = [&](QQuickItem* item, const Tab& tab, const QRectF& rect, double z) {
-        const bool scrolls = shape_.arrangement != TabArrangement::Row && !tab.pinned && &tab != lifted_;
+        const bool scrolls = clips() && !tab.pinned && &tab != lifted_;
         const bool goesBelow = scrolls && !(column && tab.stuck);
         QQuickItem* parent = goesBelow ? below_ : scrolls ? scroller_ : this;
         if (item->parentItem() != parent)

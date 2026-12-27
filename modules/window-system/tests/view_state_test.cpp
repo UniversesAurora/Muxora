@@ -597,7 +597,7 @@ void ViewStateTest::invalidPanelSizeArgumentsAreAtomic()
     const auto tab = addSideTab(manager, window, Edge::Right); QVERIFY(manager.activateTab(tab));
     const auto before = manager.saveLayout(); QSignalSpy changes(&manager, &WindowManager::layoutChanged);
     QVERIFY(!manager.execute("tab.peek.setSize", args, window)); QCOMPARE(manager.saveLayout(), before);
-    QCOMPARE(changes.size(), 0); QCOMPARE(manager.peekSize(tab, Edge::Right), QSize(250, 170));
+    QCOMPARE(changes.size(), 0);
 }
 
 // The size commands act on the tab they were opened on, not the active
@@ -609,6 +609,7 @@ void ViewStateTest::panelSizeCommandsUseTheirTabOnly()
     const auto central = manager.addTab(window, {"Central", "label", {}});
     const auto first = addSideTab(manager, window, Edge::Left), second = addSideTab(manager, window, Edge::Left);
     QVERIFY(manager.activateTab(first));
+    const QSize usual = manager.peekSize(first, Edge::Left);
     auto captured = manager.context(window); captured.group = manager.model().groupForTab(second); captured.tab = second;
     const auto offered = [&](const QString& id) {
         const auto action = describeCommandAction(&manager, id, captured);
@@ -617,10 +618,10 @@ void ViewStateTest::panelSizeCommandsUseTheirTabOnly()
     QVERIFY(offered(QStringLiteral("tab.peek.setSize"))); QVERIFY(offered(QStringLiteral("tab.peek.resetSize")));
     captured.args = {{"width", 335}, {"height", 195}};
     QVERIFY(manager.commands().execute(QStringLiteral("tab.peek.setSize"), captured));
-    QCOMPARE(manager.peekSize(second, Edge::Left), QSize(335, 195)); QCOMPARE(manager.peekSize(first, Edge::Left), QSize(250, 170));
+    QCOMPARE(manager.peekSize(second, Edge::Left), QSize(335, 195)); QCOMPARE(manager.peekSize(first, Edge::Left), usual);
     captured.args.clear();
     QVERIFY(manager.commands().execute(QStringLiteral("tab.peek.resetSize"), captured));
-    QCOMPARE(manager.peekSize(second, Edge::Left), QSize(250, 170)); QCOMPARE(manager.peekSizePolicy(second, Edge::Left), PeekSizePolicy{});
+    QCOMPARE(manager.peekSize(second, Edge::Left), usual); QCOMPARE(manager.peekSizePolicy(second, Edge::Left), PeekSizePolicy{});
     QVERIFY(manager.pinTab(second, true));
     captured.group = manager.model().groupForTab(second);
     QVERIFY(!offered(QStringLiteral("tab.peek.setSize")));

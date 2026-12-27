@@ -44,14 +44,13 @@ bool dimension(const QVariant& value, int minimum, int& result)
     return true;
 }
 
-// Width and height of zero mean the default or filling the side.
+// Width and height of zero mean the default.
 bool acceptableSize(int width, int height) { return (width == 0 || width >= 140) && (height == 0 || height >= 100); }
 
 bool chooseSize(WindowManager* manager, const CommandContext& context, TabId tab)
 {
     const QPointer<WindowManager> owner(manager);
     const auto edge = targetEdge(manager, tab);
-    const bool vertical = edge == Edge::Left || edge == Edge::Right;
     const auto current = manager->peekSizePolicy(tab, edge);
     DialogRequest request;
     request.name = QStringLiteral("PeekSizeDialog");
@@ -60,10 +59,10 @@ bool chooseSize(WindowManager* manager, const CommandContext& context, TabId tab
     request.fields = {
         {QStringLiteral("PeekWidthInput"), QCoreApplication::translate("WindowSystem", "&Width"), DialogField::Kind::Integer,
          current.width.value_or(0), 0, maximumSize, suffix,
-         vertical ? QCoreApplication::translate("WindowSystem", "Default width") : QCoreApplication::translate("WindowSystem", "Fill width")},
+         QCoreApplication::translate("WindowSystem", "Default width")},
         {QStringLiteral("PeekHeightInput"), QCoreApplication::translate("WindowSystem", "&Height"), DialogField::Kind::Integer,
          current.height.value_or(0), 0, maximumSize, suffix,
-         vertical ? QCoreApplication::translate("WindowSystem", "Fill height") : QCoreApplication::translate("WindowSystem", "Default height")}};
+         QCoreApplication::translate("WindowSystem", "Default height")}};
     request.acceptable = [](const QVariantMap& values) {
         return acceptableSize(values.value("PeekWidthInput").toInt(), values.value("PeekHeightInput").toInt());
     };

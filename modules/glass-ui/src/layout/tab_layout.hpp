@@ -21,6 +21,10 @@ struct TabBarShape {
     bool pinnedApart = false; // not in a column: the pinned ones have a line of their own above
     bool stacked = false;     // in a column: the pinned ones below each other, not as tiles
     bool slim = false;        // a column with room for the symbols only
+    // In a capsule of their own: right beside each other in a line, each as
+    // wide as it asks for, or with less room down to its symbol. In a column
+    // the symbols lie below each other. None is pinned then.
+    bool snug = false;
     double width = 0;
     double height = 0;        // of a column, or the most that rows may take; 0 is no limit
     double unit = 1;
@@ -31,7 +35,7 @@ struct TabBarShape {
 };
 
 struct TabTraits {
-    double width = 0; // that it keeps in a line that scrolls, or 0
+    double width = 0; // that it keeps in a line that scrolls, or asks for where they are snug, or 0
     int head = -1;    // which of the tabs is the head of the folder that it is in, itself for that one
 };
 
@@ -53,7 +57,7 @@ struct TabLayout {
     QRectF area;       // where a tab can be dragged
     QRectF pinnedLine; // between the pinned and the other tabs, if anything is
     double height = 0;
-    double needed = 0; // the width at which all tabs but those apart fit into one line
+    double needed = 0; // the width at which all tabs but those apart fit into one line, or a snug column every one
     double range = 0;  // how far the two parts can be scrolled
     double pinnedRange = 0;
     // Where the tabs of a scrolling line begin and the last one ends, before

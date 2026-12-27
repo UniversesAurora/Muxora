@@ -188,7 +188,7 @@ public:
     bool setPaneTextBar(PaneId pane, bool top, const std::optional<TextBar>& bar);
     bool setTabTopBarSharing(TabId tab, PaneBarSharing sharing);
     bool setTabBottomBarSharing(TabId tab, PaneBarSharing sharing);
-    // Central group headers only. Pinned panels, auto-hide rails and peek
+    // Central group headers only. Pinned panels, auto-hide bars and peek
     // headers retain their own controls and drop targets.
     bool setTabBarsVisible(WindowId window, bool visible);
     [[nodiscard]] bool tabBarsVisible(WindowId window) const;

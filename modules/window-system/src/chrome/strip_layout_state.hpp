@@ -35,6 +35,10 @@ struct StripLayoutSnapshot {
 [[nodiscard]] QString blankStrip(int number);
 [[nodiscard]] bool isBlankStrip(const QString& id);
 
+// Those with the panels that are put away at the top or bottom.
+[[nodiscard]] QString panelStrip(ToolbarArea side);
+[[nodiscard]] bool isPanelStrip(const QString& id);
+
 // The row with this number in its area, or -1.
 [[nodiscard]] int stripRowIndex(std::span<const StripRow> rows, ToolbarArea area, int row);
 int ensureStripRow(QVector<StripRow>& rows, ToolbarArea area, int row);

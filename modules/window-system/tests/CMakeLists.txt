@@ -51,7 +51,7 @@ window_system_add_suite(quick-path model LINK WindowSystemSurfaces
 
 window_system_add_suite(tab-model model LINK WindowSystemQuick)
 
-foreach(suite IN ITEMS quick-rail quick-drag-drops
+foreach(suite IN ITEMS edge-bars quick-drag-drops
         quick-workspace quick-workspace-content quick-workspace-lifecycle quick-toolbar
         quick-settings quick-dialogs quick-accessibility quick-menu-bar quick-group)
     window_system_add_suite(${suite} desktop LINK WindowSystemQuick)
@@ -120,7 +120,7 @@ add_dependencies(window-system-desktop-tests window-system-overlay-fixture)
 
 # Layers follow docs/testing.md. These suites create no visible window.
 set(window_system_model_suites pinned-layout pinned-positions)
-set(window_system_widget_suites menu-descriptions tab-appearance edge-tab-label input-method-scope
+set(window_system_widget_suites menu-descriptions tab-appearance input-method-scope
     external-presentation)
 
 foreach(label model widget)

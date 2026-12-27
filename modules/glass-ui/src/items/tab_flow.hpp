@@ -36,6 +36,7 @@ class TabFlow : public QQuickItem {
     Q_PROPERTY(bool pinnedApart READ pinnedApart WRITE setPinnedApart NOTIFY shapeChanged FINAL)
     Q_PROPERTY(bool stacked READ stacked WRITE setStacked NOTIFY shapeChanged FINAL)
     Q_PROPERTY(bool slim READ slim WRITE setSlim NOTIFY shapeChanged FINAL)
+    Q_PROPERTY(bool snug READ snug WRITE setSnug NOTIFY shapeChanged FINAL)
     Q_PROPERTY(double unit READ unit WRITE setUnit NOTIFY shapeChanged FINAL)
     Q_PROPERTY(double leastWidth READ leastWidth WRITE setLeastWidth NOTIFY shapeChanged FINAL)
     Q_PROPERTY(double greatestPinnedWidth READ greatestPinnedWidth WRITE setGreatestPinnedWidth NOTIFY shapeChanged FINAL)
@@ -57,7 +58,7 @@ class TabFlow : public QQuickItem {
 
     Q_PROPERTY(QRectF view READ view NOTIFY arranged FINAL)
     Q_PROPERTY(double range READ range NOTIFY arranged FINAL)
-    // At which all tabs fit into one line.
+    // At which all tabs fit into one line, or each into a snug column.
     Q_PROPERTY(double neededWidth READ neededWidth NOTIFY arranged FINAL)
     // The implicit height when nothing moves any more.
     Q_PROPERTY(double restHeight READ restHeight NOTIFY arranged FINAL)
@@ -91,6 +92,8 @@ public:
     void setStacked(bool stacked) { reshape(shape_.stacked, stacked); }
     bool slim() const { return shape_.slim; }
     void setSlim(bool slim);
+    bool snug() const { return shape_.snug; }
+    void setSnug(bool snug) { reshape(shape_.snug, snug); }
     double unit() const { return shape_.unit; }
     void setUnit(double unit) { reshape(shape_.unit, unit); }
     double leastWidth() const { return shape_.leastWidth; }
@@ -122,6 +125,9 @@ public:
     Q_INVOKABLE void choose(glass_ui::TabItem* tab);
     // The next tab before or after another one, or 0.
     Q_INVOKABLE int tabBeside(int tab, int by) const;
+    // Where a tab lies as soon as nothing moves any more; empty for one that is
+    // not shown.
+    Q_INVOKABLE QRectF placeOf(int tab) const;
     // By a wheel over `at`, or a touch pad that does not need any smoothing.
     // False if there is nothing to scroll there, and at the end of rows.
     Q_INVOKABLE bool scrollBy(double distance, QPointF at, bool smooth);
@@ -192,6 +198,8 @@ private:
     QRectF inColumn(QRectF rect) const;
     void movePill();
     void tellStates();
+    // They leave its view at the ends, and are not pressed together there.
+    bool clips() const { return shape_.snug || shape_.arrangement != TabArrangement::Row; }
     void showNow();
     void step(double seconds);
     void start();

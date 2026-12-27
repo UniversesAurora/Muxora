@@ -163,7 +163,7 @@ int main(int argc, char** argv)
     if (!windows.moveTabToEdgeBar(tab, root, window_system::Edge::Right, 0)) return 7;
     if (windows.model().tabForPane(pane) != tab || windows.model().autoHiddenTabs(root, window_system::Edge::Right)
         != QVector<window_system::TabId>{tab}) return 8;
-    if (windows.peekSize(tab, window_system::Edge::Right) != QSize(250, 170)
+    if (windows.peekSize(tab, window_system::Edge::Right) != QSize(270, 380)
         || !windows.setPeekSize(tab, window_system::Edge::Right, QSize(360, 210))
         || !windows.execute("tab.peek.setSize", {{"tab", tab}, {"width", 420}, {"height", 240}}, root)
         || windows.peekSize(tab, window_system::Edge::Right) != QSize(420, 240)
@@ -220,7 +220,7 @@ int main(int argc, char** argv)
     if (windows.peekSize(tab, window_system::Edge::Right) != QSize(430, 260)
         || windows.peekSizePolicy(tab, window_system::Edge::Bottom).width != std::optional<int>(510)
         || !windows.resetPeekSize(tab, window_system::Edge::Right)
-        || windows.peekSize(tab, window_system::Edge::Right) != QSize(250, 170)
+        || windows.peekSize(tab, window_system::Edge::Right) != QSize(270, 380)
         || windows.peekSizePolicy(tab, window_system::Edge::Top).width != std::optional<int>(510)) return 96;
     {
         const auto conversionWindow = windows.createWindow();

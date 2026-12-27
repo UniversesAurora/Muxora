@@ -1,67 +1,84 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-#include "docking/drag_start.hpp"
-#include <window_system/layout_model.hpp>
-#include <window_system/theme.hpp>
-
-#include <QFont>
 #include <QPointer>
 #include <QQuickItem>
-#include <QVector>
-#include <functional>
-#include <optional>
+#include <qqmlintegration.h>
 
 namespace window_system::quick {
 
-class ButtonItem;
-class PathItem;
-class TextItem;
-
-// The panel an auto-hide tab opens over its window: an accent frame, a title row with pin and close actions, and
-// the tab's page below it. The page stays owned by the dock surface. Thin
-// handles inside its free edges resize it, and the title row drags the tab.
+// A panel that was put away and lies open over the content of its window. It
+// comes out of its entry in the bar at the side and goes back into that, or
+// into the place where it is pinned. What it looks like is in PeekView.qml.
 class PeekItem final : public QQuickItem {
     Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("")
+    Q_PROPERTY(QString title READ title NOTIFY titleChanged FINAL)
+    Q_PROPERTY(QString symbol READ symbol NOTIFY titleChanged FINAL)
+    Q_PROPERTY(Way way READ way NOTIFY wayChanged FINAL)
+    // In this item: its entry, or where it lands, and where it lies.
+    Q_PROPERTY(QRectF entry READ entry NOTIFY placed FINAL)
+    Q_PROPERTY(QRectF place READ place NOTIFY placed FINAL)
+    Q_PROPERTY(QSizeF least MEMBER least_ CONSTANT FINAL)
+    // It is moved there at once.
+    Q_PROPERTY(bool leaps READ leaps NOTIFY placed FINAL)
 public:
-    PeekItem(const Theme& theme, QQuickItem* parent = nullptr);
-    void setTitle(const QString& title, const QFont& font);
-    void setPage(QQuickItem* page);
-    [[nodiscard]] QQuickItem* page() const { return page_; }
-    // The side of its rail: the panel grows away from it, along it, or
-    // both at the corner.
-    void setEdge(Edge edge);
-    std::function<void()> pinRequested;
-    std::function<void()> closeRequested;
-    std::function<PeekSizePolicy()> requestedSize;
-    std::function<void(PeekSizePolicy)> resizeRequested;
-    std::function<void(DragStart)> dragRequested;
-    std::function<void(QPoint)> contextMenuRequested;
+    enum Way { Waiting, Open, Folding, Landing };
+    Q_ENUM(Way)
 
-protected:
-    bool event(QEvent* event) override;
-    void geometryChange(const QRectF& now, const QRectF& previous) override;
-    void mousePressEvent(QMouseEvent* event) override;
-    void mouseMoveEvent(QMouseEvent* event) override;
-    void mouseReleaseEvent(QMouseEvent* event) override;
-    void wheelEvent(QWheelEvent* event) override;
+    PeekItem(QSizeF least, QQuickItem* parent);
+    ~PeekItem() override;
+
+    [[nodiscard]] QString title() const { return title_; }
+    [[nodiscard]] QString symbol() const { return symbol_; }
+    void setTitle(const QString& title, const QString& symbol);
+
+    void setPage(QQuickItem* page);
+    void park();
+    // Null once another item has taken it.
+    [[nodiscard]] QQuickItem* page() const;
+
+    [[nodiscard]] Way way() const { return way_; }
+    [[nodiscard]] QRectF entry() const { return entry_; }
+    [[nodiscard]] QRectF place() const { return place_; }
+    [[nodiscard]] bool leaps() const { return leaps_; }
+    void setPlace(const QRectF& entry, const QRectF& place, bool leaps);
+    void open();
+    // Either ends with gone().
+    void fold(const QRectF& entry);
+    void land(const QRectF& where);
+
+signals:
+    void titleChanged();
+    void wayChanged();
+    void placed();
+
+    // From the view, with places in the scene.
+    void pinWanted();
+    void closeWanted();
+    void menuWanted(QPointF at);
+    void dragged(QPointF at);
+    void resized(QRectF place);
+    void usualSizeWanted();
+    void gone();
+
+private slots:
+    void fitPage();
 
 private:
-    void relayout();
-    [[nodiscard]] int headerHeight() const;
-    std::optional<Edge> edge_;
-    QVector<QQuickItem*> handles_;
-    bool pressed_ = false;
-    DragStart start_;
-    Theme theme_;
-    PathItem* surface_;
-    PathItem* frame_;
-    TextItem* title_;
-    ButtonItem* pin_;
-    ButtonItem* close_;
+    void leave(Way way, const QRectF& where);
+
+    QSizeF least_;
+    QQuickItem* view_ = nullptr;
+    QQuickItem* pagePlace_ = nullptr;
     QPointer<QQuickItem> page_;
-    QString titleText_;
-    QFont font_;
+    QString title_;
+    QString symbol_;
+    Way way_ = Waiting;
+    QRectF entry_;
+    QRectF place_;
+    bool leaps_ = true;
 };
 
 } // namespace window_system::quick

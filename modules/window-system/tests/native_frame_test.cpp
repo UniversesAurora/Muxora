@@ -526,8 +526,10 @@ void NativeFrameTest::keepsDrawingAfterResizes()
     auto* window = workspace.window(id);
     QVERIFY(QTest::qWaitForWindowExposed(window));
     quick_settle::Frames frames(window);
+    // A frame of what came before would pass for the one that is waited for.
+    const auto still = [&] { frames.count = 0; QTest::qWait(150); return frames.count == 0; };
     for (const QSize size : {QSize(700, 400), QSize(760, 460), QSize(720, 480), QSize(720, 480), QSize(800, 500)}) {
-        QTest::qWait(150); // Until what came before is over.
+        QTRY_VERIFY(still());
         const bool changes = window->size() != size;
         frames.count = 0;
         window->resize(size);
@@ -536,8 +538,7 @@ void NativeFrameTest::keepsDrawingAfterResizes()
         QCOMPARE(window->contentItem()->size().toSize(), size);
         const QImage shown = window->grabWindow();
         QCOMPARE(shown.size(), size * window->effectiveDevicePixelRatio());
-        QTest::qWait(150);
-        frames.count = 0;
+        QTRY_VERIFY(still());
         window->requestUpdate();
         QTRY_VERIFY(frames.count > 0);
     }

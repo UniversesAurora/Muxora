@@ -10,12 +10,14 @@
 #include <QPointer>
 #include <QQuickItem>
 
+#include <array>
 #include <functional>
 #include <optional>
 
 namespace window_system::quick {
 
 class CaptionButtons;
+class EdgeBarItem;
 class PopupMenu;
 class ToolStripModel;
 class WindowDragAreaItem;
@@ -42,6 +44,10 @@ public:
     void setTabs(bool shown, ToolbarArea area);
     // Whether the row has room for them. Without, they stay with the content.
     [[nodiscard]] bool tabsFit() const { return tabsFit_; }
+    // The panels put away at the top or bottom, which stay where the others
+    // are not to be seen. Before the first sync().
+    void setPanels(ToolbarArea side, EdgeBarItem& panels);
+    void showOnlyPanels(bool only);
     // Replaces and deletes the ones before.
     void setCaptionButtons(CaptionButtons* buttons);
 
@@ -115,6 +121,7 @@ private:
     int take(const QString& id);
     void dropBareRows(int left, int untouched);
     void placeTabs();
+    void showItself();
     void relayout(bool leaps);
     [[nodiscard]] QJsonObject currentLayout() const;
 
@@ -136,6 +143,8 @@ private:
     QString menuId_;
     QString title_;
     QColor ground_;
+    std::array<QPointer<EdgeBarItem>, 2> panels_;
+    bool onlyPanels_ = false;
     bool tabsShown_ = false, tabsFit_ = true;
     ToolbarArea tabsArea_ = ToolbarArea::Top;
     QVector<CommandToolbarDescription> toolbars_;

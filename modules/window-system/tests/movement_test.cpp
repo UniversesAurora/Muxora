@@ -181,10 +181,10 @@ void MovementTest::emptyWindowReceivesSamePaneAndSourceSharing()
     QVERIFY(area(paneBar).bottom() <= area(content).top());
 }
 
-// From the top left, focus goes left past the rail around to the full-height
-// group on the right. A click there forgets the row it came from, though the
-// group already has focus, so left then reaches the taller group, which its
-// middle faces.
+// From the top left, focus goes left past the panels put away there, around to
+// the full-height group on the right. A click there forgets the row it came
+// from, though the group already has focus, so left then reaches the taller
+// group, which its middle faces.
 void MovementTest::aPressForgetsTheRowFocusCameFrom()
 {
     WindowManager manager;
@@ -279,7 +279,7 @@ void MovementTest::ratioCommandMovesOnlyItsOwnSplit()
     QCOMPARE(manager.saveLayout(), snapshot);
 }
 
-// A group moved into a rail does not open there; choosing its tab does, with
+// A group that is put away does not open there; choosing its tab does, with
 // the same content.
 void MovementTest::hidingAShownGroupLeavesItsPanelClosed()
 {

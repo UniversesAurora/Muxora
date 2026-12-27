@@ -111,7 +111,7 @@ void declareTabAppearance(SettingsRegistry& settings)
         .kind = Kind::Toggle, .defaultValue = defaults.showGroupNames});
     settings.add({.category = "tabs/content", .id = "tabs.showSidebarIcons",
         .title = QCoreApplication::translate("WindowSystem", "Show sidebar tab icons"),
-        .description = QCoreApplication::translate("WindowSystem", "Show icons in pinned and auto-hide sidebar bars independently. Hidden by default; per-tab icon visibility still applies."),
+        .description = QCoreApplication::translate("WindowSystem", "Show icons in the tab bars of pinned sidebars. Hidden by default; per-tab icon visibility still applies. Panels that are put away always have one."),
         .kind = Kind::Toggle, .defaultValue = defaults.showSidebarIcons});
     settings.add({.category = "tabs/content", .id = "tabs.showSidebarNumbers",
         .title = QCoreApplication::translate("WindowSystem", "Show sidebar tab numbers"),
@@ -119,7 +119,7 @@ void declareTabAppearance(SettingsRegistry& settings)
         .kind = Kind::Toggle, .defaultValue = defaults.showSidebarNumbers});
     settings.add({.category = "tabs/titles", .id = "tabs.clipSidebarTitles",
         .title = QCoreApplication::translate("WindowSystem", "Clip long auto-hide sidebar tab titles"),
-        .description = QCoreApplication::translate("WindowSystem", "Shorten long titles in auto-hide sidebar rails."),
+        .description = QCoreApplication::translate("WindowSystem", "Shorten long titles of panels that are put away."),
         .kind = Kind::Toggle, .defaultValue = defaults.clipSidebarTitles});
     settings.add({.category = "tabs/titles", .id = "tabs.maximumSidebarTitleWidth",
         .title = QCoreApplication::translate("WindowSystem", "Maximum auto-hide sidebar tab title length"),

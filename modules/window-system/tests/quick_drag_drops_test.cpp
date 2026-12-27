@@ -3,7 +3,7 @@
 // reordering in place, dropping into another bar's regular tabs, sticky
 // section or tab folder, carrying a whole folder or floating window, tearing
 // out into a window, docking on the guides of every side and center, dropping
-// onto auto-hide rails, cancelling with Escape or command without side
+// among the panels put away at a side, cancelling with Escape or command without side
 // effects, keeping scroll and focus, and surviving mid-drag destruction of
 // windows, the workspace or the manager.
 #include "quick_pointer.hpp"
@@ -12,10 +12,9 @@
 #include "docking/drop_target.hpp"
 #include "quick/dock_guide_item.hpp"
 #include "quick/dock_surface_item.hpp"
+#include "quick/edge_bar_item.hpp"
 #include "quick/group_item.hpp"
 #include "quick/peek_item.hpp"
-#include "quick/rail_button_item.hpp"
-#include "quick/rail_item.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/toolbar_layout.hpp>
 #include <window_system/window_manager.hpp>
@@ -142,17 +141,16 @@ struct Desk {
         return group ? test::tabPoint(group, id) : QPoint();
     }
     [[nodiscard]] bool ready(TabId id) const { return test::tabReady(groupOf(id), id); }
-    [[nodiscard]] RailButtonItem* button(WindowId window, Edge edge, TabId tab) const
-    {
-        if (auto* rail = dock(window) ? dock(window)->rail(edge) : nullptr)
-            for (auto* found : rail->buttons()) if (found->tab() == tab && found->isVisible()) return found;
-        return nullptr;
-    }
-    [[nodiscard]] QPoint railPoint(WindowId window, Edge edge) const
+    [[nodiscard]] EdgeBarItem* bar(WindowId window, Edge edge) const { return dock(window)->edgeBar(edge); }
+    [[nodiscard]] bool guestAt(WindowId window, Edge edge) const { return bar(window, edge)->tabs()->guest().has_value(); }
+    // Before the first of the tabs put away there.
+    [[nodiscard]] QPoint barPoint(WindowId window, Edge edge) const
     {
         const auto area = dock(window)->edgeBarRects().value(edge);
-        return edge == Edge::Left || edge == Edge::Right ? QPoint(area.center().x(), area.top() + 8)
-                                                         : QPoint(area.left() + 8, area.center().y());
+        const auto first = dock(window)->edgeBar(edge)->entryInScene(manager.model().autoHiddenTabs(window, edge).first()).topLeft().toPoint();
+        const auto start = view(window)->mapToGlobal(first);
+        return edge == Edge::Left || edge == Edge::Right ? QPoint(area.center().x(), start.y() + 4)
+                                                         : QPoint(start.x() + 4, area.center().y());
     }
     [[nodiscard]] QVector<DockGuide> guides(WindowId window, GroupId group) const
     {
@@ -189,11 +187,11 @@ void addStripRows()
 {
     QTest::addColumn<int>("kindValue"); QTest::addColumn<int>("edgeValue");
     QTest::newRow("central") << int(StripKind::Central) << int(Edge::Top);
-    QTest::newRow("rail-left") << int(StripKind::AutoHide) << int(Edge::Left);
-    QTest::newRow("rail-bottom") << int(StripKind::AutoHide) << int(Edge::Bottom);
+    QTest::newRow("away-left") << int(StripKind::AutoHide) << int(Edge::Left);
+    QTest::newRow("away-bottom") << int(StripKind::AutoHide) << int(Edge::Bottom);
 }
 
-// One window whose tabs sit either in the central bar or on an edge's rail.
+// One window whose tabs sit either in the central bar or are put away at a side.
 struct StripFixture {
     StripFixture(StripKind kind, Edge edge, int count = 3) : kind(kind), edge(edge)
     {
@@ -218,54 +216,40 @@ struct StripFixture {
         dock = view()->contentItem()->findChild<DockSurfaceItem*>();
         pointer = std::make_unique<test::QuickPointer>(view());
         return dock && QTest::qWaitFor([this] {
-            if (kind == StripKind::AutoHide) return rail() && rail()->buttons().size() == tabs.size();
-            return source() && source()->tabs()->rowCount() == tabs.size()
-                && test::tabReady(source(), tabs.last());
+            return bar() && bar()->tabs()->rowCount() == tabs.size()
+                && (vertical() ? !bar()->barRectGlobal().isEmpty() : test::tabReady(bar(), kind == StripKind::Central ? tabs.last() : tabs.first())); // Scrolled to the active one.
         });
     }
     [[nodiscard]] QQuickWindow* view() const { return workspace.window(id); }
     [[nodiscard]] bool vertical() const { return kind == StripKind::AutoHide && (edge == Edge::Left || edge == Edge::Right); }
     [[nodiscard]] QPoint along(int distance) const { return vertical() ? QPoint(0, distance) : QPoint(distance, 0); }
-    [[nodiscard]] RailItem* rail() const { return dock->rail(edge); }
-    [[nodiscard]] GroupItem* source() const { return dock->group(sourceGroup); }
-    [[nodiscard]] QQuickItem* flow() const { return test::tabFlow(source()); }
-    [[nodiscard]] RailButtonItem* button(TabId tab) const
+    [[nodiscard]] TabBarOwner* bar() const
     {
-        if (!rail()) return nullptr;
-        for (auto* item : rail()->buttons()) if (item->tab() == tab) return item;
-        return nullptr;
+        return kind == StripKind::AutoHide ? static_cast<TabBarOwner*>(dock->edgeBar(edge)) : dock->group(sourceGroup);
+    }
+    [[nodiscard]] QQuickItem* flow() const { return test::tabFlow(bar()); }
+    [[nodiscard]] bool dragging() const { return flow()->property("dragging").toBool(); }
+    // Has it in sight where the pointer can press it.
+    [[nodiscard]] bool reach(TabId tab) const
+    {
+        return vertical() ? test::pointAtTab(dock->edgeBar(edge), tab)
+                          : QTest::qWaitFor([&] { return test::tabReady(bar(), tab); });
     }
     [[nodiscard]] QRect labelRect(TabId tab) const
     {
-        if (kind == StripKind::AutoHide) {
-            auto* item = button(tab);
-            return item && item->isVisible() ? globalRect(item) : QRect();
-        }
-        auto* group = dock->group(manager.model().groupForTab(tab));
-        auto* item = group ? test::tabItem(group, tab) : nullptr;
+        const auto* item = test::tabItem(bar(), tab);
         return item && item->isVisible() ? globalRect(item) : QRect();
     }
     [[nodiscard]] QRect viewportRect() const
     {
-        if (kind == StripKind::AutoHide) return rail()->viewportRectGlobal();
         auto* item = flow();
         const auto viewRect = item->property("view").toRectF();
         return QRectF(item->mapToGlobal(viewRect.topLeft()), viewRect.size()).toRect();
     }
-    [[nodiscard]] QRect stripRect() const { return kind == StripKind::AutoHide ? globalRect(rail()) : source()->barRectGlobal(); }
-    [[nodiscard]] int offset() const
-    {
-        return kind == StripKind::AutoHide ? rail()->scrollOffset() : qRound(flow()->property("scroll").toDouble());
-    }
-    [[nodiscard]] int maximum() const
-    {
-        return kind == StripKind::AutoHide ? rail()->maximumOffset() : qRound(flow()->property("range").toDouble());
-    }
-    void setOffset(int value)
-    {
-        if (kind == StripKind::AutoHide) rail()->restoreScrollOffset(value);
-        else flow()->setProperty("scroll", double(value));
-    }
+    [[nodiscard]] QRect stripRect() const { return bar()->barRectGlobal(); }
+    [[nodiscard]] int offset() const { return qRound(flow()->property("scroll").toDouble()); }
+    [[nodiscard]] int maximum() const { return qRound(flow()->property("range").toDouble()); }
+    void setOffset(int value) { flow()->setProperty("scroll", double(value)); }
     [[nodiscard]] QPoint endpoint(bool last) const
     {
         const auto viewport = viewportRect();
@@ -291,13 +275,12 @@ struct StripFixture {
     }
     bool begin(TabId tab, int distance = 16)
     {
-        if (kind == StripKind::Central && !QTest::qWaitFor([this, tab] { return test::tabReady(source(), tab); })) return false;
+        if (!reach(tab)) return false;
         const auto start = labelRect(tab).center();
         if (!viewportRect().contains(start + along(distance))) return false;
         pointer->press(start);
         pointer->move(start + along(distance));
-        if (kind == StripKind::AutoHide) return button(tab) && !button(tab)->isVisible();
-        return flow() && flow()->property("dragging").toBool();
+        return dragging();
     }
     [[nodiscard]] QQuickWindow* carrier(TabId tab) const
     {
@@ -361,16 +344,16 @@ class QuickDragDropsTest final : public QObject {
 private slots:
     void initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
 
-    // Until a dragged tab leaves its own bar or rail nothing in the model,
+    // Until a dragged tab leaves its own bar nothing in the model,
     // page or open peek panel changes; Escape cancels, a release in place
     // keeps the order, and a release at either end reorders the tabs.
     void aDragWithinItsStripChangesNothingUntilReleased_data()
     {
         QTest::addColumn<int>("kindValue"); QTest::addColumn<int>("edgeValue"); QTest::addColumn<bool>("peek");
         QTest::newRow("central") << int(StripKind::Central) << int(Edge::Top) << true;
-        QTest::newRow("rail-left") << int(StripKind::AutoHide) << int(Edge::Left) << false;
-        QTest::newRow("rail-left-peek") << int(StripKind::AutoHide) << int(Edge::Left) << true;
-        QTest::newRow("rail-bottom-peek") << int(StripKind::AutoHide) << int(Edge::Bottom) << true;
+        QTest::newRow("away-left") << int(StripKind::AutoHide) << int(Edge::Left) << false;
+        QTest::newRow("away-left-open") << int(StripKind::AutoHide) << int(Edge::Left) << true;
+        QTest::newRow("away-bottom-open") << int(StripKind::AutoHide) << int(Edge::Bottom) << true;
     }
     void aDragWithinItsStripChangesNothingUntilReleased()
     {
@@ -378,14 +361,14 @@ private slots:
         StripFixture f{StripKind(kindValue), Edge(edgeValue)};
         QVERIFY(f.show());
         auto& pointer = *f.pointer;
-        const bool rail = f.kind == StripKind::AutoHide;
+        const bool away = f.kind == StripKind::AutoHide;
         const auto moving = f.tabs[1];
         const auto pane = f.manager.model().tab(moving)->activePane;
-        const bool shown = !rail || peek;
+        const bool shown = !away || peek;
         if (shown) {
             QVERIFY(f.manager.activateTab(moving));
             QTRY_VERIFY(f.workspace.content(pane) && f.workspace.content(pane)->isVisible());
-            if (rail) QTRY_VERIFY(f.dock->peek());
+            if (away) QTRY_VERIFY(f.dock->peek());
         }
         QPointer<QQuickItem> page = f.workspace.content(pane);
         const QPointer<QQuickItem> parent = page ? page->parentItem() : nullptr;
@@ -404,22 +387,17 @@ private slots:
         QCOMPARE(f.manager.model().toJson(), before);
         QCOMPARE(f.manager.model().groupForTab(moving), group);
         QVERIFY(pageKept());
-        if (page) QCOMPARE(sceneRect(page), pageRect);
+        if (page) QCOMPARE(sceneRect(page).size(), pageRect.size()); // A panel moves aside for the names.
         if (panel) { QVERIFY(panel->isVisible()); QVERIFY(panel->isAncestorOf(page)); }
-        if (rail) QVERIFY(!f.dock->railInsertionRectGlobal(f.edge).isEmpty());
-        else QVERIFY(f.flow()->property("dragging").toBool());
+        QVERIFY(f.dragging());
 
         pointer.escape();
         QCOMPARE(f.manager.model().toJson(), before);
         QVERIFY(pageKept());
-        if (rail) {
-            QVERIFY(f.dock->railInsertionRectGlobal(f.edge).isEmpty());
-            QVERIFY(f.button(moving)->isVisible());
-        } else {
-            QVERIFY(!f.flow()->property("dragging").toBool());
-        }
+        QVERIFY(!f.dragging());
 
         // Released inside its own label past the drag threshold: order and model stay untouched.
+        QVERIFY(f.reach(moving)); // The pointer went off the bar: one at the side has gone in.
         const auto own = f.labelRect(moving);
         const int distance = std::max(QGuiApplication::styleHints()->startDragDistance() + 1,
                                       std::min(16, (f.vertical() ? own.height() : own.width()) / 2 - 2));
@@ -427,12 +405,12 @@ private slots:
         QVERIFY2(own.contains(released), "The drag threshold must be reached inside the label");
         QVERIFY(f.begin(moving, distance));
         pointer.release(released);
-        QTRY_VERIFY(rail ? f.button(moving)->isVisible() : !f.flow()->property("dragging").toBool());
+        QTRY_VERIFY(!f.dragging());
         QCOMPARE(f.order(), f.tabs);
         QCOMPARE(f.manager.model().toJson(), before);
         QVERIFY(pageKept());
 
-        // Released at either end of the strip or rail, it moves there.
+        // Released at either end of the bar, it moves there.
         QVERIFY(f.begin(f.tabs[0]));
         pointer.move(f.endpoint(true));
         pointer.release(f.endpoint(true));
@@ -668,8 +646,8 @@ private slots:
     // A folder dragged out of its bar moves whole into a floating window:
     // Escape restores it, another bar or a dock guide keeps the folder intact
     // (never among sticky tabs), releasing outside leaves it floating, and a
-    // rail unpacks its tabs one by one.
-    void aDraggedFolderMovesWholeOrUnpacksOntoARail_data()
+    // side takes its tabs one by one.
+    void aDraggedFolderMovesWholeOrUnpacksAtASide_data()
     {
         QTest::addColumn<QString>("destination");
         QTest::newRow("escape") << QStringLiteral("escape");
@@ -677,9 +655,9 @@ private slots:
         QTest::newRow("another-bar") << QStringLiteral("bar");
         QTest::newRow("another-bar-over-sticky") << QStringLiteral("bar-sticky");
         QTest::newRow("dock-guide") << QStringLiteral("guide");
-        QTest::newRow("rail") << QStringLiteral("rail");
+        QTest::newRow("side") << QStringLiteral("side");
     }
-    void aDraggedFolderMovesWholeOrUnpacksOntoARail()
+    void aDraggedFolderMovesWholeOrUnpacksAtASide()
     {
         QFETCH(QString, destination);
         Desk desk;
@@ -694,8 +672,8 @@ private slots:
         const auto second = manager.addTab(source, named(QStringLiteral("Second")));
         const auto folder = manager.createTabFolder({first, second}, QStringLiteral("Pair"));
         QVERIFY(!folder.isNull());
-        const auto railed = manager.addTab(source, named(QStringLiteral("Railed")));
-        QVERIFY(manager.moveTabToEdge(railed, Edge::Left));
+        const auto putAway = manager.addTab(source, named(QStringLiteral("Put away")));
+        QVERIFY(manager.moveTabToEdge(putAway, Edge::Left));
         const auto sourceGroup = manager.model().groupForTab(kept);
 
         const auto target = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Target"), QSize(520, 400)});
@@ -710,7 +688,7 @@ private slots:
         const QPointer<QQuickItem> secondPage = desk.content(second);
         auto* sourceView = desk.groupView(sourceGroup);
         auto* targetView = desk.groupView(targetGroup);
-        QTRY_VERIFY(sourceView && test::tabReady(sourceView, folder) && desk.button(source, Edge::Left, railed));
+        QTRY_VERIFY(sourceView && test::tabReady(sourceView, folder) && desk.bar(source, Edge::Left)->shown());
         QTRY_VERIFY(targetView && test::tabReady(targetView, sticky) && test::tabReady(targetView, other));
 
         const auto start = test::tabPoint(sourceView, folder);
@@ -766,11 +744,12 @@ private slots:
             QTRY_VERIFY(desk.dock(source)->groupRect(docked).top() > desk.dock(source)->groupRect(sourceGroup).top());
             QTRY_VERIFY(!manager.model().window(carrier));
         } else {
-            auto* railButton = desk.button(source, Edge::Left, railed);
-            const auto drop = railButton->mapToGlobal(QPointF(railButton->width() / 2, railButton->height() * 0.75)).toPoint();
+            pointer.move(desk.barPoint(source, Edge::Left));
+            QTRY_VERIFY(desk.guestAt(source, Edge::Left));
+            const auto drop = desk.bar(source, Edge::Left)->barRectGlobal().center() + QPoint(0, 40);
             pointer.move(drop);
             pointer.release(drop);
-            QTRY_COMPARE(manager.model().autoHiddenTabs(source, Edge::Left), (QVector<TabId>{railed, first, second}));
+            QTRY_COMPARE(manager.model().autoHiddenTabs(source, Edge::Left), (QVector<TabId>{putAway, first, second}));
             QVERIFY(!manager.model().folder(folder));
             QTRY_VERIFY(!manager.model().window(carrier));
         }
@@ -921,17 +900,17 @@ private slots:
         QVERIFY(manager.model().validate());
     }
 
-    // Leaving a scrolled bar or rail tears the tab out with its page, keeps
+    // Leaving a scrolled bar tears the tab out with its page, keeps
     // the source scroll position (also after auto-scrolling near an end), and
     // Escape puts everything back.
     void aTornOutTabKeepsItsPageAndTheSourceScroll_data() { addStripRows(); }
     void aTornOutTabKeepsItsPageAndTheSourceScroll()
     {
         QFETCH(int, kindValue); QFETCH(int, edgeValue);
-        StripFixture f{StripKind(kindValue), Edge(edgeValue), 18};
+        StripFixture f{StripKind(kindValue), Edge(edgeValue), 40};
         QVERIFY(f.show());
         auto& pointer = *f.pointer;
-        const bool rail = f.kind == StripKind::AutoHide;
+        const bool away = f.kind == StripKind::AutoHide;
         QTRY_VERIFY(f.maximum() > 400);
         f.setOffset(0);
         QTRY_VERIFY(f.viewportRect().contains(f.labelRect(f.tabs.first()).center()));
@@ -952,8 +931,8 @@ private slots:
         QVERIFY(f.manager.activateTab(moving));
         const auto pane = f.manager.model().tab(moving)->activePane;
         QTRY_VERIFY(f.workspace.content(pane) && f.workspace.content(pane)->isVisible());
-        if (rail) QTRY_VERIFY(f.dock->peek());
-        else QTRY_VERIFY(test::tabReady(f.source(), moving)); // It has come into sight.
+        if (away) QTRY_VERIFY(f.dock->peek());
+        QVERIFY(f.reach(moving)); // It has come into sight.
         QPointer<QQuickItem> page = f.workspace.content(pane);
         const int offset = f.offset();
         QVERIFY(offset > 0);
@@ -968,16 +947,15 @@ private slots:
         QCOMPARE(f.manager.model().window(f.manager.model().group(f.manager.model().groupForTab(moving))->windowId)->kind, WindowKind::Floating);
         QCOMPARE(f.workspace.content(pane), page.data());
         QCOMPARE(page->window(), carrier.data());
-        if (rail) QVERIFY(!f.dock->peek());
+        if (away) QVERIFY(!f.dock->peek());
         QCOMPARE(f.offset(), offset);
 
-        // Back over the strip or rail: carrier hides and target shows the drop preview.
+        // Back over the bar: the carrier hides and target shows the drop preview.
         pointer.move(f.viewportRect().center());
         QCOMPARE(f.manager.model().windows().size(), 2);
         QCOMPARE(f.carrier(moving), carrier.data());
         QTRY_COMPARE(carrier->opacity(), 0.0);
-        if (rail) QVERIFY(!f.dock->railInsertionRectGlobal(f.edge).isEmpty());
-        else QVERIFY(f.source()->tabs()->guest().has_value());
+        QVERIFY(f.bar()->tabs()->guest().has_value());
         QCOMPARE(f.workspace.content(pane), page.data());
 
         pointer.escape();
@@ -985,7 +963,7 @@ private slots:
         QCOMPARE(f.manager.model().toJson(), before);
         QCOMPARE(f.workspace.content(pane), page.data());
         QTRY_COMPARE(f.offset(), offset);
-        if (!rail) {
+        if (!away) {
             QVERIFY(f.manager.activateTab(f.tabs.first()));
             QTRY_COMPARE(f.offset(), 0);
         }
@@ -996,10 +974,10 @@ private slots:
         QTRY_VERIFY(f.viewportRect().contains(f.labelRect(f.tabs.first()).center()));
         // The next one, which is shown then, is still well in sight, however
         // far the strip has scrolled until the pointer leaves it.
-        if (!rail) f.view()->resize(f.view()->width() + 400, f.view()->height());
-        QTRY_VERIFY(f.viewportRect().contains(f.labelRect(f.tabs[rail ? 2 : 4])));
-        QVERIFY(f.manager.activateTab(f.tabs[rail ? 2 : 4]));
-        QVERIFY(f.begin(f.tabs[rail ? 2 : 4]));
+        if (!away) f.view()->resize(f.view()->width() + 400, f.view()->height());
+        QTRY_VERIFY(f.viewportRect().contains(f.labelRect(f.tabs[away ? 2 : 4])));
+        QVERIFY(f.manager.activateTab(f.tabs[away ? 2 : 4]));
+        QVERIFY(f.begin(f.tabs[away ? 2 : 4]));
         pointer.move(f.endpoint(true));
         QTRY_VERIFY(f.offset() >= 80);
         pointer.jump(f.outside());
@@ -1013,16 +991,16 @@ private slots:
         QVERIFY(f.manager.model().validate());
     }
 
-    // While a tab is carried, in its bar/rail or torn out, the wheel scrolls
+    // While a tab is carried, in its bar or torn out, the wheel scrolls
     // the strip under the pointer by angle and by pixels without switching tabs.
     void theWheelScrollsTheStripUnderACarriedTab_data() { addStripRows(); }
     void theWheelScrollsTheStripUnderACarriedTab()
     {
         QFETCH(int, kindValue); QFETCH(int, edgeValue);
-        StripFixture f{StripKind(kindValue), Edge(edgeValue), 18};
+        StripFixture f{StripKind(kindValue), Edge(edgeValue), 40};
         QVERIFY(f.show());
         auto& pointer = *f.pointer;
-        const bool rail = f.kind == StripKind::AutoHide;
+        const bool away = f.kind == StripKind::AutoHide;
         QTRY_VERIFY(f.maximum() > 400);
         for (const bool detached : {false, true}) {
             f.setOffset(0);
@@ -1037,7 +1015,7 @@ private slots:
             pointer.move(f.viewportRect().center());
             const auto active = f.manager.context(f.id).tab;
             const int initial = f.offset();
-            const int step = !rail && !detached ? 80 : 40;
+            const int step = detached ? 40 : 80;
             pointer.wheel({}, {0, -120});
             QTRY_COMPARE(f.offset(), initial + step);
             pointer.wheel(f.along(-17), {});
@@ -1084,9 +1062,9 @@ private slots:
         const int scrolled = f.offset();
         QVERIFY(f.manager.activateTab(other));
         QVERIFY(f.manager.setViewMode(f.id, ViewMode::GroupFullscreen));
-        QTRY_VERIFY(!f.source() || !f.source()->isVisible());
+        QTRY_VERIFY(!f.bar() || !f.bar()->isVisible());
         QVERIFY(!f.dock->scrollStripAt(viewport.center(), {0, -40}, false));
-        if (f.source()) QCOMPARE(f.offset(), scrolled);
+        if (f.bar()) QCOMPARE(f.offset(), scrolled);
     }
 
     // The source window moving or shrinking under a resting pointer counts as
@@ -1095,7 +1073,7 @@ private slots:
     {
         QTest::addColumn<int>("kindValue"); QTest::addColumn<bool>("resize");
         QTest::newRow("central-resize") << int(StripKind::Central) << true;
-        QTest::newRow("rail-move") << int(StripKind::AutoHide) << false;
+        QTest::newRow("away-move") << int(StripKind::AutoHide) << false;
     }
     void sourceWindowChangesTearTheTabOut()
     {
@@ -1114,10 +1092,12 @@ private slots:
             f.pointer->move(f.endpoint(true));
             f.view()->setWidth(f.view()->width() - 160);
         } else {
+            const auto resting = f.pointer->last;
             f.view()->setPosition(f.view()->position() + QPoint(24, 80));
+            QTRY_VERIFY(f.stripRect() != oldStrip);
+            f.pointer->move(resting + QPoint(1, 0)); // It is told with the next move only.
         }
         QTRY_COMPARE(f.manager.model().windows().size(), 2);
-        QVERIFY(f.stripRect() != oldStrip);
         QVERIFY(f.carrier(moving));
         QCOMPARE(f.workspace.content(pane), page.data());
         QCOMPARE(page->window(), f.carrier(moving));
@@ -1237,7 +1217,7 @@ private slots:
         QTest::newRow("pinned-left-group-top") << QStringLiteral("pinned") << int(Placement::Top) << int(Edge::Left) << true;
         QTest::newRow("pinned-top-group-bottom") << QStringLiteral("pinned") << int(Placement::Bottom) << int(Edge::Top) << true;
         QTest::newRow("pinned-bottom-group-right") << QStringLiteral("pinned") << int(Placement::Right) << int(Edge::Bottom) << true;
-        QTest::newRow("edge-left-rail") << QStringLiteral("edge") << 0 << int(Edge::Left) << false;
+        QTest::newRow("edge-left-away") << QStringLiteral("edge") << 0 << int(Edge::Left) << false;
         QTest::newRow("edge-bottom-pinned") << QStringLiteral("edge") << 0 << int(Edge::Bottom) << true;
     }
     void eachGuideDocksWhereItShows()
@@ -1511,7 +1491,7 @@ private slots:
         else view->showMaximized();
         QTRY_VERIFY(dock->globalRect() != bounds);
         const auto fresh = [&] {
-            DropQuery query; query.global = hover; query.edgeThickness = manager.interfaceTheme().metrics.edgeThickness;
+            DropQuery query; query.global = hover;
             return guideRects(dropTargetAt(*dock, manager.model(), query));
         };
         QTRY_COMPARE(guideRects(overlay->target()), fresh());
@@ -1533,48 +1513,53 @@ private slots:
         QVERIFY(manager.model().validate());
     }
 
-    // A strip tab dragged onto a rail shows a checked carrier button and opens
-    // a rail gap while its floating window hides; releasing inserts it there.
-    void aStripTabDropsOntoARail()
+    // A tab dragged to the side of a window has a place among those put away
+    // there while its floating window hides; releasing leaves it there.
+    void aTabDropsAmongThosePutAway_data()
     {
+        QTest::addColumn<int>("edgeValue");
+        QTest::newRow("left") << int(Edge::Left);
+        QTest::newRow("bottom") << int(Edge::Bottom);
+    }
+    void aTabDropsAmongThosePutAway()
+    {
+        QFETCH(int, edgeValue);
+        const auto edge = Edge(edgeValue);
         Desk desk;
         auto& manager = desk.manager;
-        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Rails"), QSize(560, 400)});
+        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Sides"), QSize(700, 460)});
         const auto moving = manager.addTab(window, named(QStringLiteral("Moving")));
         manager.addTab(window, named(QStringLiteral("Staying")));
         const auto first = manager.addTab(window, named(QStringLiteral("First")));
         const auto second = manager.addTab(window, named(QStringLiteral("Second")));
-        QVERIFY(manager.moveTabToEdge(first, Edge::Left));
-        QVERIFY(manager.moveTabToEdge(second, Edge::Left));
+        QVERIFY(manager.moveTabToEdge(first, edge));
+        QVERIFY(manager.moveTabToEdge(second, edge));
         QVERIFY(desk.show({window}));
-        auto* dock = desk.dock(window);
-        QTRY_VERIFY(dock->rail(Edge::Left) && dock->rail(Edge::Left)->buttons().size() == 2 && desk.ready(moving));
+        auto* bar = desk.bar(window, edge);
+        QTRY_VERIFY(bar->shown() && bar->view() && desk.ready(moving));
 
-        auto* secondButton = desk.button(window, Edge::Left, second);
-        QVERIFY(secondButton);
-        const auto to = secondButton->mapToGlobal(QPointF(secondButton->width() / 2, secondButton->height() * 0.25)).toPoint();
         test::QuickPointer pointer(desk.view(window));
         pointer.press(desk.tab(moving));
-        pointer.move(to);
-        QTRY_VERIFY(!dock->railInsertionRectGlobal(Edge::Left).isEmpty());
+        pointer.move(desk.barPoint(window, edge));
+        QTRY_VERIFY(bar->tabs()->guest().has_value());
         const auto* carrier = desk.view(desk.windowOf(moving));
         QVERIFY(carrier && carrier != desk.view(window));
         QCOMPARE(carrier->opacity(), 0.0);
-        const auto carried = [&]() -> RailButtonItem* {
-            for (auto* item : dock->findChildren<RailButtonItem*>())
-                if (item->tab() == moving && item->isVisible() && globalRect(item).contains(to)) return item;
-            return nullptr;
-        };
-        QVERIFY(carried() && carried()->isChecked());
+        QTRY_VERIFY(test::tabReady(bar, second));
+        // From the first place over the middle of the first tab.
+        const auto to = test::tabPoint(bar, first) + (bar->upright() ? QPoint(0, 6) : QPoint(6, 0));
+        pointer.move(to);
+        QVERIFY(bar->tabs()->guest().has_value());
         pointer.release(to);
-        QTRY_COMPARE(manager.model().autoHiddenTabs(window, Edge::Left), (QVector<TabId>{first, moving, second}));
-        QVERIFY(dock->railInsertionRectGlobal(Edge::Left).isEmpty());
+        QTRY_COMPARE(manager.model().autoHiddenTabs(window, edge), (QVector<TabId>{first, moving, second}));
+        QVERIFY(!bar->tabs()->guest().has_value());
         QVERIFY(manager.model().validate());
     }
 
-    // A rail tab dragged off its rail reorders across its rail's groups, lands
-    // on another window's rail, or restores its emptied group on Escape.
-    void aRailTabLandsAmongRailsAndEscapeRestoresItsGroup_data()
+    // A tab dragged away from a side goes back there to another place, also
+    // beyond its group, to a side of another window, or on Escape to where its
+    // group was.
+    void aTabPutAwayLandsAtASideAndEscapeRestoresItsGroup_data()
     {
         QTest::addColumn<QString>("kind");
         QTest::addColumn<int>("edge");
@@ -1583,14 +1568,14 @@ private slots:
         QTest::newRow("another-window") << QStringLiteral("window") << int(Edge::Top);
         QTest::newRow("escape") << QStringLiteral("escape") << int(Edge::Right);
     }
-    void aRailTabLandsAmongRailsAndEscapeRestoresItsGroup()
+    void aTabPutAwayLandsAtASideAndEscapeRestoresItsGroup()
     {
         QFETCH(QString, kind);
         QFETCH(int, edge);
         const auto side = Edge(edge);
         Desk desk;
         auto& manager = desk.manager;
-        const auto root = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Rails"), QSize(620, 460)});
+        const auto root = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Sides"), QSize(620, 460)});
         manager.addTab(root, named(QStringLiteral("Center")));
         const auto a = manager.addTab(root, named(QStringLiteral("A")));
         const auto b = manager.addTab(root, named(QStringLiteral("B")));
@@ -1616,10 +1601,10 @@ private slots:
         QVERIFY(desk.show(target == root ? QVector<WindowId>{root} : QVector<WindowId>{root, target}));
         QTRY_VERIFY(desk.content(a));
         const QPointer<QQuickItem> page = desk.content(a);
-        QTRY_VERIFY(desk.button(root, sourceEdge, a));
-        auto* own = desk.button(root, sourceEdge, a);
-        const auto start = own->mapToGlobal(own->boundingRect().center()).toPoint();
-        const int away = 80;
+        QTRY_VERIFY(desk.bar(root, sourceEdge)->shown() && desk.bar(root, sourceEdge)->view());
+        QVERIFY(test::pointAtTab(desk.bar(root, sourceEdge), a));
+        const auto start = test::tabPoint(desk.bar(root, sourceEdge), a);
+        const int away = 160;
         const QPoint inwardPoint = sourceEdge == Edge::Left ? QPoint(away, 0) : sourceEdge == Edge::Right ? QPoint(-away, 0)
             : sourceEdge == Edge::Top ? QPoint(0, away) : QPoint(0, -away);
         test::QuickPointer pointer(desk.view(root));
@@ -1629,7 +1614,7 @@ private slots:
         const auto carrier = desk.windowOf(a);
         QVERIFY(carrier != root && carrier != target);
         QVERIFY(desk.view(carrier) && desk.view(carrier)->isVisible());
-        QTRY_VERIFY(!desk.button(root, sourceEdge, a));
+        QTRY_COMPARE(desk.bar(root, sourceEdge)->tabs()->number(a), 0);
         QCOMPARE(desk.content(a), page.data());
 
         if (kind == QLatin1String("escape")) {
@@ -1637,20 +1622,16 @@ private slots:
             pointer.escape();
             QCOMPARE(manager.model().toJson(), before);
             QCOMPARE(manager.model().groupForTab(a), sourceGroup);
-            QTRY_VERIFY(desk.button(root, side, a));
+            QTRY_VERIFY(desk.bar(root, side)->tabs()->number(a) > 0);
         } else {
             if (kind == QLatin1String("reorder"))
                 QCOMPARE(manager.model().autoHiddenTabs(root, side), (QVector<TabId>{b, c}));
             else
                 QVERIFY(!manager.model().group(sourceGroup));
-            QTRY_VERIFY(desk.button(target, side, c));
-            auto* next = desk.button(target, side, c);
-            const bool vertical = side == Edge::Left || side == Edge::Right;
-            const auto length = vertical ? int(next->height()) : int(next->width());
-            const auto center = next->mapToGlobal(next->boundingRect().center()).toPoint();
-            const auto drop = kind == QLatin1String("reorder")
-                ? center + (vertical ? QPoint(0, length) : QPoint(length, 0))
-                : center - QPoint(8, 0);
+            auto* bar = desk.bar(target, side);
+            pointer.move(desk.barPoint(target, side));
+            QTRY_VERIFY(bar->tabs()->guest().has_value() && test::tabReady(bar, c));
+            const auto drop = test::tabPoint(bar, kind == QLatin1String("reorder") ? c : b) + (bar->upright() ? QPoint(0, 6) : QPoint(6, 0));
             pointer.move(drop);
             pointer.release(drop);
             QTRY_COMPARE(manager.model().autoHiddenTabs(target, side),
@@ -1664,15 +1645,15 @@ private slots:
         QVERIFY(manager.model().validate());
     }
 
-    // Over a rail or strip the carried page keeps keyboard focus while the
-    // carrier hides and shows; Escape restores the layout and clears the rail.
-    void aRailTargetKeepsTheCarriedPageFocused_data()
+    // Over a side or bar the carried page keeps keyboard focus while the
+    // carrier hides and shows; Escape restores the layout and clears the side.
+    void aSideKeepsTheCarriedPageFocused_data()
     {
         QTest::addColumn<int>("edgeValue");
         QTest::newRow("left") << int(Edge::Left);
         QTest::newRow("top") << int(Edge::Top);
     }
-    void aRailTargetKeepsTheCarriedPageFocused()
+    void aSideKeepsTheCarriedPageFocused()
     {
         QFETCH(int, edgeValue);
         const auto edge = Edge(edgeValue);
@@ -1684,7 +1665,7 @@ private slots:
         manager.addTab(source, named(QStringLiteral("Staying")));
         QVERIFY(manager.activateTab(moving));
         const auto target = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Target"), QSize(700, 450)});
-        const auto a = manager.addTab(target, named(QStringLiteral("Railed")));
+        const auto a = manager.addTab(target, named(QStringLiteral("Put away")));
         const auto b = manager.addTab(target, named(QStringLiteral("Second")));
         const auto central = manager.addTab(target, named(QStringLiteral("Central")));
         QVERIFY(manager.moveTabToEdge(a, edge)); QVERIFY(manager.moveTabToEdge(b, edge));
@@ -1704,14 +1685,10 @@ private slots:
         page->forceActiveFocus();
         QTRY_VERIFY(page->hasActiveFocus());
 
-        auto* dock = desk.dock(target);
-        const auto point = desk.railPoint(target, edge);
+        const auto point = desk.barPoint(target, edge);
         pointer.move(point);
         QTRY_COMPARE(carrier->opacity(), 0.0);
-        const auto gap = dock->railInsertionRectGlobal(edge);
-        QVERIFY(!gap.isEmpty());
-        const bool vertical = edge == Edge::Left || edge == Edge::Right;
-        QCOMPARE(vertical ? gap.height() : gap.width(), dock->railExtent(edge, {moving}));
+        QVERIFY(desk.guestAt(target, edge));
         QCOMPARE(desk.content(moving), page); QCOMPARE(page->window(), carrier.data());
         QVERIFY(page->hasActiveFocus());
         QCOMPARE(manager.saveLayout(), committed);
@@ -1719,29 +1696,29 @@ private slots:
         const auto beside = desk.view(target)->frameGeometry().topRight() + QPoint(200, 100);
         pointer.move(beside);
         QTRY_COMPARE(carrier->opacity(), 1.0);
-        QVERIFY(dock->railInsertionRectGlobal(edge).isEmpty());
+        QVERIFY(!desk.guestAt(target, edge));
         QVERIFY(page->hasActiveFocus());
         pointer.move(desk.tab(central));
         QTRY_COMPARE(carrier->opacity(), 0.0);
         QVERIFY(page->hasActiveFocus());
         pointer.move(point);
-        QTRY_VERIFY(!dock->railInsertionRectGlobal(edge).isEmpty());
+        QTRY_VERIFY(desk.guestAt(target, edge));
         pointer.escape();
         QTRY_COMPARE(manager.model().toJson(), before);
         QCOMPARE(desk.content(moving), page);
-        QTRY_VERIFY(dock->railInsertionRectGlobal(edge).isEmpty());
+        QTRY_VERIFY(!desk.guestAt(target, edge));
         QVERIFY(manager.model().validate());
     }
 
-    // Carrying a multi-group floating window over a rail reserves room for
-    // every carried tab and drops them all onto the rail or clears on exit.
-    void wholeWindowRailPreviewAndDropIncludeEveryGroup_data()
+    // A floating window of several groups that is carried to a side leaves all
+    // its tabs there, or nothing when it goes on.
+    void aWholeWindowGoesToASideWithEveryGroup_data()
     {
         QTest::addColumn<bool>("drop");
         QTest::newRow("escape-after-exit") << false;
         QTest::newRow("drop-all-tabs") << true;
     }
-    void wholeWindowRailPreviewAndDropIncludeEveryGroup()
+    void aWholeWindowGoesToASideWithEveryGroup()
     {
         QFETCH(bool, drop);
         Desk desk;
@@ -1761,27 +1738,26 @@ private slots:
         auto* carrier = desk.view(floating);
         carrier->setPosition(desk.view(target)->position() + QPoint(260, 120));
         QVERIFY(QTest::qWaitForWindowExposed(carrier));
-        auto* dock = desk.dock(target);
         test::QuickPointer pointer(carrier);
         pointer.press(test::titleGrip(carrier));
-        const auto onRail = desk.railPoint(target, Edge::Left);
-        pointer.move(onRail);
-        QTRY_COMPARE(dock->railInsertionRectGlobal(Edge::Left).height(), dock->railExtent(Edge::Left, {first, second}));
-        QVERIFY(desk.dock(source)->railInsertionRectGlobal(Edge::Left).isEmpty());
+        const auto atSide = desk.barPoint(target, Edge::Left);
+        pointer.move(atSide);
+        QTRY_VERIFY(desk.guestAt(target, Edge::Left));
+        QCOMPARE(desk.bar(target, Edge::Left)->tabs()->guest()->count, 2);
         if (drop) {
-            pointer.release(onRail);
+            pointer.release(atSide);
             QTRY_COMPARE(manager.model().autoHiddenTabs(target, Edge::Left), (QVector<TabId>{first, second, side}));
             QTRY_VERIFY(!manager.model().window(floating));
         } else {
             pointer.move(desk.view(target)->frameGeometry().topRight() + QPoint(200, 100));
-            QTRY_VERIFY(dock->railInsertionRectGlobal(Edge::Left).isEmpty());
+            QTRY_VERIFY(!desk.guestAt(target, Edge::Left));
             pointer.escape();
             QVERIFY(manager.model().window(floating));
         }
         QVERIFY(manager.model().validate());
     }
 
-    // A floating window carried by its title over a rail and off again keeps
+    // A floating window carried by its title over a side and off again keeps
     // its page's keyboard focus, and Escape restores its original position.
     void aWindowCarriedByItsTitleKeepsItsFocus_data()
     {
@@ -1820,7 +1796,7 @@ private slots:
         pointer.press(title);
         pointer.move(title + QPoint(60, 40));
         QTRY_VERIFY(carrier->position() != position);
-        pointer.move(desk.railPoint(target, Edge::Left));
+        pointer.move(desk.barPoint(target, Edge::Left));
         QTRY_COMPARE(carrier->opacity(), 0.0);
         QVERIFY(page->hasActiveFocus());
         const auto outside = desk.view(target)->frameGeometry().topRight() + QPoint(200, 100);
@@ -1871,7 +1847,7 @@ private slots:
         pointer.move(tornOut(start));
         QTRY_VERIFY(desk.windowOf(moving) != source);
         const auto carrierId = desk.windowOf(moving);
-        const auto point = desk.railPoint(target, Edge::Left);
+        const auto point = desk.barPoint(target, Edge::Left);
         pointer.move(point);
         QTRY_COMPARE(desk.view(carrierId)->opacity(), 0.0);
         QVERIFY(!saves.isEmpty());
@@ -1898,7 +1874,9 @@ private slots:
             QVERIFY(completed.value("model") != committed.value("model"));
         }
         QCOMPARE(saves.back(), completed);
-        for (const auto& save : saves) QVERIFY(save == committed || save == completed);
+        // The window that carried it is in none; which one has the keys may
+        // still change after the drop.
+        for (const auto& save : saves) QVERIFY(!QJsonDocument(save).toJson().contains(carrierId.toByteArray(QUuid::WithoutBraces)));
         QCOMPARE(desk.content(moving), page.data());
         QVERIFY(manager.model().validate());
     }

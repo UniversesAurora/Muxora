@@ -616,9 +616,8 @@ QSize WindowManager::peekSize(TabId tab, Edge edge) const
     if (!d->model.tab(tab) || (edge != Edge::Left && edge != Edge::Right
         && edge != Edge::Top && edge != Edge::Bottom)) return {};
     const auto policy = peekSizePolicy(tab, edge);
-    // The QSize query remains useful for numeric editors, even when the actual
-    // panel stretches an axis. PeekSizePolicy exposes that distinction.
-    return QSize(policy.width.value_or(250), policy.height.value_or(170));
+    const bool upright = edge == Edge::Left || edge == Edge::Right;
+    return QSize(policy.width.value_or(upright ? 270 : 460), policy.height.value_or(upright ? 380 : 240));
 }
 PeekSizePolicy WindowManager::peekSizePolicy(TabId tab, Edge edge) const
 {

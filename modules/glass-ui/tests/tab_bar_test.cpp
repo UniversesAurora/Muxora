@@ -493,6 +493,9 @@ void TabBarTest::arrowKeysGoThroughTheTabs()
     QCOMPARE(current(), 2);
     QTest::keyClick(view_.get(), Qt::Key_Delete);
     QCOMPARE(order(), "1.345");
+    bar_->setProperty("current", 0);
+    QTest::keyClick(view_.get(), Qt::Key_Right);
+    QCOMPARE(current(), 1);
 }
 
 void TabBarTest::tabDraggedAwayLeavesTheBar()

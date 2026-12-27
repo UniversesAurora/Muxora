@@ -7,7 +7,6 @@
 #include <QHash>
 #include <QRect>
 #include <QVector>
-#include <functional>
 
 namespace window_system {
 
@@ -26,8 +25,6 @@ struct DropTarget {
     QRect preview;
     QRect groupRect;
     QRect windowRect;
-    // In the edge bar.
-    int insertionIndex = -1;
     QVector<DockGuide> guides;
 };
 
@@ -45,20 +42,15 @@ public:
     [[nodiscard]] virtual QRect centralRectGlobal() const = 0;
     [[nodiscard]] virtual QHash<GroupId, QRect> tabBarRects() const = 0;
     [[nodiscard]] virtual QVector<DockStrip> dockStrips() const = 0;
-    // Visible side bars.
+    // Of the tabs put away at its sides, where there are any.
     [[nodiscard]] virtual QHash<Edge, QRect> edgeBarRects() const = 0;
-    [[nodiscard]] virtual int edgeTabInsertionIndex(Edge edge, QPoint global, QRect carriedGlobal) const = 0;
-    [[nodiscard]] virtual QRect edgeTabInsertionRect(Edge edge, int index) const = 0;
 };
 
 struct DropQuery {
     QPoint global;
-    // The carried label's rectangle when it is shown as a side bar button.
-    std::function<QRect(Edge)> carriedEdgeRect;
     // The target whose guides are on screen, if any: its cross keeps the
     // pointer until it leaves the cross's bounds.
     const DropTarget* shown = nullptr;
-    int edgeThickness = 0;
 };
 
 // Whether the target is the guide's own operation.

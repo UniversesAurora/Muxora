@@ -279,6 +279,14 @@
         <translation>窗口标题</translation>
     </message>
     <message>
+        <source>Panels put away at the top</source>
+        <translation>收在上边的面板</translation>
+    </message>
+    <message>
+        <source>Panels put away at the bottom</source>
+        <translation>收在下边的面板</translation>
+    </message>
+    <message>
         <source>Minimize</source>
         <translation>最小化</translation>
     </message>
@@ -315,6 +323,10 @@
         <translation>显示标签编号</translation>
     </message>
     <message>
+        <source>Show icons in the tab bars of pinned sidebars. Hidden by default; per-tab icon visibility still applies. Panels that are put away always have one.</source>
+        <translation>在固定侧栏的标签栏里显示图标，默认隐藏；单个标签的图标设置仍然有效。收着的面板总有图标。</translation>
+    </message>
+    <message>
         <source>Clip long auto-hide sidebar tab titles</source>
         <translation>裁切非固定收纳条的过长标签标题</translation>
     </message>
@@ -333,6 +345,10 @@
     <message>
         <source>Status message</source>
         <translation>状态消息</translation>
+    </message>
+    <message>
+        <source>Toolbar</source>
+        <translation>工具条</translation>
     </message>
     <message>
         <source>Workspace information</source>
@@ -1257,14 +1273,6 @@
         <translation>默认宽度</translation>
     </message>
     <message>
-        <source>Fill width</source>
-        <translation>填满宽度</translation>
-    </message>
-    <message>
-        <source>Fill height</source>
-        <translation>填满高度</translation>
-    </message>
-    <message>
         <source>Default height</source>
         <translation>默认高度</translation>
     </message>
@@ -1394,10 +1402,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
     <message>
         <source>Keyboard shortcuts</source>
         <translation>键盘快捷键</translation>
-    </message>
-    <message>
-        <source>Pin all sidebar tabs</source>
-        <translation>固定这一侧全部标签</translation>
     </message>
     <message>
         <source>Pin and reserve layout space</source>
@@ -1772,10 +1776,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>控制普通中央标签栏，不影响侧边栏；仍遵循宿主为单个标签隐藏图标的设置。</translation>
     </message>
     <message>
-        <source>Shorten long titles in auto-hide sidebar rails.</source>
-        <translation>缩短自动隐藏侧栏里过长的标题。</translation>
-    </message>
-    <message>
         <source>Show central tab numbers before the icon, starting at 1 in each tab bar.</source>
         <translation>普通中央标签栏的编号显示在图标左侧，按本栏顺序从 1 开始。</translation>
     </message>
@@ -1788,12 +1788,12 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>在已命名标签组的标签栏末尾显示组名。</translation>
     </message>
     <message>
-        <source>Show icons in pinned and auto-hide sidebar bars independently. Hidden by default; per-tab icon visibility still applies.</source>
-        <translation>独立控制固定侧栏标签栏和非固定收纳条的图标，默认隐藏；仍遵循单个标签的图标设置。</translation>
-    </message>
-    <message>
         <source>Show numbers in pinned and auto-hide sidebar bars independently. Hidden by default. Number pinned bars separately and each auto-hide side continuously, starting at 1.</source>
         <translation>独立控制固定侧栏标签栏和非固定收纳条的编号，默认隐藏；固定组按本栏、非固定收纳条按同一侧全部标签顺序从 1 开始。</translation>
+    </message>
+    <message>
+        <source>Shorten long titles of panels that are put away.</source>
+        <translation>收着的面板标题太长时截短。</translation>
     </message>
     <message>
         <source>Maximum auto-hide sidebar tab title length</source>

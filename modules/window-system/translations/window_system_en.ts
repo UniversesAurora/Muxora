@@ -279,6 +279,14 @@
         <translation>Window title</translation>
     </message>
     <message>
+        <source>Panels put away at the top</source>
+        <translation>Panels put away at the top</translation>
+    </message>
+    <message>
+        <source>Panels put away at the bottom</source>
+        <translation>Panels put away at the bottom</translation>
+    </message>
+    <message>
         <source>Minimize</source>
         <translation>Minimize</translation>
     </message>
@@ -315,6 +323,10 @@
         <translation>Show tab numbers</translation>
     </message>
     <message>
+        <source>Show icons in the tab bars of pinned sidebars. Hidden by default; per-tab icon visibility still applies. Panels that are put away always have one.</source>
+        <translation>Show icons in the tab bars of pinned sidebars. Hidden by default; per-tab icon visibility still applies. Panels that are put away always have one.</translation>
+    </message>
+    <message>
         <source>Clip long auto-hide sidebar tab titles</source>
         <translation>Clip long auto-hide sidebar tab titles</translation>
     </message>
@@ -333,6 +345,10 @@
     <message>
         <source>Status message</source>
         <translation>Status message</translation>
+    </message>
+    <message>
+        <source>Toolbar</source>
+        <translation>Toolbar</translation>
     </message>
     <message>
         <source>Workspace information</source>
@@ -1260,14 +1276,6 @@
         <translation>Default width</translation>
     </message>
     <message>
-        <source>Fill width</source>
-        <translation>Fill width</translation>
-    </message>
-    <message>
-        <source>Fill height</source>
-        <translation>Fill height</translation>
-    </message>
-    <message>
         <source>Default height</source>
         <translation>Default height</translation>
     </message>
@@ -1397,10 +1405,6 @@ The current window or content does not meet this command&apos;s conditions.</tra
     <message>
         <source>Keyboard shortcuts</source>
         <translation>Keyboard shortcuts</translation>
-    </message>
-    <message>
-        <source>Pin all sidebar tabs</source>
-        <translation>Pin all sidebar tabs</translation>
     </message>
     <message>
         <source>Pin and reserve layout space</source>
@@ -1777,10 +1781,6 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Applies to central tab bars independently of sidebars. Per-tab icon visibility set by the host still applies.</translation>
     </message>
     <message>
-        <source>Shorten long titles in auto-hide sidebar rails.</source>
-        <translation>Shorten long titles in auto-hide sidebar rails.</translation>
-    </message>
-    <message>
         <source>Show central tab numbers before the icon, starting at 1 in each tab bar.</source>
         <translation>Show central tab numbers before the icon, starting at 1 in each tab bar.</translation>
     </message>
@@ -1793,12 +1793,12 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Show a named group&apos;s name at the end of its tab bar.</translation>
     </message>
     <message>
-        <source>Show icons in pinned and auto-hide sidebar bars independently. Hidden by default; per-tab icon visibility still applies.</source>
-        <translation>Show icons in pinned and auto-hide sidebar bars independently. Hidden by default; per-tab icon visibility still applies.</translation>
-    </message>
-    <message>
         <source>Show numbers in pinned and auto-hide sidebar bars independently. Hidden by default. Number pinned bars separately and each auto-hide side continuously, starting at 1.</source>
         <translation>Show numbers in pinned and auto-hide sidebar bars independently. Hidden by default. Number pinned bars separately and each auto-hide side continuously, starting at 1.</translation>
+    </message>
+    <message>
+        <source>Shorten long titles of panels that are put away.</source>
+        <translation>Shorten long titles of panels that are put away.</translation>
     </message>
     <message>
         <source>Maximum auto-hide sidebar tab title length</source>

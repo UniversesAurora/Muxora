@@ -21,6 +21,9 @@ Item {
     // only the symbols of all.
     property alias stacked: flow.stacked
     property alias slim: flow.slim
+    // On a capsule as wide or high as they are, which another item draws:
+    // what a click opens and closes again, by symbol and name.
+    property alias snug: flow.snug
     // The width that it is about to have, where that changes in between.
     property real restWidth: width
     property alias leastWidth: flow.leastWidth
@@ -44,6 +47,9 @@ Item {
     // At the side: that is the right one of the window.
     property bool onRight: false
 
+    // Longer names are cut off where they are snug.
+    property real greatestNameWidth: 240 * GlassTheme.unit
+
     // Less where what the bar lies on takes the place of the trough.
     property real troughStrength: 1
 
@@ -54,6 +60,7 @@ Item {
     signal chosen(tab: int)
     signal closeWanted(tab: int)
     signal middleClicked(tab: int)
+    signal doubleClicked(tab: int) // where they are snug
     signal unpinWanted(tab: int)
     // 0 is the bar itself.
     signal menuWanted(tab: int, at: point)
@@ -85,7 +92,7 @@ Item {
         y: place.y
         width: place.width
         height: place.height
-        visible: !root.column && opacity > 0
+        visible: !root.column && !root.snug && opacity > 0
         radius: Math.min(height / 2, 14 * GlassTheme.unit)
         color: GlassTheme.ink(GlassTheme.dark ? 0.1 : 0.07)
         borderWidth: 1
@@ -112,32 +119,30 @@ Item {
         onChosen: tab => root.chosen(tab)
         onDropped: (tab, before, pinned, folder) => root.dropped(tab, before, pinned, folder)
         onDetached: (tab, at) => root.detached(tab, at)
-        delegate: DelegateChooser {
-            role: "head"
-            DelegateChoice { roleValue: true; FolderFace { bar: root } }
-            DelegateChoice { TabFace { bar: root } }
-        }
+        delegate: root.snug ? snugFaces : faces
         pill: Item {
             id: pill
             readonly property real strength: root.strong ? 1 : 0.45
             RectangularShadow {
-                anchors.fill: parent
+                anchors.fill: ground
                 radius: height / 2
-                visible: !root.column || flow.lift > 0
+                visible: (!root.column && !root.snug) || flow.lift > 0
                 blur: (3 + 21 * flow.lift) * GlassTheme.unit
                 offset.y: (0.5 + 5.5 * flow.lift) * GlassTheme.unit
-                color: Qt.rgba(0, 0, 0, (root.column ? 0 : 0.12) + (GlassTheme.dark ? 0.35 : 0.14) * flow.lift)
+                color: Qt.rgba(0, 0, 0, (root.column || root.snug ? 0 : 0.12) + (GlassTheme.dark ? 0.35 : 0.14) * flow.lift)
             }
             RoundRect {
+                id: ground
                 anchors.fill: parent
+                anchors.margins: root.snug ? 2 * GlassTheme.unit : 0
                 radius: height / 2
                 // At the side only a shade of what is below, until it is lifted.
                 readonly property color solid: GlassTheme.dark ? "#4a4a50" : "#fdfdfd"
                 opacity: Math.max(flow.lift, pill.strength)
                 Behavior on opacity { NumberAnimation { duration: 150 } }
-                color: root.column ? Qt.tint(GlassTheme.ink(GlassTheme.dark ? 0.14 : 0.09), Qt.alpha(solid, flow.lift)) : solid
+                color: root.column || root.snug ? Qt.tint(GlassTheme.ink(GlassTheme.dark ? 0.14 : 0.09), Qt.alpha(solid, flow.lift)) : solid
                 borderWidth: 1
-                borderColor: GlassTheme.dark ? Qt.rgba(1, 1, 1, root.column ? 0.05 : 0.1) : Qt.rgba(0, 0, 0, root.column ? 0 : 0.05)
+                borderColor: GlassTheme.dark ? Qt.rgba(1, 1, 1, root.column || root.snug ? 0.05 : 0.1) : Qt.rgba(0, 0, 0, root.column || root.snug ? 0 : 0.05)
             }
             FocusRing {
                 shown: root.activeFocus
@@ -145,6 +150,17 @@ Item {
             }
         }
     }
+    FocusRing {
+        shown: root.activeFocus && root.current === 0
+        cornerRadius: Math.min(root.width, root.height) / 2
+    }
+    DelegateChooser {
+        id: faces
+        role: "head"
+        DelegateChoice { roleValue: true; FolderFace { bar: root } }
+        DelegateChoice { TabFace { bar: root } }
+    }
+    Component { id: snugFaces; SnugTab { bar: root } }
     T.ContextMenu.onRequested: at => root.menuWanted(0, at)
     Shortcut { sequence: "Escape"; enabled: flow.dragging; onActivated: flow.cancel() }
     // Either way of a wheel or a touch pad goes along the tabs. A handler
@@ -163,7 +179,7 @@ Item {
     Wheel { orientation: Qt.Vertical }
     Wheel { orientation: Qt.Horizontal }
     ScrollBar {
-        visible: root.arrangement !== TabFlow.Row && !root.slim && size < 1
+        visible: root.arrangement !== TabFlow.Row && !root.slim && !root.snug && size < 1
         orientation: Qt.Vertical
         x: root.width - width
         y: flow.view.y

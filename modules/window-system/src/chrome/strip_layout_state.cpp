@@ -15,6 +15,9 @@ QString areaKey(ToolbarArea area) { return area == ToolbarArea::Top ? QStringLit
 QString blankStrip(int number) { return QStringLiteral("blank-%1").arg(number); }
 bool isBlankStrip(const QString& id) { return id.startsWith(QLatin1String("blank-")); }
 
+QString panelStrip(ToolbarArea side) { return side == ToolbarArea::Top ? QStringLiteral("panels-top") : QStringLiteral("panels-bottom"); }
+bool isPanelStrip(const QString& id) { return id == panelStrip(ToolbarArea::Top) || id == panelStrip(ToolbarArea::Bottom); }
+
 int stripRowIndex(std::span<const StripRow> rows, ToolbarArea area, int row)
 {
     if (row < 0) return -1;

@@ -247,7 +247,7 @@ private slots:
         pointer.move(f.global(to == "bottom" ? bottom : start));
         QTRY_VERIFY(strip->held());
         QCOMPARE(f.manager.saveLayout().value("toolbarProfiles"), profiles);
-        if (to == "bottom") QCOMPARE(f.rows(ToolbarArea::Bottom), QVector<QStringList>{{"test.bar"}});
+        if (to == "bottom") QVERIFY(f.rows(ToolbarArea::Bottom).contains(QStringList{"test.bar"}));
         else QCOMPARE(f.rows(ToolbarArea::Top).first().first(), QStringLiteral("test.bar"));
         if (to == "escape") {
             pointer.escape();
@@ -428,9 +428,10 @@ private slots:
         refused(f.id, "test.bar", ToolbarArea::Top, -1, -1);
         refused(f.id, "test.bar", ToolbarArea::Top, 0, -2);
         refused(f.id, "test.bar", ToolbarArea::Top, std::numeric_limits<int>::max(), -1);
-        refused(f.id, "test.bar", ToolbarArea::Bottom, 1, -1);
+        const auto bottom = f.rows(ToolbarArea::Bottom);
+        refused(f.id, "test.bar", ToolbarArea::Bottom, int(bottom.size()) + 1, -1);
         refused(f.id, "test.bar", ToolbarArea::Top, 0, std::numeric_limits<int>::max());
-        refused(f.id, "test.bar", ToolbarArea::Bottom, 0, 1);
+        refused(f.id, "test.bar", ToolbarArea::Bottom, 0, int(bottom.value(0).size()) + 1);
     }
 
     void aWidthCanBeResetFromAList_data()

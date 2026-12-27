@@ -42,12 +42,10 @@ struct Surface final : DropSurface {
     QHash<GroupId, QRect> tabBarRects() const override { return {{central, titleBar.isEmpty() ? strip(groups.value(central)) : titleBar}, {pinned, strip(groups.value(pinned))}}; }
     QVector<DockStrip> dockStrips() const override { return {{strip(groups.value(central)), Edge::Top}, {strip(groups.value(pinned)), Edge::Top}}; }
     QHash<Edge, QRect> edgeBarRects() const override { return {{rail, railRect}}; }
-    int edgeTabInsertionIndex(Edge, QPoint, QRect) const override { return 2; }
-    QRect edgeTabInsertionRect(Edge, int) const override { return railRect; }
     DropTarget at(QPoint point, const DropTarget* shown = nullptr) const
     {
         DropQuery query;
-        query.global = point; query.shown = shown; query.edgeThickness = railExtent;
+        query.global = point; query.shown = shown;
         return dropTargetAt(*this, model, query);
     }
 
@@ -127,7 +125,7 @@ private slots:
         QVERIFY(!titled.at(titled.titleBar.center() + QPoint(300, 0)).accepted);
         const auto rail = surface.at(surface.railRect.center());
         QVERIFY(rail.accepted && rail.toEdgeBar && !rail.toTabBar && !rail.pinned);
-        QCOMPARE(rail.edge, surface.rail); QCOMPARE(rail.insertionIndex, 2);
+        QCOMPARE(rail.edge, surface.rail);
         const auto content = surface.groupContentRect(surface.central);
         QVERIFY(!surface.at(content.center() + QPoint(120, 120)).accepted);
         QVERIFY(surface.at(surface.bounds.topLeft() - QPoint(5, 5)).guides.isEmpty());

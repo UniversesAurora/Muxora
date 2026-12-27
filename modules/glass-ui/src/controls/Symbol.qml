@@ -13,7 +13,7 @@ Item {
     property color color: enabled ? GlassTheme.label : GlassTheme.disabledLabel
     readonly property string character: SymbolSet.characters[name] ?? ""
 
-    onNameChanged: if (name !== "" && character === "") console.warn("There is no symbol", name)
+    onNameChanged: if (name !== "" && !(name in SymbolSet.characters)) console.warn("There is no symbol", name)
     width: size
     height: size
     Accessible.ignored: true

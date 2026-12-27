@@ -1,213 +1,82 @@
 // SPDX-License-Identifier: MIT
 #include "peek_item.hpp"
-#include <QContextMenuEvent>
-#include "button_item.hpp"
-#include "path_item.hpp"
-#include "text_item.hpp"
-#include "docking/peek_metrics.hpp"
-#include <window_system/ui_scale.hpp>
 
-#include <QCoreApplication>
-#include <QCursor>
-#include <QFontMetrics>
-#include <QGuiApplication>
-#include <QMouseEvent>
-#include <QPainterPath>
-#include <QStyleHints>
-#include <QWheelEvent>
-#include <algorithm>
+#include "qml_scene_component.hpp"
 
 namespace window_system::quick {
-namespace {
 
-// A resize handle: the panel's size follows the pointer from the press, no smaller than 140 by 100.
-class ResizeHandle final : public QQuickItem {
-public:
-    ResizeHandle(PeekItem& panel, Qt::Edges edges) : QQuickItem(&panel), panel_(panel), edges_(edges)
-    {
-        setAcceptedMouseButtons(Qt::LeftButton);
-        setZ(3);
-        const bool across = edges.testFlag(Qt::LeftEdge) || edges.testFlag(Qt::RightEdge);
-        const bool along = edges.testFlag(Qt::TopEdge) || edges.testFlag(Qt::BottomEdge);
-        setCursor(across && along ? (edges.testFlag(Qt::LeftEdge) == edges.testFlag(Qt::TopEdge)
-            ? Qt::SizeFDiagCursor : Qt::SizeBDiagCursor) : across ? Qt::SizeHorCursor : Qt::SizeVerCursor);
-    }
-    [[nodiscard]] Qt::Edges edges() const { return edges_; }
-
-protected:
-    void mousePressEvent(QMouseEvent* event) override
-    {
-        start_ = event->globalPosition().toPoint();
-        initial_ = panel_.size().toSize();
-        initialPolicy_ = panel_.requestedSize ? panel_.requestedSize() : PeekSizePolicy{};
-        event->accept();
-    }
-    void mouseMoveEvent(QMouseEvent* event) override
-    {
-        const auto delta = event->globalPosition().toPoint() - start_;
-        auto size = initialPolicy_;
-        if (edges_.testFlag(Qt::LeftEdge) || edges_.testFlag(Qt::RightEdge))
-            size.width = std::max(140, initial_.width() + (edges_.testFlag(Qt::RightEdge) ? delta.x() : -delta.x()));
-        if (edges_.testFlag(Qt::TopEdge) || edges_.testFlag(Qt::BottomEdge))
-            size.height = std::max(100, initial_.height() + (edges_.testFlag(Qt::BottomEdge) ? delta.y() : -delta.y()));
-        event->accept();
-        if (const auto resize = panel_.resizeRequested) resize(size);
-    }
-
-private:
-    PeekItem& panel_;
-    Qt::Edges edges_;
-    QPoint start_;
-    QSize initial_;
-    PeekSizePolicy initialPolicy_;
-};
-
-} // namespace
-
-PeekItem::PeekItem(const Theme& theme, QQuickItem* parent)
-    : QQuickItem(parent), theme_(theme), surface_(new PathItem(this)), frame_(new PathItem(this)), title_(new TextItem(this)),
-      pin_(new ButtonItem(theme, this)), close_(new ButtonItem(theme, this))
+PeekItem::PeekItem(QSizeF least, QQuickItem* parent) : QQuickItem(parent), least_(least)
 {
-    // Clicks on the panel's empty parts stay on the panel.
-    setAcceptedMouseButtons(Qt::AllButtons);
-    pin_->setIcon(iconFor(QStringLiteral("pin"), theme));
-    pin_->setToolTip(QCoreApplication::translate("WindowSystem", "Pin and reserve layout space"));
-    close_->setIcon(iconFor(QStringLiteral("close"), theme));
-    close_->setToolTip(QCoreApplication::translate("WindowSystem", "Close tab"));
-    connect(pin_, &ButtonItem::clicked, this, [this] { if (pinRequested) pinRequested(); });
-    connect(close_, &ButtonItem::clicked, this, [this] { if (closeRequested) closeRequested(); });
+    view_ = createSceneItem(SceneComponent::Peek, *this, {{QStringLiteral("panel"), QVariant::fromValue(this)}});
+    pagePlace_ = view_->property("pagePlace").value<QQuickItem*>();
+    connect(pagePlace_, &QQuickItem::widthChanged, this, &PeekItem::fitPage);
+    connect(pagePlace_, &QQuickItem::heightChanged, this, &PeekItem::fitPage);
 }
 
-void PeekItem::setTitle(const QString& title, const QFont& font)
+PeekItem::~PeekItem()
 {
-    if (titleText_ == title && font_ == font) return;
-    titleText_ = title; font_ = font;
-    relayout();
+    park();
+    delete view_; // While what it is bound to is still there.
+}
+
+void PeekItem::park()
+{
+    const QPointer<QQuickItem> own(page());
+    page_ = nullptr;
+    if (own) own->setVisible(false);
+    if (own) own->setParentItem(nullptr);
+}
+
+void PeekItem::setTitle(const QString& title, const QString& symbol)
+{
+    if (title_ == title && symbol_ == symbol) return;
+    title_ = title;
+    symbol_ = symbol;
+    emit titleChanged();
 }
 
 void PeekItem::setPage(QQuickItem* page)
 {
-    if (page_ == page) return;
     page_ = page;
-    if (page) { page->setProperty("backgroundArea", QRectF{}); page->setParentItem(this); page->setVisible(true); }
-    relayout();
+    page->setProperty("backgroundArea", QRectF{});
+    page->setPosition({});
+    page->setParentItem(pagePlace_);
+    page->setVisible(true);
+    fitPage();
 }
 
-void PeekItem::setEdge(Edge edge)
+QQuickItem* PeekItem::page() const { return page_ && page_->parentItem() == pagePlace_ ? page_.data() : nullptr; }
+
+void PeekItem::fitPage()
 {
-    if (edge_ == edge) return;
-    edge_ = edge;
-    qDeleteAll(handles_); handles_.clear();
-    const bool vertical = edge == Edge::Left || edge == Edge::Right;
-    const Qt::Edges inner = edge == Edge::Left ? Qt::RightEdge : edge == Edge::Right ? Qt::LeftEdge
-        : edge == Edge::Top ? Qt::BottomEdge : Qt::TopEdge;
-    const Qt::Edges along = vertical ? Qt::BottomEdge : Qt::RightEdge;
-    for (const auto edges : {inner, along, inner | along}) {
-        auto* handle = new ResizeHandle(*this, edges);
-        handle->setObjectName(edges == inner ? QStringLiteral("PeekResizeHandle")
-            : edges == along ? QStringLiteral("PeekAlongResizeHandle") : QStringLiteral("PeekCornerResizeHandle"));
-        handles_.append(handle);
-    }
-    relayout();
+    if (auto* own = page(); own && !pagePlace_->size().isEmpty()) own->setSize(pagePlace_->size());
 }
 
-int PeekItem::headerHeight() const
+void PeekItem::setPlace(const QRectF& entry, const QRectF& place, bool leaps)
 {
-    return std::max(uiPixels(peekHeaderHeight), QFontMetrics(font_).height() + uiPixels(2));
+    entry_ = entry;
+    place_ = place;
+    leaps_ = leaps;
+    emit placed();
 }
 
-bool PeekItem::event(QEvent* event)
+void PeekItem::open()
 {
-    if (event->type() == QEvent::ContextMenu) {
-        const auto* menu = static_cast<QContextMenuEvent*>(event);
-        const bool keyboard = menu->reason() == QContextMenuEvent::Keyboard;
-        const auto local = keyboard ? QPoint(int(width()) / 2, headerHeight() / 2) : mapFromGlobal(menu->globalPos()).toPoint();
-        if (local.y() <= headerHeight()) if (const auto callback = contextMenuRequested) {
-            const auto global = keyboard ? mapToGlobal(local).toPoint() : menu->globalPos();
-            event->accept(); callback(global); return true;
-        }
-    }
-    return QQuickItem::event(event);
+    setEnabled(true);
+    way_ = Open;
+    emit wayChanged();
 }
 
-// A wheel the page leaves stays on the panel too, not on the strip below.
-void PeekItem::wheelEvent(QWheelEvent* event) { event->accept(); }
+void PeekItem::fold(const QRectF& entry) { leave(Folding, entry); }
+void PeekItem::land(const QRectF& where) { leave(Landing, where); }
 
-void PeekItem::mousePressEvent(QMouseEvent* event)
+void PeekItem::leave(Way way, const QRectF& where)
 {
-    event->accept();
-    const auto local = event->position().toPoint();
-    if (event->button() != Qt::LeftButton || local.y() > headerHeight()) return;
-    pressed_ = true;
-    start_ = DragStart::capture(event->globalPosition().toPoint(), local, QRect(0, 0, int(width()), headerHeight() + 1));
-}
-
-void PeekItem::mouseMoveEvent(QMouseEvent* event)
-{
-    if (!pressed_ || !(event->buttons() & Qt::LeftButton)) return;
-    const auto global = event->globalPosition().toPoint();
-    if (!start_.crossedThreshold(global, QGuiApplication::styleHints()->startDragDistance())) return;
-    pressed_ = false;
-    // Tearing the tab out closes this panel; Qt then must not give it the grab.
-    const QPointer<PeekItem> alive(this);
-    if (const auto callback = dragRequested) callback(start_.movedTo(global));
-    if (!alive) event->ignore();
-}
-
-void PeekItem::mouseReleaseEvent(QMouseEvent* event)
-{
-    if (event->button() == Qt::LeftButton) pressed_ = false;
-}
-
-void PeekItem::geometryChange(const QRectF& now, const QRectF& previous)
-{
-    QQuickItem::geometryChange(now, previous);
-    if (now.size() != previous.size()) relayout();
-}
-
-void PeekItem::relayout()
-{
-    const QRectF area(QPointF(), size());
-    // The surface inside a one-pixel accent frame.
-    QPainterPath border, fill;
-    border.addRect(QRectF(0, 0, area.width(), 1));
-    border.addRect(QRectF(0, area.height() - 1, area.width(), 1));
-    border.addRect(QRectF(0, 1, 1, area.height() - 2));
-    border.addRect(QRectF(area.width() - 1, 1, 1, area.height() - 2));
-    frame_->setSize(size()); frame_->setFill(theme_.accent); frame_->setPath(border);
-    fill.addRect(area.adjusted(1, 1, -1, -1));
-    surface_->setSize(size()); surface_->setFill(theme_.surface); surface_->setPath(fill);
-
-    const int header = headerHeight();
-    const int button = uiPixels(peekButtonExtent);
-    const int top = 1 + (header - button) / 2;
-    close_->setSize(QSizeF(button, button));
-    close_->setPosition(QPointF(width() - 1 - uiPixels(2) - button, top));
-    pin_->setSize(QSizeF(button, button));
-    pin_->setPosition(QPointF(close_->x() - uiPixels(2) - button, top));
-    const QRect text(0, 0, std::max(0, int(pin_->x()) - uiPixels(8)), header);
-    if (titleText_.isEmpty() || text.isEmpty()) {
-        title_->clear();
-    } else {
-        title_->show({.text = titleText_, .font = font_, .color = theme_.text, .room = text.size()});
-        title_->setPosition(QPointF(1 + uiPixels(6), 1));
-    }
-    if (page_) {
-        page_->setPosition(QPointF(1, 1 + header));
-        page_->setSize(QSizeF(std::max(0.0, width() - 2), std::max(0.0, height() - 2 - header)));
-    }
-    // The handles: four pixels inside the frame.
-    const qreal w = width(), h = height();
-    for (auto* item : std::as_const(handles_)) {
-        const auto edges = static_cast<ResizeHandle*>(item)->edges();
-        QRectF rect;
-        if ((edges & (Qt::LeftEdge | Qt::RightEdge)) && (edges & (Qt::TopEdge | Qt::BottomEdge)))
-            rect = QRectF(edges.testFlag(Qt::LeftEdge) ? 1 : w - 5, edges.testFlag(Qt::TopEdge) ? 1 : h - 5, 4, 4);
-        else if (edges & (Qt::LeftEdge | Qt::RightEdge))
-            rect = QRectF(edges.testFlag(Qt::LeftEdge) ? 1 : w - 5, 1, 4, h - 2);
-        else rect = QRectF(1, edges.testFlag(Qt::TopEdge) ? 1 : h - 5, w - 2, 4);
-        item->setPosition(rect.topLeft()); item->setSize(rect.size());
-    }
+    entry_ = where;
+    emit placed();
+    way_ = way;
+    emit wayChanged();
+    setEnabled(false); // What had the keys in it gives them up.
 }
 
 } // namespace window_system::quick

@@ -109,6 +109,18 @@ public:
         frameLine_->setFill(theme.border);
         toolbars_ = new quick::StripHostItem(contentItem());
         toolbars_->setGround(theme.headerBackground);
+        toolbars_->setPanels(ToolbarArea::Top, *dock->edgeBar(Edge::Top));
+        toolbars_->setPanels(ToolbarArea::Bottom, *dock->edgeBar(Edge::Bottom));
+        // Their own menu is that of the panel; these are for where they lie.
+        dock->stripItems = [this](Edge edge) -> QVector<MenuItemDescription> {
+            if (edge == Edge::Left || edge == Edge::Right) return {};
+            MenuItemDescription strip;
+            strip.kind = MenuItemDescription::Kind::Submenu;
+            strip.id = QStringLiteral("PanelStripMenu");
+            strip.action.title = QCoreApplication::translate("WindowSystem", "Toolbar");
+            strip.children = describeToolbarMenu(*toolbars_, panelStrip(edge == Edge::Top ? ToolbarArea::Top : ToolbarArea::Bottom), {}, false);
+            return {menuSeparator(), strip};
+        };
         toolbars_->maximizeRequested = [this] { toggleMaximized(); };
         createCaptionButtons();
         toolbars_->carriesTabs = [this] {
@@ -317,8 +329,8 @@ public:
         // Floating windows keep their compact chrome, without a status bar.
         const auto* record = manager_.model().window(id_);
         const bool status = state.effective.statusBar && record && record->kind == WindowKind::Workbench;
-        const bool changed = toolbars_->isVisible() != state.effective.toolbars || status_->isVisible() != status;
-        toolbars_->setVisible(state.effective.toolbars);
+        const bool changed = status_->isVisible() != status;
+        toolbars_->showOnlyPanels(!state.effective.toolbars);
         status_->setVisible(status);
         if (changed) layoutChildren();
         const bool fullscreen = state.mode != ViewMode::Normal;
@@ -347,6 +359,7 @@ public:
     {
         qDeleteAll(findChildren<quick::PopupMenu*>());
         qDeleteAll(findChildren<quick::CommandPanel*>());
+        delete toolbars_; // It shows what belongs to the dock.
     }
 
     void release()
@@ -530,7 +543,7 @@ private:
         const int status = status_->isVisible() ? qCeil(status_->implicitHeight()) : 0;
         toolbars_->setPosition({0, qreal(inset)});
         toolbars_->setSize({qreal(width()), std::max(0.0, qreal(height() - inset - status))});
-        const int top = toolbars_->isVisible() ? toolbars_->topInset() : 0, bottom = toolbars_->isVisible() ? toolbars_->bottomInset() : 0;
+        const int top = toolbars_->topInset(), bottom = toolbars_->bottomInset();
         status_->setPosition({0, qreal(height() - status)});
         status_->setSize({qreal(width()), qreal(status)});
         dock->setPosition(QPointF(0, inset + top));
@@ -1137,10 +1150,6 @@ void QuickWorkspace::sync()
         if (window && window->dock->peekTab() != tab) {
             window->dock->showPeek(group->id, tab);
             if (!self) return;
-            // Opening the panel activates its tab again, which asks to
-            // reveal it again. Left pending, a later sync would reopen the
-            // panel after something else closed it.
-            if (d->revealing == tab) d->revealing = TabId();
         }
     }
     finishProjection();

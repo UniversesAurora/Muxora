@@ -77,7 +77,7 @@ VS Code 的用户设置使用 JSONC，允许注释和尾逗号；窗口位置和
 | `tabs.showNewTabButton` | 默认 `true`，标签栏旁的新建按钮；隐藏不移除新建命令。 |
 | `tabs.showGroupNames` | 默认 `true`；在标签栏旁显示有名字的标签组的名称，见 [标签组名称](tab-strip-design.md#13-标签组名称)。 |
 | `tabs.showNumbers` | 默认 `false`；编号位于图标左侧，使用本栏当前顺序，从 1 开始。 |
-| `tabs.showSidebarIcons` | 默认 `false`；固定和非固定侧栏的独立图标开关，仍尊重宿主逐标签设置。 |
+| `tabs.showSidebarIcons` | 默认 `false`；固定侧栏标签栏的独立图标开关，仍尊重宿主逐标签设置。收着的面板总有图标，因为常常只看得到它。 |
 | `tabs.showSidebarNumbers` | 默认 `false`；固定栏按本组编号，非固定条按整侧连续编号。 |
 | `tabs.clipSidebarTitles` | 默认 `false`；限制四边非固定收纳条的标题长度。 |
 | `tabs.maximumSidebarTitleWidth` | 非固定收纳条的文字最大长度，单位 `px`，对应 Qt 逻辑像素，默认 `160`，允许整数 `0–1000000`；`0` 不显示标题文字。关闭限制时保留数值。 |
@@ -94,7 +94,7 @@ VS Code 的用户设置使用 JSONC，允许注释和尾逗号；窗口位置和
 
 单位后缀只用于显示。界面读取开头的整数，用户删除或修改后缀后，确认或离开输入框时恢复为 `px`，不换算单位、不弹窗。没有数字或数值越界时保留最近的有效值；允许编辑中暂时清空。JSON、C++ 和 Lua 接口仍严格要求范围内的整数，不接受带单位的字符串。滑条与数字框即时同步，更新不卸载正在操作的控件，也不转移输入焦点。说明只写该设置的效果，不添加滑条操作教程或重复解释单位。
 
-非固定收纳条的右键菜单、全局菜单和命令面板用 `presentation.toggleSidebarTitleClipping` 切换。长度只限制文字，不包含图标、编号或内边距。左右收纳条限制旋转后文字的长轴，不能把它理解为条带厚度。
+非固定收纳条的右键菜单、全局菜单和命令面板用 `presentation.toggleSidebarTitleClipping` 切换。长度只限制文字，不包含图标或内边距。
 
 C++ 外观、Lua 外观和设置接口中的局部更新只修改指定字段；非法值原子拒绝。格式维护遵守 [工程约束](../code.md)。
 

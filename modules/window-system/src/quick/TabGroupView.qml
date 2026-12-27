@@ -135,7 +135,7 @@ Item {
                 model: root.group.tabs
                 current: root.group.current
             }
-            TabAnswers { group: root.group; bar: tabs.bar }
+            TabAnswers { owner: root.group; bar: tabs.bar }
             Text {
                 id: name
                 objectName: "TabGroupName"

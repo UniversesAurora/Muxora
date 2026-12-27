@@ -47,7 +47,6 @@ struct Metric {
 };
 constexpr std::array metrics{Metric{"header_height", &ThemeMetrics::headerHeight, 8, 256},
                              Metric{"status_height", &ThemeMetrics::statusHeight, 8, 256},
-                             Metric{"edge_thickness", &ThemeMetrics::edgeThickness, 8, 256},
                              Metric{"splitter_width", &ThemeMetrics::splitterWidth, 1, 16},
                              Metric{"group_splitter_width", &ThemeMetrics::groupSplitterWidth, 1, 16},
                              Metric{"corner_radius", &ThemeMetrics::cornerRadius, 0, 32},

@@ -3,7 +3,6 @@
 #include "popup_menu.hpp"
 #include "dock_surface_item.hpp"
 #include "group_item.hpp"
-#include "rail_item.hpp"
 #include "chrome/strip_layout.hpp"
 #include "platform/window_order.hpp"
 #ifdef Q_OS_WIN
@@ -72,33 +71,16 @@ void TabDrag::beginTab(WindowId window, GroupId group, TabId tab, QPoint global)
     if (record->kind == WindowKind::Floating && !manager_.model().isIndependent(window) && manager_.model().orderedTabs(window).size() == 1)
         return beginWindow(window, global);
     tab_ = tab; folder_ = FolderId();
-    sourceWindow_ = window; sourceGroup_ = group; sourceRail_.reset();
+    sourceWindow_ = window; sourceGroup_ = group;
     detached_ = false; movingWindow_ = WindowId(); moving_ = nullptr;
     track(global);
-}
-
-void TabDrag::beginRailTab(WindowId window, Edge edge, TabId tab, const DragStart& start)
-{
-    auto* surface = surfaces_(window);
-    auto* rail = surface ? surface->rail(edge) : nullptr;
-    if (active_ || !rail || !manager_.model().tab(tab)) return;
-    tab_ = tab; folder_ = FolderId();
-    sourceWindow_ = window; sourceGroup_ = manager_.model().groupForTab(tab); sourceRail_ = edge;
-    sourceIndex_ = int(manager_.model().autoHiddenTabs(window, edge).indexOf(tab));
-    detached_ = false; movingWindow_ = WindowId(); moving_ = nullptr;
-    grab_ = start.anchor;
-    rail->setDraggedTab(tab);
-    // Its own place stays open; otherwise the next button would slide into it
-    // and count as passed.
-    surface->showRailInsertion(edge, sourceIndex_, surface->railExtent(edge, {tab}));
-    track(start.currentGlobal);
 }
 
 void TabDrag::beginFolder(WindowId window, GroupId group, FolderId folder, QPoint global)
 {
     if (active_ || !manager_.model().folder(folder)) return;
     tab_ = TabId(); folder_ = folder;
-    sourceWindow_ = window; sourceGroup_ = group; sourceRail_.reset();
+    sourceWindow_ = window; sourceGroup_ = group;
     detached_ = false; movingWindow_ = WindowId(); moving_ = nullptr;
     track(global);
 }
@@ -112,9 +94,8 @@ void TabDrag::beginWindow(WindowId window, QPoint pressGlobal)
     auto* quickWindow = surface ? surface->window() : nullptr;
     if (active_ || !record || record->kind != WindowKind::Floating || manager_.model().isIndependent(window) || !quickWindow) return;
     tab_ = TabId(); folder_ = FolderId();
-    sourceWindow_ = window; sourceGroup_ = GroupId(); sourceIndex_ = -1; sourceRail_.reset();
+    sourceWindow_ = window; sourceGroup_ = GroupId();
     detached_ = true; movingWindow_ = window; moving_ = quickWindow;
-    grab_ = {};
     originalPosition_ = quickWindow->position();
     originalMaximized_ = quickWindow->windowStates() & Qt::WindowMaximized;
     originalNormal_ = {};
@@ -244,9 +225,6 @@ void TabDrag::queueUpdate()
 void TabDrag::selectTarget()
 {
     if (!active_ || chooser_) return;
-    // A tab still on its rail tears out first.
-    const QPointer<TabDrag> self(this);
-    if (!detached_ && !detach(lastGlobal_)) { if (self) cancel(); return; }
     QVector<MenuItemDescription> items;
     for (const auto id : manager_.model().windowOrder()) {
         if (id == movingWindow_) continue;
@@ -319,10 +297,7 @@ void TabDrag::stop(bool restoreCarrier)
     qApp->removeEventFilter(this);
     QGuiApplication::restoreOverrideCursor();
     for (const auto id : manager_.model().windowOrder())
-        if (auto* surface = surfaces_(id)) {
-            surface->clearDragPresentation();
-            surface->setDragHover(QPoint(-100000, -100000));
-        }
+        if (auto* surface = surfaces_(id)) surface->clearDragPresentation();
     if (moving_) moving_->setMouseGrabEnabled(false);
     forcedWindow_ = WindowId();
     // An open window list closes and then deletes itself.
@@ -416,7 +391,6 @@ DropTarget TabDrag::hit(QPoint global) const
     query.global = global;
     // The guides on screen keep the pointer while it stays within their cross.
     if (target_.window == window && !target_.toTabBar && !target_.toEdgeBar) query.shown = &target_;
-    query.edgeThickness = manager_.interfaceTheme().metrics.edgeThickness;
     auto result = dropTargetAt(*surface, manager_.model(), query);
     if (!result.windowRect.isNull()) result.window = window;
     return result;
@@ -427,53 +401,25 @@ void TabDrag::update(QPoint global)
     lastGlobal_ = global;
     if (!carriedExists()) return cancel();
     const QPointer<TabDrag> self(this);
-    auto* source = surfaces_(sourceWindow_);
-    auto* sourceRail = source && sourceRail_ ? source->rail(*sourceRail_) : nullptr;
-    if (detached_) {
-        if (!moving_ || !manager_.model().window(movingWindow_)) return cancel();
-        if (!systemMoving_) moving_->setPosition(global - offset_);
-        target_ = hit(global);
-    } else if (sourceRail_) {
-        if (!sourceRail) return cancel();
-        // The tab stays on its rail while over it.
-        if (sourceRail->viewportRectGlobal().contains(global)) {
-            target_ = {};
-            target_.window = sourceWindow_; target_.accepted = true;
-            target_.toEdge = target_.toEdgeBar = true; target_.edge = *sourceRail_;
-            target_.windowRect = source->globalRect();
-            // The gap follows the carried button's edges, as in a strip.
-            target_.insertionIndex = sourceRail->insertionIndex(global, QRect(global - grab_.offset, grab_.sourceSize));
-        } else {
-            if (!detach(global)) return self ? cancel() : void();
-            target_ = hit(global);
-        }
-    } else {
-        if (!detach(global)) return self ? cancel() : void();
-        target_ = hit(global);
-    }
-    const bool intoBar = target_.accepted && target_.toTabBar;
-    const bool intoRail = target_.accepted && target_.toEdgeBar;
+    if (!detached_ && !detach(global)) return self ? cancel() : void();
+    if (!moving_ || !manager_.model().window(movingWindow_)) return cancel();
+    if (!systemMoving_) moving_->setPosition(global - offset_);
+    target_ = hit(global);
+    const bool intoBar = target_.accepted && (target_.toTabBar || target_.toEdgeBar);
     const auto tabs = carriedTabs();
-    // Over a bar or a rail the target has the tabs and the window hides where
-    // it is, keeping the mouse; elsewhere the system moves it again.
-    if (detached_ && (intoBar || intoRail)) hideCarrier();
+    // Over a bar that has the tabs and the window hides where it is, keeping
+    // the mouse; elsewhere the system moves it again.
+    if (intoBar) hideCarrier();
     else showCarrier();
     const auto row = intoBar ? carriedRow(tabs) : TabRow{};
     for (const auto id : manager_.model().windowOrder()) {
         auto* surface = surfaces_(id);
         if (!surface) continue;
         const bool here = id == target_.window;
-        const auto group = here && intoBar ? target_.group : GroupId{};
-        surface->showGuest(group, row, global);
-        surface->showContentPreview(group, contentPicture_);
-        const auto rail = here && intoRail ? std::optional<Edge>(target_.edge) : std::nullopt;
-        surface->showRailInsertion(rail, target_.insertionIndex, rail ? surface->railExtent(target_.edge, tabs) : 0);
-        if (detached_ && rail) surface->showRailCarrier(rail, tabs, global);
-        else surface->showRailCarrier({}, {}, {});
-        if (rail) target_.preview = surface->railInsertionRectGlobal(target_.edge);
-        surface->setDragHover(here ? global : QPoint(-100000, -100000));
+        surface->showGuest(here ? surface->barOf(target_) : nullptr, row, global);
+        surface->showContentPreview(here && target_.accepted && target_.toTabBar ? target_.group : GroupId{}, contentPicture_);
         // No guides while the tabs have a place.
-        if (here && !intoBar && !intoRail) surface->showGuides(target_, int(tabs.size()), carriesWindow());
+        if (here && !intoBar) surface->showGuides(target_, int(tabs.size()), carriesWindow());
         else surface->clearGuides();
     }
     if (manager_.behavior().revealDuringDrag && target_.window != revealCandidate_) {
@@ -482,7 +428,7 @@ void TabDrag::update(QPoint global)
             revealTimer_.start(manager_.behavior().revealDelayMs);
     }
     if (carrierHidden_ && systemMoving_) leaveSystemMove();
-    else if (!carrierHidden_ && detached_ && !systemMoving_) queueSystemMove();
+    else if (!carrierHidden_ && !systemMoving_) queueSystemMove();
 }
 
 void TabDrag::takeCarriedPicture()
@@ -503,56 +449,49 @@ void TabDrag::finish(QPoint global)
     const auto target = target_;
     const auto tab = tab_, folder = folder_;
     // Commands run in the window that holds the tab now.
-    const auto source = detached_ ? movingWindow_ : sourceWindow_;
-    const bool detached = detached_;
-    // Reordering a rail opens nothing.
-    const bool withinRail = !detached && sourceRail_.has_value();
-    // A carrier hidden over the strip or rail stays hidden while its tabs
-    // move out and the emptied window closes.
+    const auto source = movingWindow_;
+    // A carrier hidden over a bar stays hidden while its tabs move out and
+    // the emptied window closes.
     const bool hidden = carrierHidden_;
     const auto picture = contentPicture_;
     // What the bar shows for them becomes one of the tabs, and stays where it
     // was dropped until it glides to its place.
-    const bool intoBar = target.accepted && target.toTabBar;
+    const bool intoBar = target.accepted && (target.toTabBar || target.toEdgeBar);
     const auto tabs = carriedTabs();
-    int index = target.insertionIndex;
+    int index = -1;
     TabSpot spot;
     if (intoBar) {
         const auto* window = manager_.model().window(movingWindow_);
         const auto* active = window ? manager_.model().group(window->activeGroup) : nullptr;
         auto* surface = surfaces_(target.window);
         spot = surface->dropGuest(!folder.isNull() ? folder : !tab.isNull() ? tab : active ? active->activeTab : tabs.value(0));
-        index = surface->indexOf(target.group, spot, tabs);
+        index = surface->indexOf(target, spot, tabs);
     }
     stop(!hidden);
     if (!target.accepted) {
-        if (detached && !tab.isNull() && manager_.behavior().dragOutsideKind == WindowKind::Workbench) manager_.promoteWindow(source);
+        if (!tab.isNull() && manager_.behavior().dragOutsideKind == WindowKind::Workbench) manager_.promoteWindow(source);
         return;
     }
-    // Released where it was on its rail: nothing moves.
-    if (withinRail && target.toEdgeBar && target.window == sourceWindow_ && target.edge == *sourceRail_
-        && target.insertionIndex == sourceIndex_)
-        return;
     bool success = false;
-    if (!folder.isNull() && intoBar)
+    if (!folder.isNull() && target.toTabBar)
         success = manager_.moveTabFolderToGroup(folder, target.group, index);
     else if (tab.isNull()) {
-        // A carried window, or a torn-out folder's: all its tabs go. A folder keeps its group by the guides; a rail
-        // holds no folders and takes its tabs one by one.
+        // A carried window, or a torn-out folder's: all its tabs go. A folder
+        // keeps its group by the guides; the sides take its tabs one by one.
         if (target.toEdgeBar) success = manager_.execute(QStringLiteral("window.moveAllToEdgeBar"),
-            {{"source", source}, {"targetWindow", target.window}, {"edge", int(target.edge)}, {"index", target.insertionIndex}}, source);
+            {{"source", source}, {"targetWindow", target.window}, {"edge", int(target.edge)}, {"index", index}}, source);
         else if (target.toEdge) success = manager_.execute(QStringLiteral("window.moveAllToEdge"),
             {{"source", source}, {"targetWindow", target.window}, {"edge", int(target.edge)}, {"pinned", target.pinned}}, source);
         else {
             QVariantMap args{{"source", source}, {"targetWindow", target.window}, {"group", target.group},
                              {"placement", int(target.placement)}, {"index", index}};
-            if (intoBar) args.insert("sticky", spot.pinned);
+            if (target.toTabBar) args.insert("sticky", spot.pinned);
             success = manager_.execute(QStringLiteral("window.moveAllTabs"), args, source);
         }
     }
     else if (target.toEdgeBar)
         success = manager_.execute(QStringLiteral("workspace.moveTabToEdgeBar"),
-            {{"tab", tab}, {"targetWindow", target.window}, {"edge", int(target.edge)}, {"index", target.insertionIndex}}, source);
+            {{"tab", tab}, {"targetWindow", target.window}, {"edge", int(target.edge)}, {"index", index}}, source);
     else if (target.toEdge)
         success = manager_.execute(QStringLiteral("workspace.moveTabToEdge"),
             {{"tab", tab}, {"targetWindow", target.window}, {"edge", int(target.edge)}, {"pinned", target.pinned}}, source);
@@ -560,16 +499,16 @@ void TabDrag::finish(QPoint global)
         success = manager_.execute(QStringLiteral("workspace.moveTabToWindow"),
             {{"tab", tab}, {"targetWindow", target.window}, {"placement", int(target.placement)}}, source);
     else success = manager_.moveTab(tab, target.group, target.placement, index,
-        intoBar ? std::optional<bool>(spot.pinned) : std::nullopt,
-        intoBar ? std::optional<FolderId>(spot.folder) : std::nullopt);
+        target.toTabBar ? std::optional<bool>(spot.pinned) : std::nullopt,
+        target.toTabBar ? std::optional<FolderId>(spot.folder) : std::nullopt);
     if (!self) return;
-    if (intoBar) if (auto* surface = surfaces_(target.window)) surface->syncTabs(target.group);
+    if (intoBar) if (auto* surface = surfaces_(target.window)) surface->syncBar(target);
     if (hidden && (!success || manager_.model().window(source))) showCarrier();
     carrierHidden_ = false;
     if (!success || !manager_.model().window(target.window)) return;
     manager_.showWindow(target.window);
     if (!self || !manager_.model().window(target.window)) return;
-    if (!tab.isNull() && !withinRail) {
+    if (!tab.isNull() && !target.toEdgeBar) {
         const auto* group = manager_.model().group(manager_.model().groupForTab(tab));
         if (!group || group->windowId != target.window || !manager_.activateTab(tab)) return;
         if (!self || !manager_.model().window(target.window)) return;
@@ -602,7 +541,7 @@ bool TabDrag::eventFilter(QObject* watched, QEvent* event)
         return !receiver;
     }
     case QEvent::Wheel: {
-        // The strip or rail under the pointer scrolls,
+        // The bar under the pointer scrolls,
         // whichever window holds the mouse.
         const auto* wheel = static_cast<QWheelEvent*>(event);
         const auto global = wheel->globalPosition().toPoint();

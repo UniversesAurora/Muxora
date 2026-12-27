@@ -92,12 +92,14 @@ StripItem {
         id: content
         anchors.fill: parent
         sourceComponent: root.kind === StripItem.Menu ? menuContent : root.kind === StripItem.Title ? titleContent
-            : root.kind === StripItem.Tools ? toolContent : null
+            : root.kind === StripItem.Tools ? toolContent : root.kind === StripItem.Panels ? panelContent : null
     }
     readonly property BackdropItem backdrop: beneath.item as BackdropItem ?? plain
     Component { id: menuContent; StripMenu { strip: root; backdrop: root.backdrop; onOpensHeld: root.leads = true } }
     Component { id: titleContent; StripTitle { strip: root; backdrop: root.backdrop } }
     Component { id: toolContent; StripTools { strip: root; backdrop: root.backdrop; onMenuWanted: at => root.openMenu(at); onOpensHeld: root.leads = true } }
+
+    Component { id: panelContent; StripPanels { strip: root; backdrop: root.backdrop } }
 
     // The press opened a menu and goes on into that.
     property bool leads: false
@@ -108,7 +110,7 @@ StripItem {
     DragHandler {
         target: null
         dragThreshold: 6
-        enabled: root.kind !== StripItem.Tabs && !root.filling && !root.leads
+        enabled: root.kind !== StripItem.Tabs && root.kind !== StripItem.Panels && !root.filling && !root.leads
         grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.CanTakeOverFromHandlersOfDifferentType
         onActiveChanged: {
             if (active) root.lift(centroid.scenePressPosition, centroid.scenePosition)

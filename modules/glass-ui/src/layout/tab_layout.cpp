@@ -24,6 +24,8 @@ constexpr double kColumnLineRoom = 17;
 constexpr double kTileGap = 4;
 constexpr double kLeastTile = 44;
 constexpr double kLeastSliver = 8;
+constexpr double kSnugSize = 32; // along the capsule
+constexpr double kSnugHeight = 28; // of a line
 
 // Presses the part of a line beyond [low, high] into its ends, the further
 // away the more. `first` and `last`, the ends of the line, go to the ends of
@@ -374,6 +376,26 @@ void arrangeColumn(const TabBarShape& shape, TabLayout& layout, int count, int p
     layout.height = shape.height;
 }
 
+void arrangeSnug(const TabBarShape& shape, TabLayout& layout, int count, std::span<const TabTraits> traits)
+{
+    const bool column = shape.arrangement == TabArrangement::Column;
+    const double slim = kSnugSize * shape.unit;
+    const double room = column ? shape.height : shape.width;
+    for (const TabTraits& tab : traits)
+        layout.needed = column ? std::max(layout.needed, tab.width) : layout.needed + tab.width;
+    const double shown = column || layout.needed <= count * slim ? 0 : std::clamp((room - count * slim) / (layout.needed - count * slim), 0.0, 1.0);
+    layout.height = column ? shape.height : kSnugHeight * shape.unit;
+    layout.view = QRectF(0, 0, shape.width, layout.height);
+    const double whole = count * slim + shown * (layout.needed - count * slim);
+    layout.range = std::max(0.0, whole - room);
+    double at = -std::clamp(shape.scroll, 0.0, layout.range);
+    for (int i = 0; i < count; ++i) {
+        const double length = shown > 0 ? slim + shown * (traits[i].width - slim) : slim;
+        layout.places[i].rect = column ? QRectF(0, at, shape.width, length) : QRectF(at, 0, length, layout.height);
+        at += length;
+    }
+}
+
 } // namespace
 
 TabLayout arrangeTabs(const TabBarShape& shape, int count, int pinned, int current, std::span<const TabTraits> traits)
@@ -381,6 +403,11 @@ TabLayout arrangeTabs(const TabBarShape& shape, int count, int pinned, int curre
     Q_ASSERT(pinned >= 0 && pinned <= count && (traits.empty() || int(traits.size()) == count));
     TabLayout layout;
     layout.places.resize(count);
+    if (shape.snug) {
+        arrangeSnug(shape, layout, count, traits);
+        layout.area = layout.view;
+        return layout;
+    }
     double inset = kInset;
     if (shape.arrangement == TabArrangement::Column) {
         arrangeColumn(shape, layout, count, pinned, traits);
@@ -399,6 +426,13 @@ double scrollToTab(const TabBarShape& shape, const TabLayout& layout, int pinned
     const bool apart = shape.pinnedApart && shape.arrangement != TabArrangement::Column;
     if (tab < 0 || tab >= layout.count() || (tab < pinned && !apart && shape.arrangement != TabArrangement::Rows))
         return shape.scroll;
+    if (shape.snug) {
+        const QRectF rect = layout.places[tab].rect;
+        const bool column = shape.arrangement == TabArrangement::Column;
+        const double before = column ? -rect.top() : -rect.left();
+        const double after = column ? rect.bottom() - layout.view.bottom() : rect.right() - layout.view.right();
+        return std::clamp(shape.scroll + (before > 0 ? -before : std::max(0.0, after)), 0.0, layout.range);
+    }
     // The head of its folder is in front of it at the end.
     const int head = !traits.empty() && traits[tab].head != tab ? traits[tab].head : -1;
     if (shape.arrangement != TabArrangement::Row && !(apart && tab < pinned)) {

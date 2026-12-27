@@ -3,7 +3,6 @@
 
 #include "docking/drag_transaction.hpp"
 #include "docking/drop_target.hpp"
-#include "docking/drag_start.hpp"
 #include "tab_model.hpp"
 
 #include <QAbstractNativeEventFilter>
@@ -28,13 +27,13 @@ class DockSurfaceItem;
 // A tab or folder carried with the mouse across the Quick windows, from where
 // it left its own bar, which moves its tabs by itself. It is torn out into a
 // floating window that follows the pointer; a bar takes it in among its tabs,
-// a rail opens a gap, and over content the dock shows its guides. Targets come from the shared
+// and over content the dock shows its guides. Targets come from the shared
 // dropTargetAt() and drops go through the manager. Released elsewhere, the
 // tab stays in its new window; Escape puts it back. A floating window
 // dragged by its title is carried the same way, with all its tabs, and so
 // is a folder. With the real mouse the carried window moves
 // in the system's move loop, as a title drag does, and targets follow the
-// moves it reports. Over a bar or rail the window hides, the target
+// moves it reports. Over a bar the window hides, the target
 // has its tabs, and the drag takes the mouse back from
 // the loop until the pointer leaves. A target the pointer rests on comes
 // to the front after the behavior's delay.
@@ -56,9 +55,6 @@ public:
     ~TabDrag() override;
     void beginTab(WindowId window, GroupId group, TabId tab, QPoint global);
     void beginFolder(WindowId window, GroupId group, FolderId folder, QPoint global);
-    // An auto-hide tab from its rail: it moves among the rail's buttons, and
-    // tears out like a strip's tab once the pointer leaves the rail.
-    void beginRailTab(WindowId window, Edge edge, TabId tab, const DragStart& start);
     // A floating window by its title, from where the button went down.
     void beginWindow(WindowId window, QPoint pressGlobal);
     // What lies under the pointer may be something else now, though that is still.
@@ -117,15 +113,10 @@ private:
     FolderId folder_;
     WindowId sourceWindow_;
     GroupId sourceGroup_;
-    // Among the buttons of the rail that the drag started on.
-    int sourceIndex_ = -1;
-    DragAnchor grab_;
     bool active_ = false;
     bool detached_ = false;
     WindowId movingWindow_;
     QPointer<QQuickWindow> moving_;
-    // The drag started on this rail.
-    std::optional<Edge> sourceRail_;
     // The pointer's place in the moving window.
     QPoint offset_;
     // A carried floating window's place, for Escape.
@@ -138,7 +129,7 @@ private:
     bool systemMoving_ = false;
     // Over a strip: the loop is ending and the drag takes the mouse back.
     bool leavingSystemMove_ = false;
-    // Over a bar or a rail the target has the tabs; the window hides.
+    // Over a bar that has the tabs; the window hides.
     bool carrierHidden_ = false;
     // The carried content, taken while the window is carried in the open and
     // shown by the target once it is over a bar.

@@ -69,8 +69,11 @@ Items tabEdgeOperations(bool includeCurrent = true)
     result.append(group("edge.peek", "peekSize", QT_TRANSLATE_NOOP("WindowSystem", "This tab's peek size"), {command("tab.peek.setSize"), command("tab.peek.resetSize")}));
     return result;
 }
-Items groupOperations()
+Items groupOperations(bool includeEdge = true)
 {
+    Items sidebar{command("workspace.pinGroup"), command("workspace.unpinGroup"), command("workspace.restoreGroupToCenter")};
+    if (includeEdge) sidebar += {separator(), group("edge.all", "sidebarTabs", QT_TRANSLATE_NOOP("WindowSystem", "All tabs in this sidebar"),
+        {command("workspace.pinEdge"), command("workspace.unpinEdge")})};
     return {group("group.create", "createGroup", QT_TRANSLATE_NOOP("WindowSystem", "Create tab group beside this group"), directions("workspace.splitGroup.")),
         group("group.resize", "resizeGroup", QT_TRANSLATE_NOOP("WindowSystem", "Resize this group"), directions("workspace.resizeGroup.")), separator(),
         group("tab.group.move", "moveGroup", QT_TRANSLATE_NOOP("WindowSystem", "Move this tab group"), groupMovement()),
@@ -81,9 +84,7 @@ Items groupOperations()
             command("group.convertToFolder")}),
         command("tabFolder.collapseAll"), command("tabFolder.expandAll"),
         separator(), group("group.sort", "sortGroup", QT_TRANSLATE_NOOP("WindowSystem", "Sort tabs in this group"), sorting()),
-        group("edge.group", "groupSidebar", QT_TRANSLATE_NOOP("WindowSystem", "Dock this group in sidebar"), {command("workspace.pinGroup"), command("workspace.unpinGroup"),
-            command("workspace.restoreGroupToCenter"), separator(),
-            group("edge.all", "sidebarTabs", QT_TRANSLATE_NOOP("WindowSystem", "All tabs in this sidebar"), {command("workspace.pinEdge"), command("workspace.unpinEdge")})}),
+        group("edge.group", "groupSidebar", QT_TRANSLATE_NOOP("WindowSystem", "Dock this group in sidebar"), sidebar),
         separator(), command("group.rename"), command("group.close")};
 }
 Items folderOperations()
@@ -182,14 +183,14 @@ const QVector<CommandMenuItem>& commandMenuDefinition(CommandMenuSurface surface
         group("help", "help", QT_TRANSLATE_NOOP("WindowSystem", "&Help"), {}, 60)};
     static const Items floating = floatingItems(application);
     static const Items tab = {command("workspace.closeTab"), command("tab.rename"), command("tab.stick"), command("tab.unstick"),
-        command("workspace.pinTab"), command("workspace.unpinTab"), separator(), tabFolderMembership()[0], tabFolderMembership()[1], tabFolderMembership()[2],
+        command("workspace.pinTab"), command("workspace.unpinTab"), command("workspace.pinEdge"), command("workspace.unpinEdge"), separator(), tabFolderMembership()[0], tabFolderMembership()[1], tabFolderMembership()[2],
         group("tab.closeRange", "closeTabs", QT_TRANSLATE_NOOP("WindowSystem", "Close multiple tabs"), {command("workspace.closeTabs.left"), command("workspace.closeTabs.right"),
             command("workspace.closeTabs.others"), command("workspace.closeTabs.all")}), separator(),
         group("tab.order", "reorderTab", QT_TRANSLATE_NOOP("WindowSystem", "Reorder this tab in its bar"), {command("workspace.reorderTab.previous"), command("workspace.reorderTab.next")}),
         group("tab.move", "moveTab", QT_TRANSLATE_NOOP("WindowSystem", "Move this tab"), tabMovement()),
         group("tab.convert", "convertTab", QT_TRANSLATE_NOOP("WindowSystem", "Convert this tab's contents"), {command("tab.convertToGroup"), command("tab.moveIntoTab")}),
         group("tab.edge", "tabSidebar", QT_TRANSLATE_NOOP("WindowSystem", "This tab's sidebar placement"), tabEdgeOperations(false)), separator(), command("tab.color.set"),
-        group("tab.group", "containingGroup", QT_TRANSLATE_NOOP("WindowSystem", "Containing tab group"), groupOperations())};
+        group("tab.group", "containingGroup", QT_TRANSLATE_NOOP("WindowSystem", "Containing tab group"), groupOperations(false))};
     static const Items tabGroup = groupOperations();
     static const Items tabFolder = folderOperations();
     static const Items pane = {command("pane.close"), separator(),

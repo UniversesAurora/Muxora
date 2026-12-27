@@ -304,6 +304,7 @@ void MenuDescriptionsTest::rowsFollowChecksPinsAndTheirOwnWindow()
     QVERIFY(!stateOf(manager, "workspace.pinTab", first).visible);
     QVERIFY(manager.moveTabToEdge(tab, Edge::Left));
     QVERIFY(stateOf(manager, "workspace.pinTab", first).visible); QVERIFY(!stateOf(manager, "workspace.unpinTab", first).visible);
+    QVERIFY(stateOf(manager, "workspace.pinEdge", first).visible); QVERIFY(!stateOf(manager, "workspace.unpinEdge", first).visible);
     QVERIFY(manager.pinTab(tab, true));
     QVERIFY(!stateOf(manager, "workspace.pinTab", first).visible); QVERIFY(stateOf(manager, "workspace.unpinTab", first).visible);
 }

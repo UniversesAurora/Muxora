@@ -3,11 +3,12 @@
 
 #include "caption_buttons.hpp"
 #include "chrome/strip_layout.hpp"
+#include "edge_bar_item.hpp"
+#include "main_menu.hpp"
 #include "popup_menu.hpp"
 #include "qml_scene_component.hpp"
 #include "tool_strip_model.hpp"
 #include "window_drag_area_item.hpp"
-#include "main_menu.hpp"
 
 #include <window_system/ui_scale.hpp>
 
@@ -90,6 +91,29 @@ void StripHostItem::setTabs(bool shown, ToolbarArea area)
     relayout(false);
 }
 
+void StripHostItem::setPanels(ToolbarArea side, EdgeBarItem& panels)
+{
+    panels_[size_t(side)] = &panels;
+    connect(&panels, &EdgeBarItem::shownChanged, this, [this] {
+        showItself();
+        relayout(false);
+    });
+}
+
+void StripHostItem::showOnlyPanels(bool only)
+{
+    if (std::exchange(onlyPanels_, only) == only) return;
+    endDrag(false);
+    showItself();
+    relayout(false);
+}
+
+void StripHostItem::showItself()
+{
+    setVisible(!onlyPanels_ || std::ranges::any_of(panels_, [](const auto& panels) { return panels && panels->shown(); }));
+    if (captionButtons_) captionButtons_->setVisible(!onlyPanels_);
+}
+
 // It is on the side of the content that the tab bar has everywhere else too.
 void StripHostItem::placeTabs()
 {
@@ -107,6 +131,7 @@ void StripHostItem::setCaptionButtons(CaptionButtons* buttons)
 {
     delete captionButtons_;
     captionButtons_ = buttons;
+    buttons->setVisible(!onlyPanels_);
     relayout(true);
 }
 
@@ -128,6 +153,8 @@ StripLayoutSnapshot StripHostItem::defaultLayout() const
         layout.strips[toolbar.id].excluded = toolbar.hidden;
         layout.strips[toolbar.id].visible = shown;
     }
+    layout.rows[ensureStripRow(layout.rows, ToolbarArea::Top, 1)].strips.append(panelStrip(ToolbarArea::Top));
+    layout.rows[ensureStripRow(layout.rows, ToolbarArea::Bottom, 0)].strips.append(panelStrip(ToolbarArea::Bottom));
     return layout;
 }
 
@@ -153,13 +180,16 @@ void StripHostItem::restoreLayout(const QJsonObject& saved)
 StripItem::Kind StripHostItem::kindOf(const QString& id) const
 {
     return isBlankStrip(id) ? StripItem::Blank : id == menuId_ ? StripItem::Menu
-        : id == titleStrip ? StripItem::Title : id == tabStrip ? StripItem::Tabs : StripItem::Tools;
+        : id == titleStrip ? StripItem::Title : id == tabStrip ? StripItem::Tabs : isPanelStrip(id) ? StripItem::Panels : StripItem::Tools;
 }
 
 StripItem* StripHostItem::createStrip(const QString& id)
 {
     const auto kind = kindOf(id);
-    QObject* content = kind == StripItem::Menu ? static_cast<QObject*>(menu_) : kind == StripItem::Tools ? new ToolStripModel : nullptr;
+    QObject* content = nullptr;
+    if (kind == StripItem::Menu) content = menu_;
+    else if (kind == StripItem::Tools) content = new ToolStripModel;
+    else if (kind == StripItem::Panels) content = panels_[id == panelStrip(ToolbarArea::Top) ? 0 : 1];
     auto* strip = qobject_cast<StripItem*>(createSceneItem(SceneComponent::Strip, *this,
         {{"kind", kind}, {"content", QVariant::fromValue(content)}}));
     if (kind == StripItem::Tools) content->setParent(strip);
@@ -207,6 +237,11 @@ void StripHostItem::syncStrips()
 
 bool StripHostItem::isShown(const QString& id) const
 {
+    if (isPanelStrip(id)) {
+        const auto& panels = panels_[id == panelStrip(ToolbarArea::Top) ? 0 : 1];
+        return panels && panels->shown();
+    }
+    if (onlyPanels_) return false;
     if (id == tabStrip) return tabsShown_ && tabsFit_;
     return layout_.strips.value(id).visible && (id != titleStrip || !tabsShown_ || !tabsFit_);
 }
@@ -237,7 +272,7 @@ void StripHostItem::relayout(bool leaps)
     // How far a row reaches; the first one lies beside the window buttons.
     const auto reach = [&](bool besideButtons, bool tabs) {
         int from = gap, to = end - gap;
-        if (besideButtons && captionButtons_) {
+        if (besideButtons && captionButtons_ && !onlyPanels_) {
             const int taken = qCeil(captionButtons_->width());
             const int free = tabs ? uiPixels(dragRoom) : 0;
             if (captionButtons_->leading()) from = taken + free; else to = end - taken - gap - free;
@@ -248,7 +283,8 @@ void StripHostItem::relayout(bool leaps)
     const auto need = [&](const StripRow& row, bool tabs) {
         QVector<StripWish> wishes;
         for (const auto& id : row.strips)
-            if (id == tabStrip ? tabs : id == titleStrip ? !tabs && layout_.strips.value(id).visible : layout_.strips.value(id).visible)
+            if (id == tabStrip ? tabs : id == titleStrip ? !tabs && layout_.strips.value(id).visible
+                : isPanelStrip(id) ? isShown(id) : layout_.strips.value(id).visible)
                 wishes.append(wish(id));
         return minimumRowWidth(wishes, gap);
     };
@@ -304,11 +340,11 @@ void StripHostItem::relayout(bool leaps)
             below = true;
         }
     }
-    if (first) {
+    if (first && !onlyPanels_) {
         top += line + gap;
         if (captionButtons_) minimumWidth_ = std::max(minimumWidth_, qCeil(captionButtons_->width()));
     }
-    const int topInset = top - gap, bottomInset = below ? qRound(height()) - bottom - gap : 0;
+    const int topInset = first && onlyPanels_ ? 0 : top - gap, bottomInset = below ? qRound(height()) - bottom - gap : 0;
     topGround_->setSize({width(), qreal(topInset)});
     bottomGround_->setPosition({0, height() - bottomInset});
     bottomGround_->setSize({width(), qreal(bottomInset)});
@@ -351,6 +387,9 @@ QString StripHostItem::toolbarTitle(const QString& id) const
     case StripItem::Menu: return QCoreApplication::translate("WindowSystem", "Menu");
     case StripItem::Title: return QCoreApplication::translate("WindowSystem", "Window title");
     case StripItem::Tabs: return QCoreApplication::translate("WindowSystem", "Tab bar");
+    case StripItem::Panels:
+        return id == panelStrip(ToolbarArea::Top) ? QCoreApplication::translate("WindowSystem", "Panels put away at the top")
+                                                  : QCoreApplication::translate("WindowSystem", "Panels put away at the bottom");
     case StripItem::Tools: break;
     }
     for (const auto& [toolbar, actions, shown] : toolbars_) if (toolbar.id == id) return toolbar.title;
@@ -392,7 +431,7 @@ QVector<QStringList> StripHostItem::toolbarRows(ToolbarArea area) const
 bool StripHostItem::setToolbarVisible(const QString& id, bool visible)
 {
     endDrag(false);
-    if (rowOf(id) < 0 || id == tabStrip || isBlankStrip(id)) return false;
+    if (rowOf(id) < 0 || id == tabStrip || isBlankStrip(id) || isPanelStrip(id)) return false;
     layout_.strips[id].visible = visible;
     commit();
     return true;
