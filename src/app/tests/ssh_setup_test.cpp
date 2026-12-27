@@ -9,6 +9,7 @@
 
 #include "../../ssh/tests/ssh_test_server.hpp"
 #include "sessions/session_tree.hpp"
+#include "ssh/remote_system.hpp"
 #include "terminal/terminal_pane.hpp"
 #include "terminal_setup.hpp"
 
@@ -19,10 +20,12 @@
 #include <QJsonArray>
 #include <QNetworkProxy>
 #include <QQuickWindow>
+#include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
+#include <atomic>
 
 using namespace Qt::StringLiterals;
 using namespace muxora;
@@ -730,6 +733,95 @@ private slots:
         answer(u"secret"_s);
         QTRY_VERIFY(text(second).contains(u"size "_s));
         QCOMPARE(server_->logins(), 1);
+    }
+
+    void detectsCachesAndPrunesRemoteSystem()
+    {
+        std::atomic<int> execCount = 0;
+        SshTestServer::Accepts accepts{.password = "secret", .commands = SshTestServer::Commands::Run};
+        accepts.execRequests = &execCount;
+        accepts.answerExec = [](const QByteArray& command) -> std::optional<QByteArray> {
+            if (command == remoteSystemCommand())
+                return QByteArray("=begin\nLinux\nID=ubuntu\n");
+            return std::nullopt;
+        };
+        SshTestServer probeServer(directory_->filePath(u"probe_key"_s), accepts);
+
+        QVERIFY(manager_->settings().setValue(u"ssh.askForNewHosts"_s, false));
+        QVERIFY(manager_->settings().setValue(u"terminal.shellIntegration.enabled"_s, false));
+        QString error;
+        const QString id = ssh_->catalog().sessions().add(
+            u"UbuntuBox"_s, SshTarget{.host = u"127.0.0.1"_s, .user = u"me"_s, .port = probeServer.port()}, &error);
+        QVERIFY2(!id.isEmpty(), qPrintable(error));
+        const QString ref = SessionCatalog::reference(id);
+
+        QSignalSpy systemSpy(ssh_, &SshSetup::systemChanged);
+        QVERIFY(ssh_->open(ref));
+        answer(u"secret"_s);
+        QTRY_COMPARE(ssh_->systemOf(ref), u"ubuntu"_s);
+        QCOMPARE(systemSpy.count(), 1);
+        QCOMPARE(systemSpy.first().first().toString(), ref);
+        QCOMPARE(execCount.load(), 1);
+
+        QFile cache(directory_->filePath(u"state/remote-systems.json"_s));
+        QVERIFY(cache.open(QIODevice::ReadOnly));
+        QVERIFY(cache.readAll().contains("ubuntu"));
+
+        // A second terminal sharing the same connection does not probe again.
+        QVERIFY(ssh_->open(ref));
+        const TabId second = manager_->context().tab;
+        QTRY_VERIFY(text(second).contains(u"size "_s));
+        for (const char c : QByteArrayView("ping\r"))
+            QTest::keyClick(workspace_->window(window_), c);
+        QTRY_VERIFY(text(second).contains(u"[ping]"_s));
+        QCOMPARE(execCount.load(), 1);
+
+        // Deleting the session clears its cached system.
+        QVERIFY2(ssh_->catalog().sessions().remove(id, &error), qPrintable(error));
+        QTRY_VERIFY(ssh_->systemOf(ref).isEmpty());
+        QVERIFY(systemSpy.count() >= 2);
+
+        QVERIFY(manager_->execute(u"terminal.disconnectAll"_s));
+        QTRY_COMPARE(probeServer.connections(), 0);
+    }
+
+    void respectsDetectSystemSettingPerHost()
+    {
+        std::atomic<int> execCount = 0;
+        SshTestServer::Accepts accepts{.password = "secret", .commands = SshTestServer::Commands::Run};
+        accepts.execRequests = &execCount;
+        accepts.answerExec = [](const QByteArray& command) -> std::optional<QByteArray> {
+            if (command == remoteSystemCommand())
+                return QByteArray("=begin\nLinux\nID=fedora\n");
+            return std::nullopt;
+        };
+        SshTestServer probeServer(directory_->filePath(u"probe_key2"_s), accepts);
+
+        configure("StrictHostKeyChecking no\nHost quiet\n  HostName 127.0.0.1\n  User me\n  Port "
+                  + QByteArray::number(probeServer.port()) + "\n");
+        QTRY_VERIFY(ssh_->catalog().hosts().names().contains(u"quiet"_s));
+        QVERIFY(QDir().mkpath(directory_->filePath(u"user"_s)));
+        QFile overrides(directory_->filePath(u"user/ssh-alias-overrides.json"_s));
+        QVERIFY(overrides.open(QIODevice::WriteOnly));
+        overrides.write(QByteArray("{'quiet': {'settings': {'ssh.detectSystem': false}}}").replace('\'', '"'));
+        overrides.close();
+        const QString ref = SessionCatalog::hostReference(u"quiet"_s);
+        QTRY_VERIFY(ssh_->catalog().find(ref) && !ssh_->catalog().find(ref)->settings.value(u"ssh.detectSystem"_s).toBool(true));
+
+        QVERIFY(manager_->settings().setValue(u"ssh.askForNewHosts"_s, false));
+        QVERIFY(manager_->settings().setValue(u"terminal.shellIntegration.enabled"_s, false));
+        QVERIFY(ssh_->open(ref));
+        const TabId tab = manager_->context().tab;
+        answer(u"secret"_s);
+        QTRY_VERIFY(text(tab).contains(u"size "_s));
+        for (const char c : QByteArrayView("hi\r"))
+            QTest::keyClick(workspace_->window(window_), c);
+        QTRY_VERIFY(text(tab).contains(u"[hi]"_s));
+        QCOMPARE(execCount.load(), 0);
+        QVERIFY(ssh_->systemOf(ref).isEmpty());
+
+        QVERIFY(manager_->execute(u"terminal.disconnectAll"_s));
+        QTRY_COMPARE(probeServer.connections(), 0);
     }
 
 private:

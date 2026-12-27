@@ -3,7 +3,9 @@
 #include <QByteArray>
 #include <QStringList>
 #include <atomic>
+#include <functional>
 #include <mutex>
+#include <optional>
 #include <thread>
 #include <vector>
 
@@ -30,6 +32,9 @@ public:
         bool posixRename = false;
         std::atomic<int>* requests = nullptr;
         QString shellDirectory; // Run exec requests here with the real shell.
+        QByteArray banner; // Custom suffix sent after "SSH-2.0-".
+        std::function<std::optional<QByteArray>(const QByteArray& command)> answerExec; // If set and returns a value, sends it and exits 0.
+        std::atomic<int>* execRequests = nullptr;
     };
 
     static QString shellProgram();

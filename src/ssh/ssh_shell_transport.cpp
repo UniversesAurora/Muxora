@@ -506,6 +506,14 @@ std::function<void(const QByteArray&)> SshShellTransport::teller() const
 
 std::shared_ptr<SshConnection> SshShellTransport::connection() const { return shell_->activeConnection(); }
 
+std::function<std::shared_ptr<SshConnection>()> SshShellTransport::connectionLater() const
+{
+    return [shell = std::weak_ptr<Shell>(shell_)] {
+        const auto active = shell.lock();
+        return active ? active->activeConnection() : nullptr;
+    };
+}
+
 QString SshShellTransport::server() const { return shell_->server(); }
 
 void SshShellTransport::resize(const Size& size) { shell_->resize(size); }

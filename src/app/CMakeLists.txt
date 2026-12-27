@@ -33,7 +33,7 @@ target_compile_features(MuxoraWorkspaceHost PRIVATE cxx_std_20)
 
 # What the workspace holds: terminals, sessions, tunnels and files.
 qt_add_library(MuxoraWorkspaceContent STATIC
-    agent_control.cpp agent_control.hpp beep.cpp beep.hpp compare_page.cpp compare_page.hpp compose_bar.cpp compose_bar.hpp compose_strip.cpp compose_strip.hpp config_editor.cpp config_editor.hpp config_sync.cpp config_sync.hpp device_connections.cpp device_connections.hpp dropdown_terminal.cpp dropdown_terminal.hpp dropdown_window.hpp file_chooser.cpp file_chooser.hpp file_icon.hpp file_icon_provider.cpp file_icon_provider.hpp files_page.cpp files_page.hpp files_setup.cpp files_setup.hpp keys_page.cpp keys_page.hpp session_dialog.cpp session_dialog.hpp session_restore.cpp session_restore.hpp sessions_page.cpp sessions_page.hpp
+    agent_control.cpp agent_control.hpp beep.cpp beep.hpp compare_page.cpp compare_page.hpp compose_bar.cpp compose_bar.hpp compose_strip.cpp compose_strip.hpp config_editor.cpp config_editor.hpp config_sync.cpp config_sync.hpp device_connections.cpp device_connections.hpp dropdown_terminal.cpp dropdown_terminal.hpp dropdown_window.hpp file_chooser.cpp file_chooser.hpp file_icon.hpp file_icon_provider.cpp file_icon_provider.hpp files_page.cpp files_page.hpp files_setup.cpp files_setup.hpp keys_page.cpp keys_page.hpp session_dialog.cpp session_dialog.hpp session_restore.cpp session_restore.hpp sessions_page.cpp sessions_page.hpp remote_systems.cpp remote_systems.hpp
     ssh_setup.cpp ssh_setup.hpp startup_options.cpp startup_options.hpp startup_requests.cpp startup_requests.hpp terminal_attention.cpp terminal_attention.hpp terminal_backgrounds.cpp terminal_backgrounds.hpp terminal_commands.cpp terminal_commands.hpp
     terminal_find.cpp terminal_find.hpp terminal_histories.cpp terminal_histories.hpp terminal_marks.cpp terminal_marks.hpp terminal_scroll_bar.cpp terminal_scroll_bar.hpp terminal_setup.cpp terminal_setup.hpp terminal_text.cpp terminal_text.hpp text_editor.hpp
     transfers_page.cpp transfers_page.hpp tunnels_page.cpp tunnels_page.hpp)
@@ -156,6 +156,15 @@ if(BUILD_TESTING)
     add_test(NAME muxora.user-preferences COMMAND muxora-user-preferences-test
         -o ${CMAKE_CURRENT_BINARY_DIR}/user-preferences-results.txt,txt)
     set_tests_properties(muxora.user-preferences PROPERTIES LABELS model)
+
+    qt_add_executable(muxora-remote-systems-test tests/remote_systems_test.cpp remote_systems.cpp remote_systems.hpp)
+    target_link_libraries(muxora-remote-systems-test PRIVATE MuxoraCommon Qt6::Core Qt6::Test WindowSystemTestEnvironment)
+    target_compile_features(muxora-remote-systems-test PRIVATE cxx_std_20)
+    target_include_directories(muxora-remote-systems-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    set_target_properties(muxora-remote-systems-test PROPERTIES AUTOMOC ON)
+    add_test(NAME muxora.remote-systems COMMAND muxora-remote-systems-test
+        -o ${CMAKE_CURRENT_BINARY_DIR}/remote-systems-results.txt,txt)
+    set_tests_properties(muxora.remote-systems PROPERTIES LABELS model)
 
     qt_add_executable(muxora-terminal-setup-test tests/terminal_setup_test.cpp)
     target_link_libraries(muxora-terminal-setup-test PRIVATE MuxoraWorkspaceContent Qt6::Test Qt6::QuickTest WindowSystemTestEnvironment)

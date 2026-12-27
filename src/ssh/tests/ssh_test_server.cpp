@@ -577,6 +577,17 @@ private:
             shell.files = std::make_unique<FileChannel>(session_, shell.channel, accepts_, server_.filesOpen_);
             break;
         case SSH_CHANNEL_REQUEST_EXEC:
+            if (accepts_.execRequests)
+                ++*accepts_.execRequests;
+            if (accepts_.answerExec) {
+                if (const auto reply = accepts_.answerExec(ssh_message_channel_request_command(message))) {
+                    ssh_message_channel_request_reply_success(message);
+                    if (!reply->isEmpty())
+                        say(shell.channel, *reply);
+                    end(shell, 0);
+                    return true;
+                }
+            }
             if (!accepts_.shellDirectory.isEmpty()) {
                 if (server_.silent_)
                     return true;
@@ -830,6 +841,8 @@ SshTestServer::SshTestServer(const QString& hostKeyFile, const Accepts& accepts)
     const bool configured = false;
     ssh_bind_options_set(bind_, SSH_BIND_OPTIONS_PROCESS_CONFIG, &configured);
     ssh_bind_options_set(bind_, SSH_BIND_OPTIONS_HOSTKEY, file.constData());
+    if (!accepts_.banner.isEmpty())
+        ssh_bind_options_set(bind_, SSH_BIND_OPTIONS_BANNER, accepts_.banner.constData());
     // libssh lets only ten wait, and Windows hangs up on the others.
     const SOCKET listening = socket(AF_INET, SOCK_STREAM, 0);
     sockaddr_in address{};

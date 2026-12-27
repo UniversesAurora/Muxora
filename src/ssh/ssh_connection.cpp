@@ -406,8 +406,11 @@ bool SshConnection::handshake(const Login& login, SshError* error)
 {
     const QDeadlineTimer deadline(config_.seconds("connecttimeout", handshakeTimeout) * 1000);
     const auto step = [&] { return deadline.hasExpired() ? SSH_ERROR : ssh_connect(session_); };
-    if (wait(step, SSH_AGAIN, login.stop) == SSH_OK)
+    if (wait(step, SSH_AGAIN, login.stop) == SSH_OK) {
+        if (const char* banner = ssh_get_serverbanner(session_))
+            banner_ = text(banner);
         return true;
+    }
     *error = deadline.hasExpired() ? SshError{QCoreApplication::translate("Muxora", "%1 did not answer.").arg(name_), true}
                                    : SshError{lastError(), !ssh_is_connected(session_)};
     if (const QString why = command_ ? command_->errors() : QString(); !why.isEmpty())

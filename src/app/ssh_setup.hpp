@@ -2,6 +2,7 @@
 
 #include "config_editor.hpp"
 #include "device_connections.hpp"
+#include "remote_systems.hpp"
 #include "sessions/login_secrets.hpp"
 #include "sessions/recent_servers.hpp"
 #include "sessions/session_catalog.hpp"
@@ -19,6 +20,7 @@ class QQmlEngine;
 
 namespace muxora {
 
+class SshConnection;
 class TerminalSetup;
 
 // Shells on servers in the workspace: their terminals, the list of sessions,
@@ -52,6 +54,8 @@ public:
     [[nodiscard]] std::shared_ptr<FilePlace> files(const QString& reference);
     // By which reference a terminal knows its server; empty for one of this computer.
     [[nodiscard]] static QString serverOf(const window_system::TabOptions& terminal);
+    // Which system a server ran when it was last asked, as "ubuntu"; empty when not known.
+    [[nodiscard]] QString systemOf(const QString& reference) const { return systems_.of(reference); }
     // Whether to connect again when the network fails, and how often; 0: always.
     [[nodiscard]] std::pair<bool, int> retries() const;
     // Commands that open the servers used last, the latest first.
@@ -62,6 +66,7 @@ signals:
     // The login of this terminal goes on once the user has answered, or
     // somebody else has logged in.
     void loginWaits(window_system::PaneId pane);
+    void systemChanged(const QString& reference);
 
 private:
     struct Question {
@@ -85,6 +90,9 @@ private:
     void ask(Question question);
     void reportProblems();
     void setUpX11();
+    void findSystem(const QString& reference, const std::shared_ptr<SshConnection>& connection);
+    void changeSystems(const std::function<QString(const QString& reference)>& changed);
+    void forgetSystems(); // Of servers that are gone.
     // What refers to a host by its name.
     void hostRenamed(const QString& from, const QString& to);
     [[nodiscard]] bool mayRetry(const QString& reference, int attempt) const;
@@ -105,6 +113,7 @@ private:
     SessionCatalog catalog_;
     ConfigEditor configEditor_;
     RecentServers recent_;
+    RemoteSystems systems_;
     QStringList recentCommands_;
     LoginSecrets secrets_;
     QHash<QString, std::shared_ptr<LoginSecrets::Held>> tunnelSecrets_;

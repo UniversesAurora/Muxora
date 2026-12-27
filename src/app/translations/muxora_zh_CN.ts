@@ -2519,6 +2519,14 @@ This ends these programs.</source>
         <translation>在服务器上用这条命令代替它自带的 SFTP 服务。例如用“sudo -n /usr/lib/openssh/sftp-server”操作 root 的文件。</translation>
     </message>
     <message>
+        <source>Detect the operating system of a server</source>
+        <translation>识别服务器的操作系统</translation>
+    </message>
+    <message>
+        <source>After the login, runs a short command beside your shell that only reads, to show the icon of the system. Not on network devices and Windows, which say what they are.</source>
+        <translation>登录后在你的 Shell 之外运行一条只读的短命令，用来显示系统的图标。网络设备和 Windows 会自己说明，不运行命令。</translation>
+    </message>
+    <message>
         <source>X server for graphical programs</source>
         <translation>显示图形程序的 X server</translation>
     </message>

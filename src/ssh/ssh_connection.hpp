@@ -61,6 +61,8 @@ public:
 
     [[nodiscard]] const QString& name() const { return name_; }
     [[nodiscard]] const SshConfig& config() const { return config_; }
+    // What the server says of itself: "SSH-2.0-OpenSSH_9.6 …".
+    [[nodiscard]] const QString& banner() const { return banner_; }
     // To log in with; or references to the vault in the directory below.
     [[nodiscard]] const QStringList& keyFiles() const { return keyFiles_; }
     [[nodiscard]] const QString& userDirectory() const { return userDirectory_; }
@@ -83,6 +85,13 @@ public:
     [[nodiscard]] int shells() const { return shells_; }
     void addShell() { ++shells_; }
     void removeShell();
+    // Of findRemoteSystem().
+    struct System {
+        bool asked = false;
+        bool known = false; // Or found out that nothing tells it.
+        QString name;
+    };
+    [[nodiscard]] System& system() { return system_; }
     // For requests about the connection as a whole, of which libssh can have
     // only one under way. SSH_AGAIN also while that is another user's; one
     // that has asked must go on until there is an answer.
@@ -147,6 +156,7 @@ private:
     QStringList keyFiles_;
     QString userDirectory_;
     QString name_; // user@host, for questions and messages.
+    QString banner_;
     std::shared_ptr<SshConnection> via_;
     std::optional<CommandSocket> command_; // Of ProxyCommand.
     bool local_ = false; // The server is this computer, or what a port of it leads to.
@@ -169,6 +179,7 @@ private:
     std::vector<std::shared_ptr<SshUser>> users_;
     std::vector<std::shared_ptr<SshUser>> joining_; // While the others take their turns.
     int shells_ = 0;
+    System system_;
     QElapsedTimer sendBufferFits_; // Since it was seen to.
     ssh_counter_struct received_{};
     uint64_t receivedBefore_ = 0; // At the last check.

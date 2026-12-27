@@ -5,6 +5,7 @@
 #include "devices/serial_transport.hpp"
 #include "keys_page.hpp"
 #include "sessions_page.hpp"
+#include "ssh/remote_system.hpp"
 #include "ssh/ssh_shell_transport.hpp"
 #include "terminal/shell_integration/unix_shell.hpp"
 #include "terminal/terminal_pane.hpp"
@@ -40,6 +41,7 @@ const auto rememberField = u"remember"_s;
 const auto recentCount = u"ssh.recentServers"_s;
 const auto inTmux = u"ssh.tmux"_s;
 const auto sftpCommand = u"ssh.sftpCommand"_s;
+const auto detectSystem = u"ssh.detectSystem"_s;
 const auto display = u"x11.display"_s;
 const auto displayProgram = u"x11.program"_s;
 
@@ -92,6 +94,12 @@ void SshSetup::declareSettings(SettingsRegistry& settings)
                   .kind = SettingDefinition::Kind::Text,
                   .defaultValue = QString(),
                   .perContent = true});
+    settings.add({.category = category,
+                  .id = detectSystem,
+                  .title = QCoreApplication::translate("Muxora", "Detect the operating system of a server"),
+                  .description = QCoreApplication::translate("Muxora", "After the login, runs a short command beside your shell that only reads, to show the icon of the system. Not on network devices and Windows, which say what they are."),
+                  .defaultValue = true,
+                  .perContent = true});
     KeysPage::declareSettings(settings);
     ConfigSync::declareSettings(settings);
     ConfigEditor::declareSettings(settings);
@@ -121,6 +129,7 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
     , catalog_(userDirectory, directory)
     , configEditor_(windows, catalog_, configBackups())
     , recent_(stateDirectory + u"/runtime.json"_s)
+    , systems_(stateDirectory + u"/remote-systems.json"_s)
     , secrets_(std::make_unique<SystemSecretStore>())
     , tunnels_(userDirectory, std::make_unique<SystemSecretStore>(),
                {.ask = [self = QPointer(this)](const QString& id, const SshQuestion& question, const auto& reply) {
@@ -142,6 +151,7 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
         reportProblems();
         refreshPlaces();
         offerRecent();
+        forgetSystems();
         emit terminals_.viewSettingsChanged();
     });
     connect(&configEditor_, &ConfigEditor::renamed, this, &SshSetup::hostRenamed);
@@ -157,6 +167,7 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
     });
     setUpX11();
     offerRecent();
+    forgetSystems();
     QMetaObject::invokeMethod(this, &SshSetup::reportProblems, Qt::QueuedConnection); // Once there is a window.
     connect(&tunnels_, &Tunnels::changed, this, [this](const QString& id) {
         const Tunnels::State state = tunnels_.state(id);
@@ -243,7 +254,8 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
     };
     const auto host = std::make_shared<QString>(); // As the shell calls it.
     const auto use = std::make_shared<std::shared_ptr<void>>(); // Of the tunnels for terminals of the server.
-    const auto connectTo = [this, serverNow = reference, askUser, waits, pane, host, use](
+    const auto connectionOf = std::make_shared<std::function<std::shared_ptr<SshConnection>()>>();
+    const auto connectTo = [this, serverNow = reference, askUser, waits, pane, host, use, connectionOf](
                                const terminal_core::Size& size, TerminalTransport::Callbacks callbacks,
                                QString* error) -> std::unique_ptr<TerminalTransport> {
         const QString reference = serverNow();
@@ -257,6 +269,7 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
             return nullptr;
         }
         host->clear();
+        *connectionOf = {};
         *use = tunnels_.terminalOpens(reference);
         if (const auto* target = std::get_if<SerialTarget>(&server->target))
             return devices_->open(pane, *target, std::move(callbacks));
@@ -280,6 +293,7 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
             command.mark = shell.mark;
         }
         auto transport = std::make_unique<SshShellTransport>(std::get<SshTarget>(server->target), command, askUser, size, std::move(callbacks), waits);
+        *connectionOf = transport->connectionLater();
         if (command.asks)
             tunnels_.whenKnown(reference, [tell = transport->teller()](const QStringList& variables) { tell(remoteVariables(variables)); });
         return transport;
@@ -297,7 +311,16 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         return {server->name, host, server->settings, true};
     });
     connect(item, &QObject::destroyed, devices_, [devices = devices_, pane] { devices->forget(pane); });
-    connect(&item->session(), &TerminalSession::ended, this, [use] { use->reset(); });
+    connect(&item->session(), &TerminalSession::opened, this, [this, reference, connectionOf] {
+        if (*connectionOf) {
+            if (const auto connection = (*connectionOf)())
+                findSystem(reference(), connection);
+        }
+    });
+    connect(&item->session(), &TerminalSession::ended, this, [use, connectionOf] {
+        use->reset();
+        *connectionOf = {};
+    });
     item->session().setRetry([this, reference](int attempt) { return mayRetry(reference(), attempt); });
     connect(&item->session(), &TerminalSession::directoryReported, this, [this, pane, host](const QString& report) {
         const auto directory = ReportedDirectory::parse(report);
@@ -336,6 +359,35 @@ void SshSetup::hostRenamed(const QString& from, const QString& to)
             windows_.setPaneState(pane, state);
         }
     }
+    changeSystems(renamed);
+}
+
+void SshSetup::findSystem(const QString& reference, const std::shared_ptr<SshConnection>& connection)
+{
+    const auto server = catalog_.find(reference);
+    if (!server || !windows_.settings().value(detectSystem, server->settings).toBool())
+        return;
+    findRemoteSystem(connection, [self = QPointer(this), reference](const QString& system) {
+        QMetaObject::invokeMethod(qApp, [self, reference, system] {
+            // One that does not tell it this time may still be the same.
+            if (self && !system.isEmpty() && self->catalog_.find(reference) && self->systems_.set(reference, system))
+                emit self->systemChanged(reference);
+        });
+    });
+}
+
+void SshSetup::changeSystems(const std::function<QString(const QString&)>& changed)
+{
+    const QStringList others = systems_.change(changed);
+    for (const QString& reference : others)
+        emit systemChanged(reference);
+}
+
+void SshSetup::forgetSystems()
+{
+    // While a file cannot be read, what is in it is not gone.
+    if (catalog_.sessions().problems().isEmpty() && catalog_.hosts().unreadable().isEmpty())
+        changeSystems([this](const QString& reference) { return catalog_.find(reference) ? reference : QString(); });
 }
 
 void SshSetup::setUpX11()

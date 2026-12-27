@@ -2523,6 +2523,14 @@ This ends these programs.</translation>
         <translation>Started on the server to read and change its files, instead of the one the server has for this. For example “sudo -n /usr/lib/openssh/sftp-server” for the files of root.</translation>
     </message>
     <message>
+        <source>Detect the operating system of a server</source>
+        <translation>Detect the operating system of a server</translation>
+    </message>
+    <message>
+        <source>After the login, runs a short command beside your shell that only reads, to show the icon of the system. Not on network devices and Windows, which say what they are.</source>
+        <translation>After the login, runs a short command beside your shell that only reads, to show the icon of the system. Not on network devices and Windows, which say what they are.</translation>
+    </message>
+    <message>
         <source>X server for graphical programs</source>
         <translation>X server for graphical programs</translation>
     </message>
