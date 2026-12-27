@@ -130,8 +130,8 @@ private slots:
         QString sorted;
         for (const auto tab : groupOf(manager, tabs["a"])->tabs) sorted += manager.model().tab(tab)->title;
         QCOMPARE(sorted, expected); QCOMPARE(groupOf(manager, tabs["a"])->activeTab, tabs["a"]);
-        // A rail shows every hidden tab of its side, so a group in it has no
-        // order to sort.
+        // A side orders all its put-away panels together, so a group there has no
+        // order of its own to sort.
         QVERIFY(manager.execute("group.hideEdge.left", {}, window));
         QVERIFY(manager.activateTab(tabs["a"]));
         QVERIFY(!manager.execute("group.sort." + order, {}, window));
@@ -139,25 +139,25 @@ private slots:
 
     void reorderingWrapsWithinItsOwnSequence_data()
     {
-        QTest::addColumn<bool>("rail");
+        QTest::addColumn<bool>("putAway");
         QTest::newRow("strip-next") << false;
-        QTest::newRow("rail-previous") << true;
+        QTest::newRow("side-previous") << true;
     }
     void reorderingWrapsWithinItsOwnSequence()
     {
-        QFETCH(bool, rail);
+        QFETCH(bool, putAway);
         WindowManager manager;
         const auto window = manager.createWindow();
         const auto a = add(manager, window, "a"), b = add(manager, window, "b"), c = add(manager, window, "c");
-        if (rail) QVERIFY(manager.execute("group.hideEdge.left", {}, window));
-        const auto source = rail ? a : c;
+        if (putAway) QVERIFY(manager.execute("group.hideEdge.left", {}, window));
+        const auto source = putAway ? a : c;
         QVERIFY(manager.activateTab(source));
-        QVERIFY(manager.execute(rail ? "workspace.reorderTab.previous" : "workspace.reorderTab.next", {}, window));
-        QCOMPARE(groupOf(manager, source)->tabs, rail ? (QVector<TabId>{b, c, a}) : (QVector<TabId>{c, a, b}));
+        QVERIFY(manager.execute(putAway ? "workspace.reorderTab.previous" : "workspace.reorderTab.next", {}, window));
+        QCOMPARE(groupOf(manager, source)->tabs, putAway ? (QVector<TabId>{b, c, a}) : (QVector<TabId>{c, a, b}));
     }
 
-    // A rail has one order for the tabs of all its groups.
-    void reorderingInARailCrossesItsGroups()
+    // A side has one order for all panels put away there, across their groups.
+    void reorderingAtASideCrossesItsGroups()
     {
         WindowManager manager;
         const auto window = manager.createWindow();
@@ -275,7 +275,7 @@ private slots:
         QVERIFY(manager.execute("group.detachWorkbench", {}, root));
         const auto workbench = group()->windowId; QCOMPARE(manager.model().window(workbench)->kind, WindowKind::Workbench);
         QVERIFY(manager.execute("group.hideEdge.right", {}, workbench)); QCOMPARE(group()->location, GroupLocation::AutoHide);
-        // Tabs in a rail have no group to exchange.
+        // Put-away panels have no visible group to exchange.
         const auto before = manager.saveLayout(); QVERIFY(!manager.execute("group.swap", beside, workbench)); QCOMPARE(manager.saveLayout(), before);
         QCOMPARE(manager.model().groupForTab(tab), id); QVERIFY(manager.model().validate());
     }

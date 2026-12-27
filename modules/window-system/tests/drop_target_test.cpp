@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // What a point of a window's docking area means to a drag, from rectangles
 // alone: every guide on every edge drops where it shows, a shown cross keeps
-// its group until the pointer leaves it, and strips and rails take what is
+// its group until the pointer leaves it, and tab and edge bars take what is
 // over them. Carrying a real tab there is in quick-drag-drops.
 #include "docking/drop_target.hpp"
 #include <QtTest/QTest>
@@ -11,13 +11,13 @@
 using namespace window_system;
 
 namespace {
-constexpr int stripHeight = 30, railExtent = 24, narrow = 100;
+constexpr int stripHeight = 30, edgeBarExtent = 24, narrow = 100;
 
 // A central group and a narrow group pinned to `side`, each with its strip
-// on top, and a rail along the opposite edge.
+// on top, and panels put away at the opposite side.
 struct Surface final : DropSurface {
-    explicit Surface(Edge side) : side(side), rail(side == Edge::Left ? Edge::Right : side == Edge::Right ? Edge::Left
-                                                   : side == Edge::Top ? Edge::Bottom : Edge::Top)
+    explicit Surface(Edge side) : side(side), putAwaySide(side == Edge::Left ? Edge::Right : side == Edge::Right ? Edge::Left
+                                                          : side == Edge::Top ? Edge::Bottom : Edge::Top)
     {
         const auto window = model.createWindow(WindowKind::Workbench);
         central = model.groupForTab(model.addTab(window, QStringLiteral("Central")));
@@ -26,13 +26,13 @@ struct Surface final : DropSurface {
         pinned = model.groupForTab(tab);
         auto whole = bounds, own = bounds, bar = bounds;
         switch (side) {
-        case Edge::Left: own.setWidth(narrow); whole.setLeft(own.right() + 1); bar.setLeft(bar.right() + 1 - railExtent); whole.setRight(bar.left() - 1); break;
-        case Edge::Right: own.setLeft(own.right() + 1 - narrow); whole.setRight(own.left() - 1); bar.setWidth(railExtent); whole.setLeft(bar.right() + 1); break;
-        case Edge::Top: own.setHeight(narrow); whole.setTop(own.bottom() + 1); bar.setTop(bar.bottom() + 1 - railExtent); whole.setBottom(bar.top() - 1); break;
-        case Edge::Bottom: own.setTop(own.bottom() + 1 - narrow); whole.setBottom(own.top() - 1); bar.setHeight(railExtent); whole.setTop(bar.bottom() + 1); break;
+        case Edge::Left: own.setWidth(narrow); whole.setLeft(own.right() + 1); bar.setLeft(bar.right() + 1 - edgeBarExtent); whole.setRight(bar.left() - 1); break;
+        case Edge::Right: own.setLeft(own.right() + 1 - narrow); whole.setRight(own.left() - 1); bar.setWidth(edgeBarExtent); whole.setLeft(bar.right() + 1); break;
+        case Edge::Top: own.setHeight(narrow); whole.setTop(own.bottom() + 1); bar.setTop(bar.bottom() + 1 - edgeBarExtent); whole.setBottom(bar.top() - 1); break;
+        case Edge::Bottom: own.setTop(own.bottom() + 1 - narrow); whole.setBottom(own.top() - 1); bar.setHeight(edgeBarExtent); whole.setTop(bar.bottom() + 1); break;
         }
         groups = {{central, whole}, {pinned, own}};
-        railRect = bar;
+        edgeBarRect = bar;
     }
     static QRect strip(QRect group) { group.setHeight(stripHeight); return group; }
     QRect globalRect() const override { return bounds; }
@@ -41,7 +41,7 @@ struct Surface final : DropSurface {
     QRect centralRectGlobal() const override { return groups.value(central); }
     QHash<GroupId, QRect> tabBarRects() const override { return {{central, titleBar.isEmpty() ? strip(groups.value(central)) : titleBar}, {pinned, strip(groups.value(pinned))}}; }
     QVector<DockStrip> dockStrips() const override { return {{strip(groups.value(central)), Edge::Top}, {strip(groups.value(pinned)), Edge::Top}}; }
-    QHash<Edge, QRect> edgeBarRects() const override { return {{rail, railRect}}; }
+    QHash<Edge, QRect> edgeBarRects() const override { return {{putAwaySide, edgeBarRect}}; }
     DropTarget at(QPoint point, const DropTarget* shown = nullptr) const
     {
         DropQuery query;
@@ -50,11 +50,11 @@ struct Surface final : DropSurface {
     }
 
     const QRect bounds{100, 50, 900, 700};
-    Edge side, rail;
+    Edge side, putAwaySide;
     LayoutModel model;
     GroupId central, pinned;
     QHash<GroupId, QRect> groups;
-    QRect railRect;
+    QRect edgeBarRect;
     QRect titleBar;
 };
 
@@ -110,7 +110,7 @@ private slots:
         QCOMPARE(surface.at(surface.groupContentRect(surface.central).center(), &shown).group, surface.central);
     }
 
-    void stripsAndRailsInsertAndTheirSurroundingsDoNothing()
+    void stripsAndEdgeBarsInsertAndTheirSurroundingsDoNothing()
     {
         const Surface surface(Edge::Left);
         const auto strip = surface.at(Surface::strip(surface.groups.value(surface.central)).center());
@@ -123,9 +123,9 @@ private slots:
         QVERIFY(title.accepted && title.toTabBar);
         QCOMPARE(title.group, titled.central);
         QVERIFY(!titled.at(titled.titleBar.center() + QPoint(300, 0)).accepted);
-        const auto rail = surface.at(surface.railRect.center());
-        QVERIFY(rail.accepted && rail.toEdgeBar && !rail.toTabBar && !rail.pinned);
-        QCOMPARE(rail.edge, surface.rail);
+        const auto edgeBar = surface.at(surface.edgeBarRect.center());
+        QVERIFY(edgeBar.accepted && edgeBar.toEdgeBar && !edgeBar.toTabBar && !edgeBar.pinned);
+        QCOMPARE(edgeBar.edge, surface.putAwaySide);
         const auto content = surface.groupContentRect(surface.central);
         QVERIFY(!surface.at(content.center() + QPoint(120, 120)).accepted);
         QVERIFY(surface.at(surface.bounds.topLeft() - QPoint(5, 5)).guides.isEmpty());
@@ -149,8 +149,8 @@ private slots:
         QCOMPARE(dropCaption(pinned, 1, false), QStringLiteral("Pin in sidebar"));
         const auto hidden = guideAt([](const DockGuide& g) { return g.toEdge && !g.pinned; });
         QCOMPARE(dropCaption(hidden, 1, false), QStringLiteral("Auto-hide on sidebar"));
-        const auto rail = surface.at(surface.railRect.center());
-        QCOMPARE(dropCaption(rail, 2, false), QStringLiteral("Insert 2 sidebar tabs"));
+        const auto edgeBar = surface.at(surface.edgeBarRect.center());
+        QCOMPARE(dropCaption(edgeBar, 2, false), QStringLiteral("Insert 2 sidebar tabs"));
     }
 };
 

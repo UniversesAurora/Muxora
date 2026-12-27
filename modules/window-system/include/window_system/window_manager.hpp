@@ -29,7 +29,7 @@ struct WindowOptions {
     QString title = QStringLiteral("WindowSystem");
     QSize size = QSize(1280, 800);
     bool tabBarsVisible = true; // Central groups only; sidebar controls stay visible.
-    bool sideBarsVisible = true; // Auto-hide rails only; pinned groups stay visible.
+    bool sideBarsVisible = true; // Put-away panels only; pinned groups stay visible.
     bool toolbarsVisible = true;
     bool statusBarVisible = true;
     QStringList hiddenStatusItems;
@@ -209,7 +209,7 @@ public:
     bool setTabColor(TabId tab, QString colorId);
     bool sortTabs(GroupId group, TabSortOrder order);
     // A sticky tab stays at the front of its group's tab bar and survives
-    // closing other tabs. Auto-hide rails cannot hold sticky tabs.
+    // closing other tabs. Put-away panels cannot be sticky.
     bool setTabSticky(TabId tab, bool sticky);
     [[nodiscard]] bool isTabSticky(TabId tab) const;
     // A vertical tab strip's width (0: the appearance default) and icon mode.

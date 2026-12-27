@@ -1533,8 +1533,8 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Invalid tab color definition</translation>
     </message>
     <message>
-        <source>Tab colors require an ID, name, and four complete states, using #RRGGBB or #AARRGGBB</source>
-        <translation>Tab colors require an ID, name, and four complete states, using #RRGGBB or #AARRGGBB</translation>
+        <source>Tab colors require an ID, name, and two complete states, using #RRGGBB or #AARRGGBB</source>
+        <translation>Tab colors require an ID, name, and two complete states, using #RRGGBB or #AARRGGBB</translation>
     </message>
     <message>
         <source>Tab appearance contains invalid colors or duplicate IDs</source>
@@ -1821,8 +1821,8 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Tab colors</translation>
     </message>
     <message>
-        <source>Edit a strict JSON array to override the default palette. Each entry has a stable ID, name, and active/inactive states for central and auto-hide bars. Each state contains background, text, underline, and icon colors in #RRGGBB or #AARRGGBB format.</source>
-        <translation>Edit a strict JSON array to override the default palette. Each entry has a stable ID, name, and active/inactive states for central and auto-hide bars. Each state contains background, text, underline, and icon colors in #RRGGBB or #AARRGGBB format.</translation>
+        <source>Edit a strict JSON array to override the default palette. Each entry has a stable ID, name, and active/inactive states. Each state contains background, text, underline, and icon colors in #RRGGBB or #AARRGGBB format.</source>
+        <translation>Edit a strict JSON array to override the default palette. Each entry has a stable ID, name, and active/inactive states. Each state contains background, text, underline, and icon colors in #RRGGBB or #AARRGGBB format.</translation>
     </message>
     <message>
         <source>A directional peek size must be an object.</source>
@@ -1909,8 +1909,8 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>A tab folder needs new identity and at least one tab.</translation>
     </message>
     <message>
-        <source>Auto-hide rails hold no tab folders.</source>
-        <translation>Auto-hide rails hold no tab folders.</translation>
+        <source>Put-away panels hold no tab folders.</source>
+        <translation>Put-away panels hold no tab folders.</translation>
     </message>
     <message>
         <source>A tab folder&apos;s tabs must be tabs of one tab group that are not sticky.</source>
@@ -1945,8 +1945,8 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>A tab group name has at most 256 characters.</translation>
     </message>
     <message>
-        <source>Tabs in an auto-hide rail cannot be sticky.</source>
-        <translation>Tabs in an auto-hide rail cannot be sticky.</translation>
+        <source>Put-away panels cannot be sticky.</source>
+        <translation>Put-away panels cannot be sticky.</translation>
     </message>
     <message>
         <source>The source tab or target group no longer exists.</source>

@@ -56,8 +56,7 @@ void TabAppearanceTest::defaultsHaveSeparatePlacementAndConservativeFlags()
     for (const auto& preset : appearance.colors) {
         QVERIFY(manager.tabColorPreset(preset.id).has_value());
         QCOMPARE(*manager.tabColorPreset(preset.id), preset);
-        QVERIFY(preset.autoHideInactive.background != preset.autoHideActive.background);
-        QCOMPARE(preset.autoHideActive, preset.groupInactive);
+        QVERIFY(preset.groupInactive.background != preset.groupActive.background);
     }
     QVERIFY(!manager.tabColorPreset("missing")); QVERIFY(!manager.tabColorPreset({}));
 }
@@ -78,9 +77,7 @@ void TabAppearanceTest::appearanceAndEveryPaletteStateRoundTrip()
     appearance.maximumStickyTabWidth = 240; appearance.stickyTabsOnSeparateRow = true;
     appearance.preventStickyClose = StickyTabCloseGuard::Mouse;
     appearance.colors = {{"custom", "自定义", {QColor("#104050"), QColor("#fafafa"), QColor("#123456"), QColor("#345678")},
-        {QColor("#203040"), QColor("#abcdef"), QColor("#777777"), QColor("#333333")},
-        {QColor("#667788"), QColor("#ffffff"), QColor("#8899aa"), QColor("#aabbcc")},
-        {QColor("#445566"), QColor("#bbbbbb"), QColor("#223344"), QColor("#778899")}}};
+        {QColor("#203040"), QColor("#abcdef"), QColor("#777777"), QColor("#333333")}}};
     // A built-in ID keeps the stored colors, not the built-in ones.
     auto customized = defaultTabColorPresets().at(1); customized.groupInactive.text = QColor("#123456");
     appearance.colors.append(customized);
@@ -90,9 +87,9 @@ void TabAppearanceTest::appearanceAndEveryPaletteStateRoundTrip()
     QVERIFY(manager.setTabAppearance(appearance)); QCOMPARE(changed.size(), 1);
     const auto json = tabSettings(manager);
     const auto palette = json.value("tabs.colors").toArray(); QCOMPARE(palette.size(), 2);
-    const auto definition = palette.first().toObject(); QCOMPARE(definition.size(), 6);
+    const auto definition = palette.first().toObject(); QCOMPARE(definition.size(), 4);
     QCOMPARE(definition.value("id").toString(), QStringLiteral("custom"));
-    const QStringList states{"groupActive", "groupInactive", "autoHideActive", "autoHideInactive"};
+    const QStringList states{"groupActive", "groupInactive"};
     for (const auto& state : states) {
         const auto colors = definition.value(state).toObject(); QCOMPARE(colors.size(), 4);
         for (const auto* channel : {"background", "text", "line", "icon"})
@@ -137,7 +134,7 @@ void TabAppearanceTest::invalidPublicAppearanceDoesNotEmitOrMutate()
     case 2: candidate.rowExpansion = static_cast<TabRowExpansion>(9); break;
     case 3: candidate.preventStickyClose = static_cast<StickyTabCloseGuard>(9); break;
     case 4: candidate.colors.append(candidate.colors.front()); break;
-    case 5: candidate.colors[0].autoHideInactive.icon = QColor{}; break;
+    case 5: candidate.colors[0].groupInactive.icon = QColor{}; break;
     case 6: candidate.colors[0].id.clear(); break;
     case 7: candidate.colors[0].name.clear(); break;
     case 8:

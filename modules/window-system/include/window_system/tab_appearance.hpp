@@ -29,7 +29,7 @@ inline constexpr int maximumTabTitleWidth = 1000000;
 inline constexpr int defaultTabTitleWidth = 160;
 
 // Every state is explicit. Hosts need not derive text or icon colors from a
-// background, and those of auto-hide tabs are independent of central ones.
+// background.
 struct TabVisualColors {
     QColor background;
     QColor text;
@@ -43,8 +43,6 @@ struct TabColorPreset {
     QString name;
     TabVisualColors groupActive;
     TabVisualColors groupInactive;
-    TabVisualColors autoHideActive;
-    TabVisualColors autoHideInactive;
     bool operator==(const TabColorPreset&) const = default;
 };
 

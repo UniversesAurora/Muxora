@@ -54,7 +54,7 @@ OperationResult LayoutModel::validate() const
             return failure(QCoreApplication::translate("WindowSystem", "A group's sticky tab count is invalid."));
         if (record.edgeExtent < 32 || record.edgeExtent > 32768) return failure(QCoreApplication::translate("WindowSystem", "An edge extent is invalid."));
         // Tab folders: known to the group, adjacent, outside the sticky run,
-        // never empty and never on a rail.
+        // never empty and never among put-away panels.
         QSet<FolderId> folders, used, finished;
         for (const auto& folder : record.folders) {
             if (!registerId(folder.id) || folder.name.size() > 256 || folder.colorId.size() > 128 || folder.icon.size() > 64 || record.location == GroupLocation::AutoHide)

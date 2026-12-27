@@ -221,8 +221,8 @@ OperationResult LayoutModel::transact(const std::function<OperationResult(Layout
     candidate.indexValid_ = false;
     auto result = operation(candidate);
     if (!result) return result;
-    // A strip-less auto-hide rail has no sticky run, whichever operation
-    // turned the group into one.
+    // Put-away panels have no sticky run, whichever operation put the group
+    // away.
     for (auto& group : candidate.groups_)
         if (group.location == GroupLocation::AutoHide) group.stickyTabs = 0;
     candidate.normalizeFoldersUnchecked();
@@ -499,7 +499,7 @@ OperationResult LayoutModel::setTabSticky(TabId tabId, bool sticky)
         if (groupId.isNull()) return failure(QCoreApplication::translate("WindowSystem", "The tab does not exist."));
         auto& record = model.groups_[groupId];
         if (sticky && record.location == GroupLocation::AutoHide)
-            return failure(QCoreApplication::translate("WindowSystem", "Tabs in an auto-hide rail cannot be sticky."));
+            return failure(QCoreApplication::translate("WindowSystem", "Put-away panels cannot be sticky."));
         detachTabUnchecked(record, record.tabs.indexOf(tabId));
         // Sticking appends to the run; unsticking leads the remaining tabs.
         record.tabs.insert(record.stickyTabs, tabId);
@@ -699,7 +699,7 @@ OperationResult LayoutModel::moveAllTabsUnchecked(WindowId sourceWindow, GroupId
     const auto activeTab = group(activeGroup) ? groups_[activeGroup].activeTab : ordered.first();
     if (placement == Placement::Center) {
         if (!asFolder.isNull() && destination.location == GroupLocation::AutoHide)
-            return failure(QCoreApplication::translate("WindowSystem", "Auto-hide rails hold no tab folders."));
+            return failure(QCoreApplication::translate("WindowSystem", "Put-away panels hold no tab folders."));
         QHash<TabId, FolderId> folders;
         QVector<TabFolderRecord> records;
         for (auto tabId : ordered) folders.insert(tabId, asFolder.isNull() ? folderOfTab(tabId) : asFolder);

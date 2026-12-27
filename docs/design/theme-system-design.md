@@ -147,7 +147,6 @@ Black 的内容区与最外层同为纯黑，层次只靠标题行、输入框�
 | 部位 | 深色主题做法 |
 | --- | --- |
 | 状态栏 | 与侧栏同色（N1），上边 1 像素边框；只有特殊状态项（远程连接、录制等）用强调色背景，与 VS Code Dark Modern 一致 |
-| 收纳条标签 | N3 背景、N9 文字，活动项用 2 像素强调色指示线 |
 | 活动标签 | N2（与内容同色，标签“连”进内容），顶部 1–2 像素强调色线；非活动标签 N3、文字 N8 |
 | 标签颜色预设 | 背景为颜色与 N2 混合 18–28%，文字 N10，颜色本身用于指示线；保证每个预设与文字对比 ≥ 4.5 |
 | 拖拽投放指示 | 强调色 20% 透明填充 + 强调色边；说明标签 N4 背景 |
@@ -170,7 +169,7 @@ Black 的内容区与最外层同为纯黑，层次只靠标题行、输入框�
 | 工具条 | `toolbar.hoverBackground`、`toolbar.activeBackground`、`toolbar.hoverOutline`、`muxora.toolbarStrip.background`、`muxora.toolbarStrip.handle`、`muxora.toolbarStrip.dropIndicator` |
 | 标签 | `editorGroupHeader.tabsBackground`、`editorGroupHeader.tabsBorder`、`tab.activeBackground`、`tab.activeForeground`、`tab.activeBorderTop`、`tab.inactiveBackground`、`tab.inactiveForeground`、`tab.hoverBackground`、`tab.hoverForeground`、`tab.unfocusedActiveBackground`、`tab.unfocusedActiveForeground`、`tab.border`、`tab.dragAndDropBorder`、`muxora.tab.scrollbar`、`muxora.tab.closeHoverBackground` |
 | 分组与分割 | `editorGroup.border`、`editorGroup.dropBackground`、`muxora.paneSplitter.background`、`muxora.groupSplitter.background` |
-| 侧栏与收纳条 | `sideBar.background`、`sideBar.foreground`、`sideBar.border`、`sideBarSectionHeader.background`、`muxora.rail.background`、`muxora.rail.tabBackground`、`muxora.rail.tabForeground`、`muxora.rail.tabHoverBackground`、`muxora.rail.activeIndicator`、`muxora.peek.background`、`muxora.peek.border`、`muxora.peek.headerBackground` |
+| 侧栏与临时面板 | `sideBar.background`、`sideBar.foreground`、`sideBar.border`、`sideBarSectionHeader.background`、`muxora.peek.background`、`muxora.peek.border`、`muxora.peek.headerBackground` |
 | 窗格附加栏 | `muxora.paneBar.background`、`muxora.paneBar.foreground`、`muxora.paneBar.border` |
 | 状态栏 | `statusBar.background`、`statusBar.foreground`、`statusBar.border`、`statusBarItem.hoverBackground`、`statusBarItem.prominentBackground`、`statusBarItem.prominentForeground`、`statusBarItem.errorBackground`、`statusBarItem.warningBackground` |
 | 列表与树 | `list.activeSelectionBackground`、`list.activeSelectionForeground`、`list.inactiveSelectionBackground`、`list.inactiveSelectionForeground`、`list.hoverBackground`、`list.focusOutline`、`list.highlightForeground`、`list.disabledForeground`、`tree.indentGuidesStroke` |
@@ -201,7 +200,6 @@ Black 的内容区与最外层同为纯黑，层次只靠标题行、输入框�
 | `accent` / `accentSoft` | `button.background` / `muxora.accentSoft` |
 | `buttonHover` | `toolbar.hoverBackground` |
 | `activeTab` | `tab.activeBackground` |
-| `edgeTabBackground` / `edgeTabHover` / `edgeTabText` | `muxora.rail.tabBackground` / `muxora.rail.tabHoverBackground` / `muxora.rail.tabForeground` |
 | `statusBackground` / `statusText` | `statusBar.background` / `statusBar.foreground` |
 | `selection` / `selectionText` | `list.activeSelectionBackground` / `list.activeSelectionForeground` |
 | `focus` | `focusBorder` |

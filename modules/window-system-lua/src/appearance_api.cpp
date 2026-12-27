@@ -30,9 +30,6 @@ constexpr std::array themeColors{std::pair{"background", &Theme::background},
                                  std::pair{"accentSoft", &Theme::accentSoft},
                                  std::pair{"buttonHover", &Theme::buttonHover},
                                  std::pair{"activeTab", &Theme::activeTab},
-                                 std::pair{"edgeTabBackground", &Theme::edgeTabBackground},
-                                 std::pair{"edgeTabHover", &Theme::edgeTabHover},
-                                 std::pair{"edgeTabText", &Theme::edgeTabText},
                                  std::pair{"statusBackground", &Theme::statusBackground},
                                  std::pair{"statusText", &Theme::statusText},
                                  std::pair{"selection", &Theme::selection},
@@ -57,9 +54,7 @@ constexpr std::array visualFields{
     std::pair{"background", &TabVisualColors::background}, std::pair{"text", &TabVisualColors::text},
     std::pair{"line", &TabVisualColors::line}, std::pair{"icon", &TabVisualColors::icon}};
 constexpr std::array presetStates{std::pair{"group_active", &TabColorPreset::groupActive},
-                                  std::pair{"group_inactive", &TabColorPreset::groupInactive},
-                                  std::pair{"sidebar_active", &TabColorPreset::autoHideActive},
-                                  std::pair{"sidebar_inactive", &TabColorPreset::autoHideInactive}};
+                                  std::pair{"group_inactive", &TabColorPreset::groupInactive}};
 // Indexed by TabBarPlacement and TabRowExpansion.
 const QStringList tabPlacements{"top", "bottom", "left", "right"};
 const QStringList rowExpansions{"push", "overlay"};

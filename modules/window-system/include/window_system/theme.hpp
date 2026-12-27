@@ -39,9 +39,6 @@ struct Theme {
     QColor accentSoft = QColor(QStringLiteral("#d9eaff"));
     QColor buttonHover = QColor(QStringLiteral("#e4e4e7"));
     QColor activeTab = QColor(QStringLiteral("#e0e0e3"));
-    QColor edgeTabBackground = QColor(QStringLiteral("#dadade"));
-    QColor edgeTabHover = QColor(QStringLiteral("#cdcdd2"));
-    QColor edgeTabText = QColor(QStringLiteral("#3a3a3c"));
     QColor statusBackground = QColor(QStringLiteral("#ececee"));
     QColor statusText = QColor(QStringLiteral("#4a4a4d"));
     QColor selection = QColor(QStringLiteral("#cfe3ff"));

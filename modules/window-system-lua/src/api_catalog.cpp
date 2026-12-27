@@ -189,7 +189,7 @@ constexpr LuaApiParameter groupsToEdgeParams[] = {
     {"group_id", "string", true, "Tab group ID, or nil for the current group."},
     {"window_id", "string", true, "Destination window ID, or nil for the source window."},
     {"edge", "string", false, "Sidebar edge: 'left', 'right', 'top' or 'bottom'."},
-    {"pinned", "boolean", true, "True for a pinned panel, false (default) for an auto-hide rail."},
+    {"pinned", "boolean", true, "True for a pinned panel, false (default) for a put-away panel."},
 };
 constexpr LuaApiParameter groupsIntoTabParams[] = {
     {"group_id", "string", true, "Visible source group ID, or nil for the current group."},
@@ -297,7 +297,7 @@ constexpr LuaApiParameter optionalPaneParams[] = {
 constexpr LuaApiParameter sidebarMoveParams[] = {
     {"tab_id", "string", true, "Tab ID, or nil for the current tab."},
     {"edge", "string", false, "Sidebar edge: 'left', 'right', 'top' or 'bottom'."},
-    {"pinned", "boolean", true, "True for a pinned panel, false (default) for an auto-hide rail."},
+    {"pinned", "boolean", true, "True for a pinned panel, false (default) for a put-away panel."},
 };
 constexpr LuaApiParameter sidebarPinParams[] = {
     {"tab_id", "string", true, "Sidebar tab ID, or nil for the current tab."},
@@ -695,7 +695,7 @@ constexpr LuaApiFunction catalog[] = {
      "Move a tab group to another window.",
      "groups.to_window", true},
     {"groups", "to_edge", groupsToEdgeParams, "boolean",
-     "Dock a tab group onto a window edge as a pinned panel or auto-hide rail.",
+     "Dock a tab group onto a window edge as a pinned or put-away panel.",
      "groups.to_edge", true},
     {"groups", "to_center", optionalGroupParams, "boolean",
      "Move an edge-docked tab group back to the central workspace.",

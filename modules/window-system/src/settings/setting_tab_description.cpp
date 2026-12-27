@@ -145,7 +145,7 @@ void declareTabAppearance(SettingsRegistry& settings)
             choice(QCoreApplication::translate("WindowSystem", "Never"), StickyTabCloseGuard::Never)}});
     settings.add({.category = "tabs/content", .id = "tabs.colors",
         .title = QCoreApplication::translate("WindowSystem", "Tab colors"),
-        .description = QCoreApplication::translate("WindowSystem", "Edit a strict JSON array to override the default palette. Each entry has a stable ID, name, and active/inactive states for central and auto-hide bars. Each state contains background, text, underline, and icon colors in #RRGGBB or #AARRGGBB format."),
+        .description = QCoreApplication::translate("WindowSystem", "Edit a strict JSON array to override the default palette. Each entry has a stable ID, name, and active/inactive states. Each state contains background, text, underline, and icon colors in #RRGGBB or #AARRGGBB format."),
         .kind = Kind::Json, .defaultValue = tabColorsToJson(defaults.colors),
         .jsonError = tabColorsError});
 }

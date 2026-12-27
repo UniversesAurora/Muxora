@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Contract: window-interaction-design.md docking targets. Pure geometry only.
-// Dimensions: strip edge x extent x rail visibility x global origin; groups
+// Dimensions: strip edge x extent x put-away bar visibility x global origin; groups
 // that are short, narrow or displaced. What a drag shows is in
 // quick-drag-presentation.
 #include "docking/dock_guides.hpp"
@@ -45,42 +45,42 @@ private slots:
 void DockGuidesGeometryTest::edgePairsFollowTheContentBounds_data()
 {
     QTest::addColumn<int>("side"); QTest::addColumn<int>("extent");
-    QTest::addColumn<bool>("rail"); QTest::addColumn<QPoint>("origin");
+    QTest::addColumn<bool>("putAway"); QTest::addColumn<QPoint>("origin");
     for (const auto side : {Edge::Left, Edge::Right, Edge::Top, Edge::Bottom})
-        for (int extent : {36, 90, 220}) for (bool rail : {false, true})
+        for (int extent : {36, 90, 220}) for (bool putAway : {false, true})
             for (const auto origin : {QPoint(120, 70), QPoint(-1600, -800)})
-                QTest::newRow(qPrintable(QString("edge-%1-extent-%2-rail-%3-x-%4")
-                    .arg(int(side)).arg(extent).arg(rail).arg(origin.x()))) << int(side) << extent << rail << origin;
+                QTest::newRow(qPrintable(QString("edge-%1-extent-%2-put-away-%3-x-%4")
+                    .arg(int(side)).arg(extent).arg(putAway).arg(origin.x()))) << int(side) << extent << putAway << origin;
 }
 
 void DockGuidesGeometryTest::edgePairsFollowTheContentBounds()
 {
-    QFETCH(int, side); QFETCH(int, extent); QFETCH(bool, rail); QFETCH(QPoint, origin);
+    QFETCH(int, side); QFETCH(int, extent); QFETCH(bool, putAway); QFETCH(QPoint, origin);
     const auto edge = Edge(side);
     const QRect bounds(origin, QSize(1200, 800));
-    const int railExtent = rail ? 22 : 0;
-    QRect strip = bounds, railRect = bounds, content = bounds;
+    const int barExtent = putAway ? 22 : 0;
+    QRect strip = bounds, barRect = bounds, content = bounds;
     switch (edge) {
     case Edge::Left:
-        strip.setLeft(bounds.left() + railExtent); strip.setWidth(extent);
-        railRect.setWidth(railExtent); content.setLeft(strip.right() + 1); break;
+        strip.setLeft(bounds.left() + barExtent); strip.setWidth(extent);
+        barRect.setWidth(barExtent); content.setLeft(strip.right() + 1); break;
     case Edge::Right:
-        strip.setRight(bounds.right() - railExtent); strip.setLeft(strip.right() + 1 - extent);
-        railRect.setLeft(bounds.right() + 1 - railExtent); content.setRight(strip.left() - 1); break;
+        strip.setRight(bounds.right() - barExtent); strip.setLeft(strip.right() + 1 - extent);
+        barRect.setLeft(bounds.right() + 1 - barExtent); content.setRight(strip.left() - 1); break;
     case Edge::Top:
-        strip.setTop(bounds.top() + railExtent); strip.setHeight(extent);
-        railRect.setHeight(railExtent); content.setTop(strip.bottom() + 1); break;
+        strip.setTop(bounds.top() + barExtent); strip.setHeight(extent);
+        barRect.setHeight(barExtent); content.setTop(strip.bottom() + 1); break;
     case Edge::Bottom:
-        strip.setBottom(bounds.bottom() - railExtent); strip.setTop(strip.bottom() + 1 - extent);
-        railRect.setTop(bounds.bottom() + 1 - railExtent); content.setBottom(strip.top() - 1); break;
+        strip.setBottom(bounds.bottom() - barExtent); strip.setTop(strip.bottom() + 1 - extent);
+        barRect.setTop(bounds.bottom() + 1 - barExtent); content.setBottom(strip.top() - 1); break;
     }
-    const QHash<Edge, QRect> rails = rail ? QHash<Edge, QRect>{{edge, railRect}} : QHash<Edge, QRect>{};
-    const auto guides = dockGuides(bounds, content, true, {{strip, edge}}, rails, DockGuideArea::Content);
+    const QHash<Edge, QRect> edgeBars = putAway ? QHash<Edge, QRect>{{edge, barRect}} : QHash<Edge, QRect>{};
+    const auto guides = dockGuides(bounds, content, true, {{strip, edge}}, edgeBars, DockGuideArea::Content);
     QCOMPARE(guides.size(), 13);
     QHash<Edge, QRect> hiding, pinned;
     for (const auto& guide : guides) {
         QVERIFY(content.contains(guide.rect)); QVERIFY(!guide.rect.intersects(strip));
-        if (rail) QVERIFY(!guide.rect.intersects(railRect));
+        if (putAway) QVERIFY(!guide.rect.intersects(barRect));
         if (guide.toEdge) (guide.pinned ? pinned : hiding).insert(guide.edge, guide.rect);
     }
     // At each side, pinning lies further in than hiding.
@@ -242,22 +242,22 @@ void DockGuidesGeometryTest::displacedGroupCrossAlignsWithItsEdgePair()
 }
 void DockGuidesGeometryTest::edgeGuidesStayInTheirOwnSideBand_data()
 {
-    QTest::addColumn<int>("edge"); QTest::addColumn<bool>("rail");
-    for (int edge : {int(Edge::Left), int(Edge::Right)}) for (bool rail : {false, true})
-        QTest::newRow(qPrintable(QString("side-%1-rail-%2").arg(edge).arg(rail))) << edge << rail;
+    QTest::addColumn<int>("edge"); QTest::addColumn<bool>("putAway");
+    for (int edge : {int(Edge::Left), int(Edge::Right)}) for (bool putAway : {false, true})
+        QTest::newRow(qPrintable(QString("side-%1-put-away-%2").arg(edge).arg(putAway))) << edge << putAway;
 }
 void DockGuidesGeometryTest::edgeGuidesStayInTheirOwnSideBand()
 {
-    QFETCH(int, edge); QFETCH(bool, rail);
+    QFETCH(int, edge); QFETCH(bool, putAway);
     const QRect bounds(120, 70, 1000, 600);
-    QHash<Edge, QRect> rails;
-    if (rail) rails.insert(Edge(edge), edge == int(Edge::Left)
+    QHash<Edge, QRect> edgeBars;
+    if (putAway) edgeBars.insert(Edge(edge), edge == int(Edge::Left)
         ? QRect(bounds.left(), bounds.top(), 22, bounds.height())
         : QRect(bounds.right() - 21, bounds.top(), 22, bounds.height()));
     const auto middle = QRect(edge == int(Edge::Left) ? bounds.left() : bounds.center().x(),
         bounds.center().y() - 12, bounds.width() / 2 + 1, 27);
     const QVector<DockStrip> tabs{{QRect(bounds.left(), bounds.top(), bounds.width(), 27), Edge::Top}, {middle, Edge::Top}};
-    const auto guides = dockGuides(bounds, bounds, true, tabs, rails);
+    const auto guides = dockGuides(bounds, bounds, true, tabs, edgeBars);
     QCOMPARE(guides.size(), 13);
     QRect hiding, pinned;
     for (const auto& guide : guides) if (guide.toEdge && guide.edge == Edge(edge)) {
@@ -265,7 +265,7 @@ void DockGuidesGeometryTest::edgeGuidesStayInTheirOwnSideBand()
         QVERIFY(bounds.contains(guide.rect));
         QCOMPARE(guide.rect.center().x() < bounds.center().x(), Edge(edge) == Edge::Left);
         for (const auto& strip : tabs) QVERIFY(!guide.rect.intersects(strip.rect));
-        for (const auto& railRect : rails) QVERIFY(!guide.rect.intersects(railRect));
+        for (const auto& barRect : edgeBars) QVERIFY(!guide.rect.intersects(barRect));
     }
     QVERIFY(hiding.isValid() && pinned.isValid());
     QVERIFY(inset(bounds, pinned, Edge(edge)) > inset(bounds, hiding, Edge(edge)));

@@ -18,8 +18,8 @@ void LayoutModel::normalizeFoldersUnchecked()
     for (auto& group : groups_) {
         QSet<FolderId> known;
         for (const auto& record : group.folders) known.insert(record.id);
-        // Rails and sticky tabs hold no folders. A folder split into runs
-        // keeps its longest (the first among equals); the others leave it.
+        // Put-away panels and sticky tabs hold no folders. A folder split into
+        // runs keeps its longest (the first among equals); the others leave it.
         for (int index = 0; index < group.tabs.size(); ++index) {
             auto& tab = tabs_[group.tabs.at(index)];
             if (group.location == GroupLocation::AutoHide || index < group.stickyTabs || !known.contains(tab.folder)) tab.folder = FolderId();
@@ -83,7 +83,7 @@ OperationResult LayoutModel::createFolder(QVector<TabId> tabs, FolderId folderId
     return transact([&](LayoutModel& model) {
         auto& group = model.groups_[groupId];
         if (group.location == GroupLocation::AutoHide)
-            return failure(QCoreApplication::translate("WindowSystem", "Auto-hide rails hold no tab folders."));
+            return failure(QCoreApplication::translate("WindowSystem", "Put-away panels hold no tab folders."));
         // In strip order, gathered after the first one's place.
         std::sort(tabs.begin(), tabs.end(), [&](TabId a, TabId b) { return group.tabs.indexOf(a) < group.tabs.indexOf(b); });
         for (const auto tab : tabs) if (model.groupForTab(tab) != groupId || group.tabs.indexOf(tab) < group.stickyTabs)
@@ -189,7 +189,7 @@ OperationResult LayoutModel::moveFolderToGroup(FolderId folderId, GroupId target
     const auto* target = group(targetGroup);
     if (sourceId.isNull() || !target) return failure(QCoreApplication::translate("WindowSystem", "Unknown tab folder or target group."));
     if (target->location == GroupLocation::AutoHide)
-        return failure(QCoreApplication::translate("WindowSystem", "Auto-hide rails hold no tab folders."));
+        return failure(QCoreApplication::translate("WindowSystem", "Put-away panels hold no tab folders."));
     const auto tabs = folderTabs(folderId);
     const auto record = *folder(folderId);
     return transact([&](LayoutModel& model) {
@@ -289,7 +289,7 @@ OperationResult LayoutModel::convertGroupToFolder(GroupId sourceId, GroupId targ
     if (!source || !target || sourceId == targetId || folderId.isNull() || folder(folderId))
         return failure(QCoreApplication::translate("WindowSystem", "A tab group becomes a tab folder of another tab group."));
     if (target->location == GroupLocation::AutoHide)
-        return failure(QCoreApplication::translate("WindowSystem", "Auto-hide rails hold no tab folders."));
+        return failure(QCoreApplication::translate("WindowSystem", "Put-away panels hold no tab folders."));
     const auto tabs = source->tabs;
     const auto name = source->name;
     return transact([&](LayoutModel& model) {

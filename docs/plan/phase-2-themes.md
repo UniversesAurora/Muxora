@@ -91,7 +91,7 @@
 1. `WindowManager` 保存当前 `ResolvedColors`，沿用现有的修订号分发，只读共享，主题变化时整个替换。
 2. QML 的 `style` 对象和自绘控件都从解析结果取色；派生的颜色（悬停、按下、分隔线）写成注册表里的默认值表达式，不在绘制时另算。
 3. 拖拽提示、阴影、标签条指示线等改用对应 ID（`muxora.dropTarget.*`、`widget.shadow` 等）。
-4. **标签颜色预设**：现在一个预设分普通标签组和收纳条、活动和非活动四种情况，每种有背景、文字、指示线、图标四个颜色（`TabAppearance`），用户也能逐个改。颜色 ID 要能表达全部这些，只留背景、前景、指示线三个会丢掉用户的设置；能由别的颜色算出来的用表达式写默认值。用户自定义的颜色继续作为显式值，优先于注册表。深色值按设计 §3.2：背景为颜色与内容背景混合 18–28%。
+4. **标签颜色预设**：现在一个预设分活动和非活动两种状态，每种有背景、文字、指示线、图标四个颜色（`TabAppearance`），用户也能逐个改。颜色 ID 要能表达全部这些，只留背景、前景、指示线三个会丢掉用户的设置；能由别的颜色算出来的用表达式写默认值。用户自定义的颜色继续作为显式值，优先于注册表。深色值按设计 §3.2：背景为颜色与内容背景混合 18–28%。
 5. 八位颜色有两种写法：主题文件按 VS Code 是 `#rrggbbaa`，现有的标签颜色设置是 Qt 的 `#aarrggbb`。各在自己的读取处转换，不共用一个解析函数。
 6. 确认没有剩余的界面硬编码颜色：
 
@@ -111,7 +111,7 @@
 
 **实现**：
 
-1. **对比度测试**（`theme_contrast_test`，数据驱动）：组合清单写在测试数据中，每行为“前景 ID、背景 ID、最低对比度”。至少包括：`foreground` 对 `muxora.content.background`、`sideBar.background`、`titleBar.activeBackground`、`input.background`、`menu.background`、`quickInput.background`；`tab.activeForeground`／`tab.inactiveForeground` 对各自背景；`statusBar.foreground` 对 `statusBar.background`；`list.activeSelectionForeground` 对选中背景叠加后的颜色（带透明度的背景先与底色合成再计算）；`muxora.rail.tabForeground` 对 `muxora.rail.tabBackground`；每个标签颜色预设的前景对背景；`descriptionForeground` ≥ 3.0；`focusBorder` 对相邻背景 ≥ 3.0。对 Light、Dark、Black 都执行；高对比主题正文要求 ≥ 7.0（2.9）。
+1. **对比度测试**（`theme_contrast_test`，数据驱动）：组合清单写在测试数据中，每行为“前景 ID、背景 ID、最低对比度”。至少包括：`foreground` 对 `muxora.content.background`、`sideBar.background`、`titleBar.activeBackground`、`input.background`、`menu.background`、`quickInput.background`；`tab.activeForeground`／`tab.inactiveForeground` 对各自背景；`statusBar.foreground` 对 `statusBar.background`；`list.activeSelectionForeground` 对选中背景叠加后的颜色（带透明度的背景先与底色合成再计算）；每个标签颜色预设的前景对背景；`descriptionForeground` ≥ 3.0；`focusBorder` 对相邻背景 ≥ 3.0。对 Light、Dark、Black 都执行；高对比主题正文要求 ≥ 7.0（2.9）。
 2. **状态完整性**：注册表声明每个组件的状态组（例如按钮：`button.background`、`button.hoverBackground`、按下、焦点、禁用）；测试检查每个状态组的 ID 都已注册。
 3. **组件画廊**：命令 `developer.showComponentGallery` 打开一个工作区标签，网格展示：标签条（活动、非活动、悬停、带颜色、固定）、收纳条与临时面板、工具条（正常、悬停、按下、禁用、溢出）、菜单、快速输入（8.4 之后）、按钮、输入框（正常、焦点、错误）、复选框、下拉框、列表（悬停、选中、失焦选中）、滚动条、状态栏、拖拽覆盖层的各种目标。画廊用真实组件，不用截图拼图。
 4. 命令 `developer.exportThemeGallery`：依次应用每个内置主题，截下画廊的图，结束后恢复原主题。模块只交出图片，存到哪里由宿主决定。

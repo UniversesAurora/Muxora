@@ -89,7 +89,7 @@ private slots:
         QVERIFY(s.model.createFolder({s.tabs.at(1)}, id));
         QVERIFY(!s.model.createFolder({s.tabs.at(2)}, id));                               // identity in use
         QVERIFY(s.model.moveTabToEdge(s.tabs.at(2), Edge::Left, false));
-        QVERIFY(!s.model.createFolder({s.tabs.at(2)}, QUuid::createUuid()));            // auto-hide rail
+        QVERIFY(!s.model.createFolder({s.tabs.at(2)}, QUuid::createUuid()));            // put-away panel
         QVERIFY(s.model.validate());
     }
     // A dropped tab joins a folder between two of its tabs and leaves it
@@ -120,7 +120,7 @@ private slots:
         QCOMPARE(shape(s.model, s.group), expected);
         QVERIFY(s.model.validate());
     }
-    void stickyAndRailTabsLeaveTheirFolder()
+    void stickyAndPutAwayTabsLeaveTheirFolder()
     {
         auto s = strip(4);
         const auto id = QUuid::createUuid();

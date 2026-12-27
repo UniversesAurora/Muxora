@@ -71,8 +71,8 @@ namespace {
 // One tonal scale per hue: a pastel for a resting tab,
 // a near-white tint for the active tab (it still reads as joined to the
 // white content), a dark text of the same hue, and a vivid line color that
-// tab folders and auto-hide rails use. The pastels share one lightness, so
-// no color shouts over another, and differ in hue from the violet strip.
+// tabs, tab folders and put-away panels use. The pastels share one lightness,
+// so no color shouts over another.
 struct Seed { const char* id; const char* name; const char* line; const char* resting; const char* active;
               const char* text; const char* icon; };
 constexpr Seed paletteSeeds[] = {
@@ -96,11 +96,7 @@ QVector<TabColorPreset> defaultTabColorPresets()
         const QColor line(seed.line), text(seed.text), icon(seed.icon);
         const TabVisualColors active{QColor(seed.active), text, line, icon};
         const TabVisualColors resting{QColor(seed.resting), text, line, icon};
-        // Auto-hide rails stand on their own over the content edge: the
-        // vivid color with white text, and the pastel while expanded.
-        const TabVisualColors railResting{line, QColor("#ffffff"), line, QColor("#ffffff")};
-        colors.append({QString::fromLatin1(seed.id), QString::fromLatin1(seed.name),
-            active, resting, resting, railResting});
+        colors.append({QString::fromLatin1(seed.id), QString::fromLatin1(seed.name), active, resting});
     }
     return colors;
 }
@@ -119,8 +115,7 @@ QJsonArray tabColorsToJson(const QVector<TabColorPreset>& presets)
     QJsonArray colors;
     for (const auto& preset : presets) colors.append(QJsonObject{
         {"id", preset.id}, {"name", preset.name}, {"groupActive", colorsToJson(preset.groupActive)},
-        {"groupInactive", colorsToJson(preset.groupInactive)}, {"autoHideActive", colorsToJson(preset.autoHideActive)},
-        {"autoHideInactive", colorsToJson(preset.autoHideInactive)}});
+        {"groupInactive", colorsToJson(preset.groupInactive)}});
     return colors;
 }
 
@@ -132,10 +127,9 @@ QString tabColorsError(const QJsonValue& palette)
         if (!color.isObject()) return QCoreApplication::translate("WindowSystem", "Invalid tab color definition");
         const auto definition = color.toObject();
         const auto id = definition.value("id").toString(), name = definition.value("name").toString();
-        if (definition.size() != 6 || !definition.value("id").isString() || !definition.value("name").isString()
-            || !validColors(definition.value("groupActive")) || !validColors(definition.value("groupInactive"))
-            || !validColors(definition.value("autoHideActive")) || !validColors(definition.value("autoHideInactive")))
-            return QCoreApplication::translate("WindowSystem", "Tab colors require an ID, name, and four complete states, using #RRGGBB or #AARRGGBB");
+        if (definition.size() != 4 || !definition.value("id").isString() || !definition.value("name").isString()
+            || !validColors(definition.value("groupActive")) || !validColors(definition.value("groupInactive")))
+            return QCoreApplication::translate("WindowSystem", "Tab colors require an ID, name, and two complete states, using #RRGGBB or #AARRGGBB");
         if (id.isEmpty() || id.size() > 128 || name.isEmpty() || name.size() > 256 || ids.contains(id))
             return QCoreApplication::translate("WindowSystem", "Tab appearance contains invalid colors or duplicate IDs");
         ids.insert(id);
@@ -152,7 +146,7 @@ QVector<TabColorPreset> tabColorsFromJson(const QJsonArray& palette)
     QVector<TabColorPreset> colors;
     for (const QJsonValue color : palette)
         colors.append({color["id"].toString(), color["name"].toString(), state(color["groupActive"]),
-            state(color["groupInactive"]), state(color["autoHideActive"]), state(color["autoHideInactive"])});
+            state(color["groupInactive"])});
     return colors;
 }
 

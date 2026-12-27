@@ -1528,8 +1528,8 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>标签颜色定义无效</translation>
     </message>
     <message>
-        <source>Tab colors require an ID, name, and four complete states, using #RRGGBB or #AARRGGBB</source>
-        <translation>标签颜色须包含 ID、名称和四种完整状态，颜色使用 #RRGGBB 或 #AARRGGBB</translation>
+        <source>Tab colors require an ID, name, and two complete states, using #RRGGBB or #AARRGGBB</source>
+        <translation>标签颜色需要 ID、名称和两种完整状态，颜色写成 #RRGGBB 或 #AARRGGBB</translation>
     </message>
     <message>
         <source>Tab appearance contains invalid colors or duplicate IDs</source>
@@ -1816,8 +1816,8 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>标签颜色</translation>
     </message>
     <message>
-        <source>Edit a strict JSON array to override the default palette. Each entry has a stable ID, name, and active/inactive states for central and auto-hide bars. Each state contains background, text, underline, and icon colors in #RRGGBB or #AARRGGBB format.</source>
-        <translation>编辑严格 JSON 数组，可覆盖默认颜色列表。每项包含稳定 ID、名称，以及普通栏和收纳条各自的选中／未选中状态。每种状态包括背景、文字、下划线和图标颜色，写为 #RRGGBB 或 #AARRGGBB。</translation>
+        <source>Edit a strict JSON array to override the default palette. Each entry has a stable ID, name, and active/inactive states. Each state contains background, text, underline, and icon colors in #RRGGBB or #AARRGGBB format.</source>
+        <translation>用 JSON 数组替换默认的颜色列表。每一项有固定的 ID、名称，以及活动和非活动两种状态；每种状态有背景、文字、指示线、图标四个颜色，写成 #RRGGBB 或 #AARRGGBB。</translation>
     </message>
     <message>
         <source>A directional peek size must be an object.</source>
@@ -1904,8 +1904,8 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>标签夹需要新的 ID 和至少一个标签。</translation>
     </message>
     <message>
-        <source>Auto-hide rails hold no tab folders.</source>
-        <translation>收纳条中不能有标签夹。</translation>
+        <source>Put-away panels hold no tab folders.</source>
+        <translation>收起来的面板不能放标签夹。</translation>
     </message>
     <message>
         <source>A tab folder&apos;s tabs must be tabs of one tab group that are not sticky.</source>
@@ -1940,8 +1940,8 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>标签组名称最多 256 个字符。</translation>
     </message>
     <message>
-        <source>Tabs in an auto-hide rail cannot be sticky.</source>
-        <translation>非固定收纳条中的标签不能置顶。</translation>
+        <source>Put-away panels cannot be sticky.</source>
+        <translation>收起来的面板不能置顶。</translation>
     </message>
     <message>
         <source>The source tab or target group no longer exists.</source>

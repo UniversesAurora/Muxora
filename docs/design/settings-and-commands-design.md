@@ -100,18 +100,16 @@ C++ 外观、Lua 外观和设置接口中的局部更新只修改指定字段；
 
 标题始终保留完整字符串，放不下时末尾是省略号；提示、可访问名称、标签列表和宿主内容仍使用完整标题。
 
-颜色预设包含 `id`、`name` 和四种完整状态：`groupActive`、`groupInactive` 用于普通或固定标签栏，`autoHideActive`、`autoHideInactive` 用于非固定侧栏。每种状态必须包含 `background`、`text`、`line`、`icon` 四个颜色；颜色格式为 `#RRGGBB` 或 `#AARRGGBB`。默认提供灰、蓝、红、金、绿、粉、紫、青、橙九项；未指定单标签颜色时继续使用主题默认值，非固定侧栏保留原紫色配色。
+颜色预设包含 `id`、`name` 和 `groupActive`、`groupInactive` 两种完整状态。每种状态必须包含 `background`、`text`、`line`、`icon` 四个颜色；颜色格式为 `#RRGGBB` 或 `#AARRGGBB`。默认提供灰、蓝、红、金、绿、粉、紫、青、橙九项；未指定单标签颜色时继续使用主题默认值。
 
-设置页用对话框编辑这个 JSON 数组，保存时整体替换。列表最多 128 项；ID 非空、最多 128 个字符且不能重复，名称非空、最多 256 个字符。每个预设恰好有上述六个字段，四种状态分别恰好有上述四个颜色字段。错误类型、颜色、重复 ID 或不完整定义都拒绝应用，保留此前有效列表；空数组表示不提供可选预设。例：
+设置页用对话框编辑这个 JSON 数组，保存时整体替换。列表最多 128 项；ID 非空、最多 128 个字符且不能重复，名称非空、最多 256 个字符。每个预设恰好有上述四个字段，两种状态分别恰好有上述四个颜色字段。错误类型、颜色、重复 ID 或不完整定义都拒绝应用，保留此前有效列表；空数组表示不提供可选预设。例：
 
 ```json
 [
   {
     "id": "blue", "name": "Blue",
     "groupActive": {"background": "#e8f0fe", "text": "#202124", "line": "#1967d2", "icon": "#1967d2"},
-    "groupInactive": {"background": "#f7f7f8", "text": "#3c4043", "line": "#1967d2", "icon": "#5f6368"},
-    "autoHideActive": {"background": "#1967d2", "text": "#ffffff", "line": "#1967d2", "icon": "#ffffff"},
-    "autoHideInactive": {"background": "#6A568C", "text": "#ffffff", "line": "#1967d2", "icon": "#ffffff"}
+    "groupInactive": {"background": "#f7f7f8", "text": "#3c4043", "line": "#1967d2", "icon": "#5f6368"}
   }
 ]
 ```

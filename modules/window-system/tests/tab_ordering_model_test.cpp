@@ -447,7 +447,7 @@ private slots:
         QVERIFY(model.moveTab(t[3],group,Placement::Center,0)); QCOMPARE(stickyRun(model,group),QVector<TabId>({t[3],t[1]}));
         QVERIFY(model.validate());
     }
-    void otherGroupsAndRailsApplyTheRunRules()
+    void otherGroupsAndPutAwayPanelsApplyTheRunRules()
     {
         LayoutModel model; const auto window = model.createWindow();
         const auto a = model.addTab(window,"a"), b = model.addTab(window,"b"), c = model.addTab(window,"c");
@@ -463,7 +463,7 @@ private slots:
         QCOMPARE(model.group(other)->tabs,QVector<TabId>({x,a,w,b}));
         // A split keeps a sticky tab sticky in its new group.
         QVERIFY(model.moveTab(a,other,Placement::Bottom)); QVERIFY(model.isTabSticky(a));
-        // Rails have no run: moving there or turning a group into a rail clears it.
+        // Put-away panels have no run: putting a tab or group away clears it.
         QVERIFY(model.moveTabToEdge(a,Edge::Left)); QVERIFY(!model.isTabSticky(a));
         QVERIFY(!model.setTabSticky(a,true)); QVERIFY(!model.isTabSticky(a));
         QVERIFY(model.moveGroupToEdge(other,Edge::Right)); QCOMPARE(model.group(other)->stickyTabs,0);
@@ -501,9 +501,9 @@ private slots:
         auto first = groups.first().toObject(); first.remove("stickyTabs"); groups[0] = first; missing.insert("groups",groups);
         LayoutModel defaulted; QVERIFY(defaulted.fromJson(missing)); QVERIFY(!defaulted.isTabSticky(a));
         QVERIFY(model.moveGroupToEdge(model.groupForTab(a),Edge::Left)); QCOMPARE(model.group(model.groupForTab(a))->stickyTabs,0);
-        auto rail = model.toJson(); groups = rail.value("groups").toArray();
-        first = groups.first().toObject(); first.insert("stickyTabs",1); groups[0] = first; rail.insert("groups",groups);
-        LayoutModel railRejected; QVERIFY(!railRejected.fromJson(rail));
+        auto putAway = model.toJson(); groups = putAway.value("groups").toArray();
+        first = groups.first().toObject(); first.insert("stickyTabs",1); groups[0] = first; putAway.insert("groups",groups);
+        LayoutModel putAwayRejected; QVERIFY(!putAwayRejected.fromJson(putAway));
     }
 };
 WINDOW_SYSTEM_TEST_MAIN(TabOrderingModelTest, "tab-ordering-model", Core)

@@ -138,7 +138,7 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 `clipSidebarTitles`／`maximumSidebarTitleWidth` 限制四边非固定收纳条的标题长度，完整标题、提示及可访问名称保留。单位、默认值、允许范围见 [标签外观设置](../../docs/design/settings-and-commands-design.md#31-标签外观与颜色)，头文件提供范围常量。
 
-`setTabColor(tab, colorId)` 选择稳定颜色 ID，空 ID 恢复主题默认，未知 ID 返回 `false`。`tabColorPreset(id)` 查询当前预设。`TabAppearance::colors` 可整体替换默认列表，每项 `TabColorPreset` 分别含普通栏、非固定收纳条的活动／非活动状态；每个 `TabVisualColors` 明确指定 `background`、`text`、`line`、`icon`。当前设置页提供严格 JSON 数组编辑，完整字段、格式和范围见 [设置设计](../../docs/design/settings-and-commands-design.md)。这不代表完整 JSONC 用户设置服务已完成。
+`setTabColor(tab, colorId)` 选择稳定颜色 ID，空 ID 恢复主题默认，未知 ID 返回 `false`。`tabColorPreset(id)` 查询当前预设。`TabAppearance::colors` 可整体替换默认列表，每项 `TabColorPreset` 含活动与非活动两种状态；每个 `TabVisualColors` 明确指定 `background`、`text`、`line`、`icon`。当前设置页提供严格 JSON 数组编辑，完整字段、格式和范围见 [设置设计](../../docs/design/settings-and-commands-design.md)。这不代表完整 JSONC 用户设置服务已完成。
 
 `sortTabs(group, TabSortOrder)` 按名称升／降序、打开时间最早／最近优先或访问时间最早／最近优先排序。名称比较忽略大小写，同值保持已有顺序；活动标签、原内容、Pane ID 和 Group ID 保持。标签的 `openedOrder`、`visitedOrder` 随模型保存，切换活动标签时更新访问次序。
 
