@@ -22,10 +22,10 @@ Ui.DropMenu {
         // So far submenus and the drops on the way reach.
         readonly property real reach: 260 * Ui.GlassTheme.unit
         user: control.button
-        x: control.visible ? menuItem.x - reach : 0
-        y: control.visible ? menuItem.y - reach : 0
-        width: control.width + 2 * reach
-        height: control.height + 2 * reach
+        x: control.visible ? menuItem.x + control.span.x - reach : 0
+        y: control.visible ? menuItem.y + control.span.y - reach : 0
+        width: control.span.width + 2 * reach
+        height: control.span.height + 2 * reach
     }
     function unfold(): void {
         // Towards the side of the window that has more room.

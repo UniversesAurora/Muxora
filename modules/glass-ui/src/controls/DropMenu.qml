@@ -34,6 +34,12 @@ DropLevel {
     readonly property real parting: !leaving || !keepsButton ? 1
         : Math.max(0, Math.min(1, 2 * (morph.menuRect.height - button.height) / Math.max(1, height - button.height)))
 
+    // The menu together with its button, which may be much wider.
+    readonly property rect span: {
+        const from = morph.buttonPlace, x = Math.min(0, from.x), y = Math.min(0, from.y)
+        return Qt.rect(x, y, Math.max(width, from.x + from.width) - x, Math.max(height, from.y + from.height) - y)
+    }
+
     // All is at rest again, and the button is seen itself.
     readonly property bool isBack: leaving && !morph.moving
     // Until then: sooner, the button would jump to its place.
@@ -62,20 +68,21 @@ DropLevel {
         const right = button.mapToItem(parent, button.width, 0).x
         morph.pressedScale = button.width > 0 ? (right - button.mapToItem(parent, 0, 0).x) / button.width : 1
     }
-    Binding {
-        target: control.button
-        property: "opacity"
-        value: 0
-        when: control.visible && !control.keepsButton && !control.isBack
-    }
+    // One menu at a time may come out of a button: each gives it back.
+    readonly property bool replacesButton: visible && !keepsButton && !isBack
+    onReplacesButtonChanged: button.opacity = replacesButton ? 0 : 1
+    Component.onDestruction: if (replacesButton && button) button.opacity = 1
 
     component DropGlass: GlassGroup {
         id: glass
         property bool hasMenu: true
         property bool hasButton: true
         property bool hasFlex: false // the menu gives way with it
-        anchors.fill: parent
-        anchors.margins: -120 * GlassTheme.unit
+        readonly property real reach: 120 * GlassTheme.unit
+        x: control.span.x - reach
+        y: control.span.y - reach
+        width: control.span.width + 2 * reach
+        height: control.span.height + 2 * reach
         backdrop: control.backdrop
         dark: GlassTheme.dark
         opaqueness: GlassTheme.opaqueness

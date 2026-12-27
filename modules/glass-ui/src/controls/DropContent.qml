@@ -13,6 +13,8 @@ Item {
     property real cornerRadius: 20 * GlassTheme.unit
     property BackdropItem backdrop
     default property alias content: holder.data
+    // What is on that glass, to be seen until it has turned into the content.
+    property Item face: null
     // Other glass that it flows together with as long as they are close.
     property rect beside
     property bool besideShown: false
@@ -100,6 +102,14 @@ Item {
         mipmap: true
         visible: false
     }
+    LiveLayer {
+        id: faceLayer
+        readonly property real room: 8 * GlassTheme.unit // for its blur
+        sourceItem: morph.moving ? root.face : null
+        sourceRect: Qt.rect(-room, -room, (root.face?.width ?? 0) + 2 * room, (root.face?.height ?? 0) + 2 * room)
+        mipmap: true
+        visible: false
+    }
     // On the way it is drawn as seen through the glass.
     ShaderEffect {
         // The one that is seen: the outline of the other stays as it was.
@@ -111,12 +121,12 @@ Item {
         property real menuScale: morph.menuScale
         property real menuShown: morph.menuShown
         property real menuBlur: morph.menuBlur
-        property Item symbol: layer
+        property Item symbol: root.face ? faceLayer : layer
         property rect buttonRect: on(morph.buttonRect)
-        property size symbolSize: Qt.size(1, 1)
-        property real buttonScale: 1
-        property real buttonShown: 0
-        property real buttonBlur: 0
+        property size symbolSize: root.face ? Qt.size(faceLayer.sourceRect.width, faceLayer.sourceRect.height) : Qt.size(1, 1)
+        property real buttonScale: morph.buttonScale
+        property real buttonShown: root.face ? morph.buttonShown : 0
+        property real buttonBlur: morph.buttonBlur
         property real lensScale: morph.lensScale
         property real lensHeight: morph.lensHeight
         property real lensAmount: morph.lensAmount
