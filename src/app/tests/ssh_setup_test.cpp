@@ -103,11 +103,10 @@ private slots:
     {
         QVERIFY(manager_->execute(u"ssh.connect"_s));
         QQuickWindow* connect = nullptr;
-        QTRY_VERIFY((connect = dialog(u"ConnectPicker"_s)));
-        QTRY_VERIFY(connect->activeFocusItem());
+        QTRY_VERIFY((connect = picker(u"ConnectPicker"_s)));
         type(connect, u"a b"_s);
         QTest::keyClick(connect, Qt::Key_Return);
-        QVERIFY(dialog(u"ConnectPicker"_s)); // That is no address.
+        QVERIFY(picker(u"ConnectPicker"_s)); // That is no address.
         QTest::keyClick(connect, Qt::Key_A, Qt::ControlModifier);
         type(connect, u"you@127.0.0.1:%1"_s.arg(server_->port()));
         QTest::keyClick(connect, Qt::Key_Return);
@@ -182,11 +181,10 @@ private slots:
         configure("Host box\n" + all);
         const auto connect = [&](const QString& text) {
             QVERIFY(manager_->execute(u"ssh.connect"_s));
-            QQuickWindow* picker = nullptr;
-            QTRY_VERIFY((picker = dialog(u"ConnectPicker"_s)) && picker->activeFocusItem());
-            type(picker, text);
-            QTest::keyClick(picker, Qt::Key_Return);
-            QTRY_VERIFY(!dialog(u"ConnectPicker"_s));
+            QTRY_VERIFY(picker(u"ConnectPicker"_s));
+            type(picker(u"ConnectPicker"_s), text);
+            QTest::keyClick(picker(u"ConnectPicker"_s), Qt::Key_Return);
+            QTRY_VERIFY(!picker(u"ConnectPicker"_s));
         };
         const auto reference = [&] { return SshSetup::serverOf(manager_->paneOptions(manager_->context().pane)); };
         QVERIFY(ssh_->creationMenu().isEmpty());
@@ -366,10 +364,10 @@ private slots:
         QTRY_VERIFY(device.hasPendingConnections());
         QTcpSocket* line = device.nextPendingConnection();
         QVERIFY(manager_->execute(u"terminal.chooseEncoding"_s));
-        QTRY_VERIFY(dialog(u"EncodingPicker"_s) && dialog(u"EncodingPicker"_s)->activeFocusItem());
-        type(dialog(u"EncodingPicker"_s), u"GB18030"_s);
-        QTest::keyClick(dialog(u"EncodingPicker"_s), Qt::Key_Return);
-        QTRY_VERIFY(!dialog(u"EncodingPicker"_s));
+        QTRY_VERIFY(picker(u"EncodingPicker"_s));
+        type(picker(u"EncodingPicker"_s), u"GB18030"_s);
+        QTest::keyClick(picker(u"EncodingPicker"_s), Qt::Key_Return);
+        QTRY_VERIFY(!picker(u"EncodingPicker"_s));
         line->write("\xc4\xe3\xba\xc3>");
         QTRY_VERIFY(text(tab).contains(u"你好>"_s));
         QVERIFY(manager_->execute(u"terminal.toggleBytes"_s));
@@ -410,9 +408,9 @@ private slots:
         const TabId tab = manager_->context().tab;
         QTRY_VERIFY(text(tab).contains(u"NOPORT"_s)); // Why it does not work.
         QVERIFY(manager_->execute(u"terminal.changeBaudRate"_s));
-        QTRY_VERIFY(dialog(u"BaudRatePicker"_s) && dialog(u"BaudRatePicker"_s)->activeFocusItem());
-        type(dialog(u"BaudRatePicker"_s), u"74880"_s);
-        QTest::keyClick(dialog(u"BaudRatePicker"_s), Qt::Key_Return);
+        QTRY_VERIFY(picker(u"BaudRatePicker"_s));
+        type(picker(u"BaudRatePicker"_s), u"74880"_s);
+        QTest::keyClick(picker(u"BaudRatePicker"_s), Qt::Key_Return);
         QTRY_COMPARE(SshSetup::serverOf(manager_->paneOptions(manager_->model().panes(tab).first())), u"serial://NOPORT:74880"_s);
         QFile state(directory_->filePath(u"state/runtime.json"_s));
         QVERIFY(state.open(QIODevice::ReadOnly) && state.readAll().contains("NOPORT:74880")); // To offer it first.
@@ -461,9 +459,9 @@ private slots:
         file.close();
         manager_->activateTab(list_);
         QVERIFY(manager_->execute(u"sessions.import"_s));
-        QTRY_VERIFY(dialog(u"ImportPicker"_s) && dialog(u"ImportPicker"_s)->activeFocusItem());
-        type(dialog(u"ImportPicker"_s), u"moba"_s);
-        QTest::keyClick(dialog(u"ImportPicker"_s), Qt::Key_Return);
+        QTRY_VERIFY(picker(u"ImportPicker"_s));
+        type(picker(u"ImportPicker"_s), u"moba"_s);
+        QTest::keyClick(picker(u"ImportPicker"_s), Qt::Key_Return);
         QTRY_VERIFY(dialog(u"ImportDialog"_s) && dialog(u"ImportDialog"_s)->activeFocusItem());
         QTest::keyClick(dialog(u"ImportDialog"_s), Qt::Key_A, Qt::ControlModifier);
         type(dialog(u"ImportDialog"_s), file.fileName());

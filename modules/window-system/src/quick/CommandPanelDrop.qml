@@ -169,7 +169,7 @@ Item {
 
         LiveLayer {
             id: was
-            sourceItem: Window.window && bar.t < 0.99 ? root.button.face : null
+            sourceItem: bar.t < 0.99 ? root.button.face : null
             anchors.centerIn: parent
             width: root.from.width
             height: root.from.height

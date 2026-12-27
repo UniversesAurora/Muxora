@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Terminals in a real workspace with a real cmd.exe. Nothing here may copy
 // or paste: the clipboard is the user's.
+#include "page_items.hpp"
 #include "terminal_find.hpp"
 #include "terminal_histories.hpp"
 #include "terminal_scroll_bar.hpp"
@@ -340,9 +341,8 @@ private slots:
     {
         const auto before = manager_->model().tabs().size();
         QVERIFY(manager_->execute(u"terminal.newWithProfile"_s));
-        QTRY_VERIFY(dialog(u"ProfilePicker"_s));
-        auto* window = dialog(u"ProfilePicker"_s);
-        QTRY_VERIFY(window->activeFocusItem());
+        QTRY_VERIFY(picker(u"ProfilePicker"_s));
+        auto* window = picker(u"ProfilePicker"_s);
         for (const char c : {'c', 'm', 'd', '.', 'e', 'x', 'e'})
             QTest::keyClick(window, c);
         QTest::keyClick(window, Qt::Key_Return);

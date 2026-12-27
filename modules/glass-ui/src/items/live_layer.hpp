@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <QPointer>
 #include <QtQuick/private/qquickshadereffectsource_p.h>
 
 namespace glass_ui {
@@ -12,11 +13,25 @@ namespace glass_ui {
 class LiveLayer : public QQuickShaderEffectSource {
     Q_OBJECT
     QML_ELEMENT
+    // Set before the layer is in a window itself, Qt counts it twice and lets
+    // go of it once: it would keep the window after that is gone, and crash
+    // then. So it only gets it there.
+    Q_PROPERTY(QQuickItem* sourceItem READ wanted WRITE setWanted NOTIFY wantedChanged)
 public:
     explicit LiveLayer(QQuickItem* parent = nullptr);
+    [[nodiscard]] QQuickItem* wanted() const { return wanted_; }
+    void setWanted(QQuickItem* source);
+
+signals:
+    void wantedChanged();
 
 protected:
     QSGNode* updatePaintNode(QSGNode* node, UpdatePaintNodeData* data) override;
+
+private:
+    void take();
+
+    QPointer<QQuickItem> wanted_;
 };
 
 } // namespace glass_ui

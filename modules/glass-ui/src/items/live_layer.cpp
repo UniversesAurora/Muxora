@@ -6,11 +6,19 @@ namespace glass_ui {
 LiveLayer::LiveLayer(QQuickItem* parent)
     : QQuickShaderEffectSource(parent)
 {
-    // One that is set before it is in a window itself is held twice and let go
-    // once: it keeps the window after that is gone, and crashes then.
-    connect(this, &QQuickShaderEffectSource::sourceItemChanged, this,
-        [this] { Q_ASSERT(!sourceItem() || window() || !sourceItem()->window()); });
+    connect(this, &QQuickItem::windowChanged, this, &LiveLayer::take);
 }
+
+void LiveLayer::setWanted(QQuickItem* source)
+{
+    if (source == wanted_)
+        return;
+    wanted_ = source;
+    take();
+    emit wantedChanged();
+}
+
+void LiveLayer::take() { setSourceItem(window() ? wanted_ : nullptr); }
 
 QSGNode* LiveLayer::updatePaintNode(QSGNode* node, UpdatePaintNodeData* data)
 {

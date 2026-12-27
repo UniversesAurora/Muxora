@@ -142,7 +142,7 @@ if(BUILD_TESTING)
     set_tests_properties(muxora.user-preferences PROPERTIES LABELS model)
 
     qt_add_executable(muxora-terminal-setup-test tests/terminal_setup_test.cpp)
-    target_link_libraries(muxora-terminal-setup-test PRIVATE MuxoraWorkspaceContent Qt6::Test WindowSystemTestEnvironment)
+    target_link_libraries(muxora-terminal-setup-test PRIVATE MuxoraWorkspaceContent Qt6::Test Qt6::QuickTest WindowSystemTestEnvironment)
     set_target_properties(muxora-terminal-setup-test PROPERTIES AUTOMOC ON)
     muxora_deploy_terminal(muxora-terminal-setup-test)
     window_system_add_desktop_test(muxora.terminal-setup muxora-terminal-setup-test desktop

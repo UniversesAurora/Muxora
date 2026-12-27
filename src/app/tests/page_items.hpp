@@ -18,6 +18,18 @@ inline QQuickItem* itemNamed(QQuickItem* parent, const QString& name)
     return nullptr;
 }
 
+// The window in which the list to choose from, `name`, takes the keys.
+inline QQuickWindow* picker(const QString& name)
+{
+    for (auto* each : QGuiApplication::topLevelWindows()) {
+        auto* window = qobject_cast<QQuickWindow*>(each);
+        auto* list = window && window->isVisible() ? itemNamed(window->contentItem(), name) : nullptr;
+        if (list && window->activeFocusItem() && list->isAncestorOf(window->activeFocusItem()))
+            return window;
+    }
+    return nullptr;
+}
+
 // Where it belongs, and not where it is while a row that has just changed is
 // still to be laid out: another button may be there.
 inline void clickItem(QQuickItem* item)
