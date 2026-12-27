@@ -13,7 +13,9 @@ T.MenuItem {
     // Of the check marks, before the symbols.
     property real column: level?.checkColumn ? 12 * point : 0
     readonly property real titleStart: column + (symbol || level?.hasSymbols ? 47 : 12) * point
-    readonly property real room: (subMenu ? 28 : 12) * point
+    // Shown at the right, as the keys that do the same.
+    property string shortcut: typeof action?.shortcut === "string" ? action.shortcut : ""
+    readonly property real room: (subMenu ? 28 : 12) * point + (shortcut ? keys.implicitWidth + 24 * point : 0)
     // How far it has turned into the title of its submenu; -1 for a row.
     property real titled: -1
     property bool wasLit: false
@@ -98,6 +100,17 @@ T.MenuItem {
             font.pixelSize: control.font.pixelSize
             font.weight: Font.DemiBold
             opacity: control.titled
+        }
+        Text {
+            id: keys
+            x: parent.width - width - 12 * control.point
+            height: parent.height
+            visible: text !== ""
+            text: control.shortcut
+            textFormat: Text.PlainText
+            font: control.font
+            color: GlassTheme.ink(control.enabled ? 0.5 : GlassTheme.dark ? 0.4 : 0.3)
+            verticalAlignment: Text.AlignVCenter
         }
         Mark {
             x: parent.width - width - 13 * control.point

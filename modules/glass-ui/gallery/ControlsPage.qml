@@ -169,7 +169,7 @@ Item {
                     DropMenuItem { text: "Search"; checkable: true; checked: true }
                     DropMenuItem { text: "Keys"; checkable: true }
                 }
-                DropMenuItem { text: "Lock"; icon.name: "lock" }
+                DropMenuItem { text: "Lock"; shortcut: "Ctrl+L"; icon.name: "lock" }
             }
         }
         Button { text: "Glass"; backdrop: scenery; controlSize: GlassTheme.Large }
