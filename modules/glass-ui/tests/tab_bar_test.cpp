@@ -705,6 +705,7 @@ void TabBarTest::clickOnASymbolChoosesTheTabAsTheSheetUnfolds()
     TabItem* second = nullptr;
     QTRY_VERIFY((second = tab(2, flow)));
     QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+    // The pointer rests near the edge of the window, over the symbol.
     const QPoint symbol = second->mapToScene(second->boundingRect().center()).toPoint();
     move(symbol);
     QTRY_COMPARE(sheet->width(), sheet->property("fullWidth").toDouble());

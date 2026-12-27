@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
+import QtQuick.Effects
 import QtQuick.Templates as T
 import GlassUi
 
@@ -15,8 +16,8 @@ TabShell {
     readonly property real buttonSize: (column ? 20 : 16) * GlassTheme.unit
     readonly property real symbolSize: (column ? 16 : 13) * GlassTheme.unit
     readonly property real gap: (column ? 10 : 5) * GlassTheme.unit
-    // Without a title the symbol is in the middle, where a click is for the tab.
-    readonly property bool closes: !amongPinned && titled && label.opacity > 0.9 && !leaving
+    // In the middle of a tab a click is for the tab, however narrow that is.
+    readonly property bool closes: !amongPinned && titled && label.opacity > 0.9 && !leaving && (column || width >= 3 * buttonSize)
     readonly property bool unpins: amongPinned && !compact && !column
     // A pin says so where nothing else tells a pinned tab from the others.
     readonly property bool marked: unpins && !bar.pinnedApart
@@ -24,13 +25,12 @@ TabShell {
     // Beside the title; one that the bar does not want there is still what a
     // tab without a title shows.
     readonly property bool pictured: symbol !== "" && !bar.plain
-    // In a line the button takes the place of the symbol, so that nothing is
-    // kept free for it and the tab stays even. Not in the middle of a tab,
-    // where the symbol is beside a very short title.
-    // In a column it lies away from the edge of the window: there the pointer
-    // is as the bar unfolds, and a click must not close anything.
-    readonly property bool closesAtEnd: column && !bar.onRight
-    readonly property bool swaps: pictured && !marked && (column ? bar.onRight : label.implicitWidth >= buttonSize)
+    // The button lies over the end of the title, and nothing is kept free for
+    // it. At the right of the window that is where the pointer is as the bar
+    // unfolds, and a click must not close anything: there it takes the place
+    // of the symbol.
+    readonly property bool closesAtEnd: !(column && bar.onRight)
+    readonly property bool swaps: pictured && !closesAtEnd
     // Rows begin at the left, all other tabs have their content in the middle.
     readonly property bool listed: column && (!amongPinned || bar.stacked)
     readonly property real centered: column && !bar.stacked ? pinnedness.value : column ? 0 : 1
@@ -41,21 +41,18 @@ TabShell {
     Accessible.selected: current
     Accessible.onPressAction: bar.flow.choose(tab)
 
-    // Where the button has a place of its own, that is kept always: the title
-    // would jump otherwise as the pointer comes.
-    readonly property real before: closesAtEnd || swaps || marked ? sideRoom : column ? sideRoom + buttonSize : buttonRoom
-    readonly property real after: listed && !amongPinned && closesAtEnd ? 2 * gap + buttonSize : column ? sideRoom : before
     readonly property real sideRoom: indent + (column ? 10 : 8) * GlassTheme.unit
-    readonly property real buttonRoom: 25 * GlassTheme.unit
     readonly property real markRoom: marked ? buttonSize + gap : 0
-    readonly property real symbolRoom: pictured ? symbolSize + gap : 0
+    // Without a symbol to take the place of, the button has one of its own: the
+    // title would jump otherwise as the pointer comes.
+    readonly property real symbolRoom: pictured ? symbolSize + gap : closesAtEnd ? 0 : buttonSize
 
     // For the width that the tab is about to have: the text is not cut anew
     // on the way there. Where it will not be seen, it fades as it is.
     // One that would be cut down to a few letters is not shown at all.
     function measure() {
         const wide = listed ? restWidth + bar.restWidth - bar.width : restWidth
-        const room = wide - before - after - markRoom - symbolRoom
+        const room = wide - 2 * sideRoom - markRoom - symbolRoom
         titled = !compact && room >= Math.min(Math.ceil(label.implicitWidth), 44 * GlassTheme.unit)
         if (titled) titleRoom = room
     }
@@ -64,8 +61,7 @@ TabShell {
     onTitleChanged: measure()
     onRestWidthChanged: measure()
     onCompactChanged: measure()
-    onBeforeChanged: measure()
-    onAfterChanged: measure()
+    onSideRoomChanged: measure()
     onMarkRoomChanged: measure()
     onSymbolRoomChanged: measure()
 
@@ -127,7 +123,7 @@ TabShell {
         readonly property real atSide: Math.min(tab.gap, (tab.width - tab.symbolSize) / 2)
         // The title gives its room away as it fades.
         readonly property real shown: alone + (groupWidth - alone) * label.opacity
-        readonly property real inMiddle: Math.max((tab.width - shown) / 2, tab.before * label.opacity)
+        readonly property real inMiddle: Math.max((tab.width - shown) / 2, tab.sideRoom * label.opacity)
         readonly property real start: atSide + (inMiddle - atSide) * tab.centered + tab.indent
         width: tab.width
         height: tab.height
@@ -170,6 +166,35 @@ TabShell {
             opacity: Math.min(shown, Math.max(0, (tab.width - least) / range))
             visible: opacity > 0 && !tab.naming
             onImplicitWidthChanged: tab.measure()
+
+            // How much of it the button covers. The end fades out there.
+            readonly property real covered: tab.closesAtEnd ? x + width - action.x : 0
+            layer.enabled: action.active && covered > 0
+            layer.effect: MultiEffect {
+                maskEnabled: true
+                maskSource: ending
+                maskThresholdMin: 0.5
+                maskSpreadAtMin: 1
+            }
+        }
+    }
+
+    Item {
+        id: ending
+        width: label.width
+        height: label.height
+        visible: false
+        layer.enabled: label.layer.enabled
+        Rectangle {
+            id: fading
+            readonly property color end: Qt.rgba(0, 0, 0, 1 - action.opacity)
+            anchors.fill: parent
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: Math.max(0, 1 - (label.covered + 16 * GlassTheme.unit) / Math.max(1, label.width)); color: "black" }
+                GradientStop { position: Math.max(0, 1 - label.covered / Math.max(1, label.width)); color: fading.end }
+                GradientStop { position: 1; color: fading.end }
+            }
         }
     }
 
@@ -187,9 +212,9 @@ TabShell {
         active: wanted || opacity > 0
         opacity: wanted ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 160 } }
-        x: tab.closesAtEnd ? tab.width - width - 8 * GlassTheme.unit
-            : tab.marked ? content.start
-            : tab.swaps ? content.start + (tab.symbolSize - width) / 2 : 5 * GlassTheme.unit
+        x: tab.marked ? content.start
+            : tab.closesAtEnd ? tab.width - width - (tab.column ? 8 : 5) * GlassTheme.unit
+            : content.start + (tab.symbolSize - width) / 2
         y: (tab.height - height) / 2
         sourceComponent: T.AbstractButton {
             id: button

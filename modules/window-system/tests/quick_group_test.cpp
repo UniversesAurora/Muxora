@@ -254,7 +254,7 @@ private slots:
         QCOMPARE(f.manager.model().group(groupId)->activeTab, second);
     }
 
-    // Hovering an inactive regular tab reveals its left-side close button,
+    // Hovering an inactive regular tab reveals the close button at its right end,
     // which closes it without selecting it; middle-clicking closes as well.
     void closeButtonAndMiddleClickCloseWithoutSelecting()
     {
@@ -283,7 +283,7 @@ private slots:
         QTest::mouseMove(view, view->mapFromGlobal(test::tabPoint(group, byButton)));
         QQuickItem* closeButton = nullptr;
         QTRY_VERIFY((closeButton = tabActionButton(targetItem)));
-        QVERIFY(closeButton->mapToItem(targetItem, QPointF(closeButton->width() / 2, 0)).x() < targetItem->width() / 2);
+        QVERIFY(closeButton->mapToItem(targetItem, QPointF(closeButton->width() / 2, 0)).x() > targetItem->width() / 2);
 
         QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, sceneCenter(closeButton));
         QTRY_VERIFY(!f.manager.model().tab(byButton));
