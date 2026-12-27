@@ -350,6 +350,12 @@ private:
                                      std::optional<FolderId> folder = {});
     OperationResult setTabPinnedUnchecked(TabId tabId, bool pinned);
     void placePinnedGroupOutermostUnchecked(GroupId groupId);
+    // The pinned group beside the center, or null.
+    [[nodiscard]] GroupId innermostPinnedGroup(WindowId windowId, Edge edge) const;
+    // Its tabs join those that are pinned at its edge already.
+    void pinGroupUnchecked(GroupId groupId);
+    // The target takes over the tabs, and the source is gone.
+    void joinGroupsUnchecked(GroupId source, GroupId target, qsizetype insertionIndex);
     void rememberPinnedPositionsUnchecked(WindowId windowId, Edge edge);
     OperationResult moveTabToEdgeBarUnchecked(TabId tabId, WindowId targetWindow,
                                               Edge edge, int insertionIndex);

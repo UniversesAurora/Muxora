@@ -17,17 +17,9 @@ OperationResult LayoutModel::moveGroupToEdge(GroupId groupId, Edge edge, bool pi
         record.edge = edge;
         record.edgeExtent = edge == Edge::Top || edge == Edge::Bottom ? 170 : 250;
         record.location = pinned ? GroupLocation::Pinned : GroupLocation::AutoHide;
-        // Ordered from the outer edge inward. An explicit pinned drop always
-        // creates the partition nearest that edge rather than joining a group.
-        auto& edgeGroups = model.windows_[windowId].edgeGroups;
-        if (pinned) {
-            auto position = edgeGroups.size();
-            for (int i = 0; i < edgeGroups.size(); ++i) {
-                const auto& other = model.groups_[edgeGroups[i]];
-                if (other.edge == edge && other.location == GroupLocation::Pinned) { position = i; break; }
-            }
-            edgeGroups.insert(position, groupId);
-        } else edgeGroups.append(groupId);
+        // An explicit drop always makes a partition of its own.
+        model.windows_[windowId].edgeGroups.append(groupId);
+        if (pinned) model.placePinnedGroupOutermostUnchecked(groupId);
         for (const auto tab : record.tabs) model.tabs_[tab].pinnedPosition.reset();
         model.windows_[windowId].activeGroup = groupId;
         return success();
@@ -127,18 +119,35 @@ OperationResult LayoutModel::setGroupPinned(GroupId groupId, bool pinned)
             return failure(QCoreApplication::translate("WindowSystem", "Only an edge group can change its pinned state."));
         if ((record->location == GroupLocation::Pinned) == pinned) return success();
         if (!pinned) model.rememberPinnedPositionsUnchecked(record->windowId, record->edge);
-        model.groups_[groupId].location = pinned ? GroupLocation::Pinned : GroupLocation::AutoHide;
-        if (pinned) {
-            const auto& saved = model.tabs_[record->activeTab].pinnedPosition;
-            if (saved && saved->group == groupId && saved->window == record->windowId && saved->edge == record->edge) {
-                auto& order = model.windows_[record->windowId].edgeGroups;
-                order.removeAll(groupId);
-                order.insert(std::clamp(saved->groupIndex, 0, int(order.size())), groupId);
-                model.restorePinnedLayoutUnchecked(record->windowId, record->edge, groupId);
-            } else model.placePinnedGroupOutermostUnchecked(groupId);
+        if (!pinned) {
+            model.groups_[groupId].location = GroupLocation::AutoHide;
+            return success();
         }
+        const auto& saved = model.tabs_[record->activeTab].pinnedPosition;
+        if (!saved || saved->group != groupId || saved->window != record->windowId || saved->edge != record->edge) {
+            model.pinGroupUnchecked(groupId);
+            return success();
+        }
+        model.groups_[groupId].location = GroupLocation::Pinned;
+        auto& order = model.windows_[record->windowId].edgeGroups;
+        order.removeAll(groupId);
+        order.insert(std::clamp(saved->groupIndex, 0, int(order.size())), groupId);
+        model.restorePinnedLayoutUnchecked(record->windowId, record->edge, groupId);
         return success();
     });
+}
+GroupId LayoutModel::innermostPinnedGroup(WindowId windowId, Edge edge) const
+{
+    GroupId result;
+    for (const auto id : window(windowId)->edgeGroups)
+        if (const auto* other = group(id); other->edge == edge && other->location == GroupLocation::Pinned) result = id;
+    return result;
+}
+void LayoutModel::pinGroupUnchecked(GroupId groupId)
+{
+    auto& source = groups_[groupId];
+    if (const auto target = innermostPinnedGroup(source.windowId, source.edge); !target.isNull()) joinGroupsUnchecked(groupId, target, -1);
+    else source.location = GroupLocation::Pinned;
 }
 void LayoutModel::placePinnedGroupOutermostUnchecked(GroupId groupId)
 {
@@ -232,10 +241,11 @@ OperationResult LayoutModel::setTabPinnedUnchecked(TabId tabId, bool pinned)
                 }
             }
         }
+        // A tab that was never pinned here goes to those that are.
+        if (targetId.isNull()) targetId = innermostPinnedGroup(windowId, edge);
         if (targetId.isNull()) {
             if (source->tabs.size() == 1) {
                 groups_[sourceId].location = GroupLocation::Pinned;
-                placePinnedGroupOutermostUnchecked(sourceId);
                 return success();
             }
             targetId = createGroupUnchecked(windowId);
@@ -244,7 +254,6 @@ OperationResult LayoutModel::setTabPinnedUnchecked(TabId tabId, bool pinned)
             groups_[targetId].edge = edge;
             groups_[targetId].edgeExtent = extent;
             windows_[windowId].edgeGroups.append(targetId);
-            placePinnedGroupOutermostUnchecked(targetId);
         }
     }
     const auto result = moveTabUnchecked(tabId, targetId, Placement::Center, insertion);
@@ -262,26 +271,28 @@ OperationResult LayoutModel::setEdgePinned(WindowId windowId, Edge edge, bool pi
         if (!window) return failure(QCoreApplication::translate("WindowSystem", "The window does not exist."));
         if (edge != Edge::Left && edge != Edge::Right && edge != Edge::Top && edge != Edge::Bottom)
             return failure(QCoreApplication::translate("WindowSystem", "The edge direction is invalid."));
+        const auto active = model.group(window->activeGroup) ? model.group(window->activeGroup)->activeTab : TabId{};
         QVector<TabId> tabs;
-        auto groupOrder = window->edgeGroups;
-        if (pinned) std::reverse(groupOrder.begin(), groupOrder.end());
-        for (auto id : groupOrder) {
-            const auto* group = model.group(id);
-            if (!group || group->edge != edge) continue;
-            if (pinned && group->location == GroupLocation::AutoHide
-                && std::none_of(group->tabs.cbegin(), group->tabs.cend(), [&](TabId tab) {
-                    const auto& saved = model.tabs_[tab].pinnedPosition;
-                    return saved && saved->window == windowId && saved->edge == edge;
-                })) {
-                // A whole-side action keeps a previously untouched group
-                // together; individual pin actions still move just one tab.
-                model.groups_[id].location = GroupLocation::Pinned;
-                model.placePinnedGroupOutermostUnchecked(id);
-            } else tabs += group->tabs;
+        QVector<GroupId> untouched;
+        for (const auto id : window->edgeGroups) {
+            const auto& group = model.groups_[id];
+            if (group.edge != edge || (group.location == GroupLocation::Pinned) == pinned) continue;
+            const bool returns = std::any_of(group.tabs.cbegin(), group.tabs.cend(), [&](TabId tab) {
+                const auto& saved = model.tabs_[tab].pinnedPosition;
+                return saved && saved->window == windowId && saved->edge == edge;
+            });
+            if (pinned && !returns) untouched.append(id); else tabs += group.tabs;
         }
-        for (auto tab : tabs) {
+        // Those with a place of their own first: the others join them.
+        for (const auto tab : tabs) {
             const auto result = model.setTabPinnedUnchecked(tab, pinned);
             if (!result) return result;
+        }
+        for (const auto id : untouched) model.pinGroupUnchecked(id);
+        // Joining makes the tabs current one after the other.
+        if (const auto group = model.groupForTab(active); !group.isNull()) {
+            model.groups_[group].activeTab = active;
+            model.windows_[windowId].activeGroup = group;
         }
         return success();
     });

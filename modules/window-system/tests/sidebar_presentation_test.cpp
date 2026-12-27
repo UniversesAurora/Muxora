@@ -41,8 +41,6 @@ private slots:
     void initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
     void hidingKeepsPinnedContentAndCentralTabs_data();
     void hidingKeepsPinnedContentAndCentralTabs();
-    void firstPinUsesTheOuterPartition_data();
-    void firstPinUsesTheOuterPartition();
     void hiddenSidebarsStayHiddenAfterRestoring();
     void hiddenRailsDoNotOccupySpaceWhenExplicitlyOpeningATab();
 };
@@ -110,79 +108,6 @@ void SidebarPresentationTest::hidingKeepsPinnedContentAndCentralTabs()
     if (floating) QVERIFY(manager.sideBarsVisible(root));
 }
 
-void SidebarPresentationTest::firstPinUsesTheOuterPartition_data()
-{
-    QTest::addColumn<int>("edge"); QTest::addColumn<QString>("method");
-    QTest::newRow("left-peek") << int(Edge::Left) << QString("peek");
-    QTest::newRow("right-group") << int(Edge::Right) << QString("group");
-    QTest::newRow("top-all") << int(Edge::Top) << QString("all");
-    QTest::newRow("bottom-multi") << int(Edge::Bottom) << QString("multi");
-}
-// A group pinned first goes to the outer side of the pinned ones there,
-// by any way of pinning; pinning again keeps an inner group's place.
-void SidebarPresentationTest::firstPinUsesTheOuterPartition()
-{
-    QFETCH(int, edge); QFETCH(QString, method);
-    WindowManager manager;
-    QuickWorkspace workspace(manager);
-    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-    const auto id = manager.createWindow();
-    manager.addTab(id, {"central", "label", {}});
-    const auto existing = manager.addTab(id, {"existing", "label", {}});
-    QVERIFY(manager.moveTabToEdge(existing, Edge(edge), true));
-    const auto tab = manager.addTab(id, {"new", "label", {}});
-    const auto pane = manager.model().tab(tab)->activePane;
-    QVERIFY(manager.moveTabToEdge(tab, Edge(edge)));
-    TabId peer;
-    if (method == "multi") {
-        peer = manager.addTab(id, {"peer", "label", {}});
-        QVERIFY(manager.moveTab(peer, manager.model().groupForTab(tab)));
-    }
-    QTRY_VERIFY(workspace.window(id));
-    auto* window = workspace.window(id);
-    QVERIFY(QTest::qWaitForWindowExposed(window));
-    auto* surface = surfaceOf(workspace, id); QVERIFY(surface);
-    const QPointer<QQuickItem> content = workspace.content(pane);
-    QVERIFY(content);
-    if (method == "peek") {
-        QVERIFY(manager.activateTab(tab));
-        QTRY_VERIFY(surface->peek() && surface->peek()->isVisible());
-        quick::ButtonItem* pin = nullptr;
-        for (auto* button : surface->peek()->findChildren<quick::ButtonItem*>())
-            if (button->toolTip() == QCoreApplication::translate("WindowSystem", "Pin and reserve layout space")) pin = button;
-        QVERIFY(pin);
-        QTest::mouseClick(window, Qt::LeftButton, {}, pin->mapToScene(pin->boundingRect().center()).toPoint());
-        QTRY_COMPARE(manager.model().group(manager.model().groupForTab(tab))->location, GroupLocation::Pinned);
-    } else if (method == "group") QVERIFY(manager.pinGroup(manager.model().groupForTab(tab), true));
-    else if (method == "all") QVERIFY(manager.pinEdge(id, Edge(edge), true));
-    else QVERIFY(manager.pinTab(tab, true));
-    const auto group = manager.model().groupForTab(tab);
-    const auto previous = manager.model().groupForTab(existing);
-    QCOMPARE(manager.model().group(group)->location, GroupLocation::Pinned);
-    const auto order = manager.model().window(id)->edgeGroups;
-    QVERIFY(order.indexOf(group) < order.indexOf(previous));
-    QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
-    const auto bounds = surface->groupRects();
-    const auto current = bounds.value(group); const auto other = bounds.value(previous);
-    QVERIFY(!current.isEmpty()); QVERIFY(!other.isEmpty());
-    if (Edge(edge) == Edge::Left) QVERIFY(current.right() < other.left());
-    if (Edge(edge) == Edge::Right) QVERIFY(current.left() > other.right());
-    if (Edge(edge) == Edge::Top) QVERIFY(current.bottom() < other.top());
-    if (Edge(edge) == Edge::Bottom) QVERIFY(current.top() > other.bottom());
-    QCOMPARE(workspace.content(pane), content.data());
-    if (!peer.isNull()) QCOMPARE(manager.model().group(manager.model().groupForTab(peer))->location, GroupLocation::AutoHide);
-    // An existing inner partition must return to its old rank, not jump out.
-    QVERIFY(manager.pinTab(existing, false)); QVERIFY(manager.pinTab(existing, true));
-    QVERIFY(manager.model().window(id)->edgeGroups.indexOf(group)
-        < manager.model().window(id)->edgeGroups.indexOf(manager.model().groupForTab(existing)));
-    if (method == "group") {
-        const auto previousGroup = manager.model().groupForTab(existing);
-        const auto previousIndex = manager.model().window(id)->edgeGroups.indexOf(previousGroup);
-        QVERIFY(manager.pinGroup(previousGroup, false)); QVERIFY(manager.pinGroup(previousGroup, true));
-        QCOMPARE(manager.model().window(id)->edgeGroups.indexOf(previousGroup), previousIndex);
-    }
-    QVERIFY(manager.model().validate());
-}
 // A layout saved with hidden sidebars restores without rails; they come back
 // once the sidebars show again.
 void SidebarPresentationTest::hiddenSidebarsStayHiddenAfterRestoring()

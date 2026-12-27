@@ -188,32 +188,35 @@ OperationResult LayoutModel::swapGroups(GroupId first, GroupId second)
         return good();
     });
 }
+void LayoutModel::joinGroupsUnchecked(GroupId source, GroupId target, qsizetype insertionIndex)
+{
+    const auto carried = groups_[source];
+    auto& destination = groups_[target];
+    // Carried sticky tabs join the end of the target's sticky run; the
+    // rest keep their order at the requested place after that run.
+    for (qsizetype offset = 0; offset < carried.stickyTabs; ++offset)
+        attachTabUnchecked(destination, carried.tabs[offset], -1, true);
+    auto index = std::max<qsizetype>(insertionIndex < 0 ? destination.tabs.size()
+        : insertionIndex + carried.stickyTabs, destination.stickyTabs);
+    for (qsizetype offset = carried.stickyTabs; offset < carried.tabs.size(); ++offset)
+        destination.tabs.insert(index++, carried.tabs[offset]);
+    destination.activeTab = carried.activeTab;
+    windows_[destination.windowId].activeGroup = target;
+    unlinkGroupUnchecked(source);
+    groups_.remove(source);
+}
 OperationResult LayoutModel::mergeGroups(GroupId source, GroupId target, int insertionIndex)
 {
     return transact([&](LayoutModel& model) {
         if (source == target || !visibleGroup(model.group(source)) || !visibleGroup(model.group(target))
             || insertionIndex < -1 || insertionIndex > model.group(target)->tabs.size())
             return bad(QCoreApplication::translate("WindowSystem", "A group merge requires distinct visible groups and a valid insertion index."));
-        const auto carried = model.groups_[source];
-        auto& destination = model.groups_[target];
-        // Carried sticky tabs join the end of the target's sticky run; the
-        // rest keep their order at the requested place after that run.
-        for (qsizetype offset = 0; offset < carried.stickyTabs; ++offset)
-            attachTabUnchecked(destination, carried.tabs[offset], -1, true);
-        auto index = std::max<qsizetype>(insertionIndex < 0 ? destination.tabs.size()
-            : insertionIndex + carried.stickyTabs, destination.stickyTabs);
-        for (qsizetype offset = carried.stickyTabs; offset < carried.tabs.size(); ++offset)
-            destination.tabs.insert(index++, carried.tabs[offset]);
+        model.joinGroupsUnchecked(source, target, insertionIndex);
+        const auto& destination = *model.group(target);
         // This explicit edit establishes a new partition membership/order.
         // Dormant positions belonging to either old group must not undo it.
         for (const auto tab : destination.tabs) model.tabs_[tab].pinnedPosition.reset();
-        destination.activeTab = carried.activeTab;
-        const auto targetWindow = destination.windowId;
-        const auto targetEdge = destination.edge;
-        const auto targetLocation = destination.location;
-        model.unlinkGroupUnchecked(source); model.groups_.remove(source);
-        model.windows_[targetWindow].activeGroup = target;
-        if (targetLocation == GroupLocation::Pinned) model.rememberPinnedPositionsUnchecked(targetWindow, targetEdge);
+        if (destination.location == GroupLocation::Pinned) model.rememberPinnedPositionsUnchecked(destination.windowId, destination.edge);
         model.eraseEmptyFloatingWindows(); return good();
     });
 }

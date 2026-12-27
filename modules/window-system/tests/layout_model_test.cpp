@@ -97,7 +97,7 @@ private slots:
     void individualPinningRestoresGroupAndTabPositionsInAnyOrder();
     void pinningEveryEdgeTabPreservesMixedGroupsAndSnapshotPositions();
     void explicitPinnedDropsCreateAnOuterPartition();
-    void pinningAWholeEdgeKeepsTheOrderOfItsGroups();
+    void pinningJoinsThePinnedTabsOfTheEdge();
     void wholeWindowCenterInsertionUsesTheDropIndex();
     void wholeWindowEdgeMovementWorksWithoutCentralGroups();
     void autoHideInsertionUsesTheWholeVisibleSide_data();
@@ -596,9 +596,9 @@ void LayoutModelTest::explicitPinnedDropsCreateAnOuterPartition()
     QCOMPARE(model.window(window)->edgeGroups, ordered);
     QVERIFY(model.validate().ok);
 }
-// Groups pinned first with their whole edge go outside the pinned ones there,
-// in their own order; pinning the edge again keeps it.
-void LayoutModelTest::pinningAWholeEdgeKeepsTheOrderOfItsGroups()
+// What is pinned joins the tabs that are pinned there already, and comes back
+// to them.
+void LayoutModelTest::pinningJoinsThePinnedTabsOfTheEdge()
 {
     LayoutModel model;
     const auto window = model.createWindow();
@@ -608,12 +608,20 @@ void LayoutModelTest::pinningAWholeEdgeKeepsTheOrderOfItsGroups()
     const auto second = model.addTab(window, "Second");
     QVERIFY(model.moveTabToEdge(first, Edge::Left).ok);
     QVERIFY(model.moveTabToEdge(second, Edge::Left).ok);
-    const QVector<GroupId> expected{model.groupForTab(first), model.groupForTab(second), model.groupForTab(pinned)};
+    const auto third = model.addTab(window, "Third");
+    QVERIFY(model.moveTabToEdge(third, Edge::Left).ok);
+    const auto group = model.groupForTab(pinned);
+    QVERIFY(model.setTabPinned(first, true).ok);
+    QCOMPARE(model.group(group)->tabs, (QVector<TabId>{pinned, first}));
+    QCOMPARE(model.group(group)->activeTab, first);
+    QVERIFY(model.setGroupPinned(model.groupForTab(second), true).ok);
+    QCOMPARE(model.group(group)->tabs, (QVector<TabId>{pinned, first, second}));
+    QVERIFY(model.setTabPinned(first, false).ok);
+    QVERIFY(model.activateTab(second).ok);
     QVERIFY(model.setEdgePinned(window, Edge::Left, true).ok);
-    QCOMPARE(model.window(window)->edgeGroups, expected);
-    QVERIFY(model.setEdgePinned(window, Edge::Left, false).ok);
-    QVERIFY(model.setEdgePinned(window, Edge::Left, true).ok);
-    QCOMPARE(model.window(window)->edgeGroups, expected);
+    QCOMPARE(model.window(window)->edgeGroups, QVector<GroupId>{group});
+    QCOMPARE(model.group(group)->tabs, (QVector<TabId>{pinned, first, second, third}));
+    QCOMPARE(model.group(group)->activeTab, second);
     QVERIFY(model.validate().ok);
 }
 void LayoutModelTest::wholeWindowCenterInsertionUsesTheDropIndex()
