@@ -22,7 +22,7 @@ Ui.MenuItem {
     enabled: shown && entry.enabled
     checkable: entry?.checkable ?? false
     checked: entry?.checked ?? false
-    implicitWidth: !shown ? 0 : entry.literal ? Math.min(Math.max(naturalWidth, 220 * Ui.GlassTheme.unit), 420 * Ui.GlassTheme.unit) : Math.max(naturalWidth, other.item?.needed ?? 0)
+    implicitWidth: !shown ? 0 : entry.literal ? Math.min(Math.max(naturalWidth, 220 * Ui.GlassTheme.unit), 420 * Ui.GlassTheme.unit) : other.item ? Math.max(naturalWidth, widthFor(other.item.titleWidth, other.item.keysWidth)) : naturalWidth
     implicitHeight: shown ? 24 * Ui.GlassTheme.unit : 0
     endRoom: actions.length * 24 * Ui.GlassTheme.unit
     onTriggered: {
@@ -46,24 +46,10 @@ Ui.MenuItem {
             onClicked: control.entry.activateAction(modelData.id)
         }
     }
-    // The menu does not change its width while it is open.
     Loader {
         id: other
-        visible: false
         active: (control.entry?.otherTitle ?? "") !== ""
-        sourceComponent: Item {
-            readonly property real needed: control.widthFor(otherTitle.implicitWidth, otherKeys.implicitWidth)
-            Text {
-                id: otherTitle
-                font: control.font
-                text: control.title(control.entry.otherTitle)
-            }
-            Text {
-                id: otherKeys
-                font: control.font
-                text: control.entry.otherShortcut
-            }
-        }
+        sourceComponent: OtherTitle { entry: control.entry; font: control.font }
     }
     Loader {
         active: control.lit && (control.entry?.tooltip ?? "") !== ""

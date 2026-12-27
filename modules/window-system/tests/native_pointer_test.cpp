@@ -10,7 +10,6 @@
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
 #include "quick/popup_menu.hpp"
-#include "quick/window_chrome_item.hpp"
 #include "quick_tabs.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
@@ -140,7 +139,7 @@ QPoint tabLead(const quick::GroupItem* group, TabId tab)
 // The title row's middle, where a torn-out window is held.
 QPoint titlePoint(const QQuickWindow* window)
 {
-    return window->mapToGlobal(QPoint(window->width() / 2, quick::WindowChromeItem::rowHeight() / 2));
+    return window->mapToGlobal(QPoint(window->width() / 2, uiPixels(stripGap + stripLineHeight / 2)));
 }
 
 // Each step acts once its condition holds. The steps run from a timer,
@@ -258,7 +257,7 @@ private slots:
         window.setGeometry(QRect(window.screen()->availableGeometry().topLeft() + QPoint(100, 100), QSize(600, 400)));
         window.show();
         QVERIFY(activateOnTop(&window));
-        quick::PopupMenu menu(defaultTheme());
+        quick::PopupMenu menu;
         MenuItemDescription row;
         row.id = QStringLiteral("row"); row.action.title = row.id;
         QVERIFY(menu.open(window.contentItem(), window.mapToGlobal(QPoint(30, 40)), {row}));
@@ -310,8 +309,7 @@ private slots:
         carried->setPosition(host->position() + QPoint(80, 220));
         QVERIFY(QTest::qWaitForWindowExposed(carried));
         QTRY_VERIFY(dock->group(right) && dock->group(right)->tabs()->rowCount() == 1 && test::tabReady(dock->group(right), kept));
-        auto* title = carried->contentItem()->findChild<quick::WindowChromeItem*>(); QVERIFY(title);
-        const auto grip = title->mapToGlobal(title->boundingRect().center()).toPoint();
+        const auto grip = test::titleGrip(carried);
         const auto error = drive({
             {"press", [] { return true; }, [&] { pointer(carried, grip); leftButton(true); }},
             {"carry", [] { return QGuiApplication::mouseButtons().testFlag(Qt::LeftButton); },

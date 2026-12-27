@@ -80,7 +80,6 @@ void UserPreferencesTest::windowSettings_data()
     row("window.revealDelayMs", 900, &WindowBehavior::revealDelayMs, 900);
     row("window.hideSingleTabWorkbench", true, &WindowBehavior::hideSingleTabWorkbench, true);
     row("window.hideSingleTabFloating", false, &WindowBehavior::hideSingleTabFloating, false);
-    row("window.hideToolbarOptionsWhenLocked", true, &WindowBehavior::hideToolbarOptionsWhenLocked, true);
     row("window.buttonStyle", "macos", &WindowBehavior::windowButtonStyle, WindowButtonStyle::MacOS);
     row("window.zenFullscreenMode", "group", &WindowBehavior::zenFullscreenMode, ViewMode::GroupFullscreen);
     row("tabs.centralPlacement", "left", &TabAppearance::centralPlacement, TabBarPlacement::Left);

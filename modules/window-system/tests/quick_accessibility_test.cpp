@@ -8,7 +8,6 @@
 #include "quick/qml_scene_component.hpp"
 #include "quick/rail_button_item.hpp"
 #include "quick/rail_item.hpp"
-#include "quick/window_chrome_item.hpp"
 #include "quick_menu_test_support.hpp"
 #include "quick_tabs.hpp"
 #include "support/test_main.hpp"
@@ -174,12 +173,6 @@ private slots:
         QTest::keyClick(&window, Qt::Key_Tab);
         QTRY_VERIFY(page->hasActiveFocus());
 
-        auto* title = new quick::WindowChromeItem(defaultTheme(), window.contentItem());
-        title->setTitle(QStringLiteral("Complete window title"));
-        auto* titleAccessible = QAccessible::queryAccessibleInterface(title);
-        QVERIFY(titleAccessible);
-        QCOMPARE(titleAccessible->role(), QAccessible::TitleBar);
-        QCOMPARE(titleAccessible->text(QAccessible::Name), QStringLiteral("Complete window title"));
         for (const auto style : {WindowButtonStyle::Windows, WindowButtonStyle::MacOS}) {
             auto* buttons = quick::CaptionButtons::create(style, defaultTheme(), window.contentItem());
             const auto name = [buttons](const char* button) {

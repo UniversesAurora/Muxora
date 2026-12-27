@@ -96,6 +96,10 @@
         <translation>新建%1标签</translation>
     </message>
     <message>
+        <source>Layout</source>
+        <translation>布局</translation>
+    </message>
+    <message>
         <source>Save workspace layout</source>
         <translation>保存工作区布局</translation>
     </message>
@@ -2277,6 +2281,10 @@ This ends these programs.</source>
         <translation>同时输入：加入或移出此终端</translation>
     </message>
     <message>
+        <source>Type together</source>
+        <translation>同时输入</translation>
+    </message>
+    <message>
         <source>Type together: all terminals of the tab</source>
         <translation>同时输入：标签内的所有终端</translation>
     </message>
@@ -2529,6 +2537,10 @@ This ends these programs.</source>
     <message>
         <source>Forget the servers used last</source>
         <translation>清除最近用过的服务器</translation>
+    </message>
+    <message>
+        <source>Keys</source>
+        <translation>密钥</translation>
     </message>
     <message>
         <source>Search, or type user@host:port, telnet://host:port or raw://host:port…</source>

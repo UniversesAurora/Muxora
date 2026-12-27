@@ -55,7 +55,6 @@ VS Code 的用户设置使用 JSONC，允许注释和尾逗号；窗口位置和
 
 `window.inputMethodScope` 选择输入法状态在哪一层分开保存：`application`、`window`、`floatingWindow`、`tabGroup`、`tab`（默认）或 `pane`，含义和恢复规则见 [交互细则 · 输入法状态](window-interaction-design.md#输入法状态)。设置页用下拉框，放在窗口行为分类。
 
-`window.hideToolbarOptionsWhenLocked` 默认 `false`。开启后，已锁定且没有溢出项的工具条隐藏选项入口并释放宽度；解锁或出现溢出项后恢复。标题条始终没有选项入口。
 
 ### 3.1 标签外观与颜色
 
@@ -67,6 +66,7 @@ VS Code 的用户设置使用 JSONC，允许注释和尾逗号；窗口位置和
 | --- | --- |
 | `tabs.centralPlacement` | 普通标签栏位置：`top`（默认）、`bottom`、`left` 或 `right`；左右是 [竖向标签栏](tab-strip-design.md#4-竖向标签栏)。 |
 | `tabs.pinnedPlacement` | 固定侧栏标签栏位置，取值同上，默认 `top`，独立于普通栏。 |
+| `tabs.joinToolbars` | 默认 `true`；窗口里唯一的一条横向标签栏并进工具条，规则见 [标签栏放在哪里](tab-strip-design.md#2-放在哪里)。 |
 | `tabs.minimumTabWidth` | 横向标签最窄缩到多少，再多就左右滑动，单位 `px`，默认 `120`，`40–400`。 |
 | `tabs.verticalTabWidth` | 竖向标签栏的默认宽度，单位 `px`，默认 `240`，`210–400`；拖动调整后的宽度保存在各组的布局里。 |
 | `tabs.multiline` | 默认 `false`；开启后标签放不下就换行。只用于横向标签栏。 |
@@ -250,7 +250,7 @@ WindowSystem 提供通用命令注册、上下文及路由 API 和自己的窗�
 
 窗口命令通过参数表达 `scope: family / all / workbenches`、新建 `kind: floating / workbench` 和中心／方向／边缘落点；缺参显示键盘选择器。`window.promote/demote`、`window.reassignFamily`、`window.moveAllTabs`、`window.redock` 和 `window.drag.selectTarget` 等均在命令目录中。具体 ID、默认键和焦点规则见双窗口设计；标题栏与鼠标拖拽复用其布局事务。
 
-`window.toolbar.move` 接受 `strip`、`area: "top" / "bottom"`、`row` 和 `index`；缺参可用键盘依次选择工具条、区域和行。`window.toolbars.toggle`、`window.statusBar.toggle` 与原有标签栏／侧栏命令控制独立显隐。三个全屏命令与 `window.zen.toggle`、`window.fullscreen.exit` 使用同一目录，菜单勾选显示当前有效状态；设置页只提供行为偏好，不提供当前模式的持久化开关。具体默认键位见 [交互细则](window-interaction-design.md#独立显隐与全屏)。
+工具条的命令见 [交互细则](window-interaction-design.md#工具条与标题)。`window.toolbars.toggle`、`window.statusBar.toggle` 与原有标签栏／侧栏命令控制独立显隐。三个全屏命令与 `window.zen.toggle`、`window.fullscreen.exit` 使用同一目录，菜单勾选显示当前有效状态；设置页只提供行为偏好，不提供当前模式的持久化开关。具体默认键位见 [交互细则](window-interaction-design.md#独立显隐与全屏)。
 
 工具区锁定状态通过 `toolbarsLocked(window)` 读取、`setToolbarsLocked(window, locked)` 修改，菜单描述不访问具体控件。
 

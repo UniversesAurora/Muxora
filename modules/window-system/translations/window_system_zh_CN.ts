@@ -191,10 +191,6 @@
         <translation>工具条宽度小于可恢复的最小值</translation>
     </message>
     <message>
-        <source>Invalid toolbar sizing setting</source>
-        <translation>工具条伸缩设置无效</translation>
-    </message>
-    <message>
         <source>Invalid toolbar button setting</source>
         <translation>工具条按钮设置无效</translation>
     </message>
@@ -228,7 +224,7 @@
     </message>
     <message>
         <source>Invalid toolbars visibility setting</source>
-        <translation>工具栏显示设置无效</translation>
+        <translation>工具条显示设置无效</translation>
     </message>
     <message>
         <source>Invalid status bar visibility setting</source>
@@ -275,8 +271,8 @@
         <translation>菜单</translation>
     </message>
     <message>
-        <source>Workspace</source>
-        <translation>工作区</translation>
+        <source>Blank</source>
+        <translation>空白</translation>
     </message>
     <message>
         <source>Window title</source>
@@ -367,24 +363,60 @@
         </translation>
     </message>
     <message>
-        <source>Toolbar options</source>
-        <translation>工具条选项</translation>
-    </message>
-    <message>
         <source>Lock toolbars</source>
         <translation>锁定工具条</translation>
     </message>
     <message>
-        <source>Reset size</source>
-        <translation>重置尺寸</translation>
+        <source>First row at the top</source>
+        <translation>最上面一行</translation>
     </message>
     <message>
-        <source>Flexible space</source>
-        <translation>弹性空间</translation>
+        <source>New row at the top</source>
+        <translation>上面单独一行</translation>
     </message>
     <message>
-        <source>Add or remove buttons</source>
-        <translation>添加或移除按钮</translation>
+        <source>Last row at the bottom</source>
+        <translation>最下面一行</translation>
+    </message>
+    <message>
+        <source>New row at the bottom</source>
+        <translation>下面单独一行</translation>
+    </message>
+    <message>
+        <source>Buttons shown</source>
+        <translation>显示哪些按钮</translation>
+    </message>
+    <message>
+        <source>Menus shown</source>
+        <translation>显示哪些菜单</translation>
+    </message>
+    <message>
+        <source>Take the room that is left</source>
+        <translation>占满剩下的地方</translation>
+    </message>
+    <message>
+        <source>Keep this width</source>
+        <translation>保持现在的宽度</translation>
+    </message>
+    <message>
+        <source>Remove this blank</source>
+        <translation>去掉这块空白</translation>
+    </message>
+    <message>
+        <source>Reset width</source>
+        <translation>恢复默认宽度</translation>
+    </message>
+    <message>
+        <source>Add a blank after it</source>
+        <translation>在后面加一块空白</translation>
+    </message>
+    <message>
+        <source>Move to</source>
+        <translation>移到</translation>
+    </message>
+    <message>
+        <source>Hide “%1”</source>
+        <translation>隐藏“%1”</translation>
     </message>
     <message>
         <source>Set toolbar visibility</source>
@@ -397,6 +429,14 @@
     <message>
         <source>Set toolbar width</source>
         <translation>设置工具条宽度</translation>
+    </message>
+    <message>
+        <source>Add a blank after a toolbar</source>
+        <translation>在工具条后面加一块空白</translation>
+    </message>
+    <message>
+        <source>Remove a blank between toolbars</source>
+        <translation>去掉工具条之间的空白</translation>
     </message>
     <message>
         <source>Set toolbar button visibility</source>
@@ -886,7 +926,7 @@
     </message>
     <message>
         <source>Show toolbars</source>
-        <translation>显示工具栏</translation>
+        <translation>显示工具条</translation>
     </message>
     <message>
         <source>Show status bar</source>
@@ -943,10 +983,6 @@
     <message>
         <source>Keyboard shortcut settings</source>
         <translation>键盘快捷方式</translation>
-    </message>
-    <message>
-        <source>Change toolbar flexible space…</source>
-        <translation>切换工具条弹性空间…</translation>
     </message>
     <message>
         <source>Reset toolbar size…</source>
@@ -1641,7 +1677,7 @@ The current window or content does not meet this command&apos;s conditions.</sou
     </message>
     <message>
         <source>Toolbars</source>
-        <translation>工具栏</translation>
+        <translation>工具条</translation>
     </message>
     <message>
         <source>Status bar</source>
@@ -1650,10 +1686,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
     <message>
         <source>Auto-hide sidebars</source>
         <translation>侧边收纳条</translation>
-    </message>
-    <message>
-        <source>They stay as long as some buttons do not fit.</source>
-        <translation>有按钮放不下时仍然显示。</translation>
     </message>
     <message>
         <source>Hide the tab bar when a workbench window has one tab</source>
@@ -1672,10 +1704,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>默认开启；出现第二个标签时恢复标签栏。</translation>
     </message>
     <message>
-        <source>Hide toolbar options when locked with no overflow</source>
-        <translation>锁定工具栏且没有收起按钮时隐藏工具条选项</translation>
-    </message>
-    <message>
         <source>Default fullscreen scope for Zen mode</source>
         <translation>禅模式默认全屏范围</translation>
     </message>
@@ -1690,6 +1718,14 @@ The current window or content does not meet this command&apos;s conditions.</sou
     <message>
         <source>Place central tab bars above, below or beside the content. Left and right show the tabs as a vertical list.</source>
         <translation>中央标签栏放在内容上方、下方或旁边。放在左右时，标签竖着排成列表。</translation>
+    </message>
+    <message>
+        <source>Show the tab bar among the toolbars</source>
+        <translation>标签栏并进工具条</translation>
+    </message>
+    <message>
+        <source>The only tab bar of a window, above or below the content, takes the place of the title. In a window that is too narrow it stays with the content.</source>
+        <translation>窗口里唯一的、在内容上方或下方的标签栏代替标题，和工具条排在一行。窗口太窄时它留在内容旁边。</translation>
     </message>
     <message>
         <source>Vertical tab bar width</source>
@@ -2788,6 +2824,18 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>标签组收纳到下侧边栏</translation>
     </message>
     <message>
+        <source>Commands</source>
+        <translation>命令</translation>
+    </message>
+    <message>
+        <source>Split right</source>
+        <translation>向右分屏</translation>
+    </message>
+    <message>
+        <source>Split down</source>
+        <translation>向下分屏</translation>
+    </message>
+    <message>
         <source>Switch to next window in family</source>
         <translation>切换所属窗口族：下一个</translation>
     </message>
@@ -3344,10 +3392,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
     <message>
         <source>Resize text, icons and controls in all windows. Changes take effect immediately.</source>
         <translation>调整所有窗口中的文字、图标和控件大小，修改后立即生效。</translation>
-    </message>
-    <message>
-        <source>More menus</source>
-        <translation>更多菜单</translation>
     </message>
     <message>
         <source>OK</source>

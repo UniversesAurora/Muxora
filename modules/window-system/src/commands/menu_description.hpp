@@ -29,7 +29,9 @@ struct MenuRowActionDescription {
 };
 
 struct MenuItemDescription {
-    enum class Kind { Command, Submenu, Separator, TabColor, Window, Tab, TextEdit };
+    // Tiles are up to three commands, its children, beside each other; only in
+    // menus that come out of glass.
+    enum class Kind { Command, Submenu, Separator, TabColor, Window, Tab, TextEdit, Tiles };
     Kind kind = Kind::Command;
     QString id;
     QString commandId;
@@ -45,6 +47,7 @@ struct MenuItemDescription {
     QString sortTitle;
     QString tooltip;
     QString iconName;
+    QString label; // See Command::label.
     QColor marker;
     QVector<MenuRowActionDescription> rowActions;
     int order = 0;

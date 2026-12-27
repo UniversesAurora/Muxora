@@ -71,6 +71,10 @@ struct Command {
     std::function<bool(const CommandContext&)> visible = {};
     // Its shortcuts of one stroke work whatever program is in front.
     bool global = false;
+    // Of its button in a toolbar: a name in SymbolSet of GlassUi, and a word or
+    // two that fit below it, where the title is longer.
+    QString icon = {};
+    QString label = {};
 };
 
 // A host registers operations here. Menus, the palette and keyboard all invoke

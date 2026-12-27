@@ -1,55 +1,76 @@
 // SPDX-License-Identifier: MIT
-// Toolbar command routing, retained input objects, current-format restore,
-// hidden content and native caption hit testing after moving strips;
-// layout edits, saving them, the toolbar menus and handle drags.
-#include "quick/command_strip_item.hpp"
-#include "quick/command_strip_host_item.hpp"
-#include "chrome/strip_constraints.hpp"
-#include "chrome/strip_layout_state.hpp"
-#include "quick/button_item.hpp"
+// The strips around the content: their buttons and commands, their menus,
+// arranging them with the pointer and through commands, and what of that a
+// saved layout keeps. How a row is shared out is in toolbar-layout.
+#include "chrome/strip_layout.hpp"
 #include "quick/caption_buttons.hpp"
-#include "quick/window_chrome_item.hpp"
-#include "quick_menu_test_support.hpp"
-#include <window_system/quick_workspace.hpp>
-#include <window_system/window_manager.hpp>
-#include <window_system/ui_scale.hpp>
-#include <window_system/interface_appearance.hpp>
-#include <QContextMenuEvent>
-#include <QJsonArray>
-#include <QTest>
+#include "quick_pointer.hpp"
+#include "quick_toolbar_test_support.hpp"
 #include "support/test_main.hpp"
 
+#include <window_system/interface_appearance.hpp>
+
+#include <QRegularExpression>
+#include <QSignalSpy>
+
+#include <limits>
+#include <memory>
+
 using namespace window_system;
-using namespace quick_menu_test;
+using namespace quick_toolbar_test;
+using test::QuickPointer;
 
 namespace {
-QJsonObject withStrips(QJsonObject snapshot, WindowId window, const QJsonObject& layout)
-{
-    auto records = snapshot.value("windows").toArray();
-    for (qsizetype index = 0; index < records.size(); ++index) {
-        auto record = records.at(index).toObject();
-        if (record.value("id").toString() != window.toString(QUuid::WithoutBraces)) continue;
-        record.insert("strips", layout); records[index] = record;
+
+// A window with a tab and a strip "test.bar" of commands "test.0", "test.1", …
+struct Fixture {
+    WindowManager manager;
+    std::unique_ptr<QuickWorkspace> workspace = std::make_unique<QuickWorkspace>(manager);
+    WindowId id;
+    TabId tab;
+    QPointer<QQuickWindow> view;
+    QStringList commands;
+    QVector<CommandContext> runs;
+    bool enabled = true;
+
+    explicit Fixture(int count = 3, WindowKind kind = WindowKind::Workbench, const QStringList& hidden = {})
+    {
+        workspace->setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        for (int index = 0; index < count; ++index) {
+            Command command;
+            command.id = QStringLiteral("test.%1").arg(index);
+            command.title = command.id;
+            command.icon = QStringLiteral("settings");
+            command.enabled = [this](const CommandContext&) { return enabled; };
+            command.execute = [this](const CommandContext& context) { runs.append(context); return true; };
+            commands.append(command.id);
+            manager.commands().add(std::move(command));
+        }
+        manager.registerToolbar({QStringLiteral("test.bar"), QStringLiteral("Test"), commands, ToolbarArea::Top, 0, hidden});
+        id = manager.createWindow();
+        if (kind == WindowKind::Floating) id = manager.createWindow(kind, {}, id);
+        tab = manager.addTab(id, {QStringLiteral("Content")});
+        manager.addTab(id, {QStringLiteral("Second")}, manager.model().groupForTab(tab));
+        manager.activateTab(tab);
     }
-    snapshot.insert("windows", records); return snapshot;
-}
-QJsonObject withBottomToolbar(QJsonObject snapshot, WindowId window, const QString& hidden)
-{
-    QJsonObject settings;
-    for (const auto* id : {"menu", "title", "workspace", "test.bar"})
-        settings.insert(id, QJsonObject{{"width", -1}, {"visible", true}});
-    settings.insert("test.bar", QJsonObject{{"width", -1}, {"visible", true}, {"excluded", QJsonArray{hidden}}});
-    QJsonArray bottomRows; bottomRows.append(QJsonArray{"test.bar"});
-    return withStrips(std::move(snapshot), window, {{"locked", true}, {"strips", settings},
-        {"rows", QJsonArray{QJsonArray{"menu", "title"}, QJsonArray{"workspace"}}},
-        {"bottomRows", bottomRows}});
-}
-quick::CommandStripItem* stripItem(QQuickWindow* view, const QString& id)
-{
-    for (auto* item : view->contentItem()->findChildren<quick::CommandStripItem*>())
-        if (item->property("stripId").toString() == id) return item;
-    return nullptr;
-}
+    void show(QSize size = {1000, 600})
+    {
+        QTRY_VERIFY(workspace->window(id));
+        view = workspace->window(id);
+        view->resize(size);
+        view->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(view));
+        QTRY_COMPARE(qRound(toolbarsOf(view)->width()), size.width());
+        quick_settle::settle();
+    }
+    [[nodiscard]] StripItem* bar() const { return stripItem(view, QStringLiteral("test.bar")); }
+    [[nodiscard]] QQuickItem* button(int index) const { return toolButton(view, QStringLiteral("test.bar"), commands.at(index)); }
+    [[nodiscard]] ToolbarState state(const QString& strip = QStringLiteral("test.bar")) const { return manager.toolbarState(id, strip).value_or(ToolbarState{}); }
+    [[nodiscard]] QVector<QStringList> rows(ToolbarArea area) const { return toolbarsOf(view)->toolbarRows(area); }
+    [[nodiscard]] QJsonObject layout() const { return windowRecord(manager.saveLayout(), id).value("strips").toObject(); }
+    [[nodiscard]] QPoint global(QPoint point) const { return view->mapToGlobal(point); }
+};
+
 } // namespace
 
 class QuickToolbarTest final : public QObject {
@@ -57,133 +78,221 @@ class QuickToolbarTest final : public QObject {
 private slots:
     void init()
     {
-        QTest::failOnWarning(QRegularExpression(".*(Unable to assign|TypeError|ReferenceError|Binding loop).*"));
+        QTest::failOnWarning(QRegularExpression(QStringLiteral(".*(Unable to assign|TypeError|ReferenceError|Binding loop).*")));
     }
-    void commandToolbarsRetainContextStateAndLifetime_data()
+
+    // A button runs its command in its own window, only while that can run.
+    // The strip keeps its buttons as commands change and goes with its definition.
+    void buttonsRunTheirCommands()
     {
-        QTest::addColumn<int>("mode");
-        QTest::newRow("button") << 0;
-        QTest::newRow("overflow") << 1;
-        QTest::newRow("owner-closes") << 2;
-        QTest::newRow("keyboard") << 3;
+        Fixture f;
+        f.enabled = false;
+        const auto other = f.manager.createWindow();
+        f.manager.addTab(other, {QStringLiteral("Other")});
+        f.show();
+        const QPointer<QQuickItem> kept(f.button(0)), removed(f.button(2));
+        QVERIFY(kept && removed && !kept->isEnabled());
+        click(f.view, kept);
+        f.enabled = true;
+        QVERIFY(f.manager.commands().setShortcut("test.0", QKeySequence("Ctrl+Alt+T")));
+        QTRY_VERIFY(kept->isEnabled());
+        QVERIFY(f.runs.isEmpty());
+        click(f.view, kept);
+        QTRY_COMPARE(f.runs.size(), 1);
+        QCOMPARE(f.runs.first().window, f.id);
+        QCOMPARE(f.runs.first().tab, f.tab);
+        QVERIFY(f.manager.updateToolbar({"test.bar", "Test", {"test.0", "test.1"}}));
+        QTRY_VERIFY(!removed);
+        QVERIFY(kept);
+        const QPointer<StripItem> strip(f.bar());
+        QVERIFY(f.manager.removeToolbar("test.bar"));
+        QTRY_VERIFY(!strip && !kept);
     }
-    void commandToolbarsRetainContextStateAndLifetime()
+
+    void aCommandCanTakeTheWindowAway()
     {
-        QFETCH(int, mode);
-        WindowManager manager;
-        auto workspace = std::make_unique<QuickWorkspace>(manager);
-        workspace->setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        bool enabled = false;
-        CommandContext invoked;
-        QStringList commands;
-        const int count = mode == 1 ? 22 : 2;
-        for (int index = 0; index < count; ++index) {
-            Command command;
-            command.id = index == count - 1 ? QStringLiteral("test.toolbarTarget") : QStringLiteral("test.toolbar%1").arg(index);
-            command.title = command.id;
-            command.enabled = [&](const CommandContext&) { return enabled; };
-            command.execute = [&](const CommandContext& context) { invoked = context; if (mode == 2) workspace.reset(); return true; };
-            commands.append(command.id);
-            QVERIFY(manager.commands().add(std::move(command)));
-        }
-        QVERIFY(manager.registerToolbar({"test.bar", "Commands", commands}));
-        const auto first = manager.createWindow();
-        const auto tab = manager.addTab(first, {QStringLiteral("First")});
-        const auto second = manager.createWindow(); manager.addTab(second, {QStringLiteral("Second")});
-        QTRY_VERIFY(workspace->window(first));
-        const QPointer<QQuickWindow> view(workspace->window(first));
-        view->resize(mode == 1 ? 320 : 1000, 500);
-        view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
-        QPointer<quick::CommandStripItem> strip;
-        for (auto* item : view->contentItem()->findChildren<quick::CommandStripItem*>())
-            if (item->property("stripId").toString() == "test.bar") strip = item;
-        QVERIFY(strip);
-        QPointer<quick::ButtonItem> target, keep;
-        for (auto* item : strip->findChildren<quick::ButtonItem*>()) {
-            if (item->property("commandId").toString() == "test.toolbarTarget") target = item;
-            if (item->property("commandId").toString() == commands.first()) keep = item;
-        }
-        QVERIFY(target); QVERIFY(keep); QVERIFY(!target->isEnabled());
-        enabled = true;
-        QVERIFY(manager.commands().setShortcut("test.toolbarTarget", QKeySequence("Ctrl+Alt+T")));
-        QTRY_VERIFY(target->isEnabled());
-        if (mode == 3) {
-            // Restore an ordinary current-format layout, with a hidden button
-            // and the contributed strip moved from its default top row.
-            const auto snapshot = withBottomToolbar(manager.saveLayout(), first, commands.first());
-            const auto restored = manager.restoreLayout(snapshot);
-            QVERIFY2(restored, qPrintable(restored.error));
-            QTRY_VERIFY(!keep->isVisible());
-            QVERIFY(manager.setZenMode(first, true));
-            QTRY_VERIFY(!target->isVisible());
-            QVERIFY(manager.setZenMode(first, false));
-            QTRY_VERIFY(target->isVisible());
-        }
-        QPointer<QQuickWindow> menu;
-        if (mode == 1) {
-            auto* more = strip->findChild<quick::ButtonItem*>("StripOverflowButton"); QVERIFY(more);
-            QTest::mouseClick(view.data(), Qt::LeftButton, {}, more->mapToScene(more->boundingRect().center()).toPoint());
-            QTRY_VERIFY(popup(view)); menu = popup(view); QVERIFY(QTest::qWaitForWindowExposed(menu));
-            auto* action = namedItem(menu->contentItem(), QStringLiteral("test.toolbarTarget")); QVERIFY(action);
-            QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, action->mapToScene(action->boundingRect().center()).toPoint());
-        } else if (mode == 3) {
-            target->forceActiveFocus(Qt::TabFocusReason);
-            QTest::keyPress(view, Qt::Key_Space);
-            QVERIFY(invoked.window.isNull());
-            QTest::keyRelease(view, Qt::Key_Space);
-        } else {
-            QVERIFY(target->isVisible());
-            QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, target->mapToScene(target->boundingRect().center()).toPoint());
-        }
-        QTRY_COMPARE(invoked.window, first); QCOMPARE(invoked.tab, tab);
-        if (mode == 2) { QTRY_VERIFY(!view); return; }
-        QTRY_VERIFY(!menu);
-        QVERIFY(manager.updateToolbar({"test.bar", "Commands", {commands.first()}}));
-        QTRY_VERIFY(!target); QVERIFY(keep);
-        QVERIFY(manager.removeToolbar("test.bar"));
-        QTRY_VERIFY(!strip); QTRY_VERIFY(!keep);
-    }
-    void restoredChromeKeepsCaptionInputAndSkipsExcludedMenus()
-    {
-        WindowManager manager;
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        bool invoked = false;
+        Fixture f;
         Command command;
-        command.id = "test.help"; command.title = "Help action"; command.menuPath = {"help"};
-        command.execute = [&](const CommandContext&) { invoked = true; return true; };
-        QVERIFY(manager.commands().add(std::move(command)));
-        const auto window = manager.createWindow(); manager.addTab(window, {QStringLiteral("Content")});
-        QTRY_VERIFY(workspace.window(window));
-        const QPointer<QQuickWindow> view(workspace.window(window));
-        view->resize(1000, 650);
-        auto* chrome = view->contentItem()->findChild<quick::WindowChromeItem*>(); QVERIFY(chrome);
-        QJsonObject settings;
-        for (const auto* id : {"menu", "title", "workspace"})
-            settings.insert(id, QJsonObject{{"width", -1}, {"visible", true}});
-        settings.insert("title", QJsonObject{{"width", -1}, {"contentVisible", false}});
-        settings.insert("menu", QJsonObject{{"width", -1}, {"contentVisible", false}, {"excluded", QJsonArray{"tools"}}});
-        const QJsonArray rows{QJsonArray{"menu", "title"}, QJsonArray{"workspace"}};
-        const auto restored = manager.restoreLayout(withStrips(manager.saveLayout(), window,
-            {{"locked", true}, {"rows", rows}, {"strips", settings}}));
-        QVERIFY2(restored, qPrintable(restored.error));
-        QTRY_VERIFY(!chrome->isVisible());
-        view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
-        auto* tools = namedItem(view->contentItem(), QStringLiteral("tools")); QVERIFY(tools);
-        QVERIFY(!tools->isVisible()); QVERIFY(!tools->isEnabled());
-        QTest::keyClick(view, Qt::Key_W, Qt::AltModifier);
-        QTRY_VERIFY(popup(view));
-        QTest::keyClick(popup(view), Qt::Key_Right);
-        QTRY_VERIFY(popup(view) && namedItem(popup(view)->contentItem(), QStringLiteral("test.help")));
-        QTest::keyClick(popup(view), Qt::Key_Home); QTest::keyClick(popup(view), Qt::Key_Return);
-        QTRY_VERIFY(invoked); QTRY_VERIFY(!popup(view));
-        auto* maximize = view->contentItem()->findChild<quick::CaptionButtons*>()->maximizeButton();
-        const auto point = maximize->mapToScene(maximize->boundingRect().center());
-        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, point.toPoint());
-        QTRY_VERIFY(view->windowStates() & Qt::WindowMaximized);
-        QVERIFY(manager.requestCloseWindow(window));
-        QTRY_VERIFY(!view);
+        command.id = QStringLiteral("test.leave"); command.title = command.id;
+        command.execute = [&](const CommandContext&) { f.workspace.reset(); return true; };
+        QVERIFY(f.manager.commands().add(std::move(command)));
+        QVERIFY(f.manager.updateToolbar({"test.bar", "Test", {"test.leave"}}));
+        f.show();
+        click(f.view, toolButton(f.view, "test.bar", "test.leave"));
+        QTRY_VERIFY(!f.view);
     }
+
+    // As the window gets narrower, strips show fewer buttons, never a part of
+    // one, and the menu becomes one button; they come back with the room.
+    // The window does not get narrower than what it needs then.
+    void aNarrowWindowHidesButtons()
+    {
+        Fixture f(8);
+        f.show({1200, 600});
+        auto* menu = f.view->findChild<quick::MainMenu*>();
+        QVERIFY(menu && !menu->folded());
+        const auto shown = [&] {
+            int count = 0;
+            for (int index = 0; index < f.commands.size(); ++index) count += f.button(index) && f.button(index)->isVisible() ? 1 : 0;
+            return count;
+        };
+        QTRY_COMPARE(shown(), 8);
+        f.view->resize(f.view->minimumWidth(), 600);
+        QTRY_VERIFY(menu->folded());
+        QTRY_COMPARE(shown(), 1);
+        QVERIFY(comesToRest(f.bar()));
+        const auto* last = f.button(0);
+        QVERIFY(last->x() + last->width() <= f.bar()->width() + 0.5);
+        for (const auto* strip : f.view->contentItem()->findChildren<StripItem*>())
+            if (strip->shown()) QVERIFY(strip->place().left() >= 0 && strip->place().right() <= f.view->width());
+        f.view->resize(1200, 600);
+        QTRY_VERIFY(!menu->folded());
+        QTRY_COMPARE(shown(), 8);
+    }
+
+    // The menu of a strip has all its buttons as tiles, those that are hidden
+    // too, and runs them; and it changes what the strip shows.
+    void theMenuOfAStripHasItsButtons()
+    {
+        Fixture f(3, WindowKind::Workbench, {QStringLiteral("test.2")});
+        f.show();
+        QVERIFY(!f.button(2));
+        QCOMPARE(f.state().hiddenItems, QStringList{"test.2"});
+        const auto open = [&] { askForMenu(f.view, middleOf(f.bar())); };
+        open();
+        QTRY_VERIFY(dropRow(f.view, "StripTiles/0"));
+        QVERIFY(comesToRest(dropRow(f.view, "StripTiles/0")));
+        // Hidden ones come first.
+        const auto* tiles = dropRow(f.view, "StripTiles/0");
+        QTest::mouseClick(f.view, Qt::LeftButton, Qt::NoModifier, tiles->mapToScene(QPointF(tiles->width() / 6, tiles->height() / 2)).toPoint());
+        QTRY_COMPARE(f.runs.size(), 1);
+        QTRY_VERIFY(!dropRow(f.view, "StripTiles/0"));
+        open();
+        choose(f.view, "StripCustomizeMenu");
+        choose(f.view, "test.2");
+        QTRY_VERIFY(f.button(2));
+        QVERIFY(f.state().hiddenItems.isEmpty());
+        QTRY_VERIFY(!dropRow(f.view, "StripCustomizeMenu"));
+        open();
+        choose(f.view, "StripHideAction");
+        QTRY_VERIFY(!f.state().visible);
+        QTRY_VERIFY(!f.bar()->isVisible());
+    }
+
+    // Beside the strips there is an ordinary menu, which brings them back.
+    void theGroundHasAMenu()
+    {
+        Fixture f;
+        f.show();
+        QVERIFY(f.manager.setToolbarVisible(f.id, "test.bar", false));
+        // In the gap over the first row.
+        askForMenu(f.view, {f.view->width() / 2, 3});
+        QTRY_VERIFY(popup(f.view));
+        auto* menu = popup(f.view);
+        QVERIFY(QTest::qWaitForWindowExposed(menu));
+        QQuickItem* row = nullptr;
+        QTRY_VERIFY((row = namedItem(menu->contentItem(), "StripVisibility/test.bar")));
+        QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, middleOf(row));
+        QTRY_VERIFY(f.state().visible);
+        QTRY_VERIFY(f.bar()->isVisible());
+    }
+
+    // Blank room is a strip like the others: it can be added after one, fixed
+    // to a width, let grow again and taken away.
+    void blanksCanBeAddedAndTakenAway()
+    {
+        Fixture f;
+        f.show();
+        const auto before = f.rows(ToolbarArea::Top);
+        askForMenu(f.view, middleOf(f.bar()));
+        choose(f.view, "StripAddBlankAction");
+        QTRY_VERIFY(f.rows(ToolbarArea::Top) != before);
+        const auto blank = f.rows(ToolbarArea::Top).first().value(f.state().index + 1);
+        QVERIFY(stripItem(f.view, blank));
+        QCOMPARE(stripItem(f.view, blank)->kind(), StripItem::Blank);
+        QVERIFY(f.state(blank).width > 0);
+        QVERIFY(f.manager.resetToolbarWidth(f.id, blank));
+        QCOMPARE(f.state(blank).width, -1);
+        QVERIFY(f.manager.setToolbarWidth(f.id, blank, 60));
+        QTRY_COMPARE(qRound(stripItem(f.view, blank)->width()), uiPixels(60));
+        QTRY_VERIFY(!dropRow(f.view, "StripAddBlankAction"));
+        askForMenu(f.view, middleOf(stripItem(f.view, blank)));
+        choose(f.view, "StripRemoveBlankAction");
+        QTRY_COMPARE(f.rows(ToolbarArea::Top), before);
+        QVERIFY(!f.layout().value("strips").toObject().contains(blank));
+    }
+
+    void stripsCanBeDragged_data()
+    {
+        QTest::addColumn<QString>("to");
+        for (const auto* to : {"first", "bottom", "escape"}) QTest::newRow(to) << QString::fromLatin1(to);
+    }
+    // Its place in the row shows while it is dragged. Over the content, near
+    // a row, it gets one of its own. Esc puts it back, and what does not end
+    // well is not saved.
+    void stripsCanBeDragged()
+    {
+        QFETCH(QString, to);
+        Fixture f;
+        f.show();
+        const QPointer<StripItem> strip(f.bar());
+        const auto profiles = f.manager.saveLayout().value("toolbarProfiles");
+        const auto before = f.rows(ToolbarArea::Top);
+        QVERIFY(comesToRest(strip));
+        QuickPointer pointer(f.view);
+        // On a button, as there is little else to take it by.
+        pointer.press(f.global(middleOf(f.button(0))));
+        const int row = middleOf(strip).y();
+        const QPoint start(4, row), bottom(f.view->width() / 2, f.view->height() - 40);
+        pointer.move(f.global(to == "bottom" ? bottom : start));
+        QTRY_VERIFY(strip->held());
+        QCOMPARE(f.manager.saveLayout().value("toolbarProfiles"), profiles);
+        if (to == "bottom") QCOMPARE(f.rows(ToolbarArea::Bottom), QVector<QStringList>{{"test.bar"}});
+        else QCOMPARE(f.rows(ToolbarArea::Top).first().first(), QStringLiteral("test.bar"));
+        if (to == "escape") {
+            pointer.escape();
+            QCOMPARE(f.rows(ToolbarArea::Top), before);
+            QCOMPARE(f.manager.saveLayout().value("toolbarProfiles"), profiles);
+        } else {
+            pointer.release(f.global(to == "bottom" ? bottom : start));
+            QCOMPARE(f.state().area, to == "bottom" ? ToolbarArea::Bottom : ToolbarArea::Top);
+            QVERIFY(f.manager.saveLayout().value("toolbarProfiles") != profiles);
+        }
+        QTRY_VERIFY(!strip->held());
+        QCOMPARE(f.bar(), strip.data());
+        QVERIFY(f.runs.isEmpty()); // The press did not run the button.
+        QVERIFY(comesToRest(strip));
+        QCOMPARE(strip->mapRectToItem(toolbarsOf(f.view), strip->boundingRect()).toRect(), strip->place().toRect());
+    }
+
+    // Pulled at an end, it is as wide as some of its buttons are; a double
+    // click there gives it its own width again. Not while strips are locked.
+    void anEndPullsTheWidth()
+    {
+        Fixture f(6);
+        f.show();
+        const auto* strip = f.bar();
+        QVERIFY(comesToRest(f.bar()));
+        const int natural = qRound(strip->width());
+        const auto* end = namedItem(f.bar(), "StripLeftEnd");
+        QVERIFY(end && end->isVisible());
+        QuickPointer pointer(f.view);
+        const auto from = f.global(middleOf(end));
+        pointer.press(from);
+        pointer.move(from + QPoint(natural / 2, 0));
+        pointer.release(from + QPoint(natural / 2, 0));
+        QTRY_VERIFY(strip->place().width() < natural);
+        QVERIFY(strip->size().steps.contains(strip->place().width()));
+        QVERIFY(f.state().width > 0);
+        QVERIFY(comesToRest(f.bar()));
+        QTest::mouseDClick(f.view, Qt::LeftButton, Qt::NoModifier, middleOf(end));
+        QTRY_COMPARE(f.state().width, -1);
+        QTRY_COMPARE(qRound(strip->width()), natural);
+        QVERIFY(f.runs.isEmpty());
+        QVERIFY(f.manager.setToolbarsLocked(f.id, true));
+        QTRY_VERIFY(!end->isVisible());
+    }
+
     // Edits made through the manager, as a script or a command makes them:
     // the window shows them, saving keeps them and restoring brings them back.
     void editsShowInTheWindowAndSurviveSaving()
@@ -193,16 +302,17 @@ private slots:
             WindowManager manager;
             QuickWorkspace workspace(manager);
             workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-            for (const auto* id : {"test.a", "test.b"}) {
+            QStringList commands;
+            for (int index = 0; index < 4; ++index) {
                 Command command;
-                command.id = id; command.title = id;
+                command.id = command.title = QStringLiteral("test.%1").arg(index);
+                command.icon = QStringLiteral("settings");
                 command.execute = [](const CommandContext&) { return true; };
+                commands.append(command.id);
                 QVERIFY(manager.commands().add(std::move(command)));
             }
-            // A strip for each edit. The elastic one ends its row, and the
-            // one beside the moved strip takes the width that strip leaves.
-            const QStringList strips{"test.hidden", "test.button", "test.wide", "test.bottom", "test.elastic"};
-            for (const auto& id : strips) QVERIFY(manager.registerToolbar({id, id, {"test.a", "test.b"}}));
+            const QStringList strips{"test.hidden", "test.button", "test.narrow", "test.bottom"};
+            for (const auto& id : strips) QVERIFY(manager.registerToolbar({id, id, commands}));
             WindowId window;
             if (restoring) {
                 const auto restored = manager.restoreLayout(saved);
@@ -214,154 +324,43 @@ private slots:
             }
             QTRY_VERIFY(workspace.window(window));
             auto* view = workspace.window(window);
-            view->resize(1200, 600);
+            view->resize(1300, 600);
             QVERIFY(QTest::qWaitForWindowExposed(view));
             for (const auto& id : strips) QTRY_VERIFY(stripItem(view, id));
             if (!restoring) {
-                QVERIFY(manager.toolbarsLocked(window));
+                QVERIFY(!manager.toolbarsLocked(window));
                 QVERIFY(manager.moveToolbar(window, "test.bottom", ToolbarArea::Bottom, 0, -1));
-                QVERIFY(manager.setToolbarWidth(window, "test.wide", 240));
+                QVERIFY(manager.setToolbarWidth(window, "test.narrow", 64));
                 QVERIFY(manager.setToolbarVisible(window, "test.hidden", false));
-                QVERIFY(manager.setToolbarItemVisible(window, "test.button", "test.b", false));
-                QVERIFY(manager.setToolbarElastic(window, "test.elastic", true));
+                QVERIFY(manager.setToolbarItemVisible(window, "test.button", "test.1", false));
                 QVERIFY(manager.execute("window.toggleStripsLock", {}, window));
                 saved = manager.saveLayout();
             }
-            QVERIFY(!manager.toolbarsLocked(window));
+            QVERIFY(manager.toolbarsLocked(window));
             for (const auto& id : strips) {
                 const auto state = manager.toolbarState(window, id);
                 QVERIFY(state);
                 QCOMPARE(state->visible, id != "test.hidden");
-                QCOMPARE(state->width, id == "test.wide" ? 240 : -1);
-                QCOMPARE(state->elastic, id == "test.elastic");
-                QCOMPARE(state->hiddenItems, id == "test.button" ? QStringList{"test.b"} : QStringList{});
+                QCOMPARE(state->width, id == "test.narrow" ? 64 : -1);
+                QCOMPARE(state->hiddenItems, id == "test.button" ? QStringList{"test.1"} : QStringList{});
                 QCOMPARE(state->area, id == "test.bottom" ? ToolbarArea::Bottom : ToolbarArea::Top);
-                QVERIFY(!state->locked);
                 QTRY_COMPARE(stripItem(view, id)->isVisible(), id != "test.hidden");
             }
-            // What the window shows.
-            const auto* host = view->contentItem()->findChild<quick::CommandStripHostItem*>();
-            QVERIFY(host);
-            QTRY_COMPARE(qRound(stripItem(view, "test.wide")->width()), uiPixels(240));
-            const auto* elastic = stripItem(view, "test.elastic");
-            QTRY_COMPARE(qRound(elastic->x() + elastic->width()), qRound(host->width()));
-            QTRY_COMPARE(stripItem(view, "test.bottom")->parentItem(), host->bottomArea());
-            quick::ButtonItem* hidden = nullptr;
-            for (auto* button : stripItem(view, "test.button")->findChildren<quick::ButtonItem*>())
-                if (button->property("commandId").toString() == "test.b") hidden = button;
-            QVERIFY(hidden);
-            QTRY_VERIFY(!hidden->isVisible());
+            QTRY_COMPARE(qRound(stripItem(view, "test.narrow")->width()), uiPixels(64));
+            QTRY_VERIFY(stripItem(view, "test.bottom")->y() > view->height() / 2);
+            QTRY_VERIFY(!toolButton(view, "test.button", "test.1"));
+            QVERIFY(toolButton(view, "test.button", "test.2"));
         }
     }
 
-    // The toolbar area's menu and a strip's options menu:
-    // each choice changes the layout through the toolbar commands.
-    void toolbarMenusChangeTheLayout()
-    {
-        WindowManager manager;
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto window = manager.createWindow();
-        manager.addTab(window, {QStringLiteral("Content")});
-        QTRY_VERIFY(workspace.window(window));
-        const QPointer<QQuickWindow> view(workspace.window(window));
-        view->resize(1000, 600);
-        view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
-        QPointer<quick::CommandStripItem> strip;
-        QTRY_VERIFY((strip = stripItem(view, "workspace")));
-        const auto choose = [&](QQuickWindow* menu, const QString& id) {
-            QVERIFY(QTest::qWaitForWindowExposed(menu));
-            QQuickItem* row = nullptr;
-            QTRY_VERIFY((row = namedItem(menu->contentItem(), id)));
-            QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, row->mapToScene(row->boundingRect().center()).toPoint());
-        };
-        const auto openAreaMenu = [&] {
-            // Past the end of the workspace strip: the toolbar area itself.
-            const auto point = strip->mapToScene(QPointF(strip->width() + 8, strip->height() / 2)).toPoint();
-            QContextMenuEvent event(QContextMenuEvent::Mouse, point, view->mapToGlobal(point));
-            QCoreApplication::sendEvent(view, &event);
-        };
-        // Unlocking from the area menu shows each strip's options button.
-        openAreaMenu();
-        QTRY_VERIFY(popup(view));
-        choose(popup(view), QStringLiteral("LockStripsAction"));
-        QTRY_VERIFY(!manager.toolbarsLocked(window));
-        QTRY_VERIFY(!popup(view));
-        auto* more = strip->findChild<quick::ButtonItem*>("StripOverflowButton");
-        QVERIFY(more);
-        // The unlocked strip gains its handle; click once its tail settles.
-        QTRY_VERIFY(more->isVisible() && qRound(more->x() + more->width()) == qRound(strip->width()));
-        QTest::mouseClick(view.data(), Qt::LeftButton, {}, more->mapToScene(more->boundingRect().center()).toPoint());
-        QTRY_VERIFY(popup(view));
-        auto* options = popup(view);
-        QVERIFY(QTest::qWaitForWindowExposed(options));
-        QVERIFY(namedItem(options->contentItem(), QStringLiteral("StripResetWidthAction")));
-        choose(options, QStringLiteral("StripCustomizeMenu"));
-        QTRY_VERIFY(popup(options));
-        choose(popup(options), QStringLiteral("window.settings"));
-        QTRY_COMPARE(manager.toolbarState(window, "workspace")->hiddenItems, QStringList{"window.settings"});
-        QTRY_VERIFY(!popup(view));
-        openAreaMenu();
-        QTRY_VERIFY(popup(view));
-        choose(popup(view), QStringLiteral("StripVisibility/workspace"));
-        QTRY_VERIFY(!manager.toolbarState(window, "workspace")->visible);
-        QTRY_VERIFY(!strip->isVisible());
-    }
-    // Dragging an unlocked strip's handle to the band past the last bottom
-    // row makes a new row, which is saved with the layout.
-    void handleDragsMoveStrips()
-    {
-        WindowManager manager;
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        QVERIFY(manager.registerToolbar({"test.bar", "Commands", {"window.settings"}}));
-        const auto window = manager.createWindow();
-        manager.addTab(window, {QStringLiteral("Content")});
-        QTRY_VERIFY(workspace.window(window));
-        const QPointer<QQuickWindow> view(workspace.window(window));
-        view->resize(1000, 600);
-        view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
-        QVERIFY(manager.setToolbarsLocked(window, false));
-        QPointer<quick::CommandStripItem> strip;
-        QTRY_VERIFY((strip = stripItem(view, "test.bar")));
-        QTRY_COMPARE(manager.toolbarState(window, "test.bar")->index, 1);
-        const auto* host = view->contentItem()->findChild<quick::CommandStripHostItem*>();
-        QVERIFY(host);
-        // Positions are taken once the layout follows the window's size.
-        QTRY_COMPARE(qRound(host->width()), view->width());
-        const auto handle = strip->mapToScene(QPointF(uiPixels(stripHandleWidth) / 2.0, strip->height() / 2)).toPoint();
-        const QPoint target = host->bottomArea()->mapToScene(QPointF(200, -uiPixels(compactRowHeight) / 2.0)).toPoint();
-        const auto savedStrips = [&] {
-            return manager.saveLayout().value("windows").toArray().first().toObject().value("strips").toObject();
-        };
-        const auto before = savedStrips();
-        QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, handle);
-        QTest::mouseMove(view, handle + QPoint(12, 0));
-        QTest::mouseMove(view, (handle + target) / 2);
-        QTest::mouseMove(view, target);
-        QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, target);
-        const auto state = manager.toolbarState(window, "test.bar");
-        QVERIFY(state);
-        QCOMPARE(state->area, ToolbarArea::Bottom);
-        QTRY_COMPARE(strip->parentItem(), host->bottomArea());
-        QVERIFY(savedStrips() != before);
-    }
-    // A toolbar saved at its narrowest width restores at another zoom with
-    // that width and still locked: widths are kept in unscaled units.
+    // Widths are kept as they are without the scale of the interface.
     void savedWidthsRestoreAtAnotherZoom()
     {
         InterfaceAppearanceController controller;
         QJsonObject saved;
-        int width = 0;
         for (const bool restoring : {false, true}) {
             WindowManager manager;
             QuickWorkspace workspace(manager);
-            workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-            Command command;
-            command.id = "test.a"; command.title = "test.a";
-            command.execute = [](const CommandContext&) { return true; };
-            QVERIFY(manager.commands().add(std::move(command)));
-            QVERIFY(manager.registerToolbar({"test.bar", "Commands", {"test.a"}}));
             WindowId window;
             if (restoring) {
                 auto value = controller.appearance(); value.zoomLevel = 4;
@@ -369,28 +368,106 @@ private slots:
                 const auto restored = manager.restoreLayout(saved);
                 QVERIFY2(restored, qPrintable(restored.error));
                 window = manager.model().windowOrder().constFirst();
-            } else {
-                window = manager.createWindow();
-                manager.addTab(window, {QStringLiteral("Content")});
-            }
+            } else window = manager.createWindow();
             QTRY_VERIFY(workspace.window(window));
             auto* view = workspace.window(window);
             view->resize(1400, 600);
             QVERIFY(QTest::qWaitForWindowExposed(view));
-            QPointer<quick::CommandStripItem> strip;
-            QTRY_VERIFY((strip = stripItem(view, "test.bar")));
             if (!restoring) {
-                width = minimumStripSavedWidth(true, true);
-                QVERIFY(manager.setToolbarWidth(window, "test.bar", width));
+                QVERIFY(manager.setToolbarWidth(window, "title", 150));
                 saved = manager.saveLayout();
             }
-            QVERIFY(manager.toolbarsLocked(window));
-            const auto state = manager.toolbarState(window, "test.bar"); QVERIFY(state);
-            QCOMPARE(state->width, width);
-            QVERIFY(state->locked);
-            QTRY_COMPARE(qRound(strip->width()), uiPixels(width));
+            QCOMPARE(manager.toolbarState(window, "title")->width, 150);
+            QTRY_COMPARE(qRound(stripItem(view, "title")->width()), uiPixels(150));
         }
     }
+
+    // A strip that moves is the same one, with its settings; a row without
+    // strips takes no room.
+    void movesKeepTheStrip()
+    {
+        Fixture f;
+        f.show();
+        const QPointer<StripItem> strip(f.bar());
+        const auto* host = toolbarsOf(f.view);
+        QVERIFY(f.manager.setToolbarItemVisible(f.id, "test.bar", "test.1", false));
+        const auto settings = f.layout().value("strips").toObject().value("test.bar");
+        QCOMPARE(host->bottomInset(), 0);
+        QSignalSpy changes(&f.manager, &WindowManager::layoutChanged);
+        QVERIFY(f.manager.moveToolbar(f.id, "test.bar", ToolbarArea::Bottom, 0));
+        QCOMPARE(changes.count(), 1);
+        QVERIFY(host->bottomInset() > 0);
+        const int own = int(f.rows(ToolbarArea::Top).size());
+        QVERIFY(f.manager.moveToolbar(f.id, "test.bar", ToolbarArea::Top, own));
+        QCOMPARE(f.rows(ToolbarArea::Top).value(own), QStringList{"test.bar"});
+        QCOMPARE(host->bottomInset(), 0);
+        QCOMPARE(host->topInset(), uiPixels(2 * (stripGap + stripLineHeight)));
+        QVERIFY(f.manager.setToolbarVisible(f.id, "test.bar", false));
+        QCOMPARE(host->topInset(), uiPixels(stripGap + stripLineHeight));
+        QVERIFY(f.manager.setToolbarVisible(f.id, "test.bar", true));
+        QVERIFY(f.manager.moveToolbar(f.id, "test.bar", ToolbarArea::Top, 0, 0));
+        QCOMPARE(f.rows(ToolbarArea::Top).first().first(), QStringLiteral("test.bar"));
+        QCOMPARE(f.bar(), strip.data());
+        QCOMPARE(f.layout().value("strips").toObject().value("test.bar"), settings);
+    }
+
+    void movesToNoPlaceAreRefused()
+    {
+        Fixture f;
+        f.show();
+        const auto saved = f.manager.saveLayout();
+        QSignalSpy changes(&f.manager, &WindowManager::layoutChanged);
+        const auto refused = [&](WindowId window, const QString& strip, ToolbarArea area, int row, int index) {
+            QVERIFY(!f.manager.moveToolbar(window, strip, area, row, index));
+            QCOMPARE(f.manager.saveLayout(), saved);
+            QCOMPARE(changes.count(), 0);
+        };
+        refused({}, "test.bar", ToolbarArea::Top, 0, -1);
+        refused(f.id, "missing", ToolbarArea::Top, 0, -1);
+        refused(f.id, "test.bar", ToolbarArea(123), 0, -1);
+        refused(f.id, "test.bar", ToolbarArea::Top, -1, -1);
+        refused(f.id, "test.bar", ToolbarArea::Top, 0, -2);
+        refused(f.id, "test.bar", ToolbarArea::Top, std::numeric_limits<int>::max(), -1);
+        refused(f.id, "test.bar", ToolbarArea::Bottom, 1, -1);
+        refused(f.id, "test.bar", ToolbarArea::Top, 0, std::numeric_limits<int>::max());
+        refused(f.id, "test.bar", ToolbarArea::Bottom, 0, 1);
+    }
+
+    void aWidthCanBeResetFromAList_data()
+    {
+        QTest::addColumn<QString>("how");
+        for (const auto* how : {"choose", "cancel", "close"}) QTest::newRow(how) << QString::fromLatin1(how);
+    }
+    // Without a strip the command offers all of them.
+    void aWidthCanBeResetFromAList()
+    {
+        QFETCH(QString, how);
+        Fixture f;
+        const auto other = f.manager.createWindow();
+        f.manager.addTab(other, {QStringLiteral("Other")});
+        f.show();
+        QVERIFY(f.manager.setToolbarWidth(f.id, "test.bar", 40));
+        const auto before = f.manager.saveLayout();
+        QSignalSpy failures(&f.manager, &WindowManager::commandFailed);
+        QVERIFY(f.manager.execute("window.toolbar.resetSize", {}, f.id));
+        QTRY_VERIFY(popup(f.view));
+        const QPointer<QQuickWindow> picker(popup(f.view));
+        QVERIFY(QTest::qWaitForWindowExposed(picker));
+        QQuickItem* row = nullptr;
+        QTRY_VERIFY((row = namedItem(picker->contentItem(), "Test")));
+        if (how == "close") {
+            QVERIFY(f.manager.requestCloseWindow(f.id));
+            QTRY_VERIFY(!picker || !picker->isVisible());
+            QCOMPARE(failures.count(), 0);
+            return;
+        }
+        if (how == "cancel") QTest::keyClick(picker, Qt::Key_Escape);
+        else QTest::mouseClick(picker, Qt::LeftButton, Qt::NoModifier, middleOf(row));
+        QTRY_VERIFY(!popup(f.view));
+        if (how == "cancel") QCOMPARE(f.manager.saveLayout(), before);
+        else QTRY_COMPARE(f.state().width, -1);
+    }
+
 };
 
 WINDOW_SYSTEM_TEST_MAIN(QuickToolbarTest, "quick-toolbar", Gui)

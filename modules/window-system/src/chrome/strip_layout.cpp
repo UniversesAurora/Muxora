@@ -1,145 +1,137 @@
 // SPDX-License-Identifier: MIT
 #include "strip_layout.hpp"
+
 #include <algorithm>
-#include <limits>
+#include <cstdlib>
 
 namespace window_system {
+namespace {
 
-QVector<int> stripRowWidths(std::span<const StripWidthInput> strips, int available)
+struct Strip {
+    const StripSize& size;
+    int width = 0;
+    bool grows = false;
+};
+
+int leastWidth(const StripSize& size) { return size.steps.isEmpty() ? size.minimum : size.steps.first(); }
+
+// Blanks are the gaps themselves. One at the end that only takes what is left
+// gets nothing before all others do, and then needs none before it.
+int gaps(std::span<const StripWish> strips, int gap)
 {
-    const int count = int(strips.size());
-    QVector<int> sizes;
-    qint64 total = 0;
-    int elastic = -1;
-    int priority = -1;
-    for (int index = 0; index < count; ++index) {
-        const auto& strip = strips[index];
-        const int value = strip.elastic ? strip.minimumWidth : std::max(strip.minimumWidth, strip.preferredWidth);
-        sizes.append(value); total += value;
-        if (strip.elastic) elastic = index;
-        if (strip.naturalWidthPriority) priority = index;
-    }
-    if (total <= available) {
-        if (elastic >= 0) sizes[elastic] += int(qint64(available) - total);
-        return sizes;
-    }
-    QVector<int> compressionOrder;
-    const auto appendRange = [&compressionOrder](int begin, int end, int step) {
-        for (int index = begin; index != end; index += step) compressionOrder.append(index);
-    };
-    const int leftEnd = elastic < 0 ? int(strips.size()) : elastic;
-    if (priority >= 0 && (elastic < 0 || priority < elastic)) {
-        // Keep the reset strip's head, giving way toward the trailing edge.
-        appendRange(leftEnd - 1, priority, -1);
-        compressionOrder.append(priority);
-        appendRange(priority - 1, -1, -1);
-        // Do not make room across an exhausted elastic strip: doing so would
-        // restore a compressed prefix and move the head we promised to keep.
-        if (elastic >= 0) appendRange(elastic + 1, int(strips.size()), 1);
-    } else if (priority > elastic && elastic >= 0) {
-        // Keep its tail and the following right-anchored strips unchanged.
-        appendRange(elastic + 1, priority, 1);
-        appendRange(leftEnd - 1, -1, -1);
-        compressionOrder.append(priority);
-        appendRange(priority + 1, int(strips.size()), 1);
-    } else {
-        appendRange(leftEnd - 1, -1, -1);
-        if (elastic >= 0) appendRange(elastic + 1, int(strips.size()), 1);
-    }
-    for (const int index : compressionOrder) {
-        if (total <= available) break;
-        const int minimum = strips[index].minimumWidth;
-        const int reduction = int(std::min<qint64>(total - available, sizes[index] - minimum));
-        sizes[index] -= reduction; total -= reduction;
-    }
-    if (elastic >= 0) sizes[elastic] += int(std::max<qint64>(0, qint64(available) - total));
-    return sizes;
+    const auto count = std::ranges::count_if(strips, [](const auto& strip) { return !strip.size.blank; });
+    const bool atEnd = !strips.empty() && strips.back().size.blank && strips.back().width > 0;
+    return std::max(0, int(count) - (atEnd ? 0 : 1)) * gap;
 }
 
-StripRowLayout layoutStripRow(std::span<const StripWidthInput> strips, int width, int margin, int spacing)
+int widthOf(const StripWish& strip)
 {
-    const int count = int(strips.size());
-    const int available = std::max(0, width - 2 * margin - std::max(0, count - 1) * spacing);
-    StripRowLayout result;
-    result.widths = stripRowWidths(strips, available);
-    result.positions.resize(count);
-    int elastic = -1;
-    int x = margin;
-    for (int index = 0; index < count; ++index) {
-        if (elastic < 0 && strips[index].elastic) elastic = index;
-        result.positions[index] = x;
-        x += result.widths[index] + spacing;
-    }
-    int right = width - margin;
-    for (int index = count - 1; elastic >= 0 && index > elastic; --index) {
-        result.positions[index] = right - result.widths[index];
-        right = result.positions[index] - spacing;
-    }
-    return result;
+    const auto& size = strip.size;
+    if (strip.width < 0) return size.blank ? 0 : size.natural;
+    if (size.steps.isEmpty()) return std::max(size.minimum, strip.width);
+    return *std::ranges::min_element(size.steps, {}, [&](int step) { return std::abs(step - strip.width); });
 }
 
-StripAreasLayout layoutStripAreas(std::span<const StripAreaRowInput> rows)
+// Returns what is left of the room, as whole buttons may take more of it away
+// than needed.
+int shrink(QVector<Strip>& row, int over)
 {
-    StripAreasLayout result;
-    for (const auto& row : rows) if (row.occupied) result.heights[int(row.area)] += row.height;
-    result.next[int(ToolbarArea::Bottom)] = result.heights[int(ToolbarArea::Bottom)];
-    return result;
-}
-
-int StripAreasLayout::takeRow(ToolbarArea area, int height)
-{
-    if (area == ToolbarArea::Bottom) next[int(area)] -= height;
-    const int position = next[int(area)];
-    if (area == ToolbarArea::Top) next[int(area)] += height;
-    return position;
-}
-
-std::optional<StripVacancyAdjustment> stripVacancyAdjustment(
-    std::span<const StripSlotInput> strips, int removed, int spacing)
-{
-    Q_ASSERT(removed >= 0 && removed < int(strips.size()));
-    if (!strips[removed].visible) return std::nullopt;
-    int previous = -1, next = -1;
-    bool rightOfElastic = false;
-    for (int before = 0; before < removed; ++before) if (strips[before].visible) {
-        previous = before;
-        rightOfElastic |= strips[before].elastic;
+    for (auto& strip : row) {
+        if (!strip.size.steps.isEmpty()) continue;
+        const int less = std::min(over, strip.width - strip.size.minimum);
+        strip.width -= less;
+        over -= less;
     }
-    for (int after = removed + 1; after < int(strips.size()); ++after)
-        if (strips[after].visible) { next = after; break; }
-    const int filler = rightOfElastic ? next : previous;
-    const int across = rightOfElastic ? previous : next;
-    if (filler < 0 || strips[filler].elastic) return std::nullopt;
-    StripVacancyAdjustment result{filler, -1};
-    if (across >= 0 && !strips[across].elastic)
-        result.requestedWidth = int(std::min<qint64>(std::numeric_limits<int>::max(),
-            qint64(strips[filler].width) + strips[removed].width + spacing));
-    return result;
+    QVector<Strip*> stepped;
+    for (auto& strip : row)
+        if (!strip.size.steps.isEmpty()) stepped.append(&strip);
+    std::ranges::stable_sort(stepped, {}, [](const Strip* strip) { return strip->size.keep; });
+    for (auto* strip : stepped) {
+        const auto& steps = strip->size.steps;
+        for (auto step = std::ranges::lower_bound(steps, strip->width); over > 0 && step != steps.begin();) {
+            --step;
+            over -= strip->width - *step;
+            strip->width = *step;
+        }
+    }
+    return std::max(0, -over);
 }
 
-int stripElasticOwner(std::span<const StripPolicyInput> strips, int preferred)
+// Gives what is left to these in equal parts, to each as much as it can take,
+// and returns the rest.
+int share(const QVector<Strip*>& strips, int left)
 {
-    int winner = -1;
-    int required = -1;
-    for (int index = 0; index < int(strips.size()); ++index) {
-        const auto& strip = strips[index];
-        if (strip.elasticAllowed && strip.elastic) winner = index;
-        if (required < 0 && strip.elasticRequired) required = index;
+    auto open = strips;
+    while (left > 0 && !open.isEmpty()) {
+        const int part = std::max(1, left / int(open.size()));
+        for (auto* strip : std::as_const(open)) {
+            const int most = strip->size.stretch == StripSize::Stretch::First ? strip->size.maximum - strip->width : left;
+            const int more = std::clamp(std::min(part, left), 0, std::max(0, most));
+            strip->width += more;
+            left -= more;
+        }
+        open.removeIf([](const Strip* strip) {
+            return strip->size.stretch == StripSize::Stretch::First && strip->width >= strip->size.maximum;
+        });
     }
-    if (preferred >= 0) {
-        Q_ASSERT(preferred < int(strips.size()));
-        if (strips[preferred].elasticAllowed && strips[preferred].elastic) winner = preferred;
-    }
-    return required >= 0 ? required : winner;
+    return left;
 }
 
-int stripWidthPriorityOwner(std::span<const StripPolicyInput> strips)
+void grow(QVector<Strip>& row, int left)
 {
-    int winner = -1;
-    for (int index = 0; index < int(strips.size()); ++index)
-        if (strips[index].naturalWidthPriority && !strips[index].elastic && !strips[index].hasRequestedWidth)
-            winner = index;
-    return winner;
+    for (const auto stretch : {StripSize::Stretch::First, StripSize::Stretch::All, StripSize::Stretch::None}) {
+        QVector<Strip*> strips;
+        for (auto& strip : row)
+            if (strip.grows && strip.size.stretch == stretch) strips.append(&strip);
+        left = share(strips, left);
+    }
+}
+
+} // namespace
+
+QVector<StripPlace> layoutStripRow(std::span<const StripWish> strips, int begin, int end, int window, int gap)
+{
+    const bool filled = std::ranges::any_of(strips, [](const auto& strip) {
+        return strip.size.stretch == StripSize::Stretch::All && strip.width < 0; });
+    QVector<Strip> row;
+    int left = end - begin - gaps(strips, gap);
+    for (const auto& strip : strips) {
+        const bool grows = strip.width < 0 && (strip.size.blank ? !filled : strip.size.stretch != StripSize::Stretch::None);
+        row.append({strip.size, widthOf(strip), grows});
+        left -= row.last().width;
+    }
+    grow(row, left < 0 ? shrink(row, -left) : left);
+
+    const auto advance = [&](const Strip& strip) { return strip.width + (strip.size.blank ? 0 : gap); };
+    QVector<int> blanks;
+    for (int index = 0; index < row.size(); ++index)
+        if (row.at(index).size.blank && row.at(index).grows) blanks.append(index);
+    if (blanks.size() == 2) {
+        auto& before = row[blanks.first()];
+        auto& after = row[blanks.last()];
+        int x = begin, inner = 0;
+        for (int index = 0; index < blanks.first(); ++index) x += advance(row.at(index));
+        for (int index = blanks.first() + 1; index < blanks.last(); ++index) inner += advance(row.at(index));
+        const int both = before.width + after.width;
+        before.width = std::clamp((window - inner + gap) / 2 - x, 0, both);
+        after.width = both - before.width;
+    }
+
+    QVector<StripPlace> places;
+    int x = begin;
+    for (const auto& strip : row) {
+        // The last one ends where the row does.
+        places.append({x, strip.size.blank ? std::clamp(end - x, 0, strip.width) : strip.width});
+        x += advance(strip);
+    }
+    return places;
+}
+
+int minimumRowWidth(std::span<const StripWish> strips, int gap)
+{
+    int width = gaps(strips, gap);
+    for (const auto& strip : strips) width += leastWidth(strip.size);
+    return width;
 }
 
 } // namespace window_system

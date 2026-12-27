@@ -292,7 +292,7 @@ void ScriptHost::Private::installScriptApi() {
             return failure(QCoreApplication::translate("WindowSystem", "Unknown toolbar area"));
         CommandToolbar toolbar{id, text({spec.value("title")}, 0, id), commands,
                                area == "top" ? ToolbarArea::Top : ToolbarArea::Bottom,
-                               number(spec.value("row"), 1, 0, 255)};
+                               number(spec.value("row"), 0, 0, 255)};
         const QPointer<ScriptHost> owner(q);
         const bool retained = retainedToolbars.remove(id);
         ownedToolbars.insert(id);

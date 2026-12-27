@@ -291,7 +291,7 @@ void TabAppearanceTest::omittedFieldsUseTheirOwnDefaults()
     changed.maximumSidebarTitleWidth = 243; changed.maximumStickyTabWidth = 260;
     for (const auto flag : {&TabAppearance::multiline, &TabAppearance::showAllRows,
         &TabAppearance::wheelExpandRows, &TabAppearance::showIcons,
-        &TabAppearance::showNewTabButton, &TabAppearance::showNumbers, &TabAppearance::showGroupNames,
+        &TabAppearance::showNewTabButton, &TabAppearance::showNumbers, &TabAppearance::showGroupNames, &TabAppearance::joinToolbars,
         &TabAppearance::showSidebarIcons, &TabAppearance::showSidebarNumbers,
         &TabAppearance::clipSidebarTitles, &TabAppearance::stickyTabsOnSeparateRow})
         changed.*flag = !(changed.*flag);

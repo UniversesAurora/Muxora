@@ -8,14 +8,15 @@
 namespace window_system {
 
 // Manager-owned definitions are recreated for every window kind. Per-window
-// visibility, sizing and position remain part of the ordinary layout snapshot.
+// visibility, width and position remain part of the ordinary layout snapshot.
 // Buttons invoke registered commands; definitions never retain view pointers.
 struct CommandToolbar {
     QString id;
     QString title;
     QStringList commands;
     ToolbarArea area = ToolbarArea::Top;
-    int row = 1;
+    int row = 0;
+    QStringList hidden = {}; // Of the commands, until the user shows them.
     bool operator==(const CommandToolbar &) const = default;
 };
 
@@ -24,9 +25,9 @@ struct ToolbarState {
     int row = 0;
     int index = 0;
     int width = -1; // Requested logical width; -1 means the natural width.
+    int shownWidth = 0; // The width that there was room for, 0 while hidden.
     bool visible = true;
-    bool elastic = false;
-    bool locked = true;
+    bool locked = false;
     QStringList hiddenItems;
 };
 

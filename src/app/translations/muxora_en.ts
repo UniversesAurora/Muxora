@@ -96,6 +96,10 @@
         <translation>New %1 tab</translation>
     </message>
     <message>
+        <source>Layout</source>
+        <translation>Layout</translation>
+    </message>
+    <message>
         <source>Save workspace layout</source>
         <translation>Save workspace layout</translation>
     </message>
@@ -2280,6 +2284,10 @@ This ends these programs.</translation>
         <translation>Type together: this terminal</translation>
     </message>
     <message>
+        <source>Type together</source>
+        <translation>Type together</translation>
+    </message>
+    <message>
         <source>Type together: all terminals of the tab</source>
         <translation>Type together: all terminals of the tab</translation>
     </message>
@@ -2533,6 +2541,10 @@ This ends these programs.</translation>
     <message>
         <source>Forget the servers used last</source>
         <translation>Forget the servers used last</translation>
+    </message>
+    <message>
+        <source>Keys</source>
+        <translation>Keys</translation>
     </message>
     <message>
         <source>Search, or type user@host:port, telnet://host:port or raw://host:port…</source>

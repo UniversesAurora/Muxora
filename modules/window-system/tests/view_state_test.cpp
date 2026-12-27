@@ -114,8 +114,8 @@ void changeWindowRecord(QJsonObject& snapshot, WindowId id, const std::function<
 // A complete toolbar layout of a workbench.
 QJsonObject workbenchStrips()
 {
-    return {{"locked", true}, {"rows", QJsonArray{QJsonArray{"menu", "title"}, QJsonArray{"workspace"}}},
-        {"strips", QJsonObject{{"menu", QJsonObject{}}, {"workspace", QJsonObject{}}, {"title", QJsonObject{}}}}};
+    return {{"locked", true}, {"top", QJsonArray{QJsonArray{"menu", "title", "tabs"}, QJsonArray{"test.bar"}}}, {"bottom", QJsonArray{}},
+        {"strips", QJsonObject{{"menu", QJsonObject{}}, {"test.bar", QJsonObject{}}, {"title", QJsonObject{}}, {"tabs", QJsonObject{}}}}};
 }
 
 } // namespace
@@ -361,7 +361,7 @@ void ViewStateTest::malformedDisplaySnapshotsFailBeforeMakingContent_data()
 {
     QTest::addColumn<QString>("kind");
     for (const auto* kind : {"toolbar-flag", "status-flag", "sidebar-flag", "unknown-field", "toolbar-rows", "duplicate-toolbar",
-                            "bottom-rows", "unknown-toolbar-item", "width-priority", "too-narrow", "missing-title", "unplaced-title"})
+                            "bottom-rows", "unknown-toolbar-item", "too-narrow"})
         QTest::newRow(kind) << QString::fromLatin1(kind);
 }
 
@@ -386,19 +386,16 @@ void ViewStateTest::malformedDisplaySnapshotsFailBeforeMakingContent()
         if (kind == "unknown-field") record.insert("viewState", QJsonObject{{"mode", "windowFullscreen"}, {"zen", true}});
         if (kind == "status-flag") record.insert("statusBarVisible", 1);
         if (kind == "sidebar-flag") record.insert("sideBarsVisible", "false");
-        if (kind == "toolbar-rows") strips.insert("rows", QJsonArray{QJsonArray{42, "menu", "title"}, QJsonArray{"workspace"}});
+        if (kind == "toolbar-rows") strips.insert("top", QJsonArray{QJsonArray{42, "menu", "title"}, QJsonArray{"test.bar"}});
         if (kind == "duplicate-toolbar") {
             QJsonArray rows; // Braces around one array would copy it.
             rows.append(QJsonArray{"menu"});
-            strips.insert("bottomRows", rows);
+            strips.insert("bottom", rows);
         }
-        if (kind == "bottom-rows") strips.insert("bottomRows", "invalid");
+        if (kind == "bottom-rows") strips.insert("bottom", "invalid");
         if (kind == "unknown-toolbar-item") settings.insert("future-tool", QJsonObject{{"excluded", QJsonArray{42}}});
-        if (kind == "width-priority") settings.insert("workspace", QJsonObject{{"naturalWidthPriority", "invalid"}});
-        // Toolbars a user could not find or grab again.
-        if (kind == "too-narrow") settings.insert("title", QJsonObject{{"width", 11}});
-        if (kind == "missing-title") settings.remove("title");
-        if (kind == "unplaced-title") strips.insert("rows", QJsonArray{QJsonArray{"menu"}, QJsonArray{"workspace"}});
+        // One a user could not find or grab again.
+        if (kind == "too-narrow") settings.insert("title", QJsonObject{{"width", 3}});
         strips.insert("strips", settings);
         record.insert("strips", strips);
     });
@@ -437,7 +434,7 @@ void ViewStateTest::unknownToolbarRowsSurviveARestore()
     const auto fixture = createModelFixture(original);
     auto snapshot = original.saveLayout();
     auto strips = workbenchStrips();
-    strips.insert("bottomRows", QJsonArray{QJsonArray{"future-one"}, QJsonArray{"future-two"}});
+    strips.insert("bottom", QJsonArray{QJsonArray{"future-one"}, QJsonArray{"future-two"}});
     auto settings = strips.value("strips").toObject();
     settings.insert("future-one", QJsonObject{{"visible", true}, {"width", -1}, {"excluded", QJsonArray{"future-action"}}});
     strips.insert("strips", settings);

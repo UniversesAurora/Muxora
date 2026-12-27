@@ -508,7 +508,7 @@ private slots:
         QVERIFY(rail->maximumOffset() > 0);
         rail->restoreScrollOffset(rail->scrollOffset() + leading());
         QCOMPARE(leading(), 0);
-        for (const int length : {40, 300, 0, 160}) {
+        for (const int length : {40, 300, 160, 0}) {
             appearance.maximumSidebarTitleWidth = length;
             QVERIFY(w.manager.setTabAppearance(appearance));
             QCoreApplication::processEvents(); QCoreApplication::processEvents();

@@ -95,7 +95,7 @@ muxora.keymap.set({ 'ctrl+alt+k ctrl+alt+j', 'ctrl+alt+f8' },
 | `tabs` / `groups` / `panes` | 查询、创建、分割、重命名、移动、合并、交换、组／标签／窗格转换、拆出、关闭、颜色、图标及附加栏。 |
 | `folders` | 标签夹的查询、建立、加入和移出、命名、颜色、图标、折叠、解散、关闭、移动、合并，以及与标签组互相转换。 |
 | `sidebar` | 收纳、固定、整侧固定及独立记忆的临时展开宽高。 |
-| `toolbars` / `status` | 注册命令工具条和状态项，调整位置、宽度、弹性、按钮、文本和显隐。 |
+| `toolbars` / `status` | 注册命令工具条和状态项，调整位置、宽度、空白、按钮、文本和显隐。 |
 | `layout` | `snapshot()` / `restore(snapshot)`，保持宿主内容工厂与布局校验。 |
 | `settings` / `theme` | 按设置 ID 读写与声明设置项；主题令牌和尺寸；语言请求重启生效。 |
 | `terminal` | 列出终端、读取屏幕／历史／单元格／选区与查找、发送文本／按键／粘贴／清屏／滚动、订阅输出与事件及 `expect` 等待。 |
@@ -126,7 +126,7 @@ assert(muxora.settings.update({ ['tabs.clipSidebarTitles'] = false }))
 
 ## 标签栏排列
 
-`tab_position`／`pinned_tab_position` 取 `'top'`、`'bottom'`、`'left'` 或 `'right'`，左右是竖向标签栏，默认宽度通过整数字段 `vertical_tab_width` 设置。宽度范围见 [标签栏设计 §4](design/tab-strip-design.md#4-竖向标签栏)。
+`tab_position`／`pinned_tab_position` 取 `'top'`、`'bottom'`、`'left'` 或 `'right'`，左右是竖向标签栏，默认宽度通过整数字段 `vertical_tab_width` 设置。宽度范围见 [标签栏设计 §4](design/tab-strip-design.md#4-竖向标签栏)。布尔字段 `join_toolbars` 决定窗口里唯一的一条横向标签栏是否并进工具条，见 [标签栏设计 §2](design/tab-strip-design.md#2-放在哪里)。
 
 横向时，标签均分标签栏宽度，窄到整数字段 `minimum_tab_width`（`tabs.minimumTabWidth`，默认 `120`，允许整数 `40–400`）时不再继续变窄，单行下横向滚动，开启 `multiline` 后换到下一行。`show_all_rows` 为 `false` 时平时只显示一行，按 `row_expansion`（`'push'` 或 `'overlay'`）与 `wheel_expand_rows` 展开或收起其他行；`sticky_tabs_on_separate_row` 让置顶标签单独占上面一行。交互见 [标签栏设计 §3.1](design/tab-strip-design.md#31-多行)，取值和默认值见 [标签外观设置](design/settings-and-commands-design.md#31-标签外观与颜色)。
 
@@ -276,11 +276,11 @@ muxora.toolbars.register({
   title = '工作区操作',
   commands = { 'user.prepare_workspace', 'host.newTab' },
   area = 'top',
-  row = 1
+  row = 0
 })
 ```
 
-`toolbars.state(window_id, toolbar_id)` 查询窗口内的布局；`move`、`width`、`elastic`、`visible` 和 `item_visible` 修改布局与按钮。自定义状态项显示在完整窗口的全局状态栏，轻量浮窗沿用其无全局状态栏的设计。
+`toolbars.state(window_id, toolbar_id)` 查询窗口内的布局；`move`、`width`、`visible` 和 `item_visible` 修改布局与按钮，`add_blank`、`remove_blank` 在工具条之间加减空白。自定义状态项显示在完整窗口的全局状态栏，轻量浮窗沿用其无全局状态栏的设计。
 
 `after(ms, fn)` 运行一次，`every(ms, fn)` 按固定间隔运行；最短 10 ms。回调未完成时不会为同一个计时器排队积压。它不懂日历：按月／年、时区和夏令时的规则要脚本自己处理，不应把一天固定毫秒数当作日历重复。
 

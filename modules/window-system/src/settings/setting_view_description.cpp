@@ -30,7 +30,6 @@ void fields(auto& value, auto visit)
     visit("window.revealDelayMs", value.revealDelayMs);
     visit("window.hideSingleTabWorkbench", value.hideSingleTabWorkbench);
     visit("window.hideSingleTabFloating", value.hideSingleTabFloating);
-    visit("window.hideToolbarOptionsWhenLocked", value.hideToolbarOptionsWhenLocked);
     visit("window.buttonStyle", value.windowButtonStyle);
     visit("window.zenFullscreenMode", value.zenFullscreenMode);
 }
@@ -90,10 +89,6 @@ void declareWindowBehavior(SettingsRegistry& settings)
         .title = QCoreApplication::translate("WindowSystem", "Hide the tab bar when a floating window has one tab"),
         .description = QCoreApplication::translate("WindowSystem", "Enabled by default. The tab bar returns when a second tab is added."),
         .kind = Kind::Toggle, .defaultValue = defaults.hideSingleTabFloating});
-    settings.add({.category = "window/display", .id = "window.hideToolbarOptionsWhenLocked",
-        .title = QCoreApplication::translate("WindowSystem", "Hide toolbar options when locked with no overflow"),
-        .description = QCoreApplication::translate("WindowSystem", "They stay as long as some buttons do not fit."),
-        .kind = Kind::Toggle, .defaultValue = defaults.hideToolbarOptionsWhenLocked});
     settings.add({.category = "window/display", .id = "window.buttonStyle",
         .title = QCoreApplication::translate("WindowSystem", "Window buttons"),
         .description = QCoreApplication::translate("WindowSystem", "The buttons that close, minimize and maximize a window. Those of macOS are on the left."),

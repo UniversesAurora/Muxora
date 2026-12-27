@@ -4,7 +4,7 @@
 #include "dock_surface_item.hpp"
 #include "group_item.hpp"
 #include "rail_item.hpp"
-#include "window_chrome_item.hpp"
+#include "chrome/strip_layout.hpp"
 #include "platform/window_order.hpp"
 #ifdef Q_OS_WIN
 #include "platform/windows/window_frame.hpp"
@@ -124,7 +124,7 @@ void TabDrag::beginWindow(WindowId window, QPoint pressGlobal)
     offset_ = pressGlobal - quickWindow->position();
     if (originalMaximized_) {
         quickWindow->showNormal();
-        offset_ = QPoint(quickWindow->width() / 2, WindowChromeItem::rowHeight() / 2);
+        offset_ = QPoint(quickWindow->width() / 2, uiPixels(stripGap + stripLineHeight / 2));
     }
     quickWindow->setMouseGrabEnabled(true);
     takeCarriedPicture();
@@ -259,7 +259,7 @@ void TabDrag::selectTarget()
     // one: that window turns transparent and closes on a drop.
     auto* source = surfaces_(sourceWindow_);
     if (items.isEmpty() || !source) return;
-    auto* menu = new PopupMenu(manager_.interfaceTheme(), this);
+    auto* menu = new PopupMenu(this);
     chooser_ = menu;
     connect(menu, &PopupMenu::closed, menu, &QObject::deleteLater);
     connect(menu, &PopupMenu::triggered, this, [this](const MenuItemDescription& item) {
@@ -381,7 +381,7 @@ bool TabDrag::detach(QPoint global)
     auto* window = realize_(id);
     if (!self || !active_ || !window) return false;
     detached_ = true; movingWindow_ = id; moving_ = window;
-    offset_ = QPoint(window->width() / 2, WindowChromeItem::rowHeight() / 2);
+    offset_ = QPoint(window->width() / 2, uiPixels(stripGap + stripLineHeight / 2));
     window->setPosition(global - offset_);
     window->setMouseGrabEnabled(true);
     takeCarriedPicture();

@@ -12,7 +12,6 @@
 #include "quick/picture_item.hpp"
 #include "quick/rail_button_item.hpp"
 #include "quick/rail_item.hpp"
-#include "quick/window_chrome_item.hpp"
 #include "quick_pointer.hpp"
 #include "quick_settle.hpp"
 #include "quick_tabs.hpp"
@@ -499,7 +498,7 @@ private slots:
         WindowManager manager;
         QuickWorkspace workspace(manager);
         workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto source = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Source"), QSize(520, 380)});
+        const auto source = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Source"), QSize(900, 380)});
         const auto kept = manager.addTab(source, named(QStringLiteral("Kept")));
         const auto first = manager.addTab(source, named(QStringLiteral("First")));
         const auto second = manager.addTab(source, named(QStringLiteral("Second")));
@@ -665,19 +664,17 @@ private slots:
         auto* carriedDock = carried->contentItem()->findChild<quick::DockSurfaceItem*>();
         const auto carriedGroup = manager.model().groupForTab(second);
         QTRY_VERIFY(carriedDock && test::tabReady(carriedDock->group(carriedGroup), second));
-        auto* chrome = carried->contentItem()->findChild<quick::WindowChromeItem*>();
-        QVERIFY(chrome && chrome->width() > 50);
         const auto carriedContent = carriedDock->group(carriedGroup)->pageRectGlobal().size();
         const auto preview = [&] {
             const auto* picture = targetDock->group(group)->findChild<quick::PictureItem*>();
             return picture && picture->isVisible() ? picture->picture() : QImage{};
         };
 
-        // The drag room beside the title bar's tabs carries the whole window.
+        // The drag room beside the tabs carries the whole window.
         const auto drop = test::tabPoint(targetDock->group(group), other) + QPoint(30, 0);
         test::QuickPointer targetPointer(to);
         const auto carry = [&] {
-            const auto title = chrome->mapToGlobal(QPointF(chrome->width() - 16, chrome->height() / 2)).toPoint();
+            const auto title = test::titleGrip(carried);
             test::QuickPointer carriedPointer(carried);
             carriedPointer.press(title);
             carriedPointer.move(title + QPoint(-30, 0));

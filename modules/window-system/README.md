@@ -82,25 +82,15 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 对应命令为 `pane.moveToTab`、`pane.moveToGroup.left/right/up/down`、`pane.moveToWindow`、`pane.swap.left/right/up/down` 及 `workspace.moveTabToGroup.left/right/up/down`、`workspace.moveTabToWindow`。标签和窗口选择命令支持 ID 参数或键盘选择菜单，`.previous` / `.next` 提供循环移动。窗格前后标签移动默认 `Alt+PgUp` / `Alt+PgDown`；标签重排继续使用 `Ctrl+Shift+PgUp` / `Ctrl+Shift+PgDown`。全部命令可从快捷键编辑器绑定。
 
-`WindowManager::resetToolbarWidth(window, stripId)` 重置指定工具条的宽度，保留排列顺序和其他条带的请求宽度。工具条选项中的“重置尺寸”调用统一命令 `window.toolbar.resetSize`；指定 `strip` 可直接执行，不带参数则显示工具条列表，支持键盘选择。目标在弹性左侧或无弹性行中保持左端，在弹性右侧保持右端，在相应方向分配或收回空间；空间不足时遵守各自最小宽度。重置隐藏条不改变可见布局，重置弹性条仍保留弹性策略。
+窗口四周的工具条怎么排列、拖动和伸缩见 [交互细则](../../docs/design/window-interaction-design.md#工具条与标题)。`moveToolbar()`、`setToolbarWidth()`、`resetToolbarWidth()`、`setToolbarVisible()`、`setToolbarItemVisible()`、`addToolbarBlank()`、`removeToolbarBlank()` 改一个窗口的排列，`toolbarState()` 和 `toolbarsLocked()` 查询；每个都有对应的 `window.toolbar.*` 命令。目标不存在或位置越界时返回 `false`，什么都不改。
 
-宿主用 [CommandToolbar / StatusItem](include/window_system/custom_chrome.hpp) 值描述扩展工具区：`registerToolbar()` 接受稳定 ID、标题、命令 ID 序列和默认区域／行；`updateToolbar()` 更新相同 ID 的定义并保留各窗口及窗口形态的排列。工具条状态可通过 `toolbarState()` 查询，位置、宽度、弹性、按钮及显隐继续使用普通工具条 API；`toolbarsLocked()` 查询整个工具区的锁定状态。`registerStatusItem()` / `setStatusItemText()` / `removeStatusItem()` 管理全局状态项，各窗口独立保存显隐。移除贡献时清理该 ID 的布局元数据，提供者仍负责注销自己的命令。
+宿主用 [CommandToolbar / StatusItem](include/window_system/custom_chrome.hpp) 值描述扩展工具区：`registerToolbar()` 接受稳定 ID、标题、命令 ID 序列、默认区域／行和默认藏起的按钮，图标和短名称取自命令的 `icon` 与 `label`；`updateToolbar()` 更新相同 ID 的定义并保留各窗口及窗口形态的排列。`registerStatusItem()` / `setStatusItemText()` / `removeStatusItem()` 管理全局状态项，各窗口独立保存显隐。移除贡献时清理该 ID 的布局元数据，提供者仍负责注销自己的命令。
 
 `StatusItem::command` 可选地指定点击或键盘激活时执行的已注册命令。命令使用该状态项所在窗口的上下文；留空仍是普通文本项。命令项的文本为空时暂时隐藏，定义与用户显隐偏好保留，恢复文本后遵循原偏好。移除状态项或销毁窗口后，尚未执行的点击不再派发。
 
 这些公开接口不引入 Lua 依赖。可选的 [WindowSystemLua](../window-system-lua/README.md) 在外部把值和稳定 ID 映射为本模块 API，其他宿主也可以直接用 C++ 注册组件。
 
-每行最多一条弹性工具条。标题条必须保持弹性，同一行的其他条带不能设为弹性；把弹性条拖入标题行时，它会改为普通条。宿主约束优先于保存布局，恢复时也强制标题弹性。窗口宽度变化时先调整弹性空间，右侧条带直接相对右边缘排列；缩窄时的临时压缩不改写请求宽度，放大后恢复。标题在自身条带内居中，过长时右侧省略，内容区至少 96 个逻辑像素。
-
-重置优先级以可选 `naturalWidthPriority` 字段进入布局快照，每行最多一个；未启用时省略该可选字段。手动调整宽度、改变尺寸策略或移动条带会清除受影响行的优先级；Esc 取消拖动恢复原值。
-
-`moveToolbar(window, stripId, ToolbarArea::Top/Bottom, row, index = -1)` 将已有工具条放入指定区域与行，保留其内容、按钮选择和尺寸策略。顶部与底部均支持任意多行，底部工具区位于下侧收纳条之下、全局状态栏之上。各区从外侧的第 0 行向工作区增加，顶部向下、底部向上；`index = -1` 追加到行末。允许已有行或末尾新一行，错误目标和越界索引返回 `false`，不创建空控件或改变布局。
-
-解锁拖动到最后一行时，工作区一侧出现一行投放预览；其他时候空行没有高度，移走最后一条后该行立即消失。上下区域共用锁定、弹性、压缩和溢出规则。`window.toolbar.move` 支持 `strip`、`area: "top" / "bottom"`、`row`、`index`；不带参数时提供工具条和区域／行的键盘选择菜单，位于“视图 → 工具条 → 移动工具条…”。区域随布局中的 `rows`／`bottomRows` 保存，旧快照沿用顶部区域。
-
 `WindowBehavior::windowButtonStyle` 默认 `WindowButtonStyle::Windows`，设置页与 Lua `settings` 接口使用 `window.buttonStyle`（`windows`／`macos`）。Windows 的三个按钮在顶部第一行右端，macOS 的红黄绿按钮在左端；它们不是工具条，不出现在布局快照里。
-
-`WindowBehavior::hideToolbarOptionsWhenLocked` 默认 `false`，设置页使用 `window.hideToolbarOptionsWhenLocked`。开启后，锁定且无溢出的普通工具条隐藏选项尾部并释放宽度；溢出或解锁时恢复。禁用工具按钮不绘制高亮边框，只显示灰色图标。
 
 完整布局快照显式保存 `toolbarProfiles` 和 `visibilityProfiles` 对象。各窗口的工具条布局必须属于自身形态，并包含该形态的内置条带；不拆分混合布局、不从窗口记录补共享默认，也不补缺少的条带。保存时不预留空尾行。运行中新增脚本工具条仍使用其声明位置，不受此限制。
 
@@ -144,7 +134,7 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 ### 标签外观、排序与整组移动
 
-[TabAppearance](include/window_system/tab_appearance.hpp) 通过 `tabAppearance()` / `setTabAppearance()` 读取和完整校验后应用。`centralPlacement` 与 `pinnedPlacement` 分别选择中央和固定侧栏标签位于哪一边。中央栏使用 `showIcons`、`showNumbers`；固定和非固定侧栏使用独立的 `showSidebarIcons`、`showSidebarNumbers`，默认均关闭。编号从 1 开始：中央与固定栏按本组顺序，非固定收纳条按整侧顺序，跨内部组继续递增。`showNewTabButton` 控制各标签栏末尾的新建入口。右键打开目标菜单，不切换标签；菜单含本栏适用的显隐、多行和上下位置设置。
+[TabAppearance](include/window_system/tab_appearance.hpp) 通过 `tabAppearance()` / `setTabAppearance()` 读取和完整校验后应用。`centralPlacement` 与 `pinnedPlacement` 分别选择中央和固定侧栏标签位于哪一边，`joinToolbars` 决定窗口里唯一的一条横向标签栏是否并进工具条。中央栏使用 `showIcons`、`showNumbers`；固定和非固定侧栏使用独立的 `showSidebarIcons`、`showSidebarNumbers`，默认均关闭。编号从 1 开始：中央与固定栏按本组顺序，非固定收纳条按整侧顺序，跨内部组继续递增。`showNewTabButton` 控制各标签栏末尾的新建入口。右键打开目标菜单，不切换标签；菜单含本栏适用的显隐、多行和上下位置设置。
 
 `minimumTabWidth` 是横向标签最窄的宽度，`maximumStickyTabWidth` 是单独一行的置顶标签最宽的宽度。`multiline`、`showAllRows`、`rowExpansion`（`TabRowExpansion::Push`／`Overlay`）和 `wheelExpandRows` 控制多行，见 [多行](../../docs/design/tab-strip-design.md#31-多行)。
 

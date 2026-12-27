@@ -1,21 +1,14 @@
 // SPDX-License-Identifier: MIT
-// Menu bar commands, input and lifetime. Dimensions: window kind,
-// visible/folded roots, Alt gestures, focus return, registry changes and
-// owner destruction. Popup command trees are in quick_popup_menu_test.
-#include "quick/popup_menu.hpp"
-#include "quick/menu_bar_overflow.hpp"
+// The menu of the window: opening it with the pointer and the keys, wide and
+// folded into one button, what it follows while the program runs, and that it
+// goes with its window. What the menus list is in menu-descriptions.
 #include "localization/display_names.hpp"
 #include "platform/keyboard_cues.hpp"
-#include "native_input.hpp"
-#include "quick_menu_test_support.hpp"
-#include <window_system/quick_workspace.hpp>
-#include <window_system/window_manager.hpp>
+#include "quick/popup_menu.hpp"
+#include "quick_toolbar_test_support.hpp"
+#include "support/test_main.hpp"
 #include <window_system/interface_appearance.hpp>
 #include <window_system/localization.hpp>
-#include <QContextMenuEvent>
-#include <QQuickWindow>
-#include <QTest>
-#include "support/test_main.hpp"
 #include <QRegularExpression>
 #include <functional>
 #include <memory>
@@ -23,518 +16,377 @@
 #include <utility>
 
 using namespace window_system;
-using namespace quick_menu_test;
+using namespace quick_toolbar_test;
+
+namespace {
+
+struct Fixture {
+    WindowManager manager;
+    std::unique_ptr<QuickWorkspace> workspace = std::make_unique<QuickWorkspace>(manager);
+    WindowId id;
+    TabId tab;
+    QPointer<QQuickWindow> view;
+    int runs = 0;
+    CommandContext ran;
+    bool enabled = true;
+
+    explicit Fixture(WindowKind kind = WindowKind::Workbench)
+    {
+        workspace->setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        id = manager.createWindow();
+        if (kind == WindowKind::Floating) {
+            manager.addTab(id, {QStringLiteral("Owner")});
+            id = manager.createWindow(kind, {}, id);
+        }
+        tab = manager.addTab(id, {QStringLiteral("Content")});
+    }
+    void show(int width = 1000)
+    {
+        QTRY_VERIFY(workspace->window(id));
+        view = workspace->window(id);
+        view->resize(width, 600);
+        view->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(view));
+        QTRY_COMPARE(qRound(toolbarsOf(view)->width()), width);
+        quick_settle::settle();
+    }
+    [[nodiscard]] quick::MainMenu* menu() const { return mainMenu(view); }
+    [[nodiscard]] QQuickItem* content() const { return workspace->content(manager.model().tab(tab)->activePane); }
+    // "test.run" in the menu Tools.
+    void addCommand()
+    {
+        Command command;
+        command.id = QStringLiteral("test.run"); command.title = QStringLiteral("Run it"); command.menuPath = {QStringLiteral("tools")};
+        command.enabled = [this](const CommandContext&) { return enabled; };
+        command.execute = [this](const CommandContext& context) { ran = context; ++runs; return true; };
+        QVERIFY(manager.commands().add(std::move(command)));
+    }
+    void pressAlt() const { QTest::keyPress(view, Qt::Key_Alt, Qt::AltModifier); }
+    void releaseAlt() const { QTest::keyRelease(view, Qt::Key_Alt, Qt::NoModifier); }
+    void tapAlt() const { pressAlt(); releaseAlt(); }
+    // No menu is open or still to be seen.
+    [[nodiscard]] bool closed() const { return !menu()->isOpen() && view->findChildren<quick::PopupMenu*>().isEmpty(); }
+};
+
+} // namespace
 
 class QuickMenuBarTest final : public QObject {
     Q_OBJECT
 private slots:
     void init()
     {
-        QTest::failOnWarning(QRegularExpression(".*(Unable to assign|TypeError|ReferenceError|Binding loop).*"));
+        QTest::failOnWarning(QRegularExpression(QStringLiteral(".*(Unable to assign|TypeError|ReferenceError|Binding loop).*")));
     }
 
     // As Windows menus: access keys are underlined only while Alt is held,
     // and in a menu opened with it until it closes, unless the system asks
     // for them always.
-    void menuAccessKeysShowWithTheKeyboard()
+    void accessKeysShowWithTheKeyboard()
     {
-        WindowManager manager;
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Main"), QSize(1000, 600)});
-        manager.addTab(window, {QStringLiteral("Content")});
-        QTRY_VERIFY(workspace.window(window));
-        auto* view = workspace.window(window);
-        view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
-        auto* bar = namedItem(view->contentItem(), QStringLiteral("MenuStrip"));
-        QVERIFY(bar);
-        auto* session = qobject_cast<quick::PopupMenu*>(bar->property("session").value<QObject*>());
-        QVERIFY(session);
+        Fixture f;
+        f.show();
         const bool always = keyboardCuesAlwaysShown();
-        QCOMPARE(session->mnemonicsShown(), always);
-        QTest::keyPress(view, Qt::Key_Alt, Qt::AltModifier);
-        QVERIFY(session->mnemonicsShown());
-        QTest::keyRelease(view, Qt::Key_Alt, Qt::NoModifier);
-        QVERIFY(session->mnemonicsShown());
-        QTest::keyClick(view, Qt::Key_F);
-        QTRY_VERIFY(popup(view));
-        QTest::keyClick(popup(view), Qt::Key_Escape);
-        QTRY_VERIFY(!popup(view));
-        QTRY_VERIFY(!session->overflow()->keyboardItem());
-        QCOMPARE(session->mnemonicsShown(), always);
+        QCOMPARE(f.menu()->mnemonicsShown(), always);
+        f.pressAlt();
+        QVERIFY(f.menu()->mnemonicsShown());
+        f.releaseAlt();
+        QVERIFY(f.menu()->mnemonicsShown());
+        QTest::keyClick(f.view, Qt::Key_F);
+        QTRY_VERIFY(f.menu()->isOpen());
+        QTest::keyClick(f.view, Qt::Key_Escape);
+        QTRY_VERIFY(f.closed());
+        QTRY_COMPARE(f.menu()->selected(), -1);
+        QCOMPARE(f.menu()->mnemonicsShown(), always);
         // Alt+F opens the File menu; it keeps the underlines after Alt goes up.
-        QTest::keyPress(view, Qt::Key_Alt, Qt::AltModifier);
-        QTest::keyClick(view, Qt::Key_F, Qt::AltModifier);
-        QTRY_VERIFY(popup(view));
-        QTest::keyRelease(popup(view), Qt::Key_Alt, Qt::NoModifier);
-        QVERIFY(session->mnemonicsShown());
-        QTest::keyClick(popup(view), Qt::Key_Escape);
-        QTRY_VERIFY(!popup(view));
-        QTRY_COMPARE(session->mnemonicsShown(), always);
+        f.pressAlt();
+        QTest::keyClick(f.view, Qt::Key_F, Qt::AltModifier);
+        QTRY_VERIFY(f.menu()->isOpen());
+        f.releaseAlt();
+        QVERIFY(f.menu()->mnemonicsShown());
+        QTest::keyClick(f.view, Qt::Key_Escape);
+        QTRY_VERIFY(f.closed());
+        QTRY_COMPARE(f.menu()->mnemonicsShown(), always);
     }
 
-    void menuBarNavigationCanReleaseTheWorkspace()
+    void theWorkspaceCanGoWhileTheKeysAreOnIt()
     {
-        WindowManager manager;
-        auto workspace = std::make_unique<QuickWorkspace>(manager);
-        workspace->setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Main"), QSize(1000, 600)});
-        const auto tab = manager.addTab(window, {QStringLiteral("Content")});
-        QTRY_VERIFY(workspace->window(window));
-        QPointer<QQuickWindow> view(workspace->window(window));
-        view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
-        workspace->content(manager.model().panes(tab).first())->forceActiveFocus();
-        auto* bar = namedItem(view->contentItem(), QStringLiteral("MenuStrip"));
-        QVERIFY(bar);
-        auto* session = qobject_cast<quick::PopupMenu*>(bar->property("session").value<QObject*>());
-        QVERIFY(session);
-        auto* navigation = session->overflow();
-        QObject::connect(navigation, &quick::MenuBarOverflow::keyboardModeChanged, &manager, [&] {
-            if (navigation->keyboardItem()) workspace.reset();
+        Fixture f;
+        f.show();
+        auto* menu = f.menu();
+        QObject::connect(menu, &quick::MainMenu::stateChanged, &f.manager, [&] {
+            if (menu->selected() >= 0) f.workspace.reset();
         });
-        QTest::keyPress(view, Qt::Key_Alt, Qt::AltModifier);
-        QTest::keyRelease(view, Qt::Key_Alt, Qt::NoModifier);
-        QTRY_VERIFY(!view);
-        QVERIFY(!workspace);
+        f.tapAlt();
+        QTRY_VERIFY(!f.view);
+        QVERIFY(!f.workspace);
     }
 
-    void menuBarKeyboardNavigation_data()
+    void altLeadsIntoTheMenu_data()
     {
         QTest::addColumn<int>("width");
         QTest::newRow("wide") << 1000;
         QTest::newRow("folded") << 380;
     }
-
-    void menuBarKeyboardNavigation()
+    // Alt alone goes to the menu and back to where the keyboard was, as do Esc,
+    // a press elsewhere and another window. With another key or a press, Alt
+    // was meant for that.
+    void altLeadsIntoTheMenu()
     {
         QFETCH(int, width);
-        WindowManager manager;
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Main"), QSize(width, 600)});
-        const auto tab = manager.addTab(window, {QStringLiteral("Content")});
-        QTRY_VERIFY(workspace.window(window));
-        auto* view = workspace.window(window);
-        view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
-        auto* content = workspace.content(manager.model().panes(tab).first());
-        QVERIFY(content);
-        content->forceActiveFocus();
-        auto* bar = namedItem(view->contentItem(), QStringLiteral("MenuStrip"));
-        QVERIFY(bar);
-        auto* session = qobject_cast<quick::PopupMenu*>(bar->property("session").value<QObject*>());
-        QVERIFY(session);
-        auto* navigation = session->overflow();
-        QTest::keyPress(view, Qt::Key_Alt, Qt::AltModifier);
-        QTest::keyRelease(view, Qt::Key_Alt, Qt::NoModifier);
-        QVERIFY(navigation->keyboardItem());
-        QVERIFY(navigation->keyboardItem()->isVisible());
-        QVERIFY(session->mnemonicsShown());
-        QTest::keyClick(view, Qt::Key_Right);
-        QVERIFY(navigation->keyboardItem());
-        if (width == 1000) QCOMPARE(navigation->keyboardItem()->objectName(), QStringLiteral("view"));
-        else QVERIFY(bar->property("firstHiddenIndex").toInt() < bar->property("count").toInt());
-        QTest::keyClick(view, Qt::Key_Down);
-        QTRY_VERIFY(popup(view));
-        QTest::keyClick(popup(view), Qt::Key_Escape);
-        QTRY_VERIFY(!popup(view));
-        QTRY_VERIFY(!navigation->keyboardItem());
-        QTRY_VERIFY(content->hasActiveFocus());
-        QCOMPARE(session->mnemonicsShown(), keyboardCuesAlwaysShown());
-        QTest::keyPress(view, Qt::Key_Alt, Qt::AltModifier);
-        QTest::keyClick(view, Qt::Key_Escape, Qt::AltModifier);
-        QTest::keyRelease(view, Qt::Key_Alt, Qt::NoModifier);
-        QVERIFY(!navigation->keyboardItem());
-        QTest::keyPress(view, Qt::Key_Alt, Qt::AltModifier);
-        QTest::keyRelease(view, Qt::Key_Alt, Qt::NoModifier);
-        QVERIFY(navigation->keyboardItem());
-        QTest::keyPress(view, Qt::Key_Alt, Qt::AltModifier);
-        QTest::keyRelease(view, Qt::Key_Alt, Qt::NoModifier);
-        QVERIFY(!navigation->keyboardItem());
-        QVERIFY(content->hasActiveFocus());
-        QTest::keyPress(view, Qt::Key_Alt, Qt::AltModifier);
-        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, content->mapToScene(content->boundingRect().center()).toPoint());
-        QTest::keyRelease(view, Qt::Key_Alt, Qt::NoModifier);
-        QVERIFY(!navigation->keyboardItem());
-        QTest::keyPress(view, Qt::Key_Alt, Qt::AltModifier);
-        QTest::keyRelease(view, Qt::Key_Alt, Qt::NoModifier);
-        QVERIFY(navigation->keyboardItem());
+        Fixture f;
+        f.show(width);
+        const bool folded = width < 1000;
+        QTRY_COMPARE(f.menu()->folded(), folded);
+        f.content()->forceActiveFocus();
+        f.tapAlt();
+        QCOMPARE(f.menu()->selected(), 0);
+        QTest::keyClick(f.view, Qt::Key_Right);
+        QCOMPARE(f.menu()->selected(), folded ? 0 : 1);
+        QTest::keyClick(f.view, Qt::Key_Down);
+        QTRY_VERIFY(f.menu()->isOpen());
+        QCOMPARE(f.menu()->opened(), folded ? -1 : 1);
+        QTest::keyClick(f.view, Qt::Key_Escape);
+        QTRY_VERIFY(f.closed());
+        QTRY_COMPARE(f.menu()->selected(), -1);
+        QTRY_VERIFY(f.content()->hasActiveFocus());
+
+        f.pressAlt();
+        QTest::keyClick(f.view, Qt::Key_Escape, Qt::AltModifier);
+        f.releaseAlt();
+        QCOMPARE(f.menu()->selected(), -1);
+        f.tapAlt();
+        QCOMPARE(f.menu()->selected(), 0);
+        f.tapAlt();
+        QCOMPARE(f.menu()->selected(), -1);
+        QVERIFY(f.content()->hasActiveFocus());
+        f.pressAlt();
+        click(f.view, f.content());
+        f.releaseAlt();
+        QCOMPARE(f.menu()->selected(), -1);
+        f.tapAlt();
+        QCOMPARE(f.menu()->selected(), 0);
         QQuickWindow other;
         other.resize(200, 120); other.show(); other.requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(&other));
-        QTRY_VERIFY(!navigation->keyboardItem());
-        QVERIFY(content->hasFocus());
+        QTRY_COMPARE(f.menu()->selected(), -1);
+        QVERIFY(f.content()->hasFocus());
     }
 
-    // Each menu title gets the width it measured: Chinese titles once showed
-    // only their first character, the rest faded out.
-    void menuBarTitlesHaveTheirWidth()
+    // Chinese titles once showed only their first character. In another font
+    // they get another width.
+    void titlesHaveTheirWidth()
     {
         TranslationManager translations;
         QVERIFY(translations.installLanguage(UiLanguage::SimplifiedChinese));
-        WindowManager manager;
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Main"), QSize(1200, 600)});
-        manager.addTab(window, {QStringLiteral("Content")});
-        QTRY_VERIFY(workspace.window(window));
-        auto* view = workspace.window(window);
-        QVERIFY(QTest::qWaitForWindowExposed(view));
-        // Titles that do not fit move to the overflow menu; the rest are checked.
-        QTRY_VERIFY(namedItem(view->contentItem(), QStringLiteral("file")) && namedItem(view->contentItem(), QStringLiteral("file"))->width() > 0);
-        int shown = 0;
-        for (const auto* id : {"file", "view", "layout", "window", "tools", "help"}) {
-            auto* item = namedItem(view->contentItem(), QString::fromLatin1(id));
-            QVERIFY(item);
-            if (item->width() <= 0) continue;
-            ++shown;
-            auto* label = item->property("contentItem").value<QQuickItem*>();
-            QVERIFY(label);
-            QVERIFY(item->property("text").toString().contains(QStringLiteral("(&")));
-            QCOMPARE(label->width(), label->implicitWidth());
-        }
-        QVERIFY(shown > 0);
-    }
-
-    // A late command runs once from the menu and once from its shortcut,
-    // in the window, tab and pane of the bar's own floating window, whose
-    // split pane keeps the focus. Unavailable, it does not run.
-    void menuBarUsesLateCommandsAndItsOwnWindow()
-    {
         InterfaceAppearanceController appearance;
-        WindowManager manager;
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto owner = manager.createWindow();
-        manager.addTab(owner, {QStringLiteral("Owner")});
-        const auto window = manager.createWindow(WindowKind::Floating, {}, owner);
-        const auto tab = manager.addTab(window, {QStringLiteral("Floating")});
-        const auto pane = manager.splitPane(tab, manager.model().tab(tab)->activePane, Placement::Right);
-        QVERIFY(manager.focusPane(tab, pane));
-        QTRY_VERIFY(workspace.window(window));
-        auto* view = workspace.window(window);
-        view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
-        workspace.content(pane)->forceActiveFocus();
-        auto* bar = namedItem(view->contentItem(), QStringLiteral("MenuStrip")); QVERIFY(bar);
-        bool enabled = false;
-        int runs = 0;
-        CommandContext invoked;
-        Command command;
-        command.id = "test.menuBar"; command.title = "Run late command"; command.menuPath = {"tools"};
-        command.enabled = [&](const CommandContext&) { return enabled; };
-        command.execute = [&](const CommandContext& context) { invoked = context; ++runs; return true; };
-        QVERIFY(manager.commands().add(std::move(command)));
-        auto changed = appearance.appearance(); changed.fontSize += 2; changed.zoomLevel = 0.5;
-        QVERIFY(appearance.setAppearance(changed));
-        QTest::keyClick(view, Qt::Key_T, Qt::AltModifier);
-        QTRY_VERIFY(popup(view));
-        auto* menu = popup(view); QVERIFY(QTest::qWaitForWindowExposed(menu));
-        QTRY_VERIFY(namedItem(menu->contentItem(), QStringLiteral("test.menuBar")));
-        QTest::keyClick(menu, Qt::Key_Left);
-        QTRY_VERIFY(popup(view) && namedItem(popup(view)->contentItem(), QStringLiteral("window.select")));
-        QTest::keyClick(popup(view), Qt::Key_Right);
-        QTRY_VERIFY(popup(view) && namedItem(popup(view)->contentItem(), QStringLiteral("test.menuBar")));
-        menu = popup(view); QVERIFY(QTest::qWaitForWindowExposed(menu));
-        auto* action = namedItem(menu->contentItem(), QStringLiteral("test.menuBar"));
-        QVERIFY(!action->isEnabled());
-        enabled = true;
-        QVERIFY(manager.commands().setShortcut("test.menuBar", QKeySequence("Ctrl+Alt+M")));
-        QTRY_VERIFY(action->isEnabled());
-        QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, action->mapToScene(action->boundingRect().center()).toPoint());
-        QTRY_COMPARE(runs, 1);
-        QCOMPARE(invoked.window, window); QCOMPARE(invoked.tab, tab); QCOMPARE(invoked.pane, pane);
-        QCOMPARE(invoked.group, manager.model().groupForTab(tab));
-        QTRY_VERIFY(!popup(view));
-        QTRY_VERIFY(workspace.content(pane)->hasActiveFocus());
-        QCOMPARE(describeCommandAction(&manager, "test.menuBar", manager.context(window))->shortcut,
-                 QKeySequence("Ctrl+Alt+M").toString(QKeySequence::NativeText));
-        QTest::keyClick(view, Qt::Key_M, Qt::ControlModifier | Qt::AltModifier);
-        QCOMPARE(runs, 2); QCOMPARE(invoked.pane, pane);
-        enabled = false;
-        QTest::keyClick(view, Qt::Key_T, Qt::AltModifier);
-        QTRY_VERIFY(popup(view));
-        menu = popup(view); QVERIFY(QTest::qWaitForWindowExposed(menu));
-        QTRY_VERIFY((action = namedItem(menu->contentItem(), QStringLiteral("test.menuBar"))) && !action->isEnabled());
-        QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, action->mapToScene(action->boundingRect().center()).toPoint());
-        QTest::keyClick(menu, Qt::Key_Escape);
-        QTRY_VERIFY(!popup(view));
-        QCOMPARE(runs, 2);
-        const auto point = bar->mapToScene(bar->boundingRect().center()).toPoint();
-        QContextMenuEvent context(QContextMenuEvent::Mouse, point, view->mapToGlobal(point));
-        QCoreApplication::sendEvent(view, &context);
-        QTRY_VERIFY(popup(view));
-        menu = popup(view); QVERIFY(QTest::qWaitForWindowExposed(menu));
-        action = namedItem(menu->contentItem(), QStringLiteral("presentation.toggleNumbers")); QVERIFY(action);
-        // The strip's menu acts on the window's group: the global toggles show
-        // their values and the group can close; a toggle leaves the group.
-        auto* icons = namedItem(menu->contentItem(), QStringLiteral("presentation.toggleIcons"));
-        auto* plus = namedItem(menu->contentItem(), QStringLiteral("presentation.toggleNewTabButton"));
-        auto* close = namedItem(menu->contentItem(), QStringLiteral("group.close"));
-        QVERIFY(icons && plus && close);
-        QVERIFY(icons->property("checked").toBool() && plus->property("checked").toBool() && !action->property("checked").toBool());
-        QVERIFY(close->isEnabled());
-        const auto group = manager.model().groupForTab(tab);
-        QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, action->mapToScene(action->boundingRect().center()).toPoint());
-        QTRY_VERIFY(manager.tabAppearance().showNumbers);
-        QVERIFY(manager.model().group(group));
-        QCOMPARE(manager.model().groupForTab(tab), group);
+        Fixture f;
+        f.show(1400);
+        double width = 0;
+        for (const int size : {appearance.appearance().fontSize, 26}) {
+            auto value = appearance.appearance(); value.fontSize = size;
+            QVERIFY(appearance.setAppearance(value));
+            QTRY_VERIFY(!f.menu()->folded() && menuTitle(f.view, "file")->width() > width);
+            width = menuTitle(f.view, "file")->width();
+            for (const auto* id : {"file", "view", "layout", "window", "tools"}) {
+                const auto* title = menuTitle(f.view, id);
+                QVERIFY(title);
+                const auto* label = title->findChild<QQuickItem*>();
+                for (auto* child : title->childItems()) if (child->property("showsAccessKey").isValid()) label = child;
+                QTRY_COMPARE(label->width(), label->implicitWidth());
+                QVERIFY(label->width() < title->width());
+            }
+        }
     }
 
-    // The window list follows windows opened and closed after the bar. The
+    void aCommandRunsInItsOwnWindow_data()
+    {
+        QTest::addColumn<int>("width"); QTest::addColumn<bool>("keys");
+        QTest::newRow("wide, pointer") << 1000 << false;
+        QTest::newRow("wide, keys") << 1000 << true;
+        QTest::newRow("folded, pointer") << 380 << false;
+        QTest::newRow("folded, keys") << 380 << true;
+    }
+    // One added later too, for the pane that has the keyboard, which gets it
+    // back. While it cannot run, it does not, and the menu says so at once.
+    void aCommandRunsInItsOwnWindow()
+    {
+        QFETCH(int, width); QFETCH(bool, keys);
+        Fixture f(WindowKind::Floating);
+        const auto pane = f.manager.splitPane(f.tab, f.manager.model().tab(f.tab)->activePane, Placement::Right);
+        QVERIFY(f.manager.focusPane(f.tab, pane));
+        f.show(width);
+        QTRY_COMPARE(f.menu()->folded(), width < 1000);
+        f.content()->forceActiveFocus();
+        f.addCommand();
+        f.enabled = false;
+        const auto open = [&] {
+            if (keys) QTest::keyClick(f.view, Qt::Key_T, Qt::AltModifier);
+            else if (!f.menu()->folded()) openMenu(f.view, "tools");
+            else {
+                QVERIFY(comesToRest(menuTitle(f.view, "MenuButton")));
+                click(f.view, menuTitle(f.view, "MenuButton"));
+                QTRY_VERIFY(dropRow(f.view, "tools"));
+                QVERIFY(comesToRest(dropRow(f.view, "tools")));
+                click(f.view, dropRow(f.view, "tools"));
+            }
+        };
+        open();
+        if (keys) {
+            // Left and right lead to the other menus.
+            QVERIFY(keysTo(f.view, "test.run") || dropRow(f.view, "test.run"));
+            QTest::keyClick(f.view, Qt::Key_Left);
+            QTRY_VERIFY(dropRow(f.view, "window.select"));
+            QTRY_VERIFY(!dropRow(f.view, "test.run"));
+            QTest::keyClick(f.view, Qt::Key_Right);
+        }
+        QTRY_VERIFY(dropRow(f.view, "test.run"));
+        QVERIFY(!dropRow(f.view, "test.run")->isEnabled());
+        choose(f.view, "test.run");
+        QCOMPARE(f.runs, 0);
+        f.enabled = true;
+        QVERIFY(f.manager.commands().setShortcut("test.run", QKeySequence("Ctrl+Alt+M")));
+        QTRY_VERIFY(dropRow(f.view, "test.run")->isEnabled());
+        if (keys) { QVERIFY(keysTo(f.view, "test.run")); QTest::keyClick(f.view, Qt::Key_Return); }
+        else choose(f.view, "test.run");
+        QTRY_COMPARE(f.runs, 1);
+        QCOMPARE(f.ran.window, f.id); QCOMPARE(f.ran.tab, f.tab); QCOMPARE(f.ran.pane, pane);
+        QTRY_VERIFY(f.closed());
+        QTRY_VERIFY(f.content()->hasActiveFocus());
+        QTest::keyClick(f.view, Qt::Key_M, Qt::ControlModifier | Qt::AltModifier);
+        QCOMPARE(f.runs, 2); QCOMPARE(f.ran.pane, pane);
+    }
+
+    // With one open, pointing at another title is enough.
+    void theOpenMenuFollowsThePointer()
+    {
+        Fixture f;
+        f.show();
+        openMenu(f.view, "file");
+        QTRY_VERIFY(dropRow(f.view, "window.new"));
+        QTest::mouseMove(f.view, middleOf(menuTitle(f.view, "view")));
+        QTRY_VERIFY(f.menu()->opened() == 1 && !dropRow(f.view, "window.new"));
+        QTest::keyClick(f.view, Qt::Key_Escape);
+        QTRY_VERIFY(f.closed());
+    }
+
+    // A press on a title that stays opens the menu, and what it is let go on
+    // is chosen.
+    void aHeldPressGoesOnIntoTheMenu()
+    {
+        Fixture f;
+        f.addCommand();
+        f.show();
+        QTRY_VERIFY(menuTitle(f.view, "tools"));
+        QVERIFY(comesToRest(menuTitle(f.view, "tools")));
+        const auto title = middleOf(menuTitle(f.view, "tools"));
+        QTest::mousePress(f.view, Qt::LeftButton, Qt::NoModifier, title);
+        QTRY_VERIFY(dropRow(f.view, "test.run"));
+        QVERIFY(comesToRest(dropRow(f.view, "test.run")));
+        const auto row = middleOf(dropRow(f.view, "test.run"));
+        for (int step = 1; step <= 4; ++step) QTest::mouseMove(f.view, title + (row - title) * step / 4);
+        QTRY_VERIFY(dropRow(f.view, "test.run")->property("highlighted").toBool());
+        QTest::mouseRelease(f.view, Qt::LeftButton, Qt::NoModifier, row);
+        QTRY_COMPARE(f.runs, 1);
+        QTRY_VERIFY(f.closed());
+    }
+
+    // The window list follows windows opened and closed after the menu. The
     // chosen window comes back from minimized with its tab, and the list then
     // checks it; an unknown target is refused.
-    void menuBarWindowListTracksWindowsCreatedAfterItsBar()
+    void theWindowListFollowsTheWindows()
     {
-        WindowManager manager;
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto first = manager.createWindow(); manager.addTab(first, {QStringLiteral("First")});
-        QTRY_VERIFY(workspace.window(first));
-        const auto retired = manager.createWindow(); manager.addTab(retired, {QStringLiteral("Retired")});
-        const auto target = manager.createWindow(); manager.addTab(target, {QStringLiteral("Target")});
-        const auto targetTab = manager.addTab(target, {QStringLiteral("Kept")});
-        QTRY_VERIFY(workspace.window(target));
-        QVERIFY(QTest::qWaitForWindowExposed(workspace.window(target)));
-        workspace.window(target)->showMinimized();
-        QTRY_VERIFY(workspace.window(target)->windowStates() & Qt::WindowMinimized);
-        auto* view = workspace.window(first);
-        view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
-        auto* bar = namedItem(view->contentItem(), QStringLiteral("MenuStrip")); QVERIFY(bar);
-        auto* button = namedItem(bar, QStringLiteral("window")); QVERIFY(button);
-        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, button->mapToScene(button->boundingRect().center()).toPoint());
-        QTRY_VERIFY(popup(view));
-        auto* menu = popup(view); QVERIFY(QTest::qWaitForWindowExposed(menu));
-        QTRY_VERIFY(namedItem(menu->contentItem(), retired.toString(QUuid::WithoutBraces)));
-        const QPointer<QQuickItem> removed(namedItem(menu->contentItem(), retired.toString(QUuid::WithoutBraces)));
-        QVERIFY(manager.requestCloseWindow(retired));
-        QTRY_VERIFY(!removed);
-        QVERIFY(menu->isVisible());
-        auto* activate = namedItem(menu->contentItem(), target.toString(QUuid::WithoutBraces)); QVERIFY(activate);
-        QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, activate->mapToScene(activate->boundingRect().center()).toPoint());
-        QTRY_COMPARE(manager.context().window, target);
-        QTRY_VERIFY(workspace.window(target)->isActive());
-        QVERIFY(!(workspace.window(target)->windowStates() & Qt::WindowMinimized));
-        QCOMPARE(manager.context(target).tab, targetTab);
-        view = workspace.window(target);
-        bar = namedItem(view->contentItem(), QStringLiteral("MenuStrip")); QVERIFY(bar);
-        button = namedItem(bar, QStringLiteral("window")); QVERIFY(button);
-        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, button->mapToScene(button->boundingRect().center()).toPoint());
-        QTRY_VERIFY(popup(view));
-        menu = popup(view); QVERIFY(QTest::qWaitForWindowExposed(menu));
-        QQuickItem* chosen = nullptr;
-        QTRY_VERIFY((chosen = namedItem(menu->contentItem(), target.toString(QUuid::WithoutBraces))));
-        QVERIFY(chosen->property("checked").toBool());
-        QVERIFY(!namedItem(menu->contentItem(), first.toString(QUuid::WithoutBraces))->property("checked").toBool());
-        QTest::keyClick(menu, Qt::Key_Escape);
-        QTRY_VERIFY(!popup(view));
-        QVERIFY(!manager.execute("window.activate", {{"targetWindow", QUuid::createUuid()}}, first));
-        QCOMPARE(manager.context().window, target);
+        Fixture f;
+        f.show();
+        const auto retired = f.manager.createWindow(); f.manager.addTab(retired, {QStringLiteral("Retired")});
+        const auto target = f.manager.createWindow(); f.manager.addTab(target, {QStringLiteral("Target")});
+        const auto targetTab = f.manager.addTab(target, {QStringLiteral("Kept")});
+        const auto row = [](WindowId window) { return window.toString(QUuid::WithoutBraces); };
+        QTRY_VERIFY(f.workspace->window(target));
+        auto* other = f.workspace->window(target);
+        QVERIFY(QTest::qWaitForWindowExposed(other));
+        other->showMinimized();
+        QTRY_VERIFY(other->windowStates() & Qt::WindowMinimized);
+        f.view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(f.view));
+        openMenu(f.view, "window");
+        QTRY_VERIFY(dropRow(f.view, row(retired)));
+        QVERIFY(f.manager.requestCloseWindow(retired));
+        QTRY_VERIFY(!dropRow(f.view, row(retired)));
+        QVERIFY(f.menu()->isOpen());
+        choose(f.view, row(target));
+        QTRY_COMPARE(f.manager.context().window, target);
+        QTRY_VERIFY(other->isActive());
+        QVERIFY(!(other->windowStates() & Qt::WindowMinimized));
+        QCOMPARE(f.manager.context(target).tab, targetTab);
+        openMenu(other, "window");
+        QTRY_VERIFY(dropRow(other, row(target)));
+        QVERIFY(dropRow(other, row(target))->property("checked").toBool());
+        QVERIFY(!dropRow(other, row(f.id))->property("checked").toBool());
+        QVERIFY(!f.manager.execute("window.activate", {{"targetWindow", QUuid::createUuid()}}, f.id));
+        QCOMPARE(f.manager.context().window, target);
     }
 
-    void menuBarReleasesRemovedRootContributions_data()
+    void menusComeAndGoWithTheirCommands_data()
     {
-        QTest::addColumn<bool>("selfUnloading");
-        QTest::newRow("register-remove") << false;
-        QTest::newRow("unload-from-enabled-query") << true;
+        QTest::addColumn<bool>("bySelf");
+        QTest::newRow("removed") << false;
+        QTest::newRow("while it is asked whether it can run") << true;
     }
-
-    void menuBarReleasesRemovedRootContributions()
+    // A title is there as long as a command is in its menu; what was made for
+    // it goes too.
+    void menusComeAndGoWithTheirCommands()
     {
-        QFETCH(bool, selfUnloading);
-        bool removeOnCheck = selfUnloading;
-        WindowManager manager;
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto root = manager.createWindow();
-        manager.addTab(root, {QStringLiteral("Owner")});
-        const auto floating = manager.createWindow(WindowKind::Floating, {}, root);
-        manager.addTab(floating, {QStringLiteral("Floating")});
-        Command retained;
-        retained.id = "test.retained"; retained.title = "Retained"; retained.menuPath = {"tools", "Shared"};
-        retained.execute = [](const CommandContext&) { return true; };
-        QVERIFY(manager.commands().add(std::move(retained)));
-        struct Owner {
-            QQuickWindow* window;
-            QQuickItem* bar;
-            QPointer<QQuickItem> tools;
-            qsizetype entries;
-            QPointer<QQuickItem> shared;
-            QPointer<QObject> sharedMenu;
-        };
-        QVector<Owner> owners;
-        for (const auto id : {root, floating}) {
-            QTRY_VERIFY(workspace.window(id));
-            auto* view = workspace.window(id);
-            auto* bar = namedItem(view->contentItem(), QStringLiteral("MenuStrip")); QVERIFY(bar);
-            auto* tools = namedItem(bar, QStringLiteral("tools")); QVERIFY(tools);
-            owners.append({view, bar, tools, view->findChildren<quick::MenuEntry*>().size(), {}, {}});
-        }
-        const auto containsCommand = [](auto&& self, const QVector<MenuItemDescription>& items, const QString& id) -> bool {
-            for (const auto& item : items) if (item.commandId == id || self(self, item.children, id)) return true;
-            return false;
-        };
-        for (int iteration = 0; iteration < (selfUnloading ? 1 : 8); ++iteration) {
-            const auto id = QStringLiteral("test.temporary.%1").arg(iteration);
-            const auto temporaryRoot = QStringLiteral("temporary%1").arg(iteration);
+        QFETCH(bool, bySelf);
+        Fixture f;
+        f.show(1200);
+        qsizetype entries = -1;
+        bool leaves = bySelf;
+        for (int round = 0; round < 3; ++round) {
+            const auto id = QStringLiteral("test.round%1").arg(round);
             Command command;
-            command.id = id; command.title = "Temporary action";
-            command.menuPath = {temporaryRoot, "Nested", "Commands"};
-            const bool newRoot = selfUnloading || iteration % 3 == 0;
-            if (!newRoot) command.menuPath = {"tools", iteration % 3 == 1 ? temporaryRoot : QStringLiteral("Shared")};
-            command.execute = [](const CommandContext&) { return true; };
-            if (selfUnloading) command.enabled = [&, id](const CommandContext&) {
-                if (std::exchange(removeOnCheck, false)) manager.commands().remove(id);
+            command.id = id; command.title = id; command.menuPath = {QStringLiteral("Extra"), QStringLiteral("Nested")};
+            command.enabled = [&, id](const CommandContext&) {
+                if (std::exchange(leaves, false)) f.manager.commands().remove(id);
                 return true;
             };
-            QVERIFY(manager.commands().add(std::move(command)));
-            QVector<QPointer<QObject>> retired;
-            if (selfUnloading) {
-                QTRY_VERIFY(!removeOnCheck);
-                QVERIFY(!manager.commands().find(id));
-            } else {
-                for (auto& owner : owners) {
-                    const auto rowId = newRoot ? QStringLiteral("extension.") + temporaryRoot : QStringLiteral("tools");
-                    QTRY_VERIFY(namedItem(owner.bar, rowId));
-                    auto* row = namedItem(owner.bar, rowId);
-                    auto* entry = qobject_cast<quick::MenuEntry*>(row->property("entry").value<QObject*>()); QVERIFY(entry);
-                    QTRY_VERIFY(containsCommand(containsCommand, entry->childDescriptions(), id));
-                    auto* menu = row->property("menu").value<QObject*>(); QVERIFY(menu);
-                    if (newRoot) retired << row << menu;
-                    if (iteration == 0 || iteration == 1 || iteration == 7) {
-                        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
-                        QQuickWindow* shown = nullptr;
-                        QTRY_VERIFY((shown = popup(owner.window)));
-                        QVERIFY(QTest::qWaitForWindowExposed(shown));
-                        if (iteration == 1) {
-                            owner.shared = namedItem(shown->contentItem(), QStringLiteral("extension.tools.Shared"));
-                            QVERIFY(owner.shared);
-                            owner.sharedMenu = owner.shared->property("subMenu").value<QObject*>();
-                            QVERIFY(owner.sharedMenu);
-                        }
-                        QTest::keyClick(shown, Qt::Key_Escape);
-                        QTRY_VERIFY(!popup(owner.window));
-                    }
-                }
-                QVERIFY(manager.commands().remove(id));
+            command.execute = [](const CommandContext&) { return true; };
+            QVERIFY(f.manager.commands().add(std::move(command)));
+            if (bySelf) QTRY_VERIFY(!leaves);
+            else {
+                openMenu(f.view, "extension.Extra");
+                QVERIFY(keysTo(f.view, "extension.Extra.Nested"));
+                QTest::keyClick(f.view, Qt::Key_Right);
+                QTRY_VERIFY(dropRow(f.view, id));
+                QTest::keyClick(f.view, Qt::Key_Escape);
+                QTest::keyClick(f.view, Qt::Key_Escape);
+                QTRY_VERIFY(f.closed());
+                QVERIFY(f.manager.commands().remove(id));
             }
-            for (const auto& owner : owners) QTRY_VERIFY(!namedItem(owner.bar, QStringLiteral("extension.") + temporaryRoot));
-            for (const auto& object : retired) QTRY_VERIFY(!object);
+            QTRY_VERIFY(!menuTitle(f.view, "extension.Extra"));
             QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-            for (auto& owner : owners) {
-                QCOMPARE(namedItem(owner.bar, QStringLiteral("tools")), owner.tools.data());
-                QVERIFY(manager.commands().find(QStringLiteral("test.retained")));
-                auto* toolsEntry = qobject_cast<quick::MenuEntry*>(owner.tools->property("entry").value<QObject*>());
-                QVERIFY(toolsEntry);
-                QTRY_VERIFY(!containsCommand(containsCommand, toolsEntry->childDescriptions(), id));
-                QVERIFY(containsCommand(containsCommand, toolsEntry->childDescriptions(), QStringLiteral("test.retained")));
-                if (!selfUnloading && iteration >= 1) QVERIFY(owner.shared && owner.sharedMenu);
-                const auto entries = owner.window->findChildren<quick::MenuEntry*>().size();
-                if (!selfUnloading && iteration == 3) owner.entries = entries;
-                else if (selfUnloading || iteration > 3) QCOMPARE(entries, owner.entries);
-            }
-        }
-        QVERIFY(manager.commands().remove(QStringLiteral("test.retained")));
-        for (const auto& owner : owners) {
-            QTRY_VERIFY(!owner.shared && !owner.sharedMenu);
-            QVERIFY(owner.tools);
+            const auto now = f.view->findChildren<quick::MenuEntry*>().size();
+            if (entries < 0) entries = now;
+            QCOMPARE(now, entries);
+            leaves = bySelf;
         }
     }
 
-    void foldedMenusKeepMouseMnemonicAndOwnerLifetime_data()
+    void anOpenMenuGoesWithItsWindow_data()
     {
-        QTest::addColumn<QString>("mode");
-        QTest::newRow("mouse") << QStringLiteral("mouse");
-        QTest::newRow("owner-closes") << QStringLiteral("owner-closes");
-        QTest::newRow("keys") << QStringLiteral("keys");
+        QTest::addColumn<int>("width");
+        QTest::newRow("wide") << 1000;
+        QTest::newRow("folded") << 380;
     }
-    void foldedMenusKeepMouseMnemonicAndOwnerLifetime()
+    void anOpenMenuGoesWithItsWindow()
     {
-        QFETCH(QString, mode);
-        WindowManager manager;
-        auto workspace = std::make_unique<QuickWorkspace>(manager);
-        workspace->setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        TabId invoked;
-        Command command;
-        command.id = "test.folded"; command.title = "Folded action"; command.menuPath = {"tools"};
-        command.execute = [&](const CommandContext& context) { invoked = context.tab; return true; };
-        QVERIFY(manager.commands().add(std::move(command)));
-        const auto window = manager.createWindow();
-        const auto tab = manager.addTab(window, {QStringLiteral("Content")});
-        QTRY_VERIFY(workspace->window(window));
-        auto* view = workspace->window(window);
-        view->resize(300, 420); view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
-        auto* content = workspace->content(manager.model().tab(tab)->activePane); content->forceActiveFocus();
-        auto* bar = namedItem(view->contentItem(), QStringLiteral("MenuStrip")); QVERIFY(bar);
-        auto* more = namedItem(bar, QStringLiteral("MenuOverflowButton")); QVERIFY(more);
-        auto* tools = namedItem(bar, QStringLiteral("tools")); QVERIFY(tools);
-        QTRY_VERIFY(more->isVisible() && !tools->isVisible());
-        if (mode == QLatin1String("keys")) QTest::keyClick(view, Qt::Key_T, Qt::AltModifier);
-        else native_input::mouse(view, more->mapToScene(more->boundingRect().center()).toPoint(), true);
-        QTRY_VERIFY(popup(view));
-        QPointer<QQuickWindow> menu(popup(view)); QVERIFY(QTest::qWaitForWindowExposed(menu));
-        if (mode == QLatin1String("owner-closes")) { workspace.reset(); QTRY_VERIFY(!menu); return; }
-        if (mode == QLatin1String("mouse")) {
-            auto* branch = namedItem(menu->contentItem(), QStringLiteral("tools")); QVERIFY(branch);
-            native_input::mouse(menu.data(), branch->mapToScene(branch->boundingRect().center()).toPoint());
-            QTRY_VERIFY(branch->property("highlighted").toBool());
-            QTest::keyClick(menu, Qt::Key_Right);
-            QTRY_VERIFY(popup(menu));
-            menu = popup(menu); QVERIFY(QTest::qWaitForWindowExposed(menu));
-        }
-        if (mode == QLatin1String("keys")) {
-            QTest::keyClick(menu, Qt::Key_Left);
-            QTRY_VERIFY(popup(view) && namedItem(popup(view)->contentItem(), QStringLiteral("window.select")));
-            QTest::keyClick(popup(view), Qt::Key_Right);
-            QTRY_VERIFY(popup(view) && namedItem(popup(view)->contentItem(), QStringLiteral("test.folded")));
-            menu = popup(view); QVERIFY(QTest::qWaitForWindowExposed(menu));
-        }
-        auto* action = namedItem(menu->contentItem(), QStringLiteral("test.folded")); QVERIFY(action);
-        QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, action->mapToScene(action->boundingRect().center()).toPoint());
-        QTRY_COMPARE(invoked, tab);
-        QTRY_VERIFY(!popup(view));
-        QTRY_VERIFY(content->hasActiveFocus());
-        view->resize(1200, 700);
-        QTRY_VERIFY(!more->isVisible() && tools->isVisible());
-        QCOMPARE(namedItem(bar, QStringLiteral("tools")), tools);
-        invoked = {};
-        QTest::keyClick(view, Qt::Key_T, Qt::AltModifier);
-        QTRY_VERIFY(popup(view));
-        menu = popup(view); QVERIFY(QTest::qWaitForWindowExposed(menu));
-        action = namedItem(menu->contentItem(), QStringLiteral("test.folded")); QVERIFY(action);
-        QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, action->mapToScene(action->boundingRect().center()).toPoint());
-        QTRY_COMPARE(invoked, tab);
-    }
-
-    // The bar and its menus use the interface font as it changes; a menu
-    // opened afterwards uses it too, and the titles grow with it.
-    void menusUseTheInterfaceFont()
-    {
-        InterfaceAppearanceController controller;
-        auto value = controller.appearance(); value.fontFamily = "serif"; value.fontSize = 26;
-        WindowManager manager;
-        QuickWorkspace workspace(manager);
-        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-        const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Main"), QSize(1400, 600)});
-        manager.addTab(window, {QStringLiteral("Content")});
-        QTRY_VERIFY(workspace.window(window));
-        auto* view = workspace.window(window);
-        view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
-        auto* bar = namedItem(view->contentItem(), QStringLiteral("MenuStrip")); QVERIFY(bar);
-        auto* file = namedItem(bar, QStringLiteral("file")); QVERIFY(file);
-        const auto width = file->width();
-        QVERIFY(controller.setAppearance(value));
-        QTRY_VERIFY(file->width() > width);
-        const auto matches = [&](const QFont& font) {
-            return font.families() == controller.font().families() && font.pointSizeF() == controller.font().pointSizeF();
-        };
-        QTRY_VERIFY(matches(bar->property("font").value<QFont>()));
-        QTest::keyClick(view, Qt::Key_F, Qt::AltModifier);
-        QTRY_VERIFY(popup(view));
-        auto* menu = popup(view); QVERIFY(QTest::qWaitForWindowExposed(menu));
-        QQuickItem* row = nullptr;
-        QTRY_VERIFY((row = namedItem(menu->contentItem(), QStringLiteral("window.new"))));
-        QCOMPARE(row->property("font").value<QFont>().families(), controller.font().families());
-        QTest::keyClick(menu, Qt::Key_Escape);
-        QTRY_VERIFY(!popup(view));
+        QFETCH(int, width);
+        Fixture f;
+        f.show(width);
+        QTRY_COMPARE(f.menu()->folded(), width < 1000);
+        const auto* button = menuTitle(f.view, width < 1000 ? QStringLiteral("MenuButton") : QStringLiteral("file"));
+        click(f.view, button);
+        QTRY_VERIFY(f.menu()->isOpen());
+        f.workspace.reset();
+        QTRY_VERIFY(!f.view);
     }
 
     void menuTitlesFollowTheInstalledCatalog_data()
@@ -543,7 +395,7 @@ private slots:
         QTest::newRow("english") << false;
         QTest::newRow("chinese") << true;
     }
-    // The bar's titles come from the installed catalog: the built-in roots,
+    // The titles of the menu come from the installed catalog: the built-in roots,
     // a host submenu under a known key, and command titles; a host's own
     // menu names and titles stay as it wrote them. English titles carry no
     // Chinese, and categories keep their source keys.
@@ -558,8 +410,7 @@ private slots:
         const auto window = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Host title"), QSize(1000, 600)});
         manager.addTab(window, {QStringLiteral("Content")});
         QTRY_VERIFY(workspace.window(window));
-        auto* bar = namedItem(workspace.window(window)->contentItem(), QStringLiteral("MenuStrip")); QVERIFY(bar);
-        auto* session = qobject_cast<quick::PopupMenu*>(bar->property("session").value<QObject*>()); QVERIFY(session);
+        const auto* menu = mainMenu(workspace.window(window)); QVERIFY(menu);
         QVERIFY(manager.commands().add({"host.dynamic", "User command", "tools", {}, {},
             [](const CommandContext&) { return true; }, {"tools", "newTab"}}));
         QVERIFY(manager.commands().add({"host.custom", "自定义 command", "Settings", {}, {},
@@ -573,7 +424,7 @@ private slots:
                 }
                 return std::nullopt;
             };
-            return find(session->menuBarItems());
+            return find(menu->items());
         };
         QTRY_VERIFY(submenu({QStringLiteral("tools"), QStringLiteral("newTab")}));
         QCOMPARE(submenu({QStringLiteral("tools"), QStringLiteral("newTab")})->action.title,
@@ -581,8 +432,8 @@ private slots:
         QTRY_VERIFY(submenu({QStringLiteral("用户菜单")}));
         QCOMPARE(submenu({QStringLiteral("用户菜单")})->action.title, QStringLiteral("用户菜单"));
         QCOMPARE(submenu({QStringLiteral("用户菜单"), QStringLiteral("Settings")})->action.title, QStringLiteral("Settings"));
-        QVERIFY(!session->menuBarItems().isEmpty());
-        QCOMPARE(session->menuBarItems().first().action.title, chinese ? QStringLiteral("文件(&F)") : QStringLiteral("&File"));
+        QVERIFY(!menu->items().isEmpty());
+        QCOMPARE(menu->items().first().action.title, chinese ? QStringLiteral("文件(&F)") : QStringLiteral("&File"));
         QCOMPARE(commandCategoryDisplayName(QStringLiteral("tools")), chinese ? QStringLiteral("工具") : QStringLiteral("Tools"));
         QCOMPARE(commandCategoryDisplayName(QStringLiteral("Settings")), QStringLiteral("Settings"));
         const auto* settings = manager.commands().find(QStringLiteral("window.settings")); QVERIFY(settings);

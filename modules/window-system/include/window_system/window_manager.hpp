@@ -54,7 +54,6 @@ struct WindowBehavior {
     NewTabPosition newTabPosition = NewTabPosition::AfterActive;
     bool hideSingleTabWorkbench = false;
     bool hideSingleTabFloating = true;
-    bool hideToolbarOptionsWhenLocked = false;
     WindowButtonStyle windowButtonStyle = WindowButtonStyle::Windows;
     ViewMode zenFullscreenMode = ViewMode::WindowFullscreen;
 };
@@ -365,7 +364,7 @@ public:
     void showWindowSelector(WindowId window = {}, const FloatingPanelOptions& options = {});
     void showSettings(WindowId window = {});
     // Restore a chrome strip's natural width, preserving its position and the
-    // width preferences of other strips. Sizing policy is unchanged.
+    // width preferences of other strips. A blank takes what is left again.
     bool resetToolbarWidth(WindowId window, const QString& stripId);
     // Move an existing strip without replacing its content. Row is a saved
     // logical slot or the next slot after the last row; index -1 appends.
@@ -381,7 +380,10 @@ public:
     [[nodiscard]] std::optional<ToolbarState> toolbarState(WindowId window, const QString& id) const;
     bool setToolbarVisible(WindowId window, const QString& id, bool visible);
     bool setToolbarWidth(WindowId window, const QString& id, int width);
-    bool setToolbarElastic(WindowId window, const QString& id, bool elastic);
+    // A blank after this strip, which takes the room that is left in the row
+    // until it is given a width. It is moved and sized as other strips are.
+    bool addToolbarBlank(WindowId window, const QString& after);
+    bool removeToolbarBlank(WindowId window, const QString& id);
     bool setToolbarItemVisible(WindowId window, const QString& id, const QString& item, bool visible);
     bool setToolbarsLocked(WindowId window, bool locked);
     [[nodiscard]] bool toolbarsLocked(WindowId window) const;

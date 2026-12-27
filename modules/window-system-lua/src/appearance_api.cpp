@@ -6,7 +6,8 @@
 namespace window_system_lua {
 using namespace window_system;
 namespace {
-constexpr std::array appearanceBooleans{std::pair{"multiline", &TabAppearance::multiline},
+constexpr std::array appearanceBooleans{std::pair{"join_toolbars", &TabAppearance::joinToolbars},
+                                        std::pair{"multiline", &TabAppearance::multiline},
                                         std::pair{"show_all_rows", &TabAppearance::showAllRows},
                                         std::pair{"wheel_expand_rows", &TabAppearance::wheelExpandRows},
                                         std::pair{"show_tab_icons", &TabAppearance::showIcons},

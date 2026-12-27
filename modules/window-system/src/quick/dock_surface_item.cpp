@@ -386,7 +386,7 @@ PopupMenu* DockSurfaceItem::createMenu(const CommandContext& context, GroupItem*
     // The end of the one before must not fold up the bar of the new one.
     delete menu_.data();
     tabListGroup_ = GroupId();
-    auto* menu = new PopupMenu(manager_.interfaceTheme(), this);
+    auto* menu = new PopupMenu(this);
     menu_ = menu;
     const QPointer<WindowManager> owner(&manager_);
     const QPointer<QQuickItem> edit(editor);
@@ -672,15 +672,14 @@ void DockSurfaceItem::sync()
         if (released_) return;
         leaves.insert(group.id, view);
     }
-    // A bar alone in the window takes the place of its title, and one beside
-    // the page needs no frame around that.
+    // A bar alone in the window is one of the strips around the content.
     auto* alone = leaves.size() == 1 ? groups_.value(leaves.cbegin().key()).data() : nullptr;
-    titleTaken_ = titlePlace_ && alone && alone->look().shown && !alone->look().upright && !alone->look().atEnd;
-    margin_ = alone && (alone->look().upright || !alone->look().shown) ? 0 : uiPixels(groupMargin);
+    titleTaken_ = titlePlace_ && alone && alone->look().shown && !alone->look().upright;
+    margin_ = alone && !alone->look().shown && !state.effective.toolbars ? 0 : uiPixels(groupMargin);
     for (auto it = leaves.cbegin(); it != leaves.cend(); ++it) {
         auto* view = groups_.value(it.key()).data();
         view->setTitlePlace(titleTaken_ ? titlePlace_.data() : nullptr);
-        view->setMargins(QMargins(margin_, titleTaken_ ? 0 : margin_, margin_, margin_));
+        view->setMargins(QMargins(margin_, margin_, margin_, margin_));
         const auto* page = pages_.value(model.group(it.key())->activeTab).data();
         minima.insert(it.key(), view->minimumSize(page ? page->minimumSize() : QSize{}));
     }

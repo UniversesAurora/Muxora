@@ -191,10 +191,6 @@
         <translation>Toolbar width is below the recoverable minimum</translation>
     </message>
     <message>
-        <source>Invalid toolbar sizing setting</source>
-        <translation>Invalid toolbar sizing setting</translation>
-    </message>
-    <message>
         <source>Invalid toolbar button setting</source>
         <translation>Invalid toolbar button setting</translation>
     </message>
@@ -275,8 +271,8 @@
         <translation>Menu</translation>
     </message>
     <message>
-        <source>Workspace</source>
-        <translation>Workspace</translation>
+        <source>Blank</source>
+        <translation>Blank</translation>
     </message>
     <message>
         <source>Window title</source>
@@ -369,24 +365,60 @@
         </translation>
     </message>
     <message>
-        <source>Toolbar options</source>
-        <translation>Toolbar options</translation>
-    </message>
-    <message>
         <source>Lock toolbars</source>
         <translation>Lock toolbars</translation>
     </message>
     <message>
-        <source>Reset size</source>
-        <translation>Reset size</translation>
+        <source>First row at the top</source>
+        <translation>First row at the top</translation>
     </message>
     <message>
-        <source>Flexible space</source>
-        <translation>Flexible space</translation>
+        <source>New row at the top</source>
+        <translation>New row at the top</translation>
     </message>
     <message>
-        <source>Add or remove buttons</source>
-        <translation>Add or remove buttons</translation>
+        <source>Last row at the bottom</source>
+        <translation>Last row at the bottom</translation>
+    </message>
+    <message>
+        <source>New row at the bottom</source>
+        <translation>New row at the bottom</translation>
+    </message>
+    <message>
+        <source>Buttons shown</source>
+        <translation>Buttons shown</translation>
+    </message>
+    <message>
+        <source>Menus shown</source>
+        <translation>Menus shown</translation>
+    </message>
+    <message>
+        <source>Take the room that is left</source>
+        <translation>Take the room that is left</translation>
+    </message>
+    <message>
+        <source>Keep this width</source>
+        <translation>Keep this width</translation>
+    </message>
+    <message>
+        <source>Remove this blank</source>
+        <translation>Remove this blank</translation>
+    </message>
+    <message>
+        <source>Reset width</source>
+        <translation>Reset width</translation>
+    </message>
+    <message>
+        <source>Add a blank after it</source>
+        <translation>Add a blank after it</translation>
+    </message>
+    <message>
+        <source>Move to</source>
+        <translation>Move to</translation>
+    </message>
+    <message>
+        <source>Hide “%1”</source>
+        <translation>Hide “%1”</translation>
     </message>
     <message>
         <source>Set toolbar visibility</source>
@@ -399,6 +431,14 @@
     <message>
         <source>Set toolbar width</source>
         <translation>Set toolbar width</translation>
+    </message>
+    <message>
+        <source>Add a blank after a toolbar</source>
+        <translation>Add a blank after a toolbar</translation>
+    </message>
+    <message>
+        <source>Remove a blank between toolbars</source>
+        <translation>Remove a blank between toolbars</translation>
     </message>
     <message>
         <source>Set toolbar button visibility</source>
@@ -946,10 +986,6 @@
     <message>
         <source>Keyboard shortcut settings</source>
         <translation>Keyboard shortcut settings</translation>
-    </message>
-    <message>
-        <source>Change toolbar flexible space…</source>
-        <translation>Change toolbar flexible space…</translation>
     </message>
     <message>
         <source>Reset toolbar size…</source>
@@ -1657,10 +1693,6 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Auto-hide sidebars</translation>
     </message>
     <message>
-        <source>They stay as long as some buttons do not fit.</source>
-        <translation>They stay as long as some buttons do not fit.</translation>
-    </message>
-    <message>
         <source>Hide the tab bar when a workbench window has one tab</source>
         <translation>Hide the tab bar when a workbench window has one tab</translation>
     </message>
@@ -1677,10 +1709,6 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Enabled by default. The tab bar returns when a second tab is added.</translation>
     </message>
     <message>
-        <source>Hide toolbar options when locked with no overflow</source>
-        <translation>Hide toolbar options when locked with no overflow</translation>
-    </message>
-    <message>
         <source>Default fullscreen scope for Zen mode</source>
         <translation>Default fullscreen scope for Zen mode</translation>
     </message>
@@ -1695,6 +1723,14 @@ The current window or content does not meet this command&apos;s conditions.</tra
     <message>
         <source>Place central tab bars above, below or beside the content. Left and right show the tabs as a vertical list.</source>
         <translation>Place central tab bars above, below or beside the content. Left and right show the tabs as a vertical list.</translation>
+    </message>
+    <message>
+        <source>Show the tab bar among the toolbars</source>
+        <translation>Show the tab bar among the toolbars</translation>
+    </message>
+    <message>
+        <source>The only tab bar of a window, above or below the content, takes the place of the title. In a window that is too narrow it stays with the content.</source>
+        <translation>The only tab bar of a window, above or below the content, takes the place of the title. In a window that is too narrow it stays with the content.</translation>
     </message>
     <message>
         <source>Vertical tab bar width</source>
@@ -2793,6 +2829,18 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Auto-hide tab group on the bottom sidebar</translation>
     </message>
     <message>
+        <source>Commands</source>
+        <translation>Commands</translation>
+    </message>
+    <message>
+        <source>Split right</source>
+        <translation>Split right</translation>
+    </message>
+    <message>
+        <source>Split down</source>
+        <translation>Split down</translation>
+    </message>
+    <message>
         <source>Switch to next window in family</source>
         <translation>Switch to next window in family</translation>
     </message>
@@ -3350,10 +3398,6 @@ The current window or content does not meet this command&apos;s conditions.</tra
     <message>
         <source>Resize text, icons and controls in all windows. Changes take effect immediately.</source>
         <translation>Resize text, icons and controls in all windows. Changes take effect immediately.</translation>
-    </message>
-    <message>
-        <source>More menus</source>
-        <translation>More menus</translation>
     </message>
     <message>
         <source>OK</source>

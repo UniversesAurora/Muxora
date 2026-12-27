@@ -34,7 +34,7 @@ X11 图形程序继续作为正常独立桌面窗口，不进入此模型。
 
 ```text
 WorkspaceWindow（完整 Workbench 形态）
-├── 融合顶部菜单／工具条与命令入口
+├── 上面和下面的工具条：菜单、标题、标签栏、命令
 ├── 四边 AutoHideBar + 临时 PeekOverlay
 ├── 四边 PinnedEdgeRegion
 ├── 中央 CentralSplitTree

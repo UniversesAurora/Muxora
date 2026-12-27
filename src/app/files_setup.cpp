@@ -180,7 +180,8 @@ FilesSetup::FilesSetup(WindowManager& windows, QuickWorkspace& workspace, SshSet
                                  openFrom(context);
                                  return true;
                              },
-                             .contextMenus = {{ContextMenuTarget::Pane, {}, u"terminal.local"_s, 9}, {ContextMenuTarget::Pane, {}, u"terminal.ssh"_s, 9}}});
+                             .contextMenus = {{ContextMenuTarget::Pane, {}, u"terminal.local"_s, 9}, {ContextMenuTarget::Pane, {}, u"terminal.ssh"_s, 9}},
+                             .icon = u"folder"_s, .label = QCoreApplication::translate("Muxora", "Files")});
     windows_.commands().add({.id = u"transfers.show"_s, .title = QCoreApplication::translate("Muxora", "Show the transfers"), .category = u"files"_s,
                              .execute = [this](const CommandContext& context) {
                                  for (const TabId& tab : windows_.model().tabs().keys()) {
@@ -188,7 +189,7 @@ FilesSetup::FilesSetup(WindowManager& windows, QuickWorkspace& workspace, SshSet
                                          return windows_.activateTab(tab);
                                  }
                                  return !windows_.addTab(context.window, {QCoreApplication::translate("Muxora", "Transfers"), TransfersPage::contentType, {}}).isNull();
-                             }});
+                             }, .icon = u"transfers"_s, .label = QCoreApplication::translate("Muxora", "Transfers")});
     windows_.commands().add({.id = u"ssh.config.open"_s, .title = QCoreApplication::translate("Muxora", "Open the OpenSSH configuration in the editor"), .category = u"ssh"_s,
                              .execute = [this](const CommandContext&) {
                                  show(ssh_.catalog().configFile(), true);

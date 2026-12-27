@@ -132,11 +132,11 @@ add_library(WindowSystemQuick STATIC
     src/quick/path_geometry.cpp src/quick/path_item.cpp
     src/quick/text_item.cpp src/quick/tab_icon_item.cpp
     src/quick/qml_scene_component.cpp src/quick/tab_model.cpp
-    src/quick/path_stroke_item.cpp src/quick/split_tree_item.cpp src/quick/content_host.cpp src/quick/content_bars.cpp
+    src/quick/split_tree_item.cpp src/quick/content_host.cpp src/quick/content_bars.cpp
     src/quick/button_item.cpp src/quick/group_item.cpp
     src/quick/popup_menu.cpp src/quick/popup_menu.hpp src/quick/popup_menu_position.cpp
-    src/quick/menu_bar_overflow.cpp src/quick/menu_bar_overflow.hpp
-    src/quick/command_strip_item.cpp src/quick/command_strip_host_item.cpp
+    src/quick/main_menu.cpp src/quick/main_menu.hpp
+    src/quick/strip_item.cpp src/quick/strip_item.hpp src/quick/strip_host_item.cpp src/quick/tool_strip_model.cpp
     src/quick/window_drag_area_item.cpp
     src/quick/text_edit_menu.cpp
     src/quick/tool_tip.cpp
@@ -146,15 +146,16 @@ add_library(WindowSystemQuick STATIC
       src/quick/accessibility.cpp
     src/quick/dialog_window.cpp
     src/quick/rail_button_item.cpp src/quick/rail_item.cpp src/quick/picture_item.cpp
-    src/quick/tab_content_item.cpp src/quick/peek_item.cpp src/quick/window_chrome_item.cpp src/quick/caption_buttons.cpp src/quick/dock_guide_item.cpp src/quick/tab_drag.cpp src/quick/dock_surface_item.cpp src/quick/quick_workspace.cpp
+    src/quick/tab_content_item.cpp src/quick/peek_item.cpp src/quick/caption_buttons.cpp src/quick/dock_guide_item.cpp src/quick/tab_drag.cpp src/quick/dock_surface_item.cpp src/quick/quick_workspace.cpp
     include/window_system/quick_workspace.hpp)
 add_library(WindowSystem::Quick ALIAS WindowSystemQuick)
 set_target_properties(WindowSystemQuick PROPERTIES EXPORT_NAME Quick AUTOMOC ON)
 target_compile_features(WindowSystemQuick PUBLIC cxx_std_20)
 # Its public header is in Core's include directory.
 target_include_directories(WindowSystemQuick PRIVATE src src/quick)
-foreach(menu_file IN ITEMS PopupMenuNode PopupMenuRow PopupMenuSeparator ApplicationMenuBar HoverToolTip CommandPanelView
-        SettingsPageView SettingRow KeyField DialogView DialogField DialogForm DialogShade ShortcutsPageView AccessibleMetadata PathStroke
+foreach(menu_file IN ITEMS MenuSessionLink OtherTitle PopupMenuNode PopupMenuRow PopupMenuSeparator DropMenuNode DropSubmenuNode DropMenuRow DropTilesRow
+        StripView StripMenu StripTitle StripTools HoverToolTip CommandPanelView
+        SettingsPageView SettingRow KeyField DialogView DialogField DialogForm DialogShade ShortcutsPageView AccessibleMetadata
         TabGroupView TabStrip NewTabButton GroupButton TabAnswers DockGuides CaptionLights)
     set_source_files_properties(src/quick/${menu_file}.qml PROPERTIES QT_RESOURCE_ALIAS ${menu_file}.qml)
 endforeach()
@@ -164,10 +165,11 @@ qt_add_qml_module(WindowSystemQuick URI WindowSystem.Internal VERSION 1.0 NO_PLU
     OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/WindowSystem/Internal"
     RESOURCE_PREFIX /qt/qml
     OUTPUT_TARGETS window_system_quick_objects
-    QML_FILES src/quick/PopupMenuNode.qml src/quick/PopupMenuRow.qml src/quick/PopupMenuSeparator.qml src/quick/ApplicationMenuBar.qml
+    QML_FILES src/quick/MenuSessionLink.qml src/quick/OtherTitle.qml src/quick/PopupMenuNode.qml src/quick/PopupMenuRow.qml src/quick/PopupMenuSeparator.qml src/quick/DropMenuNode.qml src/quick/DropSubmenuNode.qml src/quick/DropMenuRow.qml src/quick/DropTilesRow.qml
+        src/quick/StripView.qml src/quick/StripMenu.qml src/quick/StripTitle.qml src/quick/StripTools.qml
         src/quick/HoverToolTip.qml src/quick/CommandPanelView.qml
         src/quick/PageSidebar.qml src/quick/SettingsPageView.qml src/quick/SettingRow.qml src/quick/KeyField.qml
-        src/quick/DialogView.qml src/quick/DialogField.qml src/quick/DialogForm.qml src/quick/DialogShade.qml src/quick/ShortcutsPageView.qml src/quick/AccessibleMetadata.qml src/quick/PathStroke.qml
+        src/quick/DialogView.qml src/quick/DialogField.qml src/quick/DialogForm.qml src/quick/DialogShade.qml src/quick/ShortcutsPageView.qml src/quick/AccessibleMetadata.qml
         src/quick/TabGroupView.qml src/quick/TabStrip.qml src/quick/NewTabButton.qml src/quick/GroupButton.qml src/quick/TabAnswers.qml
         src/quick/DockGuides.qml src/quick/CaptionLights.qml)
 target_link_libraries(WindowSystemQuick PUBLIC Qt6::Quick WindowSystem::Core PRIVATE GlassUi::GlassUi Qt6::QuickControls2 WindowSystemPresentation WindowSystemSurfaces WindowSystemPlatform)

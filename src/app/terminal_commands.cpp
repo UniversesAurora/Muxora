@@ -45,13 +45,13 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
 {
     CommandRegistry& commands = windows_.commands();
     using Handler = std::function<bool(TerminalPane*, const CommandContext&)>;
-    const auto add = [this, &commands](const QString& id, const QString& title, const Handler& run, int menuOrder = -1) {
+    const auto add = [this, &commands](const QString& id, const QString& title, const Handler& run, int menuOrder = -1, const QString& icon = {}, const QString& label = {}) {
         // Enabled for every terminal, also when it has nothing to do: the keys
         // of a command that is not go to the program, and Ctrl+Shift+C would
         // interrupt it.
         Command command{.id = id, .title = title, .category = u"terminal"_s,
                         .enabled = [this](const CommandContext& context) { return terminalAt(context) != nullptr; },
-                        .execute = [this, run](const CommandContext& context) { return run(terminalAt(context), context); }};
+                        .execute = [this, run](const CommandContext& context) { return run(terminalAt(context), context); }, .icon = icon, .label = label};
         if (menuOrder >= 0) { // For those of this computer and of servers.
             command.contextMenus = {{ContextMenuTarget::Pane, {}, u"terminal.local"_s, menuOrder},
                                     {ContextMenuTarget::Pane, {}, u"terminal.ssh"_s, menuOrder}};
@@ -175,7 +175,7 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
         [this](TerminalPane* pane, const CommandContext&) {
             toggleTogether({pane});
             return true;
-        });
+        }, -1, u"keyboard"_s, QCoreApplication::translate("Muxora", "Type together"));
     const auto terminalsOf = [this](const CommandContext& context, bool wholeWindow) {
         QList<TerminalPane*> panes;
         const LayoutModel& model = windows_.model();

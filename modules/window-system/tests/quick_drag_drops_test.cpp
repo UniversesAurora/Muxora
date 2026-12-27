@@ -16,7 +16,6 @@
 #include "quick/peek_item.hpp"
 #include "quick/rail_button_item.hpp"
 #include "quick/rail_item.hpp"
-#include "quick/window_chrome_item.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/toolbar_layout.hpp>
 #include <window_system/window_manager.hpp>
@@ -141,12 +140,6 @@ struct Desk {
     {
         auto* group = groupOf(id);
         return group ? test::tabPoint(group, id) : QPoint();
-    }
-    // Where a window is carried by: the title bar beside the tabs.
-    [[nodiscard]] QPoint title(QQuickWindow* window) const
-    {
-        const auto* chrome = window->contentItem()->findChild<WindowChromeItem*>();
-        return chrome->mapToGlobal(QPointF(chrome->width() - 16, chrome->height() / 2)).toPoint();
     }
     [[nodiscard]] bool ready(TabId id) const { return test::tabReady(groupOf(id), id); }
     [[nodiscard]] RailButtonItem* button(WindowId window, Edge edge, TabId tab) const
@@ -602,7 +595,7 @@ private slots:
         test::QuickPointer pointer(from);
         QJsonObject committed;
         if (whole) {
-            pointer.press(desk.title(from));
+            pointer.press(test::titleGrip(from));
             pointer.move(pointer.last + QPoint(25, 0));
         } else {
             pointer.press(desk.tab(m1));
@@ -1001,9 +994,12 @@ private slots:
         f.setOffset(0);
         QTRY_COMPARE(f.offset(), 0);
         QTRY_VERIFY(f.viewportRect().contains(f.labelRect(f.tabs.first()).center()));
-        // The next one, which is shown then, is still in sight.
-        QVERIFY(f.manager.activateTab(f.tabs[2]));
-        QVERIFY(f.begin(f.tabs[2]));
+        // The next one, which is shown then, is still well in sight, however
+        // far the strip has scrolled until the pointer leaves it.
+        if (!rail) f.view()->resize(f.view()->width() + 400, f.view()->height());
+        QTRY_VERIFY(f.viewportRect().contains(f.labelRect(f.tabs[rail ? 2 : 4])));
+        QVERIFY(f.manager.activateTab(f.tabs[rail ? 2 : 4]));
+        QVERIFY(f.begin(f.tabs[rail ? 2 : 4]));
         pointer.move(f.endpoint(true));
         QTRY_VERIFY(f.offset() >= 80);
         pointer.jump(f.outside());
@@ -1190,7 +1186,7 @@ private slots:
         auto* from = desk.view(source);
         test::QuickPointer pointer(from);
         if (whole) {
-            pointer.press(desk.title(from));
+            pointer.press(test::titleGrip(from));
             pointer.move(pointer.last + QPoint(25, 0));
         } else {
             const auto start = desk.tab(a);
@@ -1767,7 +1763,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(carrier));
         auto* dock = desk.dock(target);
         test::QuickPointer pointer(carrier);
-        pointer.press(desk.title(carrier));
+        pointer.press(test::titleGrip(carrier));
         const auto onRail = desk.railPoint(target, Edge::Left);
         pointer.move(onRail);
         QTRY_COMPARE(dock->railInsertionRectGlobal(Edge::Left).height(), dock->railExtent(Edge::Left, {first, second}));
@@ -1820,7 +1816,7 @@ private slots:
         const auto model = manager.model().toJson();
         const auto position = carrier->position();
         test::QuickPointer pointer(carrier);
-        const auto title = desk.title(carrier);
+        const auto title = test::titleGrip(carrier);
         pointer.press(title);
         pointer.move(title + QPoint(60, 40));
         QTRY_VERIFY(carrier->position() != position);
@@ -2037,7 +2033,7 @@ private slots:
         const auto model = manager.model().toJson();
         test::QuickPointer pointer(view);
         if (whole) {
-            pointer.press(desk.title(view));
+            pointer.press(test::titleGrip(view));
             pointer.move(pointer.last + QPoint(32, 20));
         } else {
             const auto start = desk.tab(tab);
@@ -2094,7 +2090,7 @@ private slots:
         QTRY_VERIFY(desk.view(source));
         QVERIFY(manager.setToolbarsLocked(source, false));
         QVERIFY(manager.moveToolbar(source, QStringLiteral("title"), ToolbarArea::Top, 1, 0));
-        QVERIFY(manager.setToolbarVisible(source, QStringLiteral("workspace"), false));
+        QVERIFY(manager.setToolbarVisible(source, QStringLiteral("menu"), false));
         const auto workbench = saved().value("strips");
         QVERIFY(manager.setSideBarsVisible(source, false));
         QVERIFY(manager.demoteWindow(source, owner));

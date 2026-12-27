@@ -18,11 +18,19 @@ void WindowManager::registerWindowCommands()
 {
     registerTabPresentationCommands(this);
     registerInterfaceAppearanceCommands(this);
-    auto add = [this](QString id, QString title, QString category, const QKeySequence& shortcut,
+    struct Button { QString icon, label; };
+    const QHash<QString, Button> buttons{
+        {"workbench.showCommandPalette", {"search", QCoreApplication::translate("WindowSystem", "Commands")}},
+        {"window.settings", {"settings", {}}},
+        {"pane.split.right", {"splitRight", QCoreApplication::translate("WindowSystem", "Split right")}},
+        {"pane.split.down", {"splitDown", QCoreApplication::translate("WindowSystem", "Split down")}}};
+    auto add = [this, &buttons](QString id, QString title, QString category, const QKeySequence& shortcut,
                       std::function<bool(const CommandContext&)> handler,
                       std::function<bool(const CommandContext&)> enabled = {}, QString alternate = {}) {
+        const auto button = buttons.value(id);
         d->commands.add({.id = std::move(id), .title = std::move(title), .category = std::move(category), .shortcut = shortcut,
-                         .enabled = std::move(enabled), .execute = std::move(handler), .alternate = std::move(alternate)});
+                         .enabled = std::move(enabled), .execute = std::move(handler), .alternate = std::move(alternate),
+                         .icon = button.icon, .label = button.label});
     };
     auto hasTab = [this](const CommandContext& c) { return d->model.tab(c.tab) != nullptr; };
     auto hasWindow = [this](const CommandContext& c) { return d->model.window(c.window) != nullptr; };
@@ -108,34 +116,6 @@ void WindowManager::registerWindowCommands()
     registerTabFolderCommands();
     registerHierarchyCommands();
     registerCustomChromeCommands();
-    add("window.toolbar.setSizing", QCoreApplication::translate("WindowSystem", "Change toolbar flexible space…"), "layout", {},
-        [this](const CommandContext& c) {
-            const auto value = c.args.value("sizing").toString();
-            if (!value.isEmpty() && value != "elastic" && value != "content") return false;
-            auto* editor = toolbarEditor(c.window);
-            if (!editor) return false;
-            const auto id = c.args.value("strip").toString();
-            if (!c.args.contains("strip")) {
-                CommandChoices choices;
-                for (const auto& strip : editor->toolbarIds()) if (editor->isToolbarSizingEditable(strip)) {
-                    QVariantMap args{{"strip", strip}};
-                    if (!value.isEmpty()) args.insert("sizing", value);
-                    choices.append({{editor->toolbarTitle(strip)}, args});
-                }
-                if (choices.isEmpty()) return false;
-                offerChoices(c, "window.toolbar.setSizing", choices);
-                return true;
-            }
-            const auto state = editor->toolbarState(id);
-            return state && editor->setToolbarElastic(id, value.isEmpty() ? !state->elastic : value == "elastic");
-        }, [this](const CommandContext& c) {
-            const auto* editor = toolbarEditor(c.window);
-            if (!editor) return false;
-            if (c.args.contains("strip")) return true;
-            for (const auto& id : editor->toolbarIds())
-                if (editor->isToolbarSizingEditable(id)) return true;
-            return false;
-        });
     add("window.toolbar.resetSize", QCoreApplication::translate("WindowSystem", "Reset toolbar size…"), "layout", {},
         [this](const CommandContext& c) {
             if (c.args.contains("strip")) return resetToolbarWidth(c.window, c.args.value("strip").toString());

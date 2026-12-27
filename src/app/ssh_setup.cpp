@@ -172,7 +172,7 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
                                  connectQuickly(context.window);
                                  return true;
                              },
-                             {u"file"_s, u"newTab"_s}, 9});
+                             {u"file"_s, u"newTab"_s}, 9, {}, {}, {}, {}, false, u"connect"_s, QCoreApplication::translate("Muxora", "Connect")});
     windows_.commands().add({u"ssh.clearRecentServers"_s, QCoreApplication::translate("Muxora", "Forget the servers used last"), u"file"_s,
                              {}, [this](const CommandContext&) { return !recent_.references().isEmpty(); },
                              [this](const CommandContext&) {
@@ -184,12 +184,12 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
                              [this](const CommandContext& context) {
                                  return !windows_.addTab(context.window, {QCoreApplication::translate("Muxora", "Tunnels"), tunnelsType, {}}, context.group).isNull();
                              },
-                             {u"file"_s, u"newTab"_s}, 9});
+                             {u"file"_s, u"newTab"_s}, 9, {}, {}, {}, {}, false, u"tunnel"_s});
     windows_.commands().add({u"ssh.keys"_s, QCoreApplication::translate("Muxora", "Private keys"), u"file"_s, {}, {},
                              [this](const CommandContext& context) {
                                  return !windows_.addTab(context.window, {QCoreApplication::translate("Muxora", "Private keys"), keysType, {}}, context.group).isNull();
                              },
-                             {u"file"_s, u"newTab"_s}, 9});
+                             {u"file"_s, u"newTab"_s}, 9, {}, {}, {}, {}, false, u"key"_s, QCoreApplication::translate("Muxora", "Keys")});
     connect(devices_, &DeviceConnections::baudRateChanged, this, [this](PaneId pane, const SerialTarget& now) {
         QVariantMap state = windows_.paneOptions(pane).state;
         if (!SessionCatalog::sessionId(state.value(targetKey).toString()).isEmpty())

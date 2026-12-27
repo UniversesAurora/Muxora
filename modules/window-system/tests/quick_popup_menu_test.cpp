@@ -9,7 +9,6 @@
 #include "quick/qml_scene_component.hpp"
 #include "quick/rail_item.hpp"
 #include "quick/rail_button_item.hpp"
-#include "quick/window_chrome_item.hpp"
 #include "native_input.hpp"
 #include "platform/keyboard_cues.hpp"
 #include "quick_menu_test_support.hpp"
@@ -112,7 +111,7 @@ private slots:
         chosen.action.shortcut = "Ctrl+Shift+K"; chosen.arguments.insert("value", 42);
         MenuItemDescription separator; separator.kind = MenuItemDescription::Kind::Separator;
         for (const auto key : {Qt::Key_Down, Qt::Key_Home, Qt::Key_End}) {
-            PopupMenu menu(defaultTheme());
+            PopupMenu menu;
             QString command; QVariantMap arguments;
             connect(&menu, &PopupMenu::triggered, this, [&](const auto& item) { command = item.commandId; arguments = item.arguments; });
             QSignalSpy closed(&menu, &PopupMenu::closed);
@@ -143,7 +142,7 @@ private slots:
         QQuickItem input(window.contentItem()); input.setSize({100, 30}); input.forceActiveFocus();
         auto branch = action("branch"); branch.kind = MenuItemDescription::Kind::Submenu;
         branch.children = {action("nested")};
-        PopupMenu menu(defaultTheme());
+        PopupMenu menu;
         QSignalSpy triggered(&menu, &PopupMenu::triggered), closed(&menu, &PopupMenu::closed);
         QVERIFY(menu.open(window.contentItem(), window.mapToGlobal(QPoint(30, 40)), {branch, action("last")}));
         QTRY_VERIFY(popup(&window));
@@ -172,13 +171,11 @@ private slots:
         deep.children = {action("old-leaf")};
         auto branch = action("branch"); branch.kind = MenuItemDescription::Kind::Submenu;
         branch.children = {deep};
-        auto root = action("root"); root.kind = MenuItemDescription::Kind::Submenu;
-        root.children = {branch, action("last")};
-        QVector<MenuItemDescription> items{root};
-        auto menu = std::make_unique<PopupMenu>(defaultTheme());
+        QVector<MenuItemDescription> items{branch, action("last")};
+        auto menu = std::make_unique<PopupMenu>();
         menu->setRefreshHandler([&] { return items; });
-        auto* bar = menu->createMenuBar(window.contentItem(), items);
-        bar->setSize({600, bar->implicitHeight()});
+        QVERIFY(menu->open(window.contentItem(), window.mapToGlobal(QPoint(30, 40)), items));
+        QTRY_VERIFY(popup(&window));
         const auto entry = [&](const QString& id) -> quick::MenuEntry* {
             for (auto* candidate : menu->findChildren<quick::MenuEntry*>())
                 if (candidate->id() == id) return candidate;
@@ -187,17 +184,14 @@ private slots:
         QVERIFY(entry("branch"));
         QVERIFY(!entry("deep"));
         QVERIFY(!entry("old-leaf"));
-        items[0].action.title = "Updated root";
+        items[0].action.title = "Updated branch";
         auto next = action("new-leaf"); next.arguments.insert("value", 42);
-        items[0].children[0].children[0].children = {next};
+        items[0].children[0].children = {next};
         menu->requestCatalogRefresh();
-        QTRY_COMPARE(entry("root")->title(), QString("Updated root"));
+        QTRY_COMPARE(entry("branch")->title(), QString("Updated branch"));
         QVERIFY(!entry("deep"));
         QVERIFY(!entry("new-leaf"));
         QSignalSpy triggered(menu.get(), &PopupMenu::triggered);
-        auto* button = namedItem(bar, QStringLiteral("root")); QVERIFY(button);
-        QVERIFY(QMetaObject::invokeMethod(button, "click"));
-        QTRY_VERIFY(popup(&window));
         auto* first = popup(&window);
         QVERIFY(!entry("deep"));
         QTest::keyClick(first, Qt::Key_Down);
@@ -221,8 +215,8 @@ private slots:
     }
 
 #ifdef Q_OS_WIN
-    // The menus of the bar stay for the next time, and Windows brings a window
-    // back to where it was among the others.
+    // A submenu stays for the next time, and Windows brings a window back to
+    // where it was among the others.
     void submenuIsAboveItsMenuEachTime()
     {
         QQuickWindow window;
@@ -230,16 +224,11 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(&window));
         auto branch = action("branch"); branch.kind = MenuItemDescription::Kind::Submenu;
         branch.children = {action("leaf")};
-        auto root = action("root"); root.kind = MenuItemDescription::Kind::Submenu;
-        root.children = {branch};
-        PopupMenu menu(defaultTheme());
-        auto* bar = menu.createMenuBar(window.contentItem(), {root});
-        bar->setSize({600, bar->implicitHeight()});
-        auto* button = namedItem(bar, QStringLiteral("root")); QVERIFY(button);
+        PopupMenu menu;
+        QVERIFY(menu.open(window.contentItem(), window.mapToGlobal(QPoint(30, 40)), {branch}));
+        QTRY_VERIFY(popup(&window));
+        auto* outer = popup(&window); QVERIFY(QTest::qWaitForWindowExposed(outer));
         for (int round = 0; round < 3; ++round) {
-            QVERIFY(QMetaObject::invokeMethod(button, "click"));
-            QTRY_VERIFY(popup(&window));
-            auto* outer = popup(&window); QVERIFY(QTest::qWaitForWindowExposed(outer));
             QTest::keyClick(outer, Qt::Key_Home);
             QTest::keyClick(outer, Qt::Key_Right);
             QTRY_VERIFY(popup(outer));
@@ -248,8 +237,8 @@ private slots:
             while (below && below != reinterpret_cast<HWND>(outer->winId())) below = GetWindow(below, GW_HWNDNEXT);
             QVERIFY2(below, "The submenu lies below its menu");
             outer->raise(); // as Windows does with a window that is clicked
-            menu.dismiss();
-            QTRY_VERIFY(!popup(&window) && !inner->isVisible());
+            QTest::keyClick(inner, Qt::Key_Left);
+            QTRY_VERIFY(!inner->isVisible());
         }
     }
 
@@ -264,18 +253,19 @@ private slots:
         QQuickWindow window;
         window.resize(600, 400); window.show(); window.requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(&window));
-        auto root = action("root"); root.kind = MenuItemDescription::Kind::Submenu;
-        root.children = {action("leaf")};
-        PopupMenu menu(defaultTheme());
-        auto* bar = menu.createMenuBar(window.contentItem(), {root});
-        bar->setSize({600, bar->implicitHeight()});
-        auto* button = namedItem(bar, QStringLiteral("root")); QVERIFY(button);
+        auto branch = action("branch"); branch.kind = MenuItemDescription::Kind::Submenu;
+        branch.children = {action("leaf")};
+        PopupMenu menu;
+        QVERIFY(menu.open(window.contentItem(), window.mapToGlobal(QPoint(30, 40)), {branch}));
+        QTRY_VERIFY(popup(&window));
+        auto* outer = popup(&window); QVERIFY(QTest::qWaitForWindowExposed(outer));
+        QTest::keyClick(outer, Qt::Key_Home);
         for (int round = 0; round < 2; ++round) {
-            QVERIFY(QMetaObject::invokeMethod(button, "click"));
-            QTRY_VERIFY(popup(&window));
-            auto* opened = popup(&window);
+            QTest::keyClick(outer, Qt::Key_Right);
+            QTRY_VERIFY(popup(outer));
+            auto* opened = popup(outer);
             QTRY_VERIFY(onScreen(opened));
-            menu.dismiss();
+            QTest::keyClick(opened, Qt::Key_Left);
             QTRY_VERIFY(!opened->isVisible());
             QVERIFY(!onScreen(opened));
         }
@@ -289,7 +279,7 @@ private slots:
         window.resize(600, 400); window.show(); window.requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(&window));
         const auto flags = window.flags();
-        PopupMenu menu(defaultTheme());
+        PopupMenu menu;
         QVERIFY(menu.open(window.contentItem(), window.mapToGlobal(QPoint(30, 40)), {action("item")}));
         QTRY_VERIFY(popup(&window));
         QCOMPARE(window.flags(), flags);
@@ -305,7 +295,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(&window));
         auto branch = action("branch"); branch.kind = MenuItemDescription::Kind::Submenu;
         branch.children = {action("leaf"), action("other leaf")};
-        PopupMenu menu(defaultTheme());
+        PopupMenu menu;
         QVERIFY(menu.open(window.contentItem(), window.mapToGlobal(QPoint(30, 40)), {action("item"), branch}));
         QTRY_VERIFY(popup(&window));
         auto* outer = popup(&window); QVERIFY(QTest::qWaitForWindowExposed(outer));
@@ -327,7 +317,7 @@ private slots:
         window.resize(600, 400); window.show(); window.requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(&window));
         InputItem input(window.contentItem()); input.setPosition({20, 300}); input.setSize({150, 60});
-        PopupMenu menu(defaultTheme()); QSignalSpy closed(&menu, &PopupMenu::closed);
+        PopupMenu menu; QSignalSpy closed(&menu, &PopupMenu::closed);
         QVERIFY(menu.open(window.contentItem(), window.mapToGlobal(QPoint(30, 40)), {action("item")}));
         QTRY_VERIFY(popup(&window));
         native_input::mouse(&window, {80, 330}, true);
@@ -345,7 +335,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(&window));
         InputItem input(window.contentItem()); input.setPosition({20, 300}); input.setSize({150, 60});
         input.setFocus(true);
-        PopupMenu menu(defaultTheme()); QSignalSpy closed(&menu, &PopupMenu::closed);
+        PopupMenu menu; QSignalSpy closed(&menu, &PopupMenu::closed);
         QVERIFY(menu.open(window.contentItem(), window.mapToGlobal(QPoint(30, 40)), {action("item")}));
         QTRY_VERIFY(popup(&window));
         QTest::keyClick(&window, Qt::Key_Escape);
@@ -367,7 +357,7 @@ private slots:
         auto window = std::make_unique<QQuickWindow>();
         window->resize(600, 400); window->show(); window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window.get()));
-        auto* menu = new PopupMenu(defaultTheme(), window.get());
+        auto* menu = new PopupMenu(window.get());
         QVERIFY(menu->open(window->contentItem(), window->mapToGlobal(QPoint(30, 40)), {action("item")}));
         QTRY_VERIFY(popup(window.get()));
         const QPointer<QQuickWindow> view(popup(window.get()));
@@ -380,7 +370,7 @@ private slots:
         QQuickWindow next;
         next.resize(600, 400); next.show(); next.requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(&next));
-        PopupMenu later(defaultTheme()); QSignalSpy closed(&later, &PopupMenu::closed);
+        PopupMenu later; QSignalSpy closed(&later, &PopupMenu::closed);
         QVERIFY(later.open(next.contentItem(), next.mapToGlobal(QPoint(30, 40)), {action("item")}));
         QTRY_VERIFY(popup(&next));
         native_input::mouse(&next, {400, 330}, true);
@@ -399,7 +389,7 @@ private slots:
         const QRect corner(area.right() - 50, area.bottom() - 30, 30, 24);
         const QRect open(area.left() + 20, area.top() + 20, 30, 24);
         for (const auto& trigger : {corner, open}) {
-            PopupMenu menu(defaultTheme());
+            PopupMenu menu;
             QVERIFY(menu.open(window.contentItem(), trigger, {action("First command"), action("Second command")}));
             QTRY_VERIFY(popup(&window));
             auto* shown = popup(&window);
@@ -419,7 +409,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(&window));
         QVector<MenuItemDescription> items;
         for (int index = 0; index < 100; ++index) items.append(action(QString::number(index)));
-        PopupMenu menu(defaultTheme());
+        PopupMenu menu;
         QString command;
         connect(&menu, &PopupMenu::triggered, this, [&](const auto& item) { command = item.commandId; });
         const auto available = window.screen()->availableGeometry();
@@ -877,8 +867,7 @@ private slots:
         QTRY_VERIFY(workspace.window(floating));
         auto* view = workspace.window(floating);
         view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
-        auto* chrome = view->contentItem()->findChild<quick::WindowChromeItem*>(); QVERIFY(chrome);
-        const auto point = chrome->mapToScene(chrome->boundingRect().center()).toPoint();
+        const auto point = view->mapFromGlobal(test::titleGrip(view));
         QContextMenuEvent event(QContextMenuEvent::Mouse, point, view->mapToGlobal(point));
         QCoreApplication::sendEvent(view, &event);
         QTRY_VERIFY(popup(view));
@@ -1011,7 +1000,7 @@ private slots:
         auto retired = action("retired");
         if (branch) { retired.kind = MenuItemDescription::Kind::Submenu; retired.children = {action("child")}; }
         QVector<MenuItemDescription> items{action("keep"), retired};
-        PopupMenu menu(defaultTheme());
+        PopupMenu menu;
         menu.setRefreshHandler([&] { return items; });
         QString invoked;
         connect(&menu, &PopupMenu::triggered, this, [&](const auto& item) { invoked = item.commandId; });
@@ -1051,7 +1040,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(&window));
         // A host contribution may repeat a built-in command in the same menu.
         QVector<MenuItemDescription> items{action("same"), action("same")};
-        PopupMenu menu(defaultTheme());
+        PopupMenu menu;
         menu.setRefreshHandler([&] { return items; });
         QVERIFY(menu.open(window.contentItem(), window.mapToGlobal(QPoint(30, 40)), items));
         QTRY_VERIFY(popup(&window));
@@ -1131,36 +1120,6 @@ private slots:
         QTRY_VERIFY(!popup(&window));
     }
 
-    void menuFollowsThePressThatOpenedIt()
-    {
-        QQuickWindow window;
-        window.resize(600, 400); window.show(); window.requestActivate();
-        QVERIFY(QTest::qWaitForWindowActive(&window));
-        auto branch = action("branch"); branch.kind = MenuItemDescription::Kind::Submenu;
-        branch.children = {action("leaf")};
-        auto root = action("root"); root.kind = MenuItemDescription::Kind::Submenu;
-        root.children = {action("first"), branch};
-        PopupMenu menu(defaultTheme());
-        QSignalSpy triggered(&menu, &PopupMenu::triggered);
-        auto* bar = menu.createMenuBar(window.contentItem(), {root});
-        bar->setSize({600, bar->implicitHeight()});
-        const auto middle = [](QQuickItem* item) { return item->mapToScene(item->boundingRect().center()).toPoint(); };
-        using native_input::Button;
-        native_input::mouse(&window, middle(namedItem(bar, QStringLiteral("root"))), Button::Press);
-        QTRY_VERIFY(popup(&window));
-        auto* outer = popup(&window); QVERIFY(QTest::qWaitForWindowExposed(outer));
-        native_input::mouse(outer, middle(namedItem(outer->contentItem(), QStringLiteral("branch"))), Button::Untouched);
-        QTRY_VERIFY(popup(outer));
-        auto* inner = popup(outer); QVERIFY(QTest::qWaitForWindowExposed(inner));
-        auto* leaf = namedItem(inner->contentItem(), QStringLiteral("leaf")); QVERIFY(leaf);
-        native_input::mouse(inner, middle(leaf), Button::Untouched);
-        QTRY_VERIFY(leaf->property("lit").toBool());
-        native_input::mouse(inner, middle(leaf), Button::Release);
-        QTRY_COMPARE(triggered.count(), 1);
-        QCOMPARE(triggered.first().first().value<MenuItemDescription>().id, QString("leaf"));
-        QTRY_VERIFY(!popup(&window));
-    }
-
     void holdingShiftTurnsAnItemIntoItsAlternate()
     {
         QQuickWindow window;
@@ -1169,7 +1128,7 @@ private slots:
         auto remove = action("remove");
         remove.alternateId = "purge";
         remove.alternateAction.title = "remove without a way back";
-        PopupMenu menu(defaultTheme());
+        PopupMenu menu;
         QSignalSpy triggered(&menu, &PopupMenu::triggered);
         QVERIFY(menu.open(window.contentItem(), window.mapToGlobal(QPoint(50, 50)), {action("other"), remove}));
         QTRY_VERIFY(popup(&window));

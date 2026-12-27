@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: MIT
-#include "chrome/strip_constraints.hpp"
-#include "quick/command_strip_host_item.hpp"
-#include "quick/command_strip_item.hpp"
-#include "quick/picture_item.hpp"
+#include "quick_toolbar_test_support.hpp"
 #include <window_system/window_manager.hpp>
 #include <window_system/quick_workspace.hpp>
 #include <window_system/ui_scale.hpp>
@@ -16,6 +13,7 @@
 #include "support/test_main.hpp"
 
 using namespace window_system;
+using namespace quick_toolbar_test;
 
 namespace {
 QJsonObject profile(const QJsonObject& snapshot, bool floating)
@@ -23,21 +21,12 @@ QJsonObject profile(const QJsonObject& snapshot, bool floating)
     return snapshot.value("toolbarProfiles").toObject().value(floating ? "floating" : "workbench").toObject();
 }
 
-QJsonObject windowRecord(const QJsonObject& snapshot, WindowId id)
-{
-    for (const auto& value : snapshot.value("windows").toArray()) {
-        const auto record = value.toObject();
-        if (record.value("id").toString() == id.toString(QUuid::WithoutBraces)) return record;
-    }
-    return {};
-}
-
 bool initializeQuickToolbars(WindowManager& manager, QuickWorkspace& workspace)
 {
     QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
     for (const auto id : manager.model().windowOrder()) {
         // Materialize the same complete default layout used by the old fixture.
-        if (!manager.setToolbarsLocked(id, false) || !manager.setToolbarsLocked(id, true)) return false;
+        if (!manager.setToolbarsLocked(id, true) || !manager.setToolbarsLocked(id, false)) return false;
     }
     QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
     return true;
@@ -54,13 +43,6 @@ QString menuStrip(bool floating)
 {
     return floating ? QStringLiteral("floating-menu") : QStringLiteral("menu");
 }
-
-quick::CommandStripItem* stripItem(QQuickWindow* view, const QString& id)
-{
-    for (auto* item : view->contentItem()->findChildren<quick::CommandStripItem*>())
-        if (item->property("stripId").toString() == id) return item;
-    return nullptr;
-}
 } // namespace
 
 class ToolbarProfileTest final : public QObject {
@@ -75,7 +57,6 @@ private slots:
     void incompleteSnapshotsDoNotReconstructProfiles();
     void malformedProfilesLeaveTheManagerUntouched_data();
     void malformedProfilesLeaveTheManagerUntouched();
-    void cancellingToolbarDragDoesNotPublish();
     void exclusionsMergePerButton();
     void synchronousSavingObservesOnlyTheCompletedRestore();
 };
@@ -129,8 +110,8 @@ void ToolbarProfileTest::latestEditSurvivesSavingOlderWindows()
     // A later width edit updates that field without restoring the old order.
     QVERIFY(manager.setToolbarWidth(first, menuStrip(true), 244));
     const auto latest = profile(manager.saveLayout(), true);
-    QCOMPARE(latest.value("rows"), newestEdit.value("rows"));
-    QCOMPARE(latest.value("bottomRows"), newestEdit.value("bottomRows"));
+    QCOMPARE(latest.value("top"), newestEdit.value("top"));
+    QCOMPARE(latest.value("bottom"), newestEdit.value("bottom"));
     QCOMPARE(latest.value("strips").toObject().value(menuStrip(true)).toObject().value("width"), QJsonValue(244));
 }
 
@@ -142,44 +123,45 @@ void ToolbarProfileTest::unrelatedEditsInOlderWindowsKeepTheNewestOrder()
     const auto first = owner;
     const auto second = manager.createWindow(WindowKind::Workbench, {}, owner);
     QVERIFY(initializeQuickToolbars(manager, managerWorkspace));
-    const auto oldOrder = quickLayout(manager, managerWorkspace, second).value("rows");
+    const auto oldOrder = quickLayout(manager, managerWorkspace, second).value("top");
     QVERIFY(manager.moveToolbar(first, "title", ToolbarArea::Top, 0, 0));
     QVERIFY(manager.setToolbarWidth(first, "menu", 232));
     const auto sorted = quickLayout(manager, managerWorkspace, first);
-    QVERIFY(sorted.value("rows") != oldOrder);
+    QVERIFY(sorted.value("top") != oldOrder);
 
-    manager.setToolbarsLocked(second, false);
+    manager.setToolbarsLocked(second, true);
     const auto menu = "menu";
     QVERIFY(manager.setToolbarItemVisible(second, menu, "view", false));
     const auto updated = profile(manager.saveLayout(), false);
-    QCOMPARE(updated.value("rows"), sorted.value("rows"));
-    QCOMPARE(updated.value("locked"), QJsonValue(false));
+    QCOMPARE(updated.value("top"), sorted.value("top"));
+    QCOMPARE(updated.value("locked"), QJsonValue(true));
     const auto settings = updated.value("strips").toObject();
     QCOMPARE(settings.value(menu).toObject().value("width"), QJsonValue(232));
     QVERIFY(settings.value(menu).toObject().value("excluded").toArray().contains(QStringLiteral("view")));
     // The old window can keep its displayed order without publishing it.
-    QCOMPARE(quickLayout(manager, managerWorkspace, second).value("rows"), oldOrder);
+    QCOMPARE(quickLayout(manager, managerWorkspace, second).value("top"), oldOrder);
     WindowManager restarted;
     QuickWorkspace restartedWorkspace(restarted);
     QVERIFY(restarted.restoreLayout(manager.saveLayout()));
     const auto fresh = restarted.createWindow(WindowKind::Workbench, {}, owner);
     const auto freshLayout = quickLayout(restarted, restartedWorkspace, fresh);
-    QCOMPARE(freshLayout.value("rows"), sorted.value("rows"));
-    QCOMPARE(freshLayout.value("locked"), QJsonValue(false));
+    QCOMPARE(freshLayout.value("top"), sorted.value("top"));
+    QCOMPARE(freshLayout.value("locked"), QJsonValue(true));
     QVERIFY(restarted.toolbarState(fresh, menu)->hiddenItems.contains("view"));
 
     // Moving a strip in the old instance explicitly replaces the order
     // dimension, while retaining a newer width it has never adjusted.
     QVERIFY(manager.moveToolbar(second, menu, ToolbarArea::Bottom, 0, 0));
     const auto moved = profile(manager.saveLayout(), false);
-    QCOMPARE(moved.value("rows"), quickLayout(manager, managerWorkspace, second).value("rows"));
-    QCOMPARE(moved.value("bottomRows"), quickLayout(manager, managerWorkspace, second).value("bottomRows"));
+    QCOMPARE(moved.value("top"), quickLayout(manager, managerWorkspace, second).value("top"));
+    QCOMPARE(moved.value("bottom"), quickLayout(manager, managerWorkspace, second).value("bottom"));
     QCOMPARE(moved.value("strips").toObject().value(menu).toObject().value("width"), QJsonValue(232));
 }
 
 void ToolbarProfileTest::windowKindsRestoreTheirOwnLayoutAndLiveContent()
 {
     WindowManager manager;
+    QVERIFY(manager.registerToolbar({"test.bar", "Test", {"window.settings"}}));
     QuickWorkspace managerWorkspace(manager);
     const auto root = manager.createWindow(); const auto owner = manager.createWindow();
     managerWorkspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
@@ -189,7 +171,7 @@ void ToolbarProfileTest::windowKindsRestoreTheirOwnLayoutAndLiveContent()
     QPointer<QQuickItem> content = managerWorkspace.content(pane);
     QVERIFY(manager.moveToolbar(root, "menu", ToolbarArea::Bottom, 0, 0));
     QVERIFY(manager.setToolbarItemVisible(root, "menu", "view", false));
-    QVERIFY(manager.setToolbarVisible(root, "workspace", false));
+    QVERIFY(manager.setToolbarVisible(root, "test.bar", false));
     const auto workbench = quickLayout(manager, managerWorkspace, root);
     QVERIFY(manager.demoteWindow(root, owner));
     QCoreApplication::sendPostedEvents(&managerWorkspace, QEvent::MetaCall);
@@ -197,9 +179,9 @@ void ToolbarProfileTest::windowKindsRestoreTheirOwnLayoutAndLiveContent()
     QVERIFY(manager.moveToolbar(root, "title", ToolbarArea::Top, 0, 0));
     QVERIFY(manager.setToolbarWidth(root, "floating-menu", 214));
     const auto floating = quickLayout(manager, managerWorkspace, root);
-    QCOMPARE(floating.value("rows").toArray().first().toArray(), (QJsonArray{"title", "floating-menu"}));
+    QCOMPARE(floating.value("top").toArray().first().toArray().first(), QJsonValue("title"));
     QVERIFY(!floating.value("strips").toObject().contains("menu"));
-    QVERIFY(!floating.value("strips").toObject().contains("workspace"));
+    QCOMPARE(floating.value("strips").toObject().value("test.bar").toObject().value("visible"), QJsonValue(false));
     QCOMPARE(profile(manager.saveLayout(), false), workbench);
     QCOMPARE(profile(manager.saveLayout(), true), floating);
     for (int cycle = 0; cycle < 3; ++cycle) {
@@ -210,6 +192,7 @@ void ToolbarProfileTest::windowKindsRestoreTheirOwnLayoutAndLiveContent()
     }
     const auto snapshot = manager.saveLayout();
     WindowManager restarted;
+    QVERIFY(restarted.registerToolbar({"test.bar", "Test", {"window.settings"}}));
     QuickWorkspace restartedWorkspace(restarted);
     restartedWorkspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
     QVERIFY(restarted.restoreLayout(snapshot));
@@ -270,9 +253,9 @@ void ToolbarProfileTest::incompleteSnapshotsDoNotReconstructProfiles()
         auto record = records[i].toObject();
         if (record.value("id").toString() != floating.toString(QUuid::WithoutBraces)) continue;
         auto hybrid = quickLayout(manager, managerWorkspace, owner);
-        auto rows = hybrid.value("rows").toArray();
+        auto rows = hybrid.value("top").toArray();
         rows[0] = QJsonArray{"floating-menu", "title", "menu"};
-        hybrid.insert("rows", rows);
+        hybrid.insert("top", rows);
         auto settings = hybrid.value("strips").toObject();
         settings.insert("floating-menu", quickLayout(manager, managerWorkspace, floating).value("strips").toObject().value("floating-menu"));
         hybrid.insert("strips", settings); record.insert("strips", hybrid);
@@ -306,7 +289,7 @@ void ToolbarProfileTest::malformedProfilesLeaveTheManagerUntouched()
     workspace.setContentFactory([&created](const TabOptions&, PaneId) { ++created; return new QQuickItem; });
     manager.addTab(root, {"content", "label", {}});
     QVERIFY(initializeQuickToolbars(manager, workspace));
-    QVERIFY(manager.setToolbarWidth(root, "workspace", 224));
+    QVERIFY(manager.setToolbarWidth(root, "title", 224));
     created = 0;
     const auto before = manager.saveLayout();
     const auto good = profile(before, false);
@@ -327,49 +310,6 @@ void ToolbarProfileTest::malformedProfilesLeaveTheManagerUntouched()
     QCoreApplication::sendPostedEvents(&workspace, QEvent::MetaCall);
     QCOMPARE(created, 0);
     QCOMPARE(manager.saveLayout(), before);
-}
-
-// A toolbar drag publishes nothing while it moves; Esc keeps the window's
-// layout and the same strip.
-void ToolbarProfileTest::cancellingToolbarDragDoesNotPublish()
-{
-    WindowManager manager;
-    QuickWorkspace workspace(manager);
-    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
-    const auto owner = manager.createWindow();
-    const auto id = owner;
-    manager.addTab(id, {QStringLiteral("Content")});
-    QTRY_VERIFY(workspace.window(id));
-    const QPointer<QQuickWindow> view(workspace.window(id));
-    view->resize(1000, 600);
-    view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
-    QVERIFY(manager.setToolbarsLocked(id, false));
-    QPointer<quick::CommandStripItem> controls;
-    QTRY_VERIFY((controls = stripItem(view, "title")));
-    const auto* host = view->contentItem()->findChild<quick::CommandStripHostItem*>();
-    QVERIFY(host);
-    QTRY_COMPARE(qRound(host->width()), view->width());
-    const auto before = windowRecord(manager.saveLayout(), id).value("strips").toObject();
-    const auto profilesBefore = manager.saveLayout().value("toolbarProfiles");
-    const auto preview = [&] {
-        for (auto* item : view->contentItem()->childItems())
-            if (qobject_cast<quick::PictureItem*>(item)) return item;
-        return static_cast<QQuickItem*>(nullptr);
-    };
-    const auto handle = controls->mapToScene(QPointF(uiPixels(stripHandleWidth) / 2.0, controls->height() / 2)).toPoint();
-    const auto target = host->bottomArea()->mapToScene(QPointF(70, -uiPixels(compactRowHeight) / 2.0)).toPoint();
-    QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, handle);
-    QTest::mouseMove(view, handle + QPoint(12, 0));
-    QTest::mouseMove(view, (handle + target) / 2);
-    QTest::mouseMove(view, target);
-    QTRY_VERIFY(preview());
-    QCOMPARE(manager.saveLayout().value("toolbarProfiles"), profilesBefore);
-    QTest::keyClick(view, Qt::Key_Escape);
-    QTRY_VERIFY(!preview());
-    QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, target);
-    QCOMPARE(windowRecord(manager.saveLayout(), id).value("strips").toObject(), before);
-    QCOMPARE(manager.saveLayout().value("toolbarProfiles"), profilesBefore);
-    QCOMPARE(stripItem(view, "title"), controls.data());
 }
 
 void ToolbarProfileTest::exclusionsMergePerButton()

@@ -18,6 +18,7 @@ void fields(auto& value, auto visit)
 {
     visit("tabs.centralPlacement", value.centralPlacement);
     visit("tabs.pinnedPlacement", value.pinnedPlacement);
+    visit("tabs.joinToolbars", value.joinToolbars);
     visit("tabs.verticalTabWidth", value.verticalTabWidth);
     visit("tabs.minimumTabWidth", value.minimumTabWidth);
     visit("tabs.multiline", value.multiline);
@@ -60,6 +61,10 @@ void declareTabAppearance(SettingsRegistry& settings)
         .description = QCoreApplication::translate("WindowSystem", "Choose the tab position for pinned sidebar panels independently."),
         .kind = Kind::Choice, .defaultValue = key(defaults.pinnedPlacement),
         .choices = placements});
+    settings.add({.category = "tabs", .id = "tabs.joinToolbars",
+        .title = QCoreApplication::translate("WindowSystem", "Show the tab bar among the toolbars"),
+        .description = QCoreApplication::translate("WindowSystem", "The only tab bar of a window, above or below the content, takes the place of the title. In a window that is too narrow it stays with the content."),
+        .kind = Kind::Toggle, .defaultValue = defaults.joinToolbars});
     settings.add({.category = "tabs", .id = "tabs.verticalTabWidth",
         .title = QCoreApplication::translate("WindowSystem", "Vertical tab bar width"),
         .description = QCoreApplication::translate("WindowSystem", "The width of new vertical tab bars. Drag a vertical tab bar's edge to resize it on its own."),

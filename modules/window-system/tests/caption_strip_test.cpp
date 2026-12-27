@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
-// The buttons and the title of a window in the Quick presentation: where the
-// buttons of each style are, their actions, the title's minimum, full name and
-// double click, and on Windows the native hits of the caption, the
-// resize rim and the screen edges of an expanded window.
-#include "quick_toolbar_test_support.hpp"
+// The buttons and the title row of a window: where the
+// buttons of each style are and their actions, moving and maximizing the window
+// by what lies between the strips, and on Windows the native hits of the
+// caption, the resize rim and the screen edges of an expanded window.
+#include "quick/button_item.hpp"
 #include "quick/caption_buttons.hpp"
-#include "quick/window_chrome_item.hpp"
+#include "quick_tabs.hpp"
+#include "quick_toolbar_test_support.hpp"
 
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
@@ -64,28 +65,18 @@ struct Fixture {
         QVERIFY(QTest::qWaitForWindowActive(view));
         QTRY_COMPARE(qRound(toolbarsOf(view)->width()), view->width());
     }
-    quick::WindowChromeItem* chrome() const { return view->contentItem()->findChild<quick::WindowChromeItem*>(); }
     quick::CaptionButtons* buttons() const { return view->contentItem()->findChild<quick::CaptionButtons*>(); }
     QQuickItem* button(const QString& role) const { return buttons()->findChild<QQuickItem*>(role); }
     void setStyle(WindowButtonStyle style)
     {
         auto behavior = manager.behavior(); behavior.windowButtonStyle = style; manager.setBehavior(behavior);
     }
-    QString menuId() const
-    {
-        return manager.model().window(id)->kind == WindowKind::Floating ? QStringLiteral("floating-menu") : QStringLiteral("menu");
-    }
-    QJsonObject layout() const { return windowRecord(manager.saveLayout(), id).value("strips").toObject(); }
-    QJsonObject settings(const QString& strip) const { return layout().value("strips").toObject().value(strip).toObject(); }
     bool maximized() const { return view->windowStates() & Qt::WindowMaximized; }
     void click(const QQuickItem* item) const
     {
         QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, item->mapToScene(item->boundingRect().center()).toPoint());
     }
 };
-
-// A width in authored pixels, as the API takes it.
-int authored(const QQuickItem* item) { return qRound(item->width() / uiPixelsF(1)); }
 
 QRect sceneRect(const QQuickItem* item) { return item->mapRectToScene(item->boundingRect()).toRect(); }
 
@@ -160,7 +151,8 @@ private slots:
     void captionButtonsAct_data();
     void captionButtonsAct();
     void theStyleChangesInAnOpenWindow();
-    void titleKeepsItsMinimumFullNameAndDoubleClick();
+    void theRowMaximizesTheWindow_data();
+    void theRowMaximizesTheWindow();
 #ifdef Q_OS_WIN
     void maximizeIsTheOnlyNativeCaptionHit_data();
     void maximizeIsTheOnlyNativeCaptionHit();
@@ -187,6 +179,7 @@ void CaptionStripTest::captionButtonsStayAtTheirEndOfTheTopRow()
 {
     QFETCH(int, style);
     Fixture f(false);
+    QVERIFY(f.manager.registerToolbar({"test.bar", "Test", {"window.settings", "window.new"}}));
     f.setStyle(WindowButtonStyle(style));
     f.show();
     const bool left = WindowButtonStyle(style) == WindowButtonStyle::MacOS;
@@ -195,19 +188,20 @@ void CaptionStripTest::captionButtonsStayAtTheirEndOfTheTopRow()
         if ((left ? buttons.left() : f.view->width() - 1 - buttons.right()) != 0) return false;
         for (const auto* role : {"minimize", "maximize", "close"})
             if (const auto* button = f.button(role); !button->isVisible() || !buttons.contains(sceneRect(button))) return false;
-        if (toolbarsOf(f.view)->mapToScene({}).y() != buttons.top()) return false;
-        for (const auto* strip : f.view->contentItem()->findChildren<quick::CommandStripItem*>())
-            if (strip->isVisible() && sceneRect(strip).intersects(buttons)) return false;
-        return true;
+        for (const auto* strip : f.view->contentItem()->findChildren<StripItem*>())
+            if (strip->shown() && strip->place().toRect().intersects(buttons)) return false;
+        return buttons.top() == qRound(toolbarsOf(f.view)->mapToScene({}).y());
     };
     QTRY_VERIFY(inPlace());
-    QVERIFY(f.manager.moveToolbar(f.id, "workspace", ToolbarArea::Top, 0, 0));
+    QVERIFY(f.manager.moveToolbar(f.id, "test.bar", ToolbarArea::Top, 0, 0));
     QTRY_VERIFY(inPlace());
     f.view->resize(toolbarsOf(f.view)->minimumWidth(), f.view->height());
     QTRY_COMPARE(qRound(toolbarsOf(f.view)->width()), f.view->width());
     QTRY_VERIFY(inPlace());
-    int index = 0;
-    for (const auto* strip : {"title", "menu", "workspace"}) QVERIFY(f.manager.moveToolbar(f.id, strip, ToolbarArea::Bottom, index++, 0));
+    auto appearance = f.manager.tabAppearance();
+    appearance.centralPlacement = TabBarPlacement::Bottom;
+    QVERIFY(f.manager.setTabAppearance(appearance));
+    for (const auto* strip : {"title", "menu", "test.bar"}) QVERIFY(f.manager.moveToolbar(f.id, strip, ToolbarArea::Bottom, 0, 0));
     QTRY_VERIFY(inPlace());
 }
 
@@ -268,60 +262,32 @@ void CaptionStripTest::theStyleChangesInAnOpenWindow()
     QTRY_VERIFY(f.maximized());
 }
 
-// Double-clicking the title maximizes and restores the window with its
-// content in place. The title stays elastic and keeps 96 pixels for its
-// text, plus the handle while unlocked, whatever a saved width says; its
-// full name stays readable to assistive tools however narrow it is.
-void CaptionStripTest::titleKeepsItsMinimumFullNameAndDoubleClick()
+void CaptionStripTest::theRowMaximizesTheWindow_data()
 {
-    const auto title = QStringLiteral("Muxora — 远程工作空间 / Production servers / Complete caption");
-    Fixture f(false, title);
-    f.show(QSize(900, 500));
-    const auto pane = f.manager.model().tab(f.tab)->activePane;
-    const QPointer<QQuickItem> content = f.workspace.content(pane);
-    QVERIFY(content);
-    auto* chrome = f.chrome(); QVERIFY(chrome);
-    const auto doubleClick = [&] {
-        // Beside the tabs, which take most of the title bar.
-        QTest::mouseDClick(f.view, Qt::LeftButton, Qt::NoModifier,
-                           chrome->mapToScene(QPointF(chrome->width() - 16, chrome->height() / 2)).toPoint());
-    };
-    doubleClick(); QTRY_VERIFY(f.maximized());
-    doubleClick(); QTRY_VERIFY(!f.maximized());
-    QCOMPARE(f.workspace.content(pane), content.data());
-    QCOMPARE(f.manager.model().group(f.manager.model().groupForTab(f.tab))->windowId, f.id);
-    QPointer<quick::CommandStripItem> strip = stripItem(f.view, "title");
-    QVERIFY(strip);
-    QVERIFY(!f.manager.setToolbarElastic(f.id, "title", false));
-    QVERIFY(!f.manager.setToolbarWidth(f.id, "title", 95));
-    QVERIFY(f.manager.setToolbarWidth(f.id, "title", 96));
-    // Squeeze the title with its neighbour's width.
-    const auto squeeze = [&] {
-        auto* menu = stripItem(f.view, f.menuId());
-        return f.manager.setToolbarWidth(f.id, f.menuId(), authored(menu) + authored(strip));
-    };
-    QVERIFY(squeeze());
-    QTRY_COMPARE(authored(strip), 96);
-    QCOMPARE(QAccessible::queryAccessibleInterface(chrome)->text(QAccessible::Name), title);
-    // Unlocked, the handle comes on top of the 96 pixels.
-    QVERIFY(f.manager.setToolbarsLocked(f.id, false));
-    const int handle = stripHandleWidth;
-    QVERIFY(!f.manager.setToolbarWidth(f.id, "title", 96 + handle - 1));
-    QVERIFY(f.manager.setToolbarWidth(f.id, "title", 96 + handle));
-    QTRY_COMPARE(authored(strip), 96 + handle);
-    auto layout = f.layout();
-    auto settings = layout.value("strips").toObject();
-    auto saved = settings.value("title").toObject();
-    saved.insert("width", 36); settings.insert("title", saved); layout.insert("strips", settings);
-    const auto restored = f.manager.restoreLayout(withStrips(f.manager.saveLayout(), f.id, layout));
-    QVERIFY2(restored, qPrintable(restored.error));
-    QTRY_VERIFY((strip = stripItem(f.view, "title")));
-    QVERIFY(squeeze());
-    QTRY_VERIFY(authored(strip) >= 96 + handle);
-    f.view->resize(toolbarsOf(f.view)->minimumWidth(), f.view->height());
+    QTest::addColumn<bool>("floating");
+    QTest::newRow("workbench") << false;
+    QTest::newRow("floating") << true;
+}
+
+// Double-clicked where no strip lies, also on blank room that takes what is
+// left, the window gets as large as the screen and back.
+void CaptionStripTest::theRowMaximizesTheWindow()
+{
+    QFETCH(bool, floating);
+    Fixture f(floating);
+    f.show();
+    const auto beside = [&] { return f.view->mapFromGlobal(test::titleGrip(f.view)); };
+    QTest::mouseDClick(f.view, Qt::LeftButton, Qt::NoModifier, beside()); QTRY_VERIFY(f.maximized());
     QTRY_COMPARE(qRound(toolbarsOf(f.view)->width()), f.view->width());
-    QVERIFY(authored(strip) >= 96 + handle);
-    QCOMPARE(QAccessible::queryAccessibleInterface(f.chrome())->text(QAccessible::Name), title);
+    QTest::mouseDClick(f.view, Qt::LeftButton, Qt::NoModifier, beside()); QTRY_VERIFY(!f.maximized());
+    // Without one bar of tabs in the row, there is blank room beside the title.
+    const auto second = f.manager.addTab(f.id, {QStringLiteral("Beside")});
+    QVERIFY(f.manager.moveTab(second, f.manager.model().groupForTab(f.tab), Placement::Right));
+    const auto* blank = stripItem(f.view, "blank-2");
+    QTRY_VERIFY(blank->place().width() > 40);
+    QVERIFY(comesToRest(stripItem(f.view, "blank-2")));
+    QTest::mouseDClick(f.view, Qt::LeftButton, Qt::NoModifier, middleOf(blank)); QTRY_VERIFY(f.maximized());
+    QCOMPARE(f.manager.model().group(f.manager.model().groupForTab(f.tab))->windowId, f.id);
 }
 
 #ifdef Q_OS_WIN

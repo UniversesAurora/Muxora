@@ -4,6 +4,7 @@
 #include <window_system/toolbar_layout.hpp>
 #include <QHash>
 #include <QJsonObject>
+#include <QSet>
 #include <QStringList>
 #include <QVector>
 #include <optional>
@@ -12,36 +13,35 @@
 namespace window_system {
 
 // Widths in the stored format are authored lengths, before interface scaling.
-struct StripLayoutPreferences {
+struct StripPreferences {
     bool visible = true;
     int width = -1;
-    std::optional<bool> elastic;
     QStringList excluded;
-    bool contentVisible = true;
-    bool naturalWidthPriority = false;
+};
+
+struct StripRow {
+    ToolbarArea area = ToolbarArea::Top;
+    QStringList strips;
+    bool operator==(const StripRow&) const = default;
 };
 
 struct StripLayoutSnapshot {
-    QVector<QStringList> rows;
-    QVector<ToolbarArea> areas;
-    QHash<QString, StripLayoutPreferences> strips;
-    bool locked = true;
+    QVector<StripRow> rows; // Of each area from the outer edge.
+    QHash<QString, StripPreferences> strips;
+    bool locked = false;
 };
 
-struct StripRestorePolicy {
-    bool optionsEnabled = true;
-    bool elasticRequired = false;
-};
+// Blanks are strips that the user adds, of which only the layout knows.
+[[nodiscard]] QString blankStrip(int number);
+[[nodiscard]] bool isBlankStrip(const QString& id);
 
-[[nodiscard]] int minimumStripSavedWidth(bool optionsEnabled, bool locked);
-[[nodiscard]] int stripRowIndex(std::span<const ToolbarArea> areas, ToolbarArea area, int row);
-int ensureStripRow(QVector<QStringList>& rows, QVector<ToolbarArea>& areas, ToolbarArea area, int row);
+// The row with this number in its area, or -1.
+[[nodiscard]] int stripRowIndex(std::span<const StripRow> rows, ToolbarArea area, int row);
+int ensureStripRow(QVector<StripRow>& rows, ToolbarArea area, int row);
 [[nodiscard]] QJsonObject encodeStripLayout(const StripLayoutSnapshot& snapshot);
-// Only explicitly saved strip preferences are returned. Omitted settings keep
-// their live values, including widths produced by an in-progress layout edit.
-[[nodiscard]] std::optional<StripLayoutSnapshot> decodeStripLayout(
-    const QJsonObject& json, const QVector<QStringList>& currentRows,
-    const QVector<ToolbarArea>& currentAreas, const QHash<QString, StripRestorePolicy>& policies);
+// Strips that are not there now are left out, those of `defaults` that were not
+// there then keep their row, but no blanks.
+[[nodiscard]] std::optional<StripLayoutSnapshot> decodeStripLayout(const QJsonObject& json, const StripLayoutSnapshot& defaults);
 
 // Keep dormant providers in their stored slots while updating live strips.
 [[nodiscard]] QJsonObject mergeRenderedStripLayout(const QJsonObject& cached, const QJsonObject& rendered);

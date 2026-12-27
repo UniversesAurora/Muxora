@@ -769,7 +769,7 @@ private slots:
         appearance.rowExpansion = expansion;
         QVERIFY(f.manager.setTabAppearance(appearance));
 
-        const auto window = f.openWindow({540, 440});
+        const auto window = f.openWindow({1000, 440});
         QVector<TabId> tabs;
         for (int i = 0; i < 12; ++i) tabs.append(f.addTab(window, QStringLiteral("Row tab %1").arg(i)));
         const auto groupId = f.manager.model().groupForTab(tabs[0]);
@@ -858,7 +858,7 @@ private slots:
         appearance.wheelExpandRows = true;
         QVERIFY(f.manager.setTabAppearance(appearance));
 
-        const auto window = f.openWindow({540, 440});
+        const auto window = f.openWindow({1000, 440});
         QVector<TabId> tabs;
         for (int i = 0; i < 10; ++i) tabs.append(f.addTab(window, QStringLiteral("Wheel tab %1").arg(i)));
         const auto groupId = f.manager.model().groupForTab(tabs[0]);
@@ -890,9 +890,9 @@ private slots:
         QVERIFY(!groupControl(view, group, QStringLiteral("TabStrip"))->property("open").toBool());
     }
 
-    // A lone top group places its bar in the window's title bar; splitting into
-    // two groups returns each bar to its own pane, and merging puts it back.
-    void singleTopBarLivesInTitleBarUntilSplitOrMoved()
+    // The bar of a lone group lies among the strips; splitting into two groups
+    // returns each bar to its own pane, and merging puts it back.
+    void theOnlyBarLiesAmongTheStrips()
     {
         WorkspaceFixture f;
         const auto window = f.openWindow({900, 480});
@@ -939,12 +939,19 @@ private slots:
         view->resize(900, 480);
         QTRY_VERIFY(surface->titleTaken());
 
-        // Bottom placement never occupies the title bar.
+        // With its place at the bottom, it is among the strips there.
         auto appearance = f.manager.tabAppearance();
         appearance.centralPlacement = TabBarPlacement::Bottom;
         QVERIFY(f.manager.setTabAppearance(appearance));
+        QTRY_VERIFY(surface->titleTaken() && firstItem->barRectGlobal().top() >= surface->globalRect().bottom());
+        QTRY_VERIFY(settledTab(view, firstItem, first));
+
+        // The setting keeps it with the content.
+        appearance.joinToolbars = false;
+        QVERIFY(f.manager.setTabAppearance(appearance));
         QTRY_VERIFY(!surface->titleTaken());
         QVERIFY(!firstItem->titlePlace());
+        QTRY_VERIFY(surface->groupRects().value(firstGroup).contains(firstItem->barRectGlobal().center()));
         QVERIFY(firstItem->barRectGlobal().top() >= firstItem->pageRectGlobal().bottom());
     }
 

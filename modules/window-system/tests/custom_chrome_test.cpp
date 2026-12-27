@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include <window_system/window_manager.hpp>
 #include <window_system/quick_workspace.hpp>
-#include "quick/button_item.hpp"
-#include "quick/command_strip_item.hpp"
-#include "quick_menu_test_support.hpp"
+#include "quick_toolbar_test_support.hpp"
 
 #include <QContextMenuEvent>
 #include <QGuiApplication>
@@ -19,7 +17,7 @@
 #include <optional>
 
 using namespace window_system;
-using namespace quick_menu_test;
+using namespace quick_toolbar_test;
 
 namespace {
 // A manager presented by a Quick workspace whose tabs hold empty items.
@@ -29,25 +27,6 @@ struct QuickFixture {
     QuickFixture() { workspace->setContentFactory([](const TabOptions &, PaneId) { return new QQuickItem; }); }
     ~QuickFixture() { workspace.reset(); }
 };
-quick::CommandStripItem *stripItem(QQuickWindow *view, const QString &id) {
-    if (!view) return nullptr;
-    for (auto *item : view->contentItem()->findChildren<quick::CommandStripItem *>())
-        if (item->property("stripId").toString() == id) return item;
-    return nullptr;
-}
-QList<quick::ButtonItem *> toolbarButtons(QQuickWindow *view, const QString &id) {
-    QList<quick::ButtonItem *> result;
-    if (auto *strip = stripItem(view, id))
-        for (auto *button : strip->findChildren<quick::ButtonItem *>())
-            if (!button->property("commandId").toString().isEmpty()) result.append(button);
-    return result;
-}
-// Whether the strip shows its options button; none without the strip.
-std::optional<bool> optionsShown(QuickWorkspace &workspace, WindowId window, const QString &id) {
-    auto *strip = stripItem(workspace.window(window), id);
-    auto *more = strip ? strip->findChild<QQuickItem *>(QStringLiteral("StripOverflowButton")) : nullptr;
-    return more ? std::optional<bool>(more->isVisible()) : std::nullopt;
-}
 QQuickItem *statusItem(QuickWorkspace &workspace, WindowId window) {
     auto *view = workspace.window(window);
     return view ? view->contentItem()->findChild<QQuickItem *>(QStringLiteral("CustomStatusItem")) : nullptr;
@@ -69,42 +48,11 @@ class CustomChromeTest final : public QObject {
     void initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
     void cleanup() { QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); }
     void toolbarsUseCommandsAndRetainIndependentWindowLayouts();
-    void lockedOptionsPreferenceUpdatesEveryWindowAndRestoresStrictly();
     void toolbarsSurviveKindChangesAndReleaseEveryPresentation();
     void dynamicDefinitionsRejectInvalidAndReservedIds();
     void statusItemsUpdateInPlaceAndParticipateInVisibilityAndRestore();
     void renamingPreservesContentAndTheFactoryDescriptor();
 };
-
-void CustomChromeTest::lockedOptionsPreferenceUpdatesEveryWindowAndRestoresStrictly() {
-    QuickFixture f;
-    addCommand(*f.manager, "custom.execute", [](const CommandContext &) { return true; });
-    QVERIFY(f.manager->registerToolbar({"custom.tools", "Tools", {"custom.execute"}}));
-    const auto first = f.manager->createWindow();
-    const auto second = f.manager->createWindow(WindowKind::Floating, {}, first);
-    f.manager->addTab(first, {"Main", "label", {}});
-    f.manager->addTab(second, {"Float", "label", {}});
-    QVERIFY(!f.manager->behavior().hideToolbarOptionsWhenLocked);
-    for (auto id : {first, second}) QTRY_COMPARE(optionsShown(*f.workspace, id, "custom.tools"), std::optional<bool>(true));
-    auto behavior = f.manager->behavior(); behavior.hideToolbarOptionsWhenLocked = true;
-    f.manager->setBehavior(behavior);
-    for (auto id : {first, second}) QTRY_COMPARE(optionsShown(*f.workspace, id, "custom.tools"), std::optional<bool>(false));
-    const auto third = f.manager->createWindow();
-    QTRY_COMPARE(optionsShown(*f.workspace, third, "custom.tools"), std::optional<bool>(false));
-    const auto snapshot = f.manager->saveLayout();
-    const auto hidden = f.manager->settings().value("window.hideToolbarOptionsWhenLocked"); QVERIFY(hidden.toBool());
-    QuickFixture restored;
-    addCommand(*restored.manager, "custom.execute", [](const CommandContext &) { return true; });
-    QVERIFY(restored.manager->registerToolbar({"custom.tools", "Tools", {"custom.execute"}}));
-    QVERIFY(restored.manager->settings().setValue("window.hideToolbarOptionsWhenLocked", hidden));
-    QVERIFY(restored.manager->restoreLayout(snapshot)); QVERIFY(restored.manager->behavior().hideToolbarOptionsWhenLocked);
-    for (auto id : restored.manager->model().windowOrder())
-        QTRY_COMPARE(optionsShown(*restored.workspace, id, "custom.tools"), std::optional<bool>(false));
-    const auto before = restored.manager->saveLayout();
-    QVERIFY(!restored.manager->settings().setValue("window.hideToolbarOptionsWhenLocked", "true"));
-    QVERIFY(restored.manager->behavior().hideToolbarOptionsWhenLocked);
-    QCOMPARE(restored.manager->saveLayout(), before);
-}
 
 void CustomChromeTest::toolbarsUseCommandsAndRetainIndependentWindowLayouts() {
     QuickFixture f;
@@ -119,11 +67,14 @@ void CustomChromeTest::toolbarsUseCommandsAndRetainIndependentWindowLayouts() {
     const auto second = manager.createWindow();
     QCOMPARE(manager.toolbars().size(), 1);
     // The windows' toolbar hosts answer once they show.
-    QTRY_COMPARE(toolbarButtons(f.workspace->window(second), "custom.tools").size(), 1);
-    QTRY_COMPARE(toolbarButtons(f.workspace->window(first), "custom.tools").size(), 1);
+    QTRY_VERIFY(toolButton(f.workspace->window(second), "custom.tools", "custom.execute"));
+    QTRY_VERIFY(toolButton(f.workspace->window(first), "custom.tools", "custom.execute"));
     QVERIFY(manager.toolbarState(first, "custom.tools"));
     QVERIFY(manager.toolbarState(second, "custom.tools"));
-    emit toolbarButtons(f.workspace->window(second), "custom.tools").first()->clicked();
+    auto *view = f.workspace->window(second);
+    QVERIFY(QTest::qWaitForWindowExposed(view));
+    QVERIFY(comesToRest(stripItem(view, "custom.tools")));
+    click(view, toolButton(view, "custom.tools", "custom.execute"));
     QTRY_COMPARE(invokedWindow, second);
     QVERIFY(
         manager.execute("window.toolbar.setVisible", {{"strip", "custom.tools"}, {"visible", false}}, first));
@@ -141,17 +92,14 @@ void CustomChromeTest::toolbarsUseCommandsAndRetainIndependentWindowLayouts() {
     QVERIFY(manager.moveToolbar(first, "custom.tools", ToolbarArea::Bottom, 0));
     QCOMPARE(manager.toolbarState(first, "custom.tools")->area, ToolbarArea::Bottom);
     QCOMPARE(manager.toolbarState(second, "custom.tools")->area, ToolbarArea::Top);
-    QVERIFY(manager.setToolbarElastic(first, "custom.tools", true));
-    QVERIFY(manager.toolbarState(first, "custom.tools")->elastic);
-    QVERIFY(manager.execute("window.toggleStripsLock", {{"locked", false}}, first));
-    QVERIFY(!manager.toolbarState(first, "custom.tools")->locked);
-    QVERIFY(manager.toolbarState(second, "custom.tools")->locked);
-    QVERIFY(!manager.setToolbarElastic(first, "title", false));
+    QVERIFY(manager.execute("window.toggleStripsLock", {{"locked", true}}, first));
+    QVERIFY(manager.toolbarState(first, "custom.tools")->locked);
+    QVERIFY(!manager.toolbarState(second, "custom.tools")->locked);
     // The other window shows none of the first one's edits.
     auto *other = stripItem(f.workspace->window(second), "custom.tools");
-    QTRY_COMPARE(toolbarButtons(f.workspace->window(second), "custom.tools").size(), 1);
+    QTRY_VERIFY(toolButton(f.workspace->window(second), "custom.tools", "custom.execute"));
     QVERIFY(other->isVisible());
-    QVERIFY(toolbarButtons(f.workspace->window(second), "custom.tools").first()->isVisible());
+    QVERIFY(toolButton(f.workspace->window(second), "custom.tools", "custom.execute")->isVisible());
 }
 
 void CustomChromeTest::toolbarsSurviveKindChangesAndReleaseEveryPresentation() {
@@ -162,25 +110,29 @@ void CustomChromeTest::toolbarsSurviveKindChangesAndReleaseEveryPresentation() {
     manager.addTab(owner, {"Owner", "label", {}});
     const auto floating = manager.createWindow(WindowKind::Floating, {}, owner);
     manager.addTab(floating, {"Content", "label", {}});
-    const auto buttons = [&] { return f.workspace->window(floating)->contentItem()->findChildren<quick::ButtonItem *>().size(); };
+    const auto strips = [&] { return f.workspace->window(floating)->contentItem()->findChildren<StripItem *>().size(); };
     QTRY_VERIFY(f.workspace->window(floating));
     QCoreApplication::processEvents();
-    const auto baseline = buttons();
+    const auto baseline = strips();
+    // A floating window starts without it.
     for (int iteration = 0; iteration < 3; ++iteration) {
         QVERIFY(
             manager.registerToolbar({"custom.tools", "Tools", {"custom.execute"}, ToolbarArea::Bottom, 0}));
-        QTRY_COMPARE(toolbarButtons(f.workspace->window(floating), "custom.tools").size(), 1);
         QVERIFY(manager.promoteWindow(floating));
-        QTRY_COMPARE(toolbarButtons(f.workspace->window(floating), "custom.tools").size(), 1);
+        QTRY_VERIFY(toolButton(f.workspace->window(floating), "custom.tools", "custom.execute"));
         QVERIFY(manager.demoteWindow(floating, owner));
-        QTRY_COMPARE(toolbarButtons(f.workspace->window(floating), "custom.tools").size(), 1);
+        QTRY_VERIFY(!stripItem(f.workspace->window(floating), "custom.tools")->shown());
+        QVERIFY(manager.setToolbarVisible(floating, "custom.tools", true));
+        QTRY_VERIFY(toolButton(f.workspace->window(floating), "custom.tools", "custom.execute"));
+        QVERIFY(manager.promoteWindow(floating));
+        QTRY_VERIFY(toolButton(f.workspace->window(floating), "custom.tools", "custom.execute"));
         QVERIFY(manager.setToolbarWidth(floating, "custom.tools", 180));
-        const QPointer<quick::ButtonItem> removed(toolbarButtons(f.workspace->window(floating), "custom.tools").first());
+        const QPointer<QQuickItem> removed(toolButton(f.workspace->window(floating), "custom.tools", "custom.execute"));
         QVERIFY(manager.removeToolbar("custom.tools"));
         QTRY_VERIFY(removed.isNull());
         QVERIFY(!manager.toolbarState(floating, "custom.tools"));
-        QCOMPARE(toolbarButtons(f.workspace->window(floating), "custom.tools").size(), 0);
-        QCOMPARE(buttons(), baseline);
+        QVERIFY(manager.demoteWindow(floating, owner));
+        QTRY_COMPARE(strips(), baseline);
         QVERIFY(!QJsonDocument(manager.saveLayout()).toJson(QJsonDocument::Compact).contains("custom.tools"));
     }
     QVERIFY(manager.toolbars().isEmpty());

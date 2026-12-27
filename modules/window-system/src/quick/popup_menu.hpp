@@ -4,11 +4,7 @@
 #include "platform/keyboard_cues.hpp"
 
 #include "commands/menu_description.hpp"
-#include "menu_bar_overflow.hpp"
-#include <window_system/theme.hpp>
-#include <QFont>
 #include <QHash>
-#include <QSet>
 #include <QPointer>
 #include <QQuickItem>
 #include <QtQml/qqmlregistration.h>
@@ -18,7 +14,6 @@
 namespace window_system::quick {
 
 class PopupMenu;
-class MenuTitleItem;
 
 // The caller resolves state and structure; the adapter retains unchanged rows
 // while adding or retiring only the input objects whose identity changed.
@@ -35,6 +30,7 @@ class MenuEntry final : public QObject {
     Q_PROPERTY(QString otherTitle READ otherTitle NOTIFY changed)
     Q_PROPERTY(QString otherShortcut READ otherShortcut NOTIFY changed)
     Q_PROPERTY(QString iconName READ iconName NOTIFY changed)
+    Q_PROPERTY(QString label READ label NOTIFY changed)
     Q_PROPERTY(QColor marker READ marker CONSTANT)
     Q_PROPERTY(QVariantList rowActions READ rowActions CONSTANT)
     Q_PROPERTY(QString tooltip READ tooltip NOTIFY changed)
@@ -42,10 +38,10 @@ class MenuEntry final : public QObject {
     Q_PROPERTY(bool enabled READ enabled NOTIFY changed)
     Q_PROPERTY(bool checkable READ checkable NOTIFY changed)
     Q_PROPERTY(bool checked READ checked NOTIFY changed)
-    // The title in the menu bar; null for the rows of a menu.
-    Q_PROPERTY(QQuickItem* content READ content CONSTANT)
+    // What a row of tiles consists of.
+    Q_PROPERTY(QList<window_system::quick::MenuEntry*> tiles READ tiles NOTIFY tilesChanged)
 public:
-    MenuEntry(MenuItemDescription description, PopupMenu& owner, bool menuBar = false);
+    MenuEntry(MenuItemDescription description, PopupMenu& owner);
     QString title() const { return action().title; }
     bool literal() const { return description_.kind == MenuItemDescription::Kind::Tab; }
     QString id() const { return description_.id; }
@@ -53,6 +49,7 @@ public:
     QString otherTitle() const { return other().title; }
     QString otherShortcut() const { return other().shortcut; }
     QString iconName() const;
+    QString label() const { return description_.label; }
     QColor marker() const { return description_.marker.isValid() ? description_.marker : QColor(Qt::transparent); }
     QVariantList rowActions() const;
     QString tooltip() const { return description_.tooltip; }
@@ -60,75 +57,68 @@ public:
     bool enabled() const { return action().enabled; }
     bool checkable() const { return action().checkable; }
     bool checked() const { return action().checked.value_or(false); }
-    QQuickItem* content() const;
+    const QList<MenuEntry*>& tiles() const { return tiles_; }
     const QVector<MenuItemDescription>& childDescriptions() const { return description_.children; }
     void updateDescription(MenuItemDescription description);
     void setAlternate(bool shown);
-    void updatePresentation(const Theme& theme, const QFont& font, bool remeasure);
-    void setMnemonicsShown(bool shown);
     Q_INVOKABLE void activate();
     Q_INVOKABLE void activateAction(const QString& action);
 signals:
     void changed();
+    void tilesChanged();
 private:
+    void syncTiles();
     const CommandActionDescription& action() const { return alternate_ ? description_.alternateAction : description_.action; }
     const CommandActionDescription& other() const { return alternate_ ? description_.action : description_.alternateAction; }
     MenuItemDescription description_;
     bool alternate_ = false;
     PopupMenu& owner_;
-    MenuTitleItem* label_;
+    QList<MenuEntry*> tiles_;
 };
 
-// One retained tree, rooted at a popup or the title's menu bar. Quick Controls
-// owns popup capture, cascades, scrolling and key routing.
-// This session owns only the description.
+// One retained tree of menus, either as macOS has them or as those of iPadOS
+// that come out of glass. Quick Controls owns popup capture, cascades,
+// scrolling and key routing. This session owns only the description.
 class PopupMenu final : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Created by the window adapter")
     Q_PROPERTY(bool mnemonicsShown READ mnemonicsShown NOTIFY mnemonicsShownChanged)
-    // The menu bar has these; menus look as GlassUi says.
-    Q_PROPERTY(QFont menuFont READ menuFont NOTIFY presentationChanged)
-    // Single colors, not a QPalette: QML turns a QPalette property into its own
-    // Palette object, which reads the system's colors instead.
-    Q_PROPERTY(QColor selection READ selection NOTIFY presentationChanged)
-    Q_PROPERTY(QColor hoverFill READ hoverFill NOTIFY presentationChanged)
-    Q_PROPERTY(MenuBarOverflow* overflow READ overflow CONSTANT)
 public:
-    explicit PopupMenu(const Theme& theme, QObject* parent = nullptr);
+    explicit PopupMenu(QObject* parent = nullptr);
     ~PopupMenu() override;
     bool open(QQuickItem* anchor, QPoint globalPosition, const QVector<MenuItemDescription>& items);
     // Drops the menu from a trigger rectangle in global coordinates: left
     // edges below it, or right edges above it where
     // the trigger's screen has no room.
     bool open(QQuickItem* anchor, const QRect& trigger, const QVector<MenuItemDescription>& items);
-    QQuickItem* createMenuBar(QQuickItem* parent, const QVector<MenuItemDescription>& items);
-    void setExcludedRoots(const QStringList& excluded);
-    [[nodiscard]] const QVector<MenuItemDescription>& menuBarItems() const { return barItems_; }
-    void setPresentation(const Theme& theme);
+    // Out of `button`: with what is on it, `face`, that turns into the menu, and
+    // without it stays, and the menu comes out beside it.
+    bool openFrom(QQuickItem* button, QQuickItem* face, const QVector<MenuItemDescription>& items);
+    void selectFirst();
     void dismiss();
     bool isOpen() const;
     // Whether titles underline their access keys: when the system asks for
     // it, or while the keyboard drives the menus.
     void setMnemonicsShown(bool shown);
     [[nodiscard]] bool mnemonicsShown() const { return mnemonicsShown_; }
-    QFont menuFont() const { return font_; }
-    QColor selection() const { return theme_.selection; }
-    QColor hoverFill() const { return theme_.accentSoft; }
-    const Theme& theme() const { return theme_; }
-    MenuBarOverflow* overflow() const { return overflow_; }
     void activate(const MenuItemDescription& item);
     void activateAction(const MenuItemDescription& item, const QString& action);
     void setRefreshHandler(std::function<QVector<MenuItemDescription>()> handler);
+    // Left or right in the first menu, where that leads out of it.
+    std::function<void(bool forward)> sideways;
     Q_INVOKABLE void finished();
     Q_INVOKABLE void prepareSubmenu(QObject* submenu);
 public slots:
     void requestRefresh();
     void requestCatalogRefresh();
 signals:
-    void presentationChanged();
     void mnemonicsShownChanged();
-    void contextMenuRequested(QPoint global);
+    // The pointer is there, in the window, while a menu that came out beside its
+    // button is open.
+    void pointed(QPointF scene);
+    // It is no longer open but may still be seen, until closed().
+    void leaving();
     void triggered(window_system::MenuItemDescription item);
     void rowActionTriggered(window_system::MenuItemDescription item, QString action);
     void closed();
@@ -137,7 +127,6 @@ protected:
 private slots:
     void placeDropDown();
 private:
-    friend class MenuBarOverflow;
     struct Row {
         QStringList key;
         QPointer<MenuEntry> entry;
@@ -148,32 +137,25 @@ private:
     };
     QObject* buildMenu(MenuEntry* entry, QObject* parent);
     void prepare(Row& row);
-    Row createRow(QObject* menu, const MenuItemDescription& item, int index, bool menuBar);
-    void syncMenu(QObject* menu, QVector<Row>& rows, const QVector<MenuItemDescription>& items, bool menuBar = false);
+    Row createRow(QObject* menu, const MenuItemDescription& item, int index);
+    void syncMenu(QObject* menu, QVector<Row>& rows, const QVector<MenuItemDescription>& items);
     void removeRow(QObject* menu, const Row& row);
-    void watchWindow(QObject* menu, QQuickItem* content);
+    // Where the keys of a menu arrive.
+    void watchKeys(QObject* menu);
     void closeWithWindow(QQuickItem* item);
     void setAlternates(bool shown);
     void refresh();
     void queueRefresh(bool force);
-    void syncMenuBar();
-    Theme theme_;
-    QFont font_;
-    qreal scale_ = 1;
+    bool fromGlass_ = false;
     bool mnemonicsShown_ = keyboardCuesAlwaysShown();
     bool alternates_ = false;
     QRect trigger_;
     QPointer<QQuickItem> anchor_;
     std::unique_ptr<QObject> menu_;
-    QHash<QObject*, QPointer<QObject>> menuWindows_;
+    QHash<QObject*, QPointer<QObject>> keyReceivers_;
     QVector<Row> rows_;
-    MenuBarOverflow* overflow_ = nullptr;
     std::function<QVector<MenuItemDescription>()> refreshHandler_;
-    std::function<void(bool)> rootNavigation_;
-    std::function<bool(QEvent*)> keyboardHandler_;
-    QVector<MenuItemDescription> barItems_;
-    QSet<QString> excludedRoots_;
-    bool menuBar_ = false, refreshing_ = false, refreshQueued_ = false, forceRefresh_ = false;
+    bool refreshing_ = false, refreshQueued_ = false, forceRefresh_ = false;
 };
 
 } // namespace window_system::quick

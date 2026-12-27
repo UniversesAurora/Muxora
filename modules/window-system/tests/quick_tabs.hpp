@@ -2,8 +2,12 @@
 // Finds what a group shows for its tabs, for the suites that press or read it.
 #pragma once
 
+#include "chrome/strip_layout.hpp"
+#include "quick/caption_buttons.hpp"
 #include "quick/group_item.hpp"
 #include "quick/qml_scene_component.hpp"
+
+#include <window_system/ui_scale.hpp>
 
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -64,6 +68,15 @@ inline QPoint tabPoint(const quick::GroupItem* group, QUuid id)
 {
     auto* item = tabItem(group, id);
     return item ? item->mapToGlobal(QPointF(item->width() / 2, item->height() / 2)).toPoint() : QPoint();
+}
+
+// Where nothing lies in the first row of a window, on the screen: beside the
+// window buttons. A window is carried by it.
+inline QPoint titleGrip(const QQuickWindow* window)
+{
+    const auto* buttons = window->contentItem()->findChild<quick::CaptionButtons*>();
+    const double x = buttons->leading() ? buttons->x() + buttons->width() - 2 : buttons->x() - uiPixels(stripGap) / 2.0;
+    return window->mapToGlobal(QPointF(x, uiPixels(stripGap + stripLineHeight / 2))).toPoint();
 }
 
 } // namespace window_system::test

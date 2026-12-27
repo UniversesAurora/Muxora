@@ -1,73 +1,55 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-#include "strip_constraints.hpp"
 #include <QVector>
-#include <window_system/toolbar_layout.hpp>
-#include <array>
-#include <optional>
 #include <span>
 
 namespace window_system {
 
-// Measured by the presentation in its current logical coordinates. A row's
-// normalized sizing policy allows at most one owner of the spare space.
-struct StripWidthInput {
-    int minimumWidth = 0;
-    int preferredWidth = 0;
-    bool elastic = false;
-    bool naturalWidthPriority = false;
+// Between the strips of a row, between the rows and to the window's edges, and
+// the height of a strip with one line; before the scale of the interface.
+inline constexpr int stripGap = 8;
+inline constexpr int stripLineHeight = 28;
+// The least width that can be saved.
+inline constexpr int leastStripWidth = 8;
+
+// What a strip asks for, in pixels.
+struct StripSize {
+    enum class Stretch {
+        None,
+        First, // Takes what is left up to its maximum, before all others.
+        All,   // Takes what is left then, so that blanks get none.
+    };
+    int minimum = 0;
+    int natural = 0;
+    int maximum = 0; // With Stretch::First.
+    Stretch stretch = Stretch::None;
+    // The only widths it can have, from the least, as where it is wide enough
+    // for one button more. Empty where any will do.
+    QVector<int> steps;
+    // Where a row is too narrow, those with steps give way from the least.
+    int keep = 0;
+    bool blank = false;
+    bool operator==(const StripSize&) const = default;
 };
 
-[[nodiscard]] QVector<int> stripRowWidths(std::span<const StripWidthInput> strips, int available);
-
-struct StripRowLayout {
-    QVector<int> widths;
-    QVector<int> positions;
+struct StripWish {
+    StripSize size;
+    int width = -1; // That the user gave it, or -1.
 };
 
-[[nodiscard]] StripRowLayout layoutStripRow(std::span<const StripWidthInput> strips,
-                                           int width, int margin, int spacing);
-
-struct StripAreaRowInput {
-    ToolbarArea area = ToolbarArea::Top;
-    int height = 0;
-    bool occupied = false;
-};
-struct StripAreasLayout {
-    std::array<int, 2> heights{};
-    std::array<int, 2> next{};
-    // Consume occupied rows in registry order. Each area's row zero starts
-    // at its outer edge, so bottom rows advance toward the top.
-    int takeRow(ToolbarArea area, int height);
-};
-[[nodiscard]] StripAreasLayout layoutStripAreas(std::span<const StripAreaRowInput> rows);
-
-struct StripSlotInput {
+struct StripPlace {
+    int x = 0;
     int width = 0;
-    bool visible = true;
-    bool elastic = false;
-};
-struct StripVacancyAdjustment {
-    int index = -1;
-    int requestedWidth = -1;
-};
-// Grow the neighbour on the anchored side, or reset it to natural width
-// when the vacancy opens onto the elastic strip or the free end of the row.
-[[nodiscard]] std::optional<StripVacancyAdjustment> stripVacancyAdjustment(
-    std::span<const StripSlotInput> strips, int removed, int spacing);
-
-struct StripPolicyInput {
-    bool elastic = false;
-    bool elasticAllowed = true;
-    bool elasticRequired = false;
-    bool naturalWidthPriority = false;
-    bool hasRequestedWidth = false;
+    bool operator==(const StripPlace&) const = default;
 };
 
-// Preferred is either a row index or -1. Hidden strips remain part of the
-// policy: hiding a host-required owner must not make a second one possible.
-[[nodiscard]] int stripElasticOwner(std::span<const StripPolicyInput> strips, int preferred = -1);
-[[nodiscard]] int stripWidthPriorityOwner(std::span<const StripPolicyInput> strips);
+// The places of the strips of a row between `begin` and `end`, of a window as
+// wide as `window`: two blanks that take what is left keep what is between them
+// in its middle, as far as there is room.
+[[nodiscard]] QVector<StripPlace> layoutStripRow(std::span<const StripWish> strips, int begin, int end, int window, int gap);
+
+// The room that they need at least.
+[[nodiscard]] int minimumRowWidth(std::span<const StripWish> strips, int gap);
 
 } // namespace window_system

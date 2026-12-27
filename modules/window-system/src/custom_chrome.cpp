@@ -28,7 +28,7 @@ bool validId(const QString &id) {
 
 bool builtinToolbar(const QString &id) {
     return id == QStringLiteral("menu") || id == QStringLiteral("floating-menu") ||
-           id == QStringLiteral("workspace") || id == QStringLiteral("title");
+           id == QStringLiteral("title") || id == QStringLiteral("tabs") || isBlankStrip(id);
 }
 
 bool validToolbar(const CommandToolbar &toolbar, const CommandRegistry &commands) {
@@ -50,24 +50,14 @@ QJsonObject withoutToolbar(QJsonObject layout, const QString &id) {
     auto settings = layout.value(QStringLiteral("strips")).toObject();
     settings.remove(id);
     layout.insert(QStringLiteral("strips"), settings);
-    for (const auto *field : {"rows", "bottomRows"}) {
-        if (!layout.contains(field))
-            continue;
+    for (const auto *field : {"top", "bottom"}) {
         auto rows = layout.value(field).toArray();
-        for (qsizetype row = 0; row < rows.size(); ++row) {
-            auto entries = rows[row].toArray();
-            for (qsizetype index = entries.size(); index-- > 0;)
-                if (entries[index].toString() == id)
-                    entries.removeAt(index);
-            rows[row] = entries;
+        for (auto row : rows) {
+            QJsonArray kept;
+            for (const auto entry : row.toArray()) if (entry.toString() != id) kept.append(entry);
+            row = kept;
         }
-        const int retainedSlots = QString::fromLatin1(field) == QStringLiteral("rows") ? 2 : 0;
-        while (rows.size() > retainedSlots && rows.last().toArray().isEmpty())
-            rows.removeLast();
-        if (rows.isEmpty() && !retainedSlots)
-            layout.remove(field);
-        else
-            layout.insert(field, rows);
+        layout.insert(field, rows);
     }
     return layout;
 }
@@ -171,9 +161,13 @@ bool WindowManager::resetToolbarWidth(WindowId window, const QString &id) {
     auto *editor = toolbarEditor(window);
     return editor && editor->resetToolbarWidth(id);
 }
-bool WindowManager::setToolbarElastic(WindowId window, const QString &id, bool elastic) {
+bool WindowManager::addToolbarBlank(WindowId window, const QString &after) {
     auto *editor = toolbarEditor(window);
-    return editor && editor->setToolbarElastic(id, elastic);
+    return editor && editor->addToolbarBlank(after);
+}
+bool WindowManager::removeToolbarBlank(WindowId window, const QString &id) {
+    auto *editor = toolbarEditor(window);
+    return editor && editor->removeToolbarBlank(id);
 }
 bool WindowManager::setToolbarItemVisible(WindowId window, const QString &id, const QString &item,
                                           bool visible) {
@@ -320,6 +314,18 @@ void WindowManager::registerCustomChromeCommands() {
                 return false;
             return owner->setToolbarWidth(c.window, c.args.value("strip").toString(), width);
         });
+    const auto registerStripCommand = [&](QString id, QString title, bool (WindowManager::*run)(WindowId, const QString &)) {
+        registerCommand(std::move(id), std::move(title), [owner, run](const CommandContext &c) {
+            return owner && c.args.value("strip").metaType().id() == QMetaType::QString &&
+                   (owner->*run)(c.window, c.args.value("strip").toString());
+        });
+    };
+    registerStripCommand(QStringLiteral("window.toolbar.addBlank"),
+                         QCoreApplication::translate("WindowSystem", "Add a blank after a toolbar"),
+                         &WindowManager::addToolbarBlank);
+    registerStripCommand(QStringLiteral("window.toolbar.removeBlank"),
+                         QCoreApplication::translate("WindowSystem", "Remove a blank between toolbars"),
+                         &WindowManager::removeToolbarBlank);
     registerCommand(QStringLiteral("window.toolbar.setItemVisible"),
                     QCoreApplication::translate("WindowSystem", "Set toolbar button visibility"),
                     [owner](const CommandContext &c) {

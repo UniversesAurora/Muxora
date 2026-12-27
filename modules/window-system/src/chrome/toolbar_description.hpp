@@ -10,14 +10,18 @@ namespace window_system {
 struct CommandToolbarDescription {
     CommandToolbar toolbar;
     QVector<MenuItemDescription> actions;
+    bool shown = true; // as long as the user has not chosen
 };
 
 [[nodiscard]] QVector<CommandToolbarDescription> describeCommandToolbars(WindowManager* manager, WindowId window);
-// The toolbar area's menu: lock the toolbars, then show or hide each strip.
+
+// What can be arranged beside the strips: which of them are there, and whether
+// they stay where they are.
 [[nodiscard]] QVector<MenuItemDescription> describeToolbarAreaMenu(const ToolbarEditor& editor);
-// A strip's options after its overflowing buttons: reset its size, flexible
-// space where the row allows it, and its buttons (or its content) to show.
-[[nodiscard]] QVector<MenuItemDescription> describeToolbarOptions(
-    const ToolbarEditor& editor, const QString& strip, const QVector<MenuItemDescription>& buttons);
+// The menu of a strip. `buttons` are all of its buttons or menus, also hidden
+// ones; as `tiles` they can be used right there.
+[[nodiscard]] QVector<MenuItemDescription> describeToolbarMenu(
+    const ToolbarEditor& editor, const QString& strip, const QVector<MenuItemDescription>& buttons, bool tiles);
+[[nodiscard]] MenuItemDescription menuSeparator();
 
 } // namespace window_system

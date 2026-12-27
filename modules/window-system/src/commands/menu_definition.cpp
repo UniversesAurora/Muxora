@@ -230,7 +230,7 @@ QString applicationMenuExclusion(const QString& id)
     if (id == "layout.setRatio" || id == "layout.setEdgeExtent") return QCoreApplication::translate("WindowSystem", "Internal layout operation; requires an explicit node or region");
     if (id == "window.moveAllToEdge" || id == "window.moveAllToEdgeBar") return QCoreApplication::translate("WindowSystem", "Internal window drop; requires a target window and drop position");
     if (id == "workspace.moveTabToEdge" || id == "workspace.moveTabToEdgeBar") return QCoreApplication::translate("WindowSystem", "Internal tab drop; use directional sidebar commands or drag and drop");
-    if (id == "window.toolbar.setSizing" || id == "window.toolbar.resetSize") return QCoreApplication::translate("WindowSystem", "Customize from the toolbar options menu or command palette");
+    if (id == "window.toolbar.resetSize" || id == "window.toolbar.addBlank" || id == "window.toolbar.removeBlank") return QCoreApplication::translate("WindowSystem", "Customize from the toolbar options menu or command palette");
     if (id == "window.toolbar.setVisible" || id == "window.toolbar.setWidth" || id == "window.toolbar.setItemVisible")
         return QCoreApplication::translate("WindowSystem", "Customize from the toolbar options menu or command palette");
     if (id == "tab.topBar.setSharing" || id == "tab.bottomBar.setSharing") return QCoreApplication::translate("WindowSystem", "Available from the content context menu and command palette");

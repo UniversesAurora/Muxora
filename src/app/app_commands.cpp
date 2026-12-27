@@ -47,6 +47,11 @@ void registerApplicationCommands(window_system::WindowManager& windows, LayoutSt
     offerTabs();
     QObject::connect(&terminals, &TerminalSetup::creationCommandsChanged, &windows, offerTabs);
     QObject::connect(&ssh, &SshSetup::creationCommandsChanged, &windows, offerTabs);
+    windows.registerToolbar({"connect", QCoreApplication::translate("Muxora", "Connections"),
+        {"ssh.connect", "terminal.files", "transfers.show", "ssh.tunnels", "ssh.keys"}, window_system::ToolbarArea::Top, 0, {"ssh.keys"}});
+    windows.registerToolbar({"view", QCoreApplication::translate("Muxora", "Layout"),
+        {"workbench.showCommandPalette", "pane.split.right", "pane.split.down", "terminal.together.toggle", "window.settings"},
+        window_system::ToolbarArea::Top, 0, {"pane.split.down", "terminal.together.toggle", "window.settings"}});
     windows.commands().add({"layout.save", QCoreApplication::translate("Muxora", "Save workspace layout"), "file", QKeySequence("Ctrl+S"), {},
         [&windows, &layout](const window_system::CommandContext& ctx) { const auto ok = layout.save(); windows.setStatus(ctx.window, ok ? QCoreApplication::translate("Muxora", "Layout saved") : QCoreApplication::translate("Muxora", "Failed to save layout")); return ok; }, {"file"}, 40});
     windows.commands().add({"application.exit", QCoreApplication::translate("Muxora", "Exit"), "file", QKeySequence(QKeySequence::Quit),

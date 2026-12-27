@@ -3,13 +3,7 @@
 #include "popup_menu_position.hpp"
 #include "platform/keyboard_cues.hpp"
 #include "qml_scene_component.hpp"
-#include "tab_icon_item.hpp"
-#include "text_item.hpp"
-#include <window_system/ui_scale.hpp>
-#include <window_system/interface_appearance.hpp>
-#include <QFontMetrics>
 #include <QtMath>
-#include <QContextMenuEvent>
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QQmlComponent>
@@ -18,7 +12,6 @@
 #include <QScreen>
 #include <QTimer>
 #include <algorithm>
-#include <tuple>
 #include <utility>
 
 namespace window_system::quick {
@@ -45,79 +38,33 @@ QStringList rowKey(const MenuItemDescription& item, int ordinal)
     return key;
 }
 
-bool sameBarColors(const Theme& a, const Theme& b)
+bool hasContent(const QVector<MenuItemDescription>& items)
 {
-    return std::tie(a.headerText, a.accentSoft, a.selection) == std::tie(b.headerText, b.accentSoft, b.selection);
+    return std::ranges::any_of(items, [](const auto& item) {
+        return item.action.visible && item.kind != MenuItemDescription::Kind::Separator;
+    });
 }
 
 } // namespace
 
-// A title in the menu bar, or the icon that stands for those with no room.
-class MenuTitleItem final : public QQuickItem {
-public:
-    MenuTitleItem(const MenuItemDescription& item, const Theme& theme, const QFont& font)
-        : item_(item), title_(new TextItem(this)), icon_(new TabIconItem(this))
-    {
-        setPresentation(theme, font, true);
-    }
-    void setPresentation(const Theme& theme, const QFont& font, bool remeasure)
-    {
-        theme_ = theme; font_ = font;
-        iconSource_ = iconFor(item_.iconName, theme);
-        refreshDescription(remeasure);
-    }
-    void refreshDescription(bool remeasure)
-    {
-        if (remeasure) {
-            // As QMenuBar: the title's mnemonic text size within the style's
-            // 5 by 8 padding.
-            const int title = TextItem::width(item_.action.title, font_, TextLine::Keys::Underlined);
-            setImplicitSize(overflow() ? uiPixels(22) : uiPixels(16) + title, QFontMetrics(font_).height() + uiPixels(10));
-        }
-        refresh();
-    }
-    void setMnemonicsShown(bool shown)
-    {
-        if (std::exchange(mnemonicsShown_, shown) != shown) refresh();
-    }
-protected:
-    void geometryChange(const QRectF& now, const QRectF& previous) override
-    {
-        QQuickItem::geometryChange(now, previous);
-        if (now.size() != previous.size()) refresh();
-    }
-private:
-    bool overflow() const { return item_.iconName == QStringLiteral("menu-overflow"); }
-    void refresh()
-    {
-        icon_->setVisible(overflow());
-        const QRect area(uiPixels(8), 0, qRound(width()) - uiPixels(16), qRound(height()));
-        if (overflow()) {
-            const int extent = uiPixels(14);
-            icon_->setPosition({(width() - extent) / 2, (height() - extent) / 2});
-            icon_->setIcon(iconSource_, {extent, extent}, {}, true, false);
-        }
-        if (overflow() || item_.action.title.isEmpty() || area.isEmpty()) { title_->clear(); return; }
-        title_->show({.text = item_.action.title, .keys = mnemonicsShown_ ? TextLine::Keys::Underlined : TextLine::Keys::Hidden,
-                      .font = font_, .color = theme_.headerText, .room = area.size()});
-        title_->setPosition(area.topLeft());
-    }
-    const MenuItemDescription& item_;
-    Theme theme_;
-    QFont font_;
-    TextItem* title_;
-    TabIconItem* icon_;
-    QIcon iconSource_;
-    bool mnemonicsShown_ = true;
-};
-
-MenuEntry::MenuEntry(MenuItemDescription description, PopupMenu& owner, bool menuBar)
-    : QObject(&owner), description_(std::move(description)), owner_(owner),
-      label_(menuBar ? new MenuTitleItem(description_, owner.theme(), owner.menuFont()) : nullptr)
+MenuEntry::MenuEntry(MenuItemDescription description, PopupMenu& owner)
+    : QObject(&owner), description_(std::move(description)), owner_(owner)
 {
-    if (label_) { label_->setParent(this); label_->setMnemonicsShown(owner.mnemonicsShown()); }
+    syncTiles();
 }
-QQuickItem* MenuEntry::content() const { return label_; }
+void MenuEntry::syncTiles()
+{
+    if (description_.kind != MenuItemDescription::Kind::Tiles) return;
+    const auto& now = description_.children;
+    for (int index = 0; index < std::min(now.size(), tiles_.size()); ++index) tiles_.at(index)->updateDescription(now.at(index));
+    if (now.size() == tiles_.size()) return;
+    while (tiles_.size() > now.size()) tiles_.takeLast()->deleteLater();
+    while (tiles_.size() < now.size()) {
+        tiles_.append(new MenuEntry(now.at(tiles_.size()), owner_));
+        tiles_.last()->setParent(this);
+    }
+    emit tilesChanged();
+}
 // The color of a tab colors its icon, so that there must be one.
 QString MenuEntry::iconName() const
 {
@@ -130,7 +77,6 @@ QVariantList MenuEntry::rowActions() const
         result.append(QVariantMap{{"id", action.id}, {"iconName", action.iconName}, {"tooltip", action.tooltip}, {"hoverOnly", action.hoverOnly}});
     return result;
 }
-void MenuEntry::setMnemonicsShown(bool shown) { if (label_) label_->setMnemonicsShown(shown); }
 void MenuEntry::activate()
 {
     auto chosen = description_;
@@ -146,47 +92,29 @@ void MenuEntry::setAlternate(bool shown)
     if (std::exchange(alternate_, shown) != shown) emit changed();
 }
 void MenuEntry::activateAction(const QString& action) { owner_.activateAction(description_, action); }
-void MenuEntry::updatePresentation(const Theme& theme, const QFont& font, bool remeasure)
-{
-    if (label_) label_->setPresentation(theme, font, remeasure);
-}
-
 void MenuEntry::updateDescription(MenuItemDescription next)
 {
-    const bool remeasure = description_.action.title != next.action.title
-        || description_.action.shortcut != next.action.shortcut || description_.iconName != next.iconName;
-    const bool updated = description_.action != next.action || description_.alternateAction != next.alternateAction || description_.tooltip != next.tooltip || remeasure;
+    const bool updated = description_.action != next.action || description_.alternateAction != next.alternateAction
+        || description_.tooltip != next.tooltip || description_.iconName != next.iconName || description_.label != next.label;
     description_ = std::move(next);
     alternate_ = alternate_ && !description_.alternateId.isEmpty();
-    if (!updated) return;
-    if (label_) label_->refreshDescription(remeasure);
-    emit changed();
+    syncTiles();
+    if (updated) emit changed();
 }
 
-PopupMenu::PopupMenu(const Theme& theme, QObject* parent)
-    : QObject(parent), theme_(theme), font_(QGuiApplication::font()), scale_(uiPixelsF(1))
-{
-    if (auto* appearance = InterfaceAppearanceController::applicationInstance())
-        connect(appearance, &InterfaceAppearanceController::appearanceChanged, this, [this] { setPresentation(theme_); });
-}
+PopupMenu::PopupMenu(QObject* parent) : QObject(parent) {}
 PopupMenu::~PopupMenu()
 {
     dismiss();
     // Window destruction callbacks still remove their entries from the map.
     // Release the QML tree before any session member is destroyed.
     menu_.reset();
-    delete std::exchange(overflow_, nullptr);
 }
 
 void PopupMenu::setMnemonicsShown(bool shown)
 {
     if (mnemonicsShown_ == shown) return;
     mnemonicsShown_ = shown;
-    const auto update = [&](auto&& visit, const QVector<Row>& rows) -> void {
-        for (const auto& row : rows) { row.entry->setMnemonicsShown(shown); visit(visit, row.children); }
-    };
-    update(update, rows_);
-    if (overflow_) overflow_->entry()->setMnemonicsShown(shown);
     emit mnemonicsShownChanged();
 }
 
@@ -199,38 +127,19 @@ void PopupMenu::setAlternates(bool shown)
     update(update, rows_);
 }
 
-void PopupMenu::setPresentation(const Theme& theme)
-{
-    const auto font = QGuiApplication::font();
-    const bool remeasure = font != font_ || scale_ != uiPixelsF(1);
-    if (!remeasure && sameBarColors(theme_, theme)) return;
-    theme_ = theme; font_ = font; scale_ = uiPixelsF(1);
-    const QPointer<PopupMenu> self(this);
-    const auto update = [&](auto&& visit, const QVector<Row>& rows) -> bool {
-        for (const auto& row : rows) {
-            row.entry->updatePresentation(theme_, font_, remeasure);
-            if (!self || !visit(visit, row.children)) return false;
-        }
-        return true;
-    };
-    if (!update(update, rows_)) return;
-    if (overflow_) { overflow_->updatePresentation(remeasure); if (!self) return; }
-    emit presentationChanged();
-}
-
 QObject* PopupMenu::buildMenu(MenuEntry* entry, QObject* parent)
 {
-    auto* menu = create(SceneComponent::Menu,
+    auto* menu = create(fromGlass_ ? SceneComponent::DropSubmenu : SceneComponent::Menu,
         {{"session", QVariant::fromValue(this)}, {"entry", QVariant::fromValue(entry)}}, parent);
-    watchWindow(menu, menu->property("contentItem").value<QQuickItem*>());
+    watchKeys(menu);
     return menu;
 }
 
-PopupMenu::Row PopupMenu::createRow(QObject* menu, const MenuItemDescription& item, int index, bool menuBar)
+PopupMenu::Row PopupMenu::createRow(QObject* menu, const MenuItemDescription& item, int index)
 {
     Row row;
     row.key = rowKey(item, index);
-    row.entry = new MenuEntry(item, *this, menuBar);
+    row.entry = new MenuEntry(item, *this);
     row.entry->setAlternate(alternates_);
     if (item.kind == MenuItemDescription::Kind::Submenu) {
         row.submenu = buildMenu(row.entry, menu);
@@ -239,11 +148,14 @@ PopupMenu::Row PopupMenu::createRow(QObject* menu, const MenuItemDescription& it
             Q_ARG(int, index), Q_ARG(QObject*, row.submenu.data()));
         row.item = delegate;
     } else {
-        const auto kind = item.kind == MenuItemDescription::Kind::Separator ? SceneComponent::MenuSeparator : SceneComponent::MenuRow;
+        const auto kind = item.kind == MenuItemDescription::Kind::Separator ? SceneComponent::MenuSeparator
+            : item.kind == MenuItemDescription::Kind::Tiles ? SceneComponent::DropTiles
+            : fromGlass_ ? SceneComponent::DropMenuRow : SceneComponent::MenuRow;
         row.item = qobject_cast<QQuickItem*>(create(kind,
             {{"session", QVariant::fromValue(this)}, {"entry", QVariant::fromValue(row.entry.data())}}, menu));
         QMetaObject::invokeMethod(menu, "insertItem", Q_ARG(int, index), Q_ARG(QQuickItem*, row.item.data()));
     }
+    if (fromGlass_) row.item->setProperty("windowSystemKeyCapture", true);
     // Controls releases removed delegates later. Their entries must survive
     // until the delegate has stopped referring to the label and QML state.
     connect(row.item, &QObject::destroyed, row.entry, &QObject::deleteLater);
@@ -255,19 +167,17 @@ void PopupMenu::removeRow(QObject* menu, const Row& row)
     if (row.submenu) {
         QMetaObject::invokeMethod(row.submenu, "close");
         QMetaObject::invokeMethod(menu, "removeBranch", Q_ARG(QObject*, row.submenu.data()));
-        // MenuBar only detaches the C++-owned menu; Menu also queues deletion.
-        // deleteLater is idempotent, so both adapters release the same owner.
         row.submenu->deleteLater();
     } else QMetaObject::invokeMethod(menu, "removeItem", Q_ARG(QQuickItem*, row.item.data()));
 }
 
-void PopupMenu::syncMenu(QObject* menu, QVector<Row>& rows, const QVector<MenuItemDescription>& items, bool menuBar)
+void PopupMenu::syncMenu(QObject* menu, QVector<Row>& rows, const QVector<MenuItemDescription>& items)
 {
     bool structureChanged = rows.size() != items.size();
     for (int index = 0; !structureChanged && index < items.size(); ++index)
         structureChanged = rows.at(index).key != rowKey(items.at(index), index);
     QPointer<QQuickItem> selected;
-    if (structureChanged && !menuBar) {
+    if (structureChanged) {
         const int at = menu->property("currentIndex").toInt();
         if (at >= 0 && at < rows.size()) selected = rows.at(at).item;
         // Qt keeps a current-item pointer as well as its numeric index. Clear
@@ -284,7 +194,7 @@ void PopupMenu::syncMenu(QObject* menu, QVector<Row>& rows, const QVector<MenuIt
     for (int index = 0; index < items.size(); ++index) {
         const auto& item = items.at(index);
         const auto found = remaining.find(rowKey(item, index));
-        if (found == remaining.end()) rows.append(createRow(menu, item, index, menuBar));
+        if (found == remaining.end()) rows.append(createRow(menu, item, index));
         else {
             auto row = std::move(previous[*found]);
             remaining.erase(found);
@@ -295,16 +205,7 @@ void PopupMenu::syncMenu(QObject* menu, QVector<Row>& rows, const QVector<MenuIt
         }
     }
     for (const auto index : remaining) removeRow(menu, previous.at(index));
-    if (menuBar) {
-        QVector<QQuickItem*> buttons;
-        buttons.reserve(rows.size());
-        for (int index = 0; index < rows.size(); ++index) {
-            rows.at(index).item->setProperty("barIndex", index);
-            buttons.append(rows.at(index).item);
-        }
-        overflow_->sync(items, buttons);
-    }
-    if (structureChanged && !menuBar) {
+    if (structureChanged) {
         QMetaObject::invokeMethod(menu, "clearCurrent");
         for (int index = 0; selected && index < rows.size(); ++index)
             if (rows.at(index).item == selected && rows.at(index).entry->visible() && rows.at(index).entry->enabled()) {
@@ -312,8 +213,6 @@ void PopupMenu::syncMenu(QObject* menu, QVector<Row>& rows, const QVector<MenuIt
                 break;
             }
     }
-    if (menuBar)
-        for (auto& row : rows) prepare(row);
 }
 
 void PopupMenu::prepare(Row& row)
@@ -335,50 +234,48 @@ void PopupMenu::prepareSubmenu(QObject* submenu)
     find(find, rows_);
 }
 
-void PopupMenu::watchWindow(QObject* menu, QQuickItem* content)
+void PopupMenu::watchKeys(QObject* menu)
 {
+    auto* content = menu->property("contentItem").value<QQuickItem*>();
+    if (fromGlass_) {
+        // It lies in a window that has shortcuts of its own.
+        auto* popup = content->parentItem();
+        for (auto* item : {content, popup}) item->setProperty("windowSystemKeyCapture", true);
+        keyReceivers_.insert(popup, menu);
+        connect(popup, &QObject::destroyed, this, [this, popup] { keyReceivers_.remove(popup); });
+        popup->installEventFilter(this);
+        return;
+    }
     connect(content, &QQuickItem::windowChanged, this, [this, menu](QQuickWindow* window) {
         if (!window || window->type() != Qt::Popup) return;
         // Closing a child temporarily mounts its content in the parent's
         // popup window. That window belongs to the parent menu, not this one.
-        if (menuWindows_.contains(window)) return;
-        menuWindows_.insert(window, menu);
+        if (keyReceivers_.contains(window)) return;
+        keyReceivers_.insert(window, menu);
         connect(menu, &QObject::destroyed, this, [this, observed = QPointer<QQuickWindow>(window)] {
             if (!observed) return;
-            menuWindows_.remove(observed); observed->removeEventFilter(this);
+            keyReceivers_.remove(observed); observed->removeEventFilter(this);
         });
-        connect(window, &QObject::destroyed, this, [this, window] { menuWindows_.remove(window); });
+        connect(window, &QObject::destroyed, this, [this, window] { keyReceivers_.remove(window); });
         window->installEventFilter(this);
     });
 }
 
 bool PopupMenu::eventFilter(QObject* object, QEvent* event)
 {
-    if (menuWindows_.contains(object)) {
-        if (event->type() == QEvent::Show)
-            setAlternates(QGuiApplication::queryKeyboardModifiers().testFlag(alternateModifier));
-        else if ((event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease) && static_cast<QKeyEvent*>(event)->key() == alternateKey)
-            setAlternates(event->type() == QEvent::KeyPress);
-    }
-    if (menuWindows_.contains(object) && ((overflow_ && overflow_->handlePopupEvent(event))
-        || (keyboardHandler_ && keyboardHandler_(event)))) return true;
-    if (menuBar_ && object == menu_.get()) {
-        if (event->type() == QEvent::ContextMenu) {
-            const auto* request = static_cast<QContextMenuEvent*>(event);
-            const auto* bar = static_cast<QQuickItem*>(object);
-            const auto global = request->reason() == QContextMenuEvent::Keyboard
-                ? bar->mapToGlobal(bar->boundingRect().center()).toPoint() : request->globalPos();
-            event->accept(); emit contextMenuRequested(global); return true;
-        }
-        return QObject::eventFilter(object, event);
-    }
+    const auto found = keyReceivers_.constFind(object);
+    if (found == keyReceivers_.cend()) return QObject::eventFilter(object, event);
+    if (event->type() == QEvent::Show)
+        setAlternates(QGuiApplication::queryKeyboardModifiers().testFlag(alternateModifier));
+    else if ((event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease) && static_cast<QKeyEvent*>(event)->key() == alternateKey)
+        setAlternates(event->type() == QEvent::KeyPress);
     if (event->type() == QEvent::KeyPress) {
         const int key = static_cast<QKeyEvent*>(event)->key();
-        auto* menu = menuWindows_.value(object).data();
-        if (rootNavigation_ && menu == menu_.get() && (key == Qt::Key_Left || key == Qt::Key_Right)) {
+        auto* menu = found->data();
+        if (sideways && menu == menu_.get() && (key == Qt::Key_Left || key == Qt::Key_Right)) {
             const int selected = menu->property("currentIndex").toInt();
             const bool entersBranch = key == Qt::Key_Right && selected >= 0 && selected < rows_.size() && rows_.at(selected).submenu;
-            if (!entersBranch) { rootNavigation_(key == Qt::Key_Right); event->accept(); return true; }
+            if (!entersBranch) { sideways(key == Qt::Key_Right); event->accept(); return true; }
         }
         if (key == Qt::Key_Left || key == Qt::Key_Right) {
             Q_ASSERT(menu);
@@ -396,12 +293,12 @@ bool PopupMenu::eventFilter(QObject* object, QEvent* event)
     return QObject::eventFilter(object, event);
 }
 
+void PopupMenu::selectFirst() { QMetaObject::invokeMethod(menu_.get(), "selectBoundary", Q_ARG(bool, false)); }
+
 bool PopupMenu::open(QQuickItem* anchor, QPoint globalPosition, const QVector<MenuItemDescription>& items)
 {
     Q_ASSERT(!menu_);
-    if (!anchor || !anchor->window() || !std::any_of(items.cbegin(), items.cend(), [](const auto& item) {
-        return item.action.visible && item.kind != MenuItemDescription::Kind::Separator;
-    })) return false;
+    if (!anchor || !anchor->window() || !hasContent(items)) return false;
     menu_.reset(buildMenu(nullptr, this));
     closeWithWindow(anchor);
     syncMenu(menu_.get(), rows_, items);
@@ -433,37 +330,25 @@ void PopupMenu::placeDropDown()
     menu_->setProperty("y", position.y());
 }
 
-QQuickItem* PopupMenu::createMenuBar(QQuickItem* parent, const QVector<MenuItemDescription>& items)
+bool PopupMenu::openFrom(QQuickItem* button, QQuickItem* face, const QVector<MenuItemDescription>& items)
 {
-    Q_ASSERT(!menu_ && parent && parent->window());
-    menuBar_ = true;
-    overflow_ = new MenuBarOverflow(*this);
-    auto* bar = qobject_cast<QQuickItem*>(create(SceneComponent::MenuBar, {{"session", QVariant::fromValue(this)}}, this));
-    menu_.reset(bar);
-    bar->installEventFilter(this);
-    bar->setParentItem(parent);
-    closeWithWindow(bar);
-    overflow_->attach(bar);
-    barItems_ = items;
-    syncMenuBar();
-    return bar;
-}
-
-void PopupMenu::setExcludedRoots(const QStringList& excluded)
-{
-    const QSet<QString> next(excluded.cbegin(), excluded.cend());
-    if (next == excludedRoots_) return;
-    excludedRoots_ = next;
-    if (menuBar_) syncMenuBar();
-}
-
-void PopupMenu::syncMenuBar()
-{
-    auto effective = barItems_;
-    for (auto& item : effective) item.action.visible = item.action.visible && !excludedRoots_.contains(item.id);
-    syncMenu(menu_.get(), rows_, effective, true);
-    for (const auto& row : rows_)
-        if (row.submenu && (!row.entry->visible() || !row.entry->enabled())) QMetaObject::invokeMethod(row.submenu, "close");
+    Q_ASSERT(!menu_);
+    if (!button->window() || !hasContent(items)) return false;
+    fromGlass_ = true;
+    menu_.reset(create(SceneComponent::DropMenu, {{"session", QVariant::fromValue(this)}, {"button", QVariant::fromValue(button)},
+        {"face", QVariant::fromValue(face)}, {"keepsButton", face == nullptr}}, this));
+    watchKeys(menu_.get());
+    closeWithWindow(button);
+    // It may go at any time, while the menu lies where the button tells it to.
+    connect(button, &QQuickItem::windowChanged, this, [this](QQuickWindow* window) {
+        if (window || !menu_) return;
+        menu_.reset();
+        rows_.clear();
+        finished();
+    });
+    syncMenu(menu_.get(), rows_, items);
+    setAlternates(QGuiApplication::queryKeyboardModifiers().testFlag(alternateModifier));
+    return QMetaObject::invokeMethod(menu_.get(), "unfold");
 }
 
 // Qt Quick releases its popup mouse grab only while the window that took it
@@ -481,11 +366,10 @@ void PopupMenu::closeWithWindow(QQuickItem* item)
 
 void PopupMenu::dismiss()
 {
-    if (overflow_) overflow_->dismiss();
     if (menu_) QMetaObject::invokeMethod(menu_.get(), "dismiss");
 }
 
-bool PopupMenu::isOpen() const { return menu_ && menu_->property(menuBar_ ? "popupOpen" : "showing").toBool(); }
+bool PopupMenu::isOpen() const { return menu_ && menu_->property("showing").toBool(); }
 
 void PopupMenu::setRefreshHandler(std::function<QVector<MenuItemDescription>()> handler)
 {
@@ -515,12 +399,9 @@ void PopupMenu::refresh()
     const auto resolve = refreshHandler_;
     const auto items = resolve();
     if (!self) return; // A host query may close the workspace and session.
-    if (menuBar_) { barItems_ = items; syncMenuBar(); }
-    else syncMenu(menu_.get(), rows_, items);
+    syncMenu(menu_.get(), rows_, items);
     refreshing_ = false;
-    if (!std::any_of(items.cbegin(), items.cend(), [](const auto& item) {
-        return item.action.visible && item.kind != MenuItemDescription::Kind::Separator;
-    })) dismiss();
+    if (!hasContent(items)) dismiss();
 }
 
 void PopupMenu::activateAction(const MenuItemDescription& item, const QString& action)

@@ -537,7 +537,7 @@ void ScriptHost::Private::installWindowApi() {
                                   {"index", state->index},
                                   {"width", state->width},
                                   {"visible", state->visible},
-                                  {"elastic", state->elastic},
+                                  {"shown_width", state->shownWidth},
                                   {"locked", state->locked},
                                   {"hidden_items", state->hiddenItems}});
     };
@@ -553,8 +553,11 @@ void ScriptHost::Private::installWindowApi() {
         return result(manager->setToolbarWidth(target(a, 0, c, Target::Window), text(a, 1),
                                                number(a.value(2), 100, 1, 65536)));
     };
-    handlers["toolbars.elastic"] = [this](const Args &a, const Context &c) {
-        return result(manager->setToolbarElastic(target(a, 0, c, Target::Window), text(a, 1), boolean(a, 2)));
+    handlers["toolbars.add_blank"] = [this](const Args &a, const Context &c) {
+        return result(manager->addToolbarBlank(target(a, 0, c, Target::Window), text(a, 1)));
+    };
+    handlers["toolbars.remove_blank"] = [this](const Args &a, const Context &c) {
+        return result(manager->removeToolbarBlank(target(a, 0, c, Target::Window), text(a, 1)));
     };
     handlers["toolbars.item_visible"] = [this](const Args &a, const Context &c) {
         return result(manager->setToolbarItemVisible(target(a, 0, c, Target::Window), text(a, 1), text(a, 2),

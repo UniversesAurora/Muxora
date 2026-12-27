@@ -11,11 +11,11 @@
 #include "tab_content_item.hpp"
 #include "popup_menu.hpp"
 #include "qml_scene_component.hpp"
-#include "menu_bar_overflow.hpp"
 #include "tab_drag.hpp"
-#include "window_chrome_item.hpp"
+#include "main_menu.hpp"
+#include "chrome/strip_layout.hpp"
 #include "caption_buttons.hpp"
-#include "command_strip_host_item.hpp"
+#include "strip_host_item.hpp"
 #include "status_bar_item.hpp"
 #include "command_panel.hpp"
 #include "settings_page_model.hpp"
@@ -100,28 +100,22 @@ public:
         setProperty("windowId", id);
         setColor(theme.headerBackground);
         resize(options.size);
-        chrome_ = new quick::WindowChromeItem(theme, contentItem());
         status_ = new quick::StatusBarItem(contentItem());
         status_->setTheme(theme);
-        updateCaption();
-        chrome_->maximizeRequested = [this] { windowStates() & (Qt::WindowMaximized | Qt::WindowFullScreen) ? showNormal() : showMaximized(); };
-        chrome_->carriesTabs = [this] {
-            const auto* record = manager_.model().window(id_);
-            return record && record->kind == WindowKind::Floating;
-        };
-        chrome_->carryRequested = [this, &drag](QPoint press) { drag.beginWindow(id_, press); };
         dock = new quick::DockSurfaceItem(manager, host, bars, id, contentItem());
         dock->setTabDrag(&drag);
         frameLine_ = new quick::PathItem(contentItem());
         frameLine_->setZ(1);
         frameLine_->setFill(theme.border);
-        toolbars_ = new quick::CommandStripHostItem(contentItem());
-        toolbars_->maximizeRequested = chrome_->maximizeRequested;
+        toolbars_ = new quick::StripHostItem(contentItem());
+        toolbars_->setGround(theme.headerBackground);
+        toolbars_->maximizeRequested = [this] { toggleMaximized(); };
         createCaptionButtons();
-        chrome_->roomForTabsChanged = [this] { QMetaObject::invokeMethod(this, [this] { if (!released_) syncDock(); }, Qt::QueuedConnection); };
-        chrome_->lineHeightChanged = [this] { toolbars_->setLineHeight(QStringLiteral("title"), chrome_->lineHeight()); };
-        toolbars_->carriesTabs = chrome_->carriesTabs;
-        toolbars_->carryRequested = chrome_->carryRequested;
+        toolbars_->carriesTabs = [this] {
+            const auto* record = manager_.model().window(id_);
+            return record && record->kind == WindowKind::Floating;
+        };
+        toolbars_->carryRequested = [this, &drag](QPoint press) { drag.beginWindow(id_, press); };
         toolbars_->triggered = [owner = QPointer<WindowManager>(&manager), id](const QString& command, const QVariantMap& arguments) {
             if (owner) owner->execute(command, arguments, id);
         };
@@ -130,8 +124,9 @@ public:
             // This may resize the window, which must not happen amid a frame.
             QMetaObject::invokeMethod(this, [this] { applyMinimum(); }, Qt::QueuedConnection);
         }, contentItem());
-        for (auto* bar : {static_cast<QQuickItem*>(toolbars_), toolbars_->bottomArea(), static_cast<QQuickItem*>(status_)})
-            connect(bar, &QQuickItem::implicitHeightChanged, layout, &QQuickItem::polish);
+        connect(toolbars_, &quick::StripHostItem::insetsChanged, layout, &QQuickItem::polish);
+        connect(toolbars_, &quick::StripHostItem::tabsFitChanged, this, [this] { syncDock(); }, Qt::QueuedConnection);
+        connect(status_, &QQuickItem::implicitHeightChanged, layout, &QQuickItem::polish);
         status_->triggered = [owner = QPointer<WindowManager>(&manager), id](const QString& item, const QString& command) {
             if (!owner || !owner->model().window(id)) return;
             // Only an item still defined with that command acts.
@@ -140,21 +135,15 @@ public:
                 owner->execute(command, {}, id);
         };
         status_->menuRequested = [this](QPoint global) { dock->showMenu(statusMenu(), manager_.context(id_), global); };
-        createMenus(theme, menuItems);
-        // The header's menu: the toolbar area's, then the window's.
-        chrome_->menuRequested = [this](QPoint global) {
+        createMenu(menuItems);
+        updateCaption();
+        toolbars_->windowItems = [this] { return describeContextMenu(CommandMenuSurface::Window, &manager_, manager_.context(id_)); };
+        // Beside the strips: what they have in common, then the window's.
+        toolbars_->menuRequested = [this](QPoint global) {
             auto items = describeToolbarAreaMenu(*toolbars_);
-            const auto context = manager_.context(id_);
-            const auto window = describeContextMenu(CommandMenuSurface::Window, &manager_, context);
-            if (!window.isEmpty()) {
-                MenuItemDescription separator;
-                separator.kind = MenuItemDescription::Kind::Separator;
-                items.append(std::move(separator));
-                items += window;
-            }
-            dock->showMenu(items, context, global);
+            if (const auto window = toolbars_->windowItems(); !window.isEmpty()) items += QVector{menuSeparator()} + window;
+            dock->showMenu(items, manager_.context(id_), global);
         };
-        toolbars_->menuRequested = chrome_->menuRequested;
         // A minimum the host sets stays a floor under the content's.
         const auto hostMinimum = [this] {
             if (minimumSize() == appliedMinimum_) return;
@@ -209,10 +198,10 @@ public:
     void syncToolbars(const QVector<CommandToolbarDescription>& descriptions, const QJsonObject& layout)
     {
         toolbarKind_ = manager_.model().window(id_)->kind;
-        const auto menuId = setMenuContent();
+        const auto menuId = nameMenu();
         if (buttonStyle_ != manager_.behavior().windowButtonStyle) createCaptionButtons();
-        toolbars_->sync(descriptions, layout, manager_.interfaceTheme(), manager_.behavior().hideToolbarOptionsWhenLocked);
-        menus_->setExcludedRoots(toolbars_->excludedItems(menuId));
+        toolbars_->sync(descriptions, layout);
+        menu_->setExcluded(toolbars_->excludedItems(menuId));
         layoutChildren();
     }
     // Each window kind has its own toolbar layout; promoting or demoting the
@@ -228,14 +217,16 @@ public:
         toolbars_->committed = std::move(commit);
     }
 
-    // With a single tab bar at the top, that takes the place of the title.
+    // A tab bar alone in the window, at the top or the bottom, is one of the
+    // strips and takes the place of the title.
     void syncDock()
     {
-        const auto title = toolbars_->toolbarState(QStringLiteral("title"));
-        const bool shown = manager_.windowViewState(id_).effective.toolbars && title && title->visible;
-        dock->setTitlePlace(shown && chrome_->hasRoomForTabs() ? chrome_->tabPlace() : nullptr);
+        const auto appearance = manager_.tabAppearance();
+        const bool joins = appearance.joinToolbars && manager_.windowViewState(id_).effective.toolbars && toolbars_->tabsFit();
+        dock->setTitlePlace(joins ? toolbars_->tabPlace() : nullptr);
         dock->sync();
-        if (!released_) chrome_->setTabsShown(dock->titleTaken());
+        if (!released_) toolbars_->setTabs(dock->titleTaken(),
+            appearance.centralPlacement == TabBarPlacement::Bottom ? ToolbarArea::Bottom : ToolbarArea::Top);
     }
 
     // Applying the view state: any view mode is full screen, and the header row, which holds the toolbars there, follows
@@ -265,7 +256,7 @@ public:
     void applyMinimum()
     {
         const auto body = dock->minimumSize();
-        const int tools = toolbars_->isVisible() ? qCeil(toolbars_->implicitHeight() + toolbars_->bottomArea()->implicitHeight()) : 0;
+        const int tools = toolbars_->isVisible() ? toolbars_->topInset() + toolbars_->bottomInset() : 0;
         const int status = status_->isVisible() ? qCeil(status_->implicitHeight()) : 0;
         const auto minimum = QSize(std::max(body.width(), toolbars_->isVisible() ? toolbars_->minimumWidth() : 0), body.height() + tools + status)
             .expandedTo(hostMinimum_);
@@ -300,14 +291,12 @@ public:
         const auto* record = manager_.model().window(id_);
         const auto title = manager_.windowCaption(id_);
         if (this->title() != title) setTitle(title);
-        chrome_->setTitle(record && record->kind == WindowKind::Floating ? title : manager_.windowOptions(id_).title);
-        if (menus_) menus_->setPresentation(manager_.interfaceTheme());
+        toolbars_->setTitle(record && record->kind == WindowKind::Floating ? title : manager_.windowOptions(id_).title);
         const auto* tab = manager_.model().tab(manager_.context(id_).tab);
         status_->setWorkspace(tab ? tab->title : QString(), int(manager_.model().orderedTabs(id_).size()));
     }
 
-    // A theme the host set since the last sync, including one that changes
-    // only metrics, which the menus' presentation does not report.
+    // A theme the host set since the last sync, or another scale or font.
     void followTheme(quint64 revision)
     {
         if (revision == themeRevision_) return;
@@ -329,7 +318,6 @@ public:
         const bool status = state.effective.statusBar && record && record->kind == WindowKind::Workbench;
         const bool changed = toolbars_->isVisible() != state.effective.toolbars || status_->isVisible() != status;
         toolbars_->setVisible(state.effective.toolbars);
-        toolbars_->bottomArea()->setVisible(state.effective.toolbars);
         status_->setVisible(status);
         if (changed) layoutChildren();
         const bool fullscreen = state.mode != ViewMode::Normal;
@@ -352,6 +340,10 @@ public:
     // resizes in a layout pass: Qt and the sync must finish first. Until
     // then the window does nothing.
     bool delivering() const { return delivering_ > 0 || dock->answering(); }
+    // A menu that came out of the glass of this window holds on to its items
+    // and may not be taken apart in the middle of them.
+    ~WorkspaceQuickWindow() override { qDeleteAll(findChildren<quick::PopupMenu*>()); }
+
     void release()
     {
         released_ = true;
@@ -378,7 +370,6 @@ protected:
         // status bar metrics at that boundary, without filtering every
         // application input event.
         if (event->type() == QEvent::ApplicationFontChange || event->type() == QEvent::DevicePixelRatioChange) {
-            QCoreApplication::sendEvent(chrome_, event);
             QCoreApplication::sendEvent(status_, event);
         }
         // Quitting closes every top-level window, also one whose window the
@@ -399,28 +390,10 @@ protected:
             layoutChildren();
         }
         if (event->type() == QEvent::FocusIn) followActivePane();
-        // As Windows menus: access keys show while Alt is held, and in a menu
-        // opened with it (keyboardCuesAlwaysShown() shows them always).
-        if ((event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease)
-            && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Alt && !static_cast<QKeyEvent*>(event)->isAutoRepeat()) {
-            altHeld_ = event->type() == QEvent::KeyPress;
-            if (altHeld_) keyboardMenu_ = true;
-            updateMnemonics();
-        }
-        switch (event->type()) {
-        case QEvent::KeyPress: case QEvent::KeyRelease: case QEvent::ShortcutOverride:
-        case QEvent::MouseButtonPress: case QEvent::WindowDeactivate: case QEvent::Hide: {
+        if (menu_) {
             const QPointer<WorkspaceQuickWindow> self(this);
-            const bool handled = menus_ && menus_->overflow()->handleWindowEvent(event);
+            const bool handled = menu_->handleWindowEvent(event);
             if (!self || released_ || handled) return true;
-            break;
-        }
-        default: break;
-        }
-        if (event->type() == QEvent::WindowDeactivate) {
-            altHeld_ = false;
-            if (!menus_ || !menus_->isOpen()) keyboardMenu_ = false;
-            updateMnemonics();
         }
         // Also before the first show: a window placed then maximized at
         // once gets no move or resize while it is normal and visible.
@@ -492,41 +465,26 @@ private:
         notifiedMaximized_ = maximized;
         emit manager_.layoutChanged();
     }
+    void toggleMaximized() { windowStates() & (Qt::WindowMaximized | Qt::WindowFullScreen) ? showNormal() : showMaximized(); }
     void createCaptionButtons()
     {
         buttonStyle_ = manager_.behavior().windowButtonStyle;
         captionButtons_ = quick::CaptionButtons::create(buttonStyle_, manager_.interfaceTheme(), toolbars_);
         captionButtons_->setExpanded(windowStates() & (Qt::WindowMaximized | Qt::WindowFullScreen));
         connect(captionButtons_, &quick::CaptionButtons::minimizeRequested, this, [this] { showMinimized(); });
-        connect(captionButtons_, &quick::CaptionButtons::maximizeRequested, this, [this] { chrome_->maximizeRequested(); });
+        connect(captionButtons_, &quick::CaptionButtons::maximizeRequested, this, [this] { toggleMaximized(); });
         connect(captionButtons_, &quick::CaptionButtons::closeRequested, this, [this] { close(); });
         toolbars_->setCaptionButtons(captionButtons_);
     }
-    void createMenus(const Theme& theme, const QVector<MenuItemDescription>& menuItems)
+    void createMenu(const QVector<MenuItemDescription>& items)
     {
-        menus_ = new quick::PopupMenu(theme, this);
-        menuBar_ = menus_->createMenuBar(contentItem(), menuItems);
-        connect(menus_->overflow(), &quick::MenuBarOverflow::keyboardModeChanged, this, [this] { updateMnemonics(); });
-        setMenuContent();
-        toolbars_->setContent(QStringLiteral("title"), QCoreApplication::translate("WindowSystem", "Window title"),
-            chrome_, {true, true, 96, true}, StripSizing::Elastic);
         const QPointer<WindowManager> owner(&manager_);
-        menus_->setRefreshHandler([owner, id = id_] { return windowMenus(owner, id); });
-        connect(&manager_, &WindowManager::commandsChanged, menus_, &quick::PopupMenu::requestCatalogRefresh);
-        connect(&manager_, &WindowManager::layoutChanged, menus_, &quick::PopupMenu::requestRefresh);
-        // The menus follow the interface font on their own and may still hold
-        // the theme from before a zoom; the window takes the manager's.
-        connect(menus_, &quick::PopupMenu::presentationChanged, chrome_, [this] { applyTheme(manager_.interfaceTheme()); }, Qt::QueuedConnection);
-        // A menu opened from the keyboard underlines access keys until it closes.
-        connect(menus_, &quick::PopupMenu::closed, this, [this] {
-            keyboardMenu_ = false;
-            altHeld_ = QGuiApplication::queryKeyboardModifiers() & Qt::AltModifier;
-            updateMnemonics();
-        });
-        connect(menus_, &quick::PopupMenu::contextMenuRequested, dock, [this](QPoint global) {
-            dock->showContextMenu(CommandMenuSurface::Group, manager_.context(id_), global);
-        });
-        connect(menus_, &quick::PopupMenu::triggered, menus_, [owner, id = id_](const MenuItemDescription& item) {
+        menu_ = new quick::MainMenu(*this, [owner, id = id_] { return windowMenus(owner, id); });
+        menu_->setItems(items);
+        nameMenu();
+        connect(&manager_, &WindowManager::commandsChanged, menu_, &quick::MainMenu::requestCatalogRefresh);
+        connect(&manager_, &WindowManager::layoutChanged, menu_, &quick::MainMenu::requestRefresh);
+        connect(menu_, &quick::MainMenu::triggered, menu_, [owner, id = id_](const MenuItemDescription& item) {
             if (!owner) return;
             auto context = owner->context(id);
             context.args = item.arguments;
@@ -534,27 +492,16 @@ private:
         });
     }
 
-    // The menu strip's ID follows the window kind; its items are the roots.
-    QString setMenuContent()
+    // Each kind of window arranges its menu on its own.
+    QString nameMenu()
     {
-        const auto* record = manager_.model().window(id_);
-        Q_ASSERT(record);
-        const auto menuId = record->kind == WindowKind::Floating ? QStringLiteral("floating-menu") : QStringLiteral("menu");
-        toolbars_->setContent(menuId, QCoreApplication::translate("WindowSystem", "Menu"), menuBar_, {true, true, 24},
-            StripSizing::Content, [menus = QPointer<quick::PopupMenu>(menus_)] { return menus ? menus->menuBarItems() : QVector<MenuItemDescription>{}; },
-            true);
-        return menuId;
+        const auto id = manager_.model().window(id_)->kind == WindowKind::Floating ? QStringLiteral("floating-menu") : QStringLiteral("menu");
+        toolbars_->setMenu(id, *menu_);
+        return id;
     }
 
-    void updateMnemonics()
-    {
-        if (!menus_) return;
-        if (!altHeld_ && !menus_->isOpen()) keyboardMenu_ = false;
-        menus_->setMnemonicsShown(keyboardCuesAlwaysShown() || altHeld_ || keyboardMenu_ || menus_->overflow()->keyboardItem());
-    }
-
-    // The column: toolbars, the dock, the bottom toolbars, then the status
-    // bar along the window's bottom edge.
+    // The strips lie around the dock, and the status bar along the bottom edge
+    // of the window.
     void layoutChildren()
     {
         placeChildren();
@@ -575,12 +522,10 @@ private:
             line.addRect(QRectF(0, 0, width(), inset));
             frameLine_->setPath(line);
         }
-        const int top = toolbars_->isVisible() ? qCeil(toolbars_->implicitHeight()) : 0;
-        const int bottom = toolbars_->bottomArea()->isVisible() ? qCeil(toolbars_->bottomArea()->implicitHeight()) : 0;
         const int status = status_->isVisible() ? qCeil(status_->implicitHeight()) : 0;
         toolbars_->setPosition({0, qreal(inset)});
-        toolbars_->setSize({qreal(width()), qreal(top)});
-        toolbars_->bottomArea()->setPosition({0, qreal(height() - status - bottom)});
+        toolbars_->setSize({qreal(width()), std::max(0.0, qreal(height() - inset - status))});
+        const int top = toolbars_->isVisible() ? toolbars_->topInset() : 0, bottom = toolbars_->isVisible() ? toolbars_->bottomInset() : 0;
         status_->setPosition({0, qreal(height() - status)});
         status_->setSize({qreal(width()), qreal(status)});
         dock->setPosition(QPointF(0, inset + top));
@@ -618,7 +563,7 @@ private:
         const QPointer<WorkspaceQuickWindow> self(this);
         setColor(theme.headerBackground);
         if (!self) return;
-        chrome_->setTheme(theme);
+        toolbars_->setGround(theme.headerBackground);
         captionButtons_->setTheme(theme);
         status_->setTheme(theme);
         dock->setTheme(theme);
@@ -630,19 +575,15 @@ private:
     quick::TabDrag& drag_;
     quint64 themeRevision_ = 0;
     WindowId id_;
-    quick::WindowChromeItem* chrome_;
     quick::CaptionButtons* captionButtons_;
     WindowButtonStyle buttonStyle_;
-    quick::CommandStripHostItem* toolbars_;
+    quick::StripHostItem* toolbars_;
     WindowKind toolbarKind_ = WindowKind::Workbench;
     quick::StatusBarItem* status_;
     quick::PathItem* frameLine_ = nullptr;
-    bool altHeld_ = false;
     // The minimum the host set, and the one applyMinimum() last set.
     QSize hostMinimum_, appliedMinimum_;
-    bool keyboardMenu_ = false;
-    quick::PopupMenu* menus_ = nullptr;
-    QPointer<QQuickItem> menuBar_;
+    quick::MainMenu* menu_ = nullptr;
     Qt::WindowStates normalStates_;
     bool applyingViewState_ = false;
     bool fullScreenApplied_ = false;

@@ -53,6 +53,9 @@ struct TabColorPreset {
 struct TabAppearance {
     TabBarPlacement centralPlacement = TabBarPlacement::Top;
     TabBarPlacement pinnedPlacement = TabBarPlacement::Top;
+    // The only tab bar of a window, at the top or the bottom, lies in a row
+    // with the toolbars as long as there is room.
+    bool joinToolbars = true;
     bool multiline = false;
     bool showAllRows = true;
     TabRowExpansion rowExpansion = TabRowExpansion::Overlay;

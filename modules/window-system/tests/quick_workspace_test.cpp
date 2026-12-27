@@ -10,8 +10,8 @@
 #include "quick/rail_button_item.hpp"
 #include "quick/rail_item.hpp"
 #include "quick/split_tree_item.hpp"
+#include "quick/strip_host_item.hpp"
 #include "quick/tab_content_item.hpp"
-#include "quick/window_chrome_item.hpp"
 #include "quick_tabs.hpp"
 #include <window_system/interface_appearance.hpp>
 #include <window_system/quick_workspace.hpp>
@@ -936,7 +936,7 @@ private slots:
         auto* quickWindow = workspace.window(window);
         QVERIFY(QTest::qWaitForWindowExposed(quickWindow));
         auto* dock = quickWindow->contentItem()->findChild<quick::DockSurfaceItem*>();
-        auto* chrome = quickWindow->contentItem()->findChild<quick::WindowChromeItem*>();
+        auto* strips = quickWindow->contentItem()->findChild<quick::StripHostItem*>();
         QTRY_VERIFY(dock->group(left) && dock->group(right));
         const auto shown = [&](PaneId pane) { return shownIn(workspace.content(pane), quickWindow); };
 
@@ -966,15 +966,15 @@ private slots:
         QVERIFY(!shown(top));
         QVERIFY(!dock->group(right));
 
-        // Zen hides the header row and the strips.
+        // Zen hides the strips and the tab bars.
         QVERIFY(manager.setZenMode(window, true));
-        QTRY_VERIFY(!chrome->isVisible());
+        QTRY_VERIFY(!strips->isVisible());
         QTRY_VERIFY(dock->group(left)->barRectGlobal().isEmpty());
 
         // Back to normal: the window, both groups and both panes return.
         QVERIFY(manager.setViewMode(window, ViewMode::Normal));
         QTRY_VERIFY(!(quickWindow->windowStates() & Qt::WindowFullScreen));
-        QTRY_VERIFY(chrome->isVisible() && dock->group(left) && dock->group(right));
+        QTRY_VERIFY(strips->isVisible() && dock->group(left) && dock->group(right));
         QTRY_VERIFY(shown(top) && shown(bottom));
         QTRY_VERIFY(!dock->group(left)->barRectGlobal().isEmpty());
 
@@ -1027,9 +1027,9 @@ private slots:
         QCOMPARE(windows.first().toObject().value("width").toInt(), 600);
         // A toolbar layout the Quick windows do not show yet is kept.
         auto record = windows.first().toObject();
-        const QJsonObject strips{{"locked", true},
-            {"rows", QJsonArray{QJsonValue(QJsonArray{QStringLiteral("menu"), QStringLiteral("workspace"), QStringLiteral("title")})}},
-            {"strips", QJsonObject{{"menu", QJsonObject{}}, {"workspace", QJsonObject{}}, {"title", QJsonObject{}}}}};
+        const QJsonObject strips{{"locked", true}, {"bottom", QJsonArray{}},
+            {"top", QJsonArray{QJsonValue(QJsonArray{QStringLiteral("menu"), QStringLiteral("later"), QStringLiteral("title")})}},
+            {"strips", QJsonObject{{"menu", QJsonObject{}}, {"later", QJsonObject{}}, {"title", QJsonObject{}}}}};
         QVERIFY(!record.contains("strips"));
         record.insert("strips", strips);
         saved.insert("windows", QJsonArray{record});

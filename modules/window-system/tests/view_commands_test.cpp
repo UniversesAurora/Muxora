@@ -3,12 +3,11 @@
 // their chord and Esc, the visibility keys, moving a toolbar through its
 // command and its choice menus, and the room the bottom toolbar and hidden
 // chrome leave to the dock.
+#include "chrome/strip_layout.hpp"
 #include "commands/menu_description.hpp"
-#include "quick/command_strip_host_item.hpp"
-#include "quick/command_strip_item.hpp"
 #include "quick/dock_surface_item.hpp"
 #include "quick/status_bar_item.hpp"
-#include "quick_menu_test_support.hpp"
+#include "quick_toolbar_test_support.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 #include <QJsonArray>
@@ -20,7 +19,7 @@
 #include <utility>
 
 using namespace window_system;
-using namespace quick_menu_test;
+using namespace quick_toolbar_test;
 
 namespace {
 
@@ -153,7 +152,7 @@ QJsonObject savedStrips(WindowManager& manager)
 QVector<QStringList> savedRows(WindowManager& manager, ToolbarArea area)
 {
     QVector<QStringList> result;
-    for (const auto& row : savedStrips(manager).value(area == ToolbarArea::Top ? "rows" : "bottomRows").toArray()) {
+    for (const auto& row : savedStrips(manager).value(area == ToolbarArea::Top ? "top" : "bottom").toArray()) {
         QStringList ids;
         for (const auto& id : row.toArray()) ids.append(id.toString());
         result.append(ids);
@@ -161,15 +160,8 @@ QVector<QStringList> savedRows(WindowManager& manager, ToolbarArea area)
     return result;
 }
 
-quick::CommandStripItem* stripItem(QQuickWindow* view, const QString& id)
-{
-    for (auto* item : view->contentItem()->findChildren<quick::CommandStripItem*>())
-        if (item->property("stripId").toString() == id) return item;
-    return nullptr;
-}
-
 // Where the item's top or bottom edge lies in its window.
-int edge(QQuickItem* item, bool bottom)
+int edge(const QQuickItem* item, bool bottom)
 {
     const auto rect = item->mapRectToScene(item->boundingRect());
     return qRound(bottom ? rect.bottom() : rect.top());
@@ -195,6 +187,7 @@ private slots:
         Fixture f;
         auto& manager = *f.manager;
         const auto window = f.first.window;
+        QVERIFY(manager.registerToolbar({"test.bar", "Test", {"window.settings"}}));
         QVERIFY(f.focus(f.first));
         auto* view = f.view(window);
         const QPointer<Editor> editor = f.editor(f.first.pane);
@@ -293,36 +286,35 @@ private slots:
         QVERIFY(manager.activateTab(f.first.tab));
         QVERIFY(f.focus(f.first));
         auto* view = f.view(window);
-        QVERIFY(manager.moveToolbar(window, "workspace", ToolbarArea::Bottom, 0, 0));
-        auto* top = view->contentItem()->findChild<quick::CommandStripHostItem*>();
-        auto* bottom = top ? top->bottomArea() : nullptr;
+        QVERIFY(manager.registerToolbar({"test.bar", "Test", {"window.settings"}, ToolbarArea::Bottom}));
+        QTRY_VERIFY(stripItem(view, "test.bar"));
+        const auto* strips = toolbarsOf(view);
         auto* status = view->contentItem()->findChild<quick::StatusBarItem*>();
         auto* dock = view->contentItem()->findChild<quick::DockSurfaceItem*>();
-        QVERIFY(top && bottom && status && dock);
-        QTRY_VERIFY(top->isVisible() && bottom->isVisible() && status->isVisible());
-        QTRY_VERIFY(edge(bottom, true) > edge(bottom, false));
-        QTRY_COMPARE(edge(top, true), edge(dock, false));
-        QTRY_COMPARE(edge(dock, true), edge(bottom, false));
-        QTRY_COMPARE(edge(bottom, true), edge(status, false));
+        QVERIFY(status && dock);
+        const int gap = uiPixels(stripGap), row = gap + uiPixels(stripLineHeight);
+        QTRY_VERIFY(stripItem(view, "test.bar")->shown() && status->isVisible());
         QTRY_COMPARE(edge(status, true), view->height());
-        const auto rail = dock->edgeBarRects().value(Edge::Bottom);
-        QVERIFY(!rail.isEmpty());
-        QVERIFY(rail.bottom() < view->mapToGlobal(QPoint(0, edge(bottom, false))).y());
+        QTRY_COMPARE(strips->bottomInset(), row);
+        QTRY_COMPARE(edge(dock, false), edge(strips, false) + strips->topInset());
+        QTRY_COMPARE(edge(dock, true), edge(status, false) - strips->bottomInset());
+        QTRY_VERIFY(!dock->edgeBarRects().value(Edge::Bottom).isEmpty());
+        QVERIFY(dock->edgeBarRects().value(Edge::Bottom).bottom()
+            < stripItem(view, "test.bar")->mapToGlobal(QPointF()).y());
 
         QVERIFY(manager.setToolbarsVisible(window, false));
-        QTRY_VERIFY(!top->isVisible() && !bottom->isVisible());
-        QTRY_COMPARE(edge(dock, false), qRound(top->y()));
+        QTRY_VERIFY(!strips->isVisible());
         QTRY_COMPARE(edge(dock, true), edge(status, false));
+        QVERIFY(edge(dock, false) < row);
         QVERIFY(manager.setStatusBarVisible(window, false));
         QTRY_VERIFY(!status->isVisible());
         QTRY_COMPARE(edge(dock, true), view->height());
         QVERIFY(manager.setStatusBarVisible(window, true));
         QTRY_COMPARE(edge(dock, true), edge(status, false));
         QVERIFY(manager.setToolbarsVisible(window, true));
-        QTRY_VERIFY(top->isVisible() && bottom->isVisible());
-        QTRY_COMPARE(edge(top, true), edge(dock, false));
-        QTRY_COMPARE(edge(dock, true), edge(bottom, false));
-        QTRY_COMPARE(edge(bottom, true), edge(status, false));
+        QTRY_VERIFY(strips->isVisible());
+        QTRY_COMPARE(edge(dock, false), edge(strips, false) + strips->topInset());
+        QTRY_COMPARE(edge(dock, true), edge(status, false) - strips->bottomInset());
     }
 
     // Moving strips across areas and onto new rows keeps the strip, its
@@ -332,41 +324,42 @@ private slots:
         Fixture f;
         auto& manager = *f.manager;
         const auto window = f.first.window;
+        QVERIFY(manager.registerToolbar({"test.bar", "Test", {"window.settings"}}));
         QVERIFY(f.focus(f.first));
         auto* view = f.view(window);
         const QPointer<Editor> editor = f.editor(f.first.pane);
-        QPointer<quick::CommandStripItem> strip;
-        QTRY_VERIFY((strip = stripItem(view, "workspace")));
+        QPointer<StripItem> strip;
+        QTRY_VERIFY((strip = stripItem(view, "test.bar")));
         const auto move = [&](const QString& id, const QString& area, int row) {
             return manager.execute("window.toolbar.move", {{"strip", id}, {"area", area}, {"row", row}, {"index", 0}}, window);
         };
-        QVERIFY(move("workspace", "bottom", 0));
-        QCOMPARE(savedRows(manager, ToolbarArea::Bottom).value(0), QStringList{"workspace"});
-        const auto settings = savedStrips(manager).value("strips").toObject().value("workspace");
+        QVERIFY(move("test.bar", "bottom", 0));
+        QCOMPARE(savedRows(manager, ToolbarArea::Bottom).value(0), QStringList{"test.bar"});
+        const auto settings = savedStrips(manager).value("strips").toObject().value("test.bar");
         QVERIFY(settings.isObject());
         QVERIFY(move("menu", "bottom", 0));
-        QCOMPARE(savedRows(manager, ToolbarArea::Bottom).value(0), (QStringList{"menu", "workspace"}));
+        QCOMPARE(savedRows(manager, ToolbarArea::Bottom).value(0), (QStringList{"menu", "test.bar"}));
         const int newTopRow = int(savedRows(manager, ToolbarArea::Top).size());
-        QVERIFY(move("workspace", "top", newTopRow));
+        QVERIFY(move("test.bar", "top", newTopRow));
         QVERIFY(move("menu", "top", newTopRow));
-        QCOMPARE(savedRows(manager, ToolbarArea::Top).value(newTopRow), (QStringList{"menu", "workspace"}));
-        QCOMPARE(stripItem(view, "workspace"), strip.data());
-        QCOMPARE(savedStrips(manager).value("strips").toObject().value("workspace"), settings);
+        QCOMPARE(savedRows(manager, ToolbarArea::Top).value(newTopRow), (QStringList{"menu", "test.bar"}));
+        QCOMPARE(stripItem(view, "test.bar"), strip.data());
+        QCOMPARE(savedStrips(manager).value("strips").toObject().value("test.bar"), settings);
         QCOMPARE(f.editor(f.first.pane), editor.data());
 
         const auto before = manager.saveLayout();
         const QVector<QVariantMap> invalid{
-            {{"strip", "missing"}, {"area", "top"}}, {{"strip", "workspace"}, {"area", "left"}},
-            {{"strip", "workspace"}, {"area", "bottom"}, {"row", -1}},
-            {{"strip", "workspace"}, {"area", "top"}, {"row", 1.5}},
-            {{"strip", "workspace"}, {"area", "top"}, {"row", "invalid"}},
-            {{"strip", "workspace"}, {"area", "top"}, {"row", true}},
-            {{"strip", "workspace"}, {"area", "bottom"}, {"row", 100000}},
-            {{"strip", "workspace"}, {"area", "top"}, {"row", 0}, {"index", -2}},
-            {{"strip", "workspace"}, {"area", "top"}, {"row", 0}, {"index", 0.5}},
-            {{"strip", "workspace"}, {"area", "top"}, {"row", 0}, {"index", "invalid"}},
-            {{"strip", "workspace"}, {"area", "top"}, {"row", 0}, {"index", true}},
-            {{"strip", "workspace"}, {"area", "top"}, {"row", 0}, {"index", 100000}}};
+            {{"strip", "missing"}, {"area", "top"}}, {{"strip", "test.bar"}, {"area", "left"}},
+            {{"strip", "test.bar"}, {"area", "bottom"}, {"row", -1}},
+            {{"strip", "test.bar"}, {"area", "top"}, {"row", 1.5}},
+            {{"strip", "test.bar"}, {"area", "top"}, {"row", "invalid"}},
+            {{"strip", "test.bar"}, {"area", "top"}, {"row", true}},
+            {{"strip", "test.bar"}, {"area", "bottom"}, {"row", 100000}},
+            {{"strip", "test.bar"}, {"area", "top"}, {"row", 0}, {"index", -2}},
+            {{"strip", "test.bar"}, {"area", "top"}, {"row", 0}, {"index", 0.5}},
+            {{"strip", "test.bar"}, {"area", "top"}, {"row", 0}, {"index", "invalid"}},
+            {{"strip", "test.bar"}, {"area", "top"}, {"row", 0}, {"index", true}},
+            {{"strip", "test.bar"}, {"area", "top"}, {"row", 0}, {"index", 100000}}};
         QSignalSpy changes(&manager, &WindowManager::layoutChanged);
         for (const auto& args : invalid) {
             QVERIFY(!manager.execute("window.toolbar.move", args, window));
@@ -389,18 +382,19 @@ private slots:
         Fixture f;
         auto& manager = *f.manager;
         const auto window = f.first.window;
+        QVERIFY(manager.registerToolbar({"test.bar", "Test", {"window.settings"}}));
         QVERIFY(manager.registerToolbar({"test.bottom", "Existing bottom", {"window.settings"}, ToolbarArea::Bottom, 0}));
         QVERIFY(f.focus(f.first));
         auto* view = f.view(window);
         const QPointer<Editor> editor = f.editor(f.first.pane);
-        QPointer<quick::CommandStripItem> strip;
-        QTRY_VERIFY((strip = stripItem(view, "workspace")));
+        QPointer<StripItem> strip;
+        QTRY_VERIFY((strip = stripItem(view, "test.bar")));
         QTRY_COMPARE(manager.toolbarState(window, "test.bottom")->area, ToolbarArea::Bottom);
         QVERIFY(manager.execute("window.toolbar.move", {}, window));
         QTRY_VERIFY(popup(view));
         // The next menu may lie where this one was in memory.
         const QPointer<QQuickWindow> strips = popup(view);
-        QVERIFY(highlight(strips, QStringLiteral("Workspace")));
+        QVERIFY(highlight(strips, QStringLiteral("Test")));
         QTest::keyClick(strips, Qt::Key_Return);
         QTRY_VERIFY(popup(view) && popup(view) != strips);
         auto* destinations = popup(view);
@@ -410,11 +404,11 @@ private slots:
         auto* rows = popup(destinations);
         QVERIFY(highlight(rows, row));
         QTest::keyClick(rows, Qt::Key_Return);
-        QTRY_COMPARE(manager.toolbarState(window, "workspace")->area, ToolbarArea::Bottom);
+        QTRY_COMPARE(manager.toolbarState(window, "test.bar")->area, ToolbarArea::Bottom);
         QCOMPARE(savedRows(manager, ToolbarArea::Bottom),
-            (row.endsWith(QStringLiteral("Row 1")) ? QVector<QStringList>{{"test.bottom", "workspace"}}
-                                                   : QVector<QStringList>{{"test.bottom"}, {"workspace"}}));
-        QCOMPARE(stripItem(view, "workspace"), strip.data());
+            (row.endsWith(QStringLiteral("Row 1")) ? QVector<QStringList>{{"test.bottom", "test.bar"}}
+                                                   : QVector<QStringList>{{"test.bottom"}, {"test.bar"}}));
+        QCOMPARE(stripItem(view, "test.bar"), strip.data());
         QCOMPARE(f.editor(f.first.pane), editor.data());
         QTRY_VERIFY(!anyPopup());
     }
@@ -426,13 +420,14 @@ private slots:
         Fixture f;
         auto& manager = *f.manager;
         const auto window = f.first.window;
+        QVERIFY(manager.registerToolbar({"test.bar", "Test", {"window.settings"}}));
         QVERIFY(f.focus(f.first));
         auto* view = f.view(window);
         const auto before = manager.saveLayout();
         QVERIFY(manager.execute("window.toolbar.move", {}, window));
         QTRY_VERIFY(popup(view));
         QPointer<QQuickWindow> menu = popup(view);
-        QVERIFY(highlight(menu, QStringLiteral("Workspace")));
+        QVERIFY(highlight(menu, QStringLiteral("Test")));
         QTest::keyClick(menu, Qt::Key_Return);
         QTRY_VERIFY(popup(view) && popup(view) != menu);
         menu = popup(view);
@@ -456,9 +451,10 @@ private slots:
         Fixture f;
         auto& manager = *f.manager;
         const auto window = f.first.window;
+        QVERIFY(manager.registerToolbar({"test.bar", "Test", {"window.settings"}}));
         QVERIFY(f.focus(f.first));
         const QPointer<QQuickWindow> view = f.view(window);
-        QVERIFY(manager.execute("window.toolbar.move", destination ? QVariantMap{{"strip", "workspace"}} : QVariantMap{}, window));
+        QVERIFY(manager.execute("window.toolbar.move", destination ? QVariantMap{{"strip", "test.bar"}} : QVariantMap{}, window));
         QTRY_VERIFY(popup(view));
         QVERIFY(QTest::qWaitForWindowExposed(popup(view)));
         if (destroy) {

@@ -2,134 +2,102 @@
 #include "strip_layout_state.hpp"
 #include "strip_layout.hpp"
 #include <QJsonArray>
-#include <QSet>
+#include <algorithm>
 #include <utility>
 
 namespace window_system {
+namespace {
 
-int minimumStripSavedWidth(bool optionsEnabled, bool locked)
-{
-    return (optionsEnabled ? stripOptionsWidth : 0) + (locked ? 0 : stripHandleWidth) + stripDefaultMinimumContentWidth;
-}
+QString areaKey(ToolbarArea area) { return area == ToolbarArea::Top ? QStringLiteral("top") : QStringLiteral("bottom"); }
 
-int stripRowIndex(std::span<const ToolbarArea> areas, ToolbarArea area, int row)
+} // namespace
+
+QString blankStrip(int number) { return QStringLiteral("blank-%1").arg(number); }
+bool isBlankStrip(const QString& id) { return id.startsWith(QLatin1String("blank-")); }
+
+int stripRowIndex(std::span<const StripRow> rows, ToolbarArea area, int row)
 {
     if (row < 0) return -1;
-    for (int index = 0; index < int(areas.size()); ++index)
-        if (areas[index] == area && row-- == 0) return index;
+    for (int index = 0; index < int(rows.size()); ++index)
+        if (rows[index].area == area && row-- == 0) return index;
     return -1;
 }
 
-int ensureStripRow(QVector<QStringList>& rows, QVector<ToolbarArea>& areas, ToolbarArea area, int row)
+int ensureStripRow(QVector<StripRow>& rows, ToolbarArea area, int row)
 {
-    Q_ASSERT(rows.size() == areas.size());
-    if (row < 0) return -1;
-    int ordinal = 0;
-    for (int index = 0; index < areas.size(); ++index)
-        if (areas[index] == area && ordinal++ == row) return index;
-    int result = -1;
-    while (ordinal <= row) {
-        result = int(rows.size());
-        rows.append(QStringList{}); areas.append(area);
-        ++ordinal;
+    Q_ASSERT(row >= 0);
+    int index = stripRowIndex(rows, area, row);
+    while (index < 0) {
+        rows.append({area, {}});
+        index = stripRowIndex(rows, area, row);
     }
-    return result;
+    return index;
 }
 
 QJsonObject encodeStripLayout(const StripLayoutSnapshot& snapshot)
 {
-    Q_ASSERT(snapshot.rows.size() == snapshot.areas.size());
-    QJsonArray rows, bottomRows;
-    QJsonObject strips;
-    for (int row = 0; row < snapshot.rows.size(); ++row) {
-        QJsonArray entries;
-        for (const auto& id : snapshot.rows[row]) {
-            entries.append(id);
-            const auto found = snapshot.strips.constFind(id);
-            Q_ASSERT(found != snapshot.strips.cend());
-            const auto& value = *found;
-            QJsonObject fields{{"visible", value.visible}, {"width", value.width},
-                {"excluded", QJsonArray::fromStringList(value.excluded)}, {"contentVisible", value.contentVisible}};
-            if (value.elastic) fields.insert("sizing", *value.elastic ? "elastic" : "content");
-            if (value.naturalWidthPriority) fields.insert("naturalWidthPriority", true);
-            strips.insert(id, fields);
-        }
-        if (snapshot.areas[row] == ToolbarArea::Top) rows.append(entries);
-        else bottomRows.append(entries);
+    QJsonObject result{{"locked", snapshot.locked}};
+    for (const auto area : {ToolbarArea::Top, ToolbarArea::Bottom}) {
+        QJsonArray rows;
+        for (const auto& row : snapshot.rows)
+            if (row.area == area) rows.append(QJsonArray::fromStringList(row.strips));
+        while (!rows.isEmpty() && rows.last().toArray().isEmpty()) rows.removeLast();
+        result.insert(areaKey(area), rows);
     }
-    while (!rows.isEmpty() && rows.last().toArray().isEmpty()) rows.removeLast();
-    while (!bottomRows.isEmpty() && bottomRows.last().toArray().isEmpty()) bottomRows.removeLast();
-    QJsonObject result{{"locked", snapshot.locked}, {"rows", rows}, {"strips", strips}};
-    if (!bottomRows.isEmpty()) result.insert("bottomRows", bottomRows);
+    QJsonObject strips;
+    for (const auto& row : snapshot.rows) for (const auto& id : row.strips) {
+        const auto value = snapshot.strips.value(id);
+        strips.insert(id, QJsonObject{{"visible", value.visible}, {"width", value.width},
+            {"excluded", QJsonArray::fromStringList(value.excluded)}});
+    }
+    result.insert("strips", strips);
     return result;
 }
 
-namespace {
-
-void retainNewStrips(StripLayoutSnapshot& result, const QVector<QStringList>& currentRows,
-                     const QVector<ToolbarArea>& currentAreas, const QSet<QString>& seen)
+std::optional<StripLayoutSnapshot> decodeStripLayout(const QJsonObject& json, const StripLayoutSnapshot& defaults)
 {
-    int localRows[2] = {};
-    for (int row = 0; row < currentRows.size(); ++row) {
-        const auto area = currentAreas[row];
-        const int local = localRows[int(area)]++;
-        QStringList missing;
-        for (const auto& id : currentRows[row]) if (!seen.contains(id)) missing.append(id);
-        if (missing.isEmpty()) continue;
-        const int target = ensureStripRow(result.rows, result.areas, area, local);
-        result.rows[target].append(missing);
-    }
-}
-
-} // namespace
-
-std::optional<StripLayoutSnapshot> decodeStripLayout(
-    const QJsonObject& json, const QVector<QStringList>& currentRows,
-    const QVector<ToolbarArea>& currentAreas, const QHash<QString, StripRestorePolicy>& policies)
-{
-    Q_ASSERT(currentRows.size() == currentAreas.size());
-    if (!json.value("rows").isArray() || (json.contains("bottomRows") && !json.value("bottomRows").isArray())) return std::nullopt;
     StripLayoutSnapshot result;
-    QSet<QString> seen;
+    QSet<QString> known, seen;
+    for (const auto& row : defaults.rows)
+        for (const auto& id : row.strips) known.insert(id);
     for (const auto area : {ToolbarArea::Top, ToolbarArea::Bottom}) {
-        const auto rows = json.value(area == ToolbarArea::Top ? "rows" : "bottomRows").toArray();
-        for (const auto& row : rows) {
+        const auto rows = json.value(areaKey(area));
+        if (!rows.isArray()) return std::nullopt;
+        for (const auto& row : rows.toArray()) {
             if (!row.isArray()) return std::nullopt;
-            QStringList entries;
+            QStringList strips;
             for (const auto& entry : row.toArray()) {
-                if (!entry.isString() || entry.toString().isEmpty()) return std::nullopt;
                 const auto id = entry.toString();
-                if (!policies.contains(id)) continue;
+                if (id.isEmpty()) return std::nullopt;
+                if (!known.contains(id) && !isBlankStrip(id)) continue;
                 if (seen.contains(id)) return std::nullopt;
-                entries.append(id); seen.insert(id);
+                strips.append(id);
+                seen.insert(id);
             }
-            result.rows.append(entries); result.areas.append(area);
+            result.rows.append({area, strips});
         }
     }
-    retainNewStrips(result, currentRows, currentAreas, seen);
-    for (const auto& row : result.rows) {
-        int requiredCount = 0;
-        for (const auto& id : row) requiredCount += policies.value(id).elasticRequired ? 1 : 0;
-        if (requiredCount > 1) return std::nullopt;
+    int counts[2] = {};
+    for (const auto& row : defaults.rows) {
+        const int number = counts[int(row.area)]++;
+        for (const auto& id : row.strips)
+            if (!isBlankStrip(id) && !seen.contains(id))
+                result.rows[ensureStripRow(result.rows, row.area, number)].strips.append(id);
     }
-    result.locked = json.value("locked").toBool(true);
+    result.locked = json.value("locked").toBool();
     const auto settings = json.value("strips").toObject();
-    for (auto it = policies.cbegin(); it != policies.cend(); ++it) {
-        if (!settings.contains(it.key())) continue;
-        const auto fields = settings.value(it.key()).toObject();
-        StripLayoutPreferences value;
-        value.width = fields.value("width").toInt(-1);
-        if (value.width != -1 && value.width < minimumStripSavedWidth(it->optionsEnabled, result.locked)) return std::nullopt;
-        if (fields.contains("sizing")) {
-            if (fields.value("sizing") != "elastic" && fields.value("sizing") != "content") return std::nullopt;
-            value.elastic = fields.value("sizing") == "elastic";
+    for (const auto& row : std::as_const(result.rows)) for (const auto& id : row.strips) {
+        if (!settings.contains(id)) {
+            result.strips.insert(id, defaults.strips.value(id));
+            continue;
         }
-        if (fields.contains("naturalWidthPriority") && !fields.value("naturalWidthPriority").isBool()) return std::nullopt;
+        const auto fields = settings.value(id).toObject();
+        StripPreferences value;
+        value.width = fields.value("width").toInt(-1);
+        if (value.width != -1 && value.width < leastStripWidth) return std::nullopt;
         value.visible = fields.value("visible").toBool(true);
-        value.naturalWidthPriority = fields.value("naturalWidthPriority").toBool(false);
-        value.contentVisible = fields.value("contentVisible").toBool(true);
         for (const auto& excluded : fields.value("excluded").toArray()) if (excluded.isString()) value.excluded.append(excluded.toString());
-        result.strips.insert(it.key(), std::move(value));
+        result.strips.insert(id, std::move(value));
     }
     return result;
 }
@@ -177,16 +145,21 @@ QJsonObject mergeRenderedStripLayout(const QJsonObject& cached, const QJsonObjec
     if (cached.isEmpty()) return rendered;
     QSet<QString> present;
     QSet<QString> cachedIds;
-    for (const auto* field : {"rows", "bottomRows"})
+    for (const auto* field : {"top", "bottom"})
         for (const auto& row : cached.value(field).toArray())
-            for (const auto& entry : row.toArray()) cachedIds.insert(entry.toString());
+            for (const auto& entry : row.toArray()) {
+                cachedIds.insert(entry.toString());
+                // One that is no longer there was taken away.
+                if (isBlankStrip(entry.toString())) present.insert(entry.toString());
+            }
     auto settings = cached.value("strips").toObject();
     const auto renderedSettings = rendered.value("strips").toObject();
+    for (const auto& id : std::as_const(present)) settings.remove(id);
     for (auto entry = renderedSettings.begin(); entry != renderedSettings.end(); ++entry) {
         present.insert(entry.key()); settings.insert(entry.key(), entry.value());
     }
     auto result = cached;
-    for (const auto* field : {"rows", "bottomRows"}) {
+    for (const auto* field : {"top", "bottom"}) {
         const auto cachedRows = cached.value(field).toArray();
         const auto renderedRows = rendered.value(field).toArray();
         QJsonArray rows;
@@ -196,9 +169,7 @@ QJsonObject mergeRenderedStripLayout(const QJsonObject& cached, const QJsonObjec
             const auto merged = mergeStripRow(previous, current, present, cachedIds);
             if (!merged.isEmpty()) rows.append(merged);
         }
-        if (QString::fromLatin1(field) == "rows") result.insert(field, rows);
-        else if (rows.isEmpty()) result.remove(field);
-        else result.insert(field, rows);
+        result.insert(field, rows);
     }
     result.insert("locked", rendered.value("locked"));
     result.insert("strips", settings);
@@ -210,12 +181,8 @@ QJsonObject mergeToolbarEdit(QJsonObject latest, const QJsonObject& before, cons
     if (latest.isEmpty()) return after;
     // A row transfer changes both areas as one operation. Unrelated edits in
     // an older live window must retain the newer profile's ordering.
-    if (before.value("rows") != after.value("rows") || before.value("bottomRows") != after.value("bottomRows")) {
-        for (const auto* field : {"rows", "bottomRows"}) {
-            if (after.contains(field)) latest.insert(field, after.value(field));
-            else latest.remove(field);
-        }
-    }
+    if (before.value("top") != after.value("top") || before.value("bottom") != after.value("bottom"))
+        for (const auto* field : {"top", "bottom"}) latest.insert(field, after.value(field));
     if (before.value("locked") != after.value("locked")) latest.insert("locked", after.value("locked"));
     auto settings = latest.value("strips").toObject();
     const auto oldSettings = before.value("strips").toObject();
@@ -241,6 +208,8 @@ QJsonObject mergeToolbarEdit(QJsonObject latest, const QJsonObject& before, cons
         }
         if (!merged.isEmpty()) settings.insert(strip.key(), merged);
     }
+    for (const auto& id : oldSettings.keys())
+        if (isBlankStrip(id) && !newSettings.contains(id)) settings.remove(id);
     latest.insert("strips", settings);
     return latest;
 }

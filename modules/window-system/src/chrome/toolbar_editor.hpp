@@ -18,11 +18,11 @@ public:
     [[nodiscard]] virtual std::optional<ToolbarState> toolbarState(const QString& id) const = 0;
     // Rows of an area from its outer edge, as stored.
     [[nodiscard]] virtual QVector<QStringList> toolbarRows(ToolbarArea area) const = 0;
-    [[nodiscard]] virtual bool isToolbarSizingEditable(const QString& id) const = 0;
     virtual bool setToolbarVisible(const QString& id, bool visible) = 0;
     virtual bool setToolbarWidth(const QString& id, int width) = 0;
     virtual bool resetToolbarWidth(const QString& id) = 0;
-    virtual bool setToolbarElastic(const QString& id, bool elastic) = 0;
+    virtual bool addToolbarBlank(const QString& after) = 0;
+    virtual bool removeToolbarBlank(const QString& id) = 0;
     virtual bool setToolbarItemVisible(const QString& id, const QString& item, bool visible) = 0;
     // The row exists or is appended; index is within the row.
     virtual bool moveToolbar(const QString& id, ToolbarArea area, int row, int index) = 0;

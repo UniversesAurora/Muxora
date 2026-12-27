@@ -345,11 +345,6 @@ constexpr LuaApiParameter toolbarsWidthParams[] = {
     {"toolbar_id", "string", false, "Toolbar identifier."},
     {"width", "integer", false, "Toolbar width in logical pixels (1..65536)."},
 };
-constexpr LuaApiParameter toolbarsElasticParams[] = {
-    {"window_id", "string", true, "Window ID, or nil for the source window."},
-    {"toolbar_id", "string", false, "Toolbar identifier."},
-    {"elastic", "boolean", false, "Whether the toolbar stretches across remaining row space."},
-};
 constexpr LuaApiParameter toolbarsItemVisibleParams[] = {
     {"window_id", "string", true, "Window ID, or nil for the source window."},
     {"toolbar_id", "string", false, "Toolbar identifier."},
@@ -832,9 +827,12 @@ constexpr LuaApiFunction catalog[] = {
     {"toolbars", "width", toolbarsWidthParams, "boolean",
      "Set a toolbar's width in a window.",
      "toolbars.width", true},
-    {"toolbars", "elastic", toolbarsElasticParams, "boolean",
-     "Set whether a toolbar stretches elastically in its row.",
-     "toolbars.elastic", true},
+    {"toolbars", "add_blank", windowToolbarParams, "boolean",
+     "Add a blank after a toolbar, which takes the room left in the row.",
+     "toolbars.add_blank", true},
+    {"toolbars", "remove_blank", windowToolbarParams, "boolean",
+     "Remove a blank between toolbars.",
+     "toolbars.remove_blank", true},
     {"toolbars", "item_visible", toolbarsItemVisibleParams, "boolean",
      "Show or hide an individual command item on a toolbar.",
      "toolbars.item_visible", true},
