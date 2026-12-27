@@ -49,6 +49,7 @@ set(controls
     src/controls/DropMenuItem.qml
     src/controls/DropRows.qml
     src/controls/DropSubmenu.qml
+    src/controls/DropTiles.qml
     src/controls/EmptyNote.qml
     src/controls/FieldFrame.qml
     src/controls/FocusRing.qml

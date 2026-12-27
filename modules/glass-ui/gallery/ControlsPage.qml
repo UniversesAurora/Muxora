@@ -150,6 +150,28 @@ Item {
             ToolButton { text: "Share"; checkable: true; checked: true }
             ToolButton { icon.name: "more" }
         }
+        ToolGroup {
+            id: tools
+            backdrop: scenery
+            ToolButton { icon.name: "search"; onClicked: toolMenu.show() }
+            ToolButton { icon.name: "edit"; onClicked: toolMenu.show() }
+            ToolButton { icon.name: "transfers"; onClicked: toolMenu.show() }
+            DropMenu {
+                id: toolMenu
+                button: tools
+                backdrop: scenery
+                alignRight: true
+                DropTiles { actions: [Action { text: "Search"; icon.name: "search" }, Action { text: "Edit"; icon.name: "edit" }, Action { text: "Transfers"; icon.name: "transfers" }] }
+                DropTiles { actions: [Action { text: "Keys"; icon.name: "key" }, Action { text: "Tunnels"; icon.name: "tunnel"; enabled: false }] }
+                DropSubmenu {
+                    title: "Buttons"
+                    icon.name: "check"
+                    DropMenuItem { text: "Search"; checkable: true; checked: true }
+                    DropMenuItem { text: "Keys"; checkable: true }
+                }
+                DropMenuItem { text: "Lock"; icon.name: "lock" }
+            }
+        }
         Button { text: "Glass"; backdrop: scenery; controlSize: GlassTheme.Large }
         Button { text: "Default"; backdrop: scenery; controlSize: GlassTheme.Large; highlighted: true }
         Button {
@@ -300,6 +322,7 @@ Item {
 
     Component.onCompleted: {
         if (open === "menu") menu.popup(menuButton, 0, menuButton.height + 4)
+        else if (open === "tool-menu") toolMenu.show()
         else if (open === "popover") popover.open()
         else if (open === "alert") alert.open()
         else if (open === "window-alert") windowAlert.open()

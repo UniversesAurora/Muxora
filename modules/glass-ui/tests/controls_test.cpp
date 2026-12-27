@@ -43,6 +43,7 @@ private slots:
     void menuThatMovesUnderThePointerKeepsItsChoice();
     void heldButtonAndAClickedOneOpenTheMenuInTheSamePlace();
     void pressTakenAwayChoosesNothing();
+    void tilesOfAMenuRunTheirActions();
     void clickReachesWhatIsBesideAMenuOnItsWayBack();
     void menuComesOutOfAButtonThatGetsItsWidthLater();
     void submenuLyingOverItsMenuLetsOnlyItselfBeChosen();
@@ -682,6 +683,55 @@ void ControlsTest::pressTakenAwayChoosesNothing()
     QCoreApplication::sendEvent(view_.get(), &cancel);
     QVERIFY(menu->property("opened").toBool());
     QCOMPARE(view_->rootObject()->property("chosen").toString(), QString());
+}
+
+void ControlsTest::tilesOfAMenuRunTheirActions()
+{
+    load(R"(
+        property string chosen
+        GlassBackdrop { id: back; anchors.fill: parent }
+        ToolGroup {
+            id: button
+            x: 20
+            backdrop: back
+            ToolButton { icon.name: "add" }
+            DropMenu {
+                objectName: "menu"
+                button: button
+                backdrop: back
+                DropTiles {
+                    actions: [T.Action { text: "Left"; onTriggered: page.chosen += text },
+                              T.Action { text: "Off"; enabled: false; onTriggered: page.chosen += text },
+                              T.Action { text: "Right"; onTriggered: page.chosen += text }]
+                }
+                DropMenuItem { text: "Row"; onTriggered: page.chosen += text }
+            }
+        }
+    )");
+    auto* menu = object("menu");
+    auto* rows = view_->contentItem();
+    const auto chosen = [&] { return view_->rootObject()->property("chosen").toString(); };
+    const auto open = [&] {
+        QMetaObject::invokeMethod(menu, "show");
+        QTRY_VERIFY(menu->property("opened").toBool());
+    };
+
+    open();
+    QQuickItem* tile = nullptr;
+    QTRY_VERIFY((tile = grown(rows, "Off")));
+    click(at(tile, 0.5));
+    QVERIFY(menu->property("opened").toBool());
+    click(at(showing(rows, "Right"), 0.5));
+    QTRY_VERIFY(!menu->property("visible").toBool());
+    QCOMPARE(chosen(), QStringLiteral("Right"));
+
+    open();
+    key(Qt::Key_Down);
+    key(Qt::Key_Left);
+    key(Qt::Key_Left);
+    key(Qt::Key_Return);
+    QTRY_VERIFY(!menu->property("visible").toBool());
+    QCOMPARE(chosen(), QStringLiteral("RightLeft"));
 }
 
 void ControlsTest::clickReachesWhatIsBesideAMenuOnItsWayBack()

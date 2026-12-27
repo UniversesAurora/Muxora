@@ -34,7 +34,6 @@ ToolGroup {
         id: kinds
         objectName: "NewTabMenu"
         button: root
-        symbolSize: 16 * GlassTheme.unit
         backdrop: contents
         onVisibleChanged: root.owner.busy = visible
         Instantiator {

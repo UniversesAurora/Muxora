@@ -2,26 +2,34 @@
 import QtQuick
 import GlassUi
 
-// A menu as iPadOS has it, which comes out of a round glass button and lies
-// where the button was. Its submenus are DropSubmenus. For all others, see Menu.
+// A menu as iPadOS has it, which comes out of a piece of glass with buttons and
+// lies where that was. Its submenus are DropSubmenus. For all others, see Menu.
 DropLevel {
     id: control
     required property Item button
-    // On the button; it goes into the menu with it.
-    property string symbol: "add"
-    property real symbolSize: GlassTheme.symbolSize(font)
+    // What is on the glass; it goes into the menu with it.
+    property Item face: (button as ToolGroup)?.face ?? null
+    // Whether the button stays, as a title in a menu bar does. The menu then
+    // comes out of it `gap` beside the glass that the button is in.
+    property bool keepsButton: false
+    property real gap: 6 * GlassTheme.unit
+    // It opens towards the middle of the window.
+    property bool upwards: false
 
     modal: !leaving // The rest of the window does not wait for the way back.
     // Not the button, which a press that opens the menu has pulled out of place.
     parent: button.parent
-    x: button.x + (alignRight ? button.width - width : 0)
-    y: button.y
+    // Under a button that is wider, it lies in the middle.
+    x: button.x + (button.width - width) * (button.width > width && !keepsButton ? 0.5 : alignRight ? 1 : 0)
+    y: button.y + (keepsButton ? upwards ? -height - gap : button.height + gap : upwards ? button.height - height : 0)
     drawn: morph.menuRect
     drawnScale: morph.menuScale
     drawnOpacity: morph.moving ? 1 : morph.menuShown
     hinge: Qt.point(morph.buttonPlace.x + morph.buttonPlace.width / 2, morph.buttonPlace.y + morph.buttonPlace.height / 2)
 
-    // Until all is at rest: sooner, the button would jump to its place.
+    // All is at rest again, and the button is seen itself.
+    readonly property bool isBack: leaving && !morph.moving
+    // Until then: sooner, the button would jump to its place.
     exit: Transition { PauseAnimation { duration: GlassTheme.reduceMotion ? 250 : 800 } }
     property bool fresh: false
     property point opener
@@ -32,6 +40,8 @@ DropLevel {
     }
     onAboutToShow: {
         fresh = true
+        const place = button.mapToItem(null, 0, button.height / 2)
+        upwards = place.y > button.Window.height / 2
         const right = button.mapToItem(parent, button.width, 0).x
         morph.pressedScale = button.width > 0 ? (right - button.mapToItem(parent, 0, 0).x) / button.width : 1
     }
@@ -39,7 +49,7 @@ DropLevel {
         target: control.button
         property: "opacity"
         value: 0
-        when: control.visible
+        when: control.visible && !control.keepsButton && !control.isBack
     }
 
     component DropGlass: GlassGroup {
@@ -117,34 +127,26 @@ DropLevel {
         // little more shows through both halfway.
         DropGlass {
             id: buttonDrops
-            visible: opacity > 0
+            visible: opacity > 0 && !control.isBack
             opacity: morph.buttonGlass
             shortSide: Math.min(morph.buttonPlace.width, morph.buttonPlace.height)
+            hasButton: !control.keepsButton
             hasMenu: !morph.still
         }
         DropGlass {
             id: drops
             opacity: morph.menuGlass
             shortSide: Math.min(control.width, control.height)
-            hasButton: morph.moving && !morph.still
+            hasButton: morph.moving && !morph.still && !control.keepsButton
             hasFlex: true
-        }
-        Symbol {
-            id: symbol
-            x: morph.buttonPlace.x + (morph.buttonPlace.width - width) / 2
-            y: morph.buttonPlace.y + (morph.buttonPlace.height - height) / 2
-            name: control.symbol
-            size: control.symbolSize
-            opacity: morph.moving ? 1 : morph.buttonShown
-            color: GlassTheme.glassLabel
         }
         // On the way both are drawn as seen through the glass.
         LiveLayer {
-            id: symbolLayer
+            id: faceLayer
             readonly property real room: 8 * GlassTheme.unit // for its blur
-            sourceItem: morph.moving ? symbol : null
-            hideSource: true
-            sourceRect: Qt.rect(-room, -room, symbol.width + 2 * room, symbol.height + 2 * room)
+            readonly property size faceSize: Qt.size(control.face?.width ?? 0, control.face?.height ?? 0)
+            sourceItem: morph.moving && !control.keepsButton ? control.face : null
+            sourceRect: Qt.rect(-room, -room, faceSize.width + 2 * room, faceSize.height + 2 * room)
             mipmap: true
             visible: false
         }
@@ -153,13 +155,13 @@ DropLevel {
             // The one that is seen: the outline of the other stays as it was.
             field: morph.still || morph.menuGlass > morph.buttonGlass ? drops : buttonDrops
             visible: morph.moving
-            symbol: symbolLayer
+            symbol: faceLayer
             buttonRect: onDrops(morph.buttonRect)
-            symbolSize: Qt.size(symbolLayer.sourceRect.width, symbolLayer.sourceRect.height)
+            symbolSize: Qt.size(faceLayer.sourceRect.width, faceLayer.sourceRect.height)
             menuShown: morph.menuShown
             menuBlur: morph.menuBlur
             buttonScale: morph.buttonScale
-            buttonShown: morph.buttonShown
+            buttonShown: control.keepsButton ? 0 : morph.buttonShown
             buttonBlur: morph.buttonBlur
             lensScale: morph.lensScale
             lensHeight: morph.lensHeight

@@ -146,7 +146,11 @@ MenuBase {
     contentItem: MenuList {
         id: list
         open: control.opened && !control.covered
-        onPointed: (row, at) => { if (open && !control.rests(at)) control.pointer.move(row, at) }
+        onPointed: (row, at) => {
+            if (!open || control.rests(at)) return
+            (row as DropMenuItem)?.aim(at)
+            control.pointer.move(row, at)
+        }
         onUnpointed: if (open && !hold.held) control.pointer.leave()
         implicitWidth: control.widestItem
         model: control.contentModel
@@ -179,28 +183,37 @@ MenuBase {
                 return item?.enabled && !control.covered ? item : null
             }
             z: -1
+            x: slideX.value
             y: slide.value
-            width: list.width
-            height: 38 * control.point
-            radius: control.rowRadius
+            width: slideWidth.value
+            height: slideHeight.value
+            radius: Math.min(control.rowRadius, height / 2)
             visible: opacity > 0
             opacity: fade.value
             additive: GlassTheme.dark
             color: GlassTheme.dark ? Qt.rgba(1, 1, 1, 0.11) : Qt.rgba(0, 0, 0, 0.12)
-            readonly property real place: row?.y ?? -1
+            readonly property rect place: {
+                const lit = (row as DropMenuItem)?.lit ?? Qt.rect(0, 0, 0, 0)
+                return Qt.rect(lit.x, (row?.y ?? -1) + lit.y, lit.width, lit.height)
+            }
             onPlaceChanged: {
-                fade.target = row ? 1 : 0
-                if (!row) return
-                if (fade.value < 0.01) slide.jump(place)
-                else slide.target = place
+                fade.target = place.width > 0 ? 1 : 0
+                if (place.width <= 0) return
+                for (const [value, target] of [[slideX, place.x], [slide, place.y], [slideWidth, place.width], [slideHeight, place.height]]) {
+                    if (fade.value < 0.01) value.jump(target)
+                    else value.target = target
+                }
             }
             SpringValue { id: fade; response: 0.3; tolerance: 0.004 }
-            SpringValue {
-                id: slide
+            component Slide: SpringValue {
                 response: 0.12
                 tolerance: 0.1
                 enabled: !GlassTheme.reduceMotion
             }
+            Slide { id: slideX }
+            Slide { id: slide }
+            Slide { id: slideWidth }
+            Slide { id: slideHeight }
         }
         Item {
             id: cover

@@ -43,7 +43,7 @@ Glass {                      // 玻璃放在它外面、上面
 | 文字 | `Label`、`TextField`、`SearchField`、`TextArea` |
 | 标签 | `TabBar`、`TabSheet`（竖在一侧的面板，收起后鼠标移上去会展开） |
 | 列表和布局 | `Table` 和 `TableColumn`、`ItemDelegate`、`ScrollBar`、`ScrollEdge`、`Card` 和 `CardRow`、`RoundRect` |
-| 弹出 | `Menu`、`MenuItem`、`MenuSeparator`、从圆按钮里展开的 `DropMenu` 和它的 `DropMenuItem`、`DropSubmenu`、`Popover`、`ToolTip`、`Alert`、`Sheet`；自己开窗口的对话框用它们的里面 `AlertBody` 和 `SheetPanel` |
+| 弹出 | `Menu`、`MenuItem`、`MenuSeparator`、从玻璃按钮或整组按钮里展开的 `DropMenu` 和它的 `DropMenuItem`、`DropSubmenu`、顶上成排的图标 `DropTiles`、`Popover`、`ToolTip`、`Alert`、`Sheet`；自己开窗口的对话框用它们的里面 `AlertBody` 和 `SheetPanel` |
 
 大多数是 Qt Quick Templates 的子类，属性和信号照旧，另外加了：
 

@@ -23,15 +23,21 @@ T.MenuItem {
         return submenu !== null && submenu.over && submenu.visible
     }
 
+    // The part of it that the highlight lies on, and what the pointer in the
+    // window is on.
+    property rect lit: Qt.rect(0, 0, width, height)
+    function aim(at: point) {}
+
     function choose() {
         if (subMenu) level.openBranch(control)
         else click()
     }
     // Qt would take a click for the key that opens the submenu, which also goes
     // to its first item, and cannot turn back one that is going away.
+    property bool takesClicks: subMenu !== null
     MouseArea {
         anchors.fill: parent
-        visible: control.subMenu !== null
+        visible: control.takesClicks
         onClicked: control.choose()
     }
 
