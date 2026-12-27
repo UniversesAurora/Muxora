@@ -12,6 +12,14 @@ QtObject {
     // Shares the room the others leave, in proportion to its width.
     property bool fills: false
     property bool shown: true
+    // Whether the column applies here at all (and appears in the header menu).
+    property bool available: true
+    // Whether the user chose to show it; may still be hidden when there is no room.
+    property bool wanted: true
+    // Whether it can be turned off in the header menu.
+    property bool hidable: true
+    // Whether it can be dragged to another place; fixed ones stay first.
+    property bool movable: true
     property bool sortable: true
     property bool secondary: false // Fainter than the rest.
     property bool alignRight: false // For amounts.

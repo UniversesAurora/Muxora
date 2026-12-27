@@ -16,6 +16,10 @@ Item {
     property alias label: label
     property alias leading: before.data
     property alias trailing: after.data
+    // Drawn width of icon, text and trailing mark (for hit testing).
+    readonly property real contentWidth: before.width + label.width + after.width
+    // Width needed without eliding (for auto-fitting the column).
+    readonly property real naturalWidth: before.width + label.implicitWidth + after.width
 
     Row {
         id: before

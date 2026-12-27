@@ -20,6 +20,8 @@ class WheelScroll : public QObject {
     // Anything but a Flickable is left alone.
     Q_PROPERTY(QQuickItem* view READ view WRITE setView NOTIFY viewChanged FINAL)
     Q_PROPERTY(Qt::Orientation orientation MEMBER orientation_ FINAL)
+    // Maps vertical wheel turns onto a horizontal-only view when there is no horizontal turn.
+    Q_PROPERTY(bool takesVertical MEMBER takesVertical_ FINAL)
     Q_PROPERTY(bool still WRITE setStill FINAL) // jumps instead of moving
 public:
     explicit WheelScroll(QObject* parent = nullptr);
@@ -46,6 +48,7 @@ private:
 
     QPointer<QQuickFlickable> view_;
     Qt::Orientation orientation_ = Qt::Vertical;
+    bool takesVertical_ = false;
     WheelMotion motion_;
     double left_ = 0; // where the last frame left the view
 };

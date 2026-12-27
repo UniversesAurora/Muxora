@@ -64,6 +64,13 @@
     </message>
 </context>
 <context>
+    <name>Table</name>
+    <message>
+        <source>Auto-fit all columns</source>
+        <translation>全部自动调整列宽</translation>
+    </message>
+</context>
+<context>
     <name>TextMenu</name>
     <message>
         <source>Undo</source>

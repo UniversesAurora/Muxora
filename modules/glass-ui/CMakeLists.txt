@@ -62,6 +62,8 @@ set(controls
     src/controls/GlassTheme.qml
     src/controls/IconButton.qml
     src/controls/ItemDelegate.qml
+    src/controls/ItemGrid.qml
+    src/controls/ItemGridCell.qml
     src/controls/Label.qml
     src/controls/LensKnob.qml
     src/controls/Mark.qml
@@ -86,6 +88,7 @@ set(controls
     src/controls/ScrollEdge.qml
     src/controls/SearchField.qml
     src/controls/SegmentedControl.qml
+    src/controls/SelectionBand.qml
     src/controls/Sheet.qml
     src/controls/SheetPanel.qml
     src/controls/Slider.qml

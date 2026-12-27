@@ -1,0 +1,431 @@
+// SPDX-License-Identifier: MIT
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickView>
+#include <QSignalSpy>
+#include <QStyleHints>
+#include <QTest>
+#include <QtQuickTest>
+#include <glass_ui/glass_ui.hpp>
+#include <memory>
+
+using namespace Qt::StringLiterals;
+
+// Keyboard navigation, rubber-band selection and auto-scrolling, column menu,
+// column drag reorder, and divider auto-fit for ItemGrid and Table.
+class ItemViewsTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    void initTestCase() { glass_ui::registerModule(); }
+
+    void init()
+    {
+        engine_ = std::make_unique<QQmlEngine>();
+        view_ = std::make_unique<QQuickView>(engine_.get(), nullptr);
+        view_->resize(520, 360);
+        view_->show();
+        view_->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(view_.get()));
+    }
+
+    void cleanup()
+    {
+        view_.reset();
+        engine_.reset();
+    }
+
+    void itemGridMovesByArrowsInRows()
+    {
+        // Width 340, inset 10 -> 320 available; preferredCellWidth 100 -> 3 columns.
+        load(R"(
+            property string log
+            property var selected: ({})
+            function syncModel() {
+                grid.model = Array.from({length: 10}, (_, i) => ({name: "item" + i, chosen: !!selected[i]}))
+            }
+            ItemGrid {
+                id: grid
+                objectName: "grid"
+                width: 340; height: 260
+                preferredCellWidth: 100
+                cellHeight: 80
+                selectedRole: "chosen"
+                findsTyped: true
+                onSelectionRequested: (index, modifiers) => {
+                    page.log += index + (modifiers === Qt.ShiftModifier ? "+shift" : modifiers === Qt.ControlModifier ? "+ctrl" : "") + ";"
+                    if (index < 0) page.selected = {}
+                    else if (modifiers & Qt.ControlModifier) {
+                        const next = Object.assign({}, page.selected)
+                        if (next[index]) delete next[index]
+                        else next[index] = true
+                        page.selected = next
+                    } else if (!(modifiers & Qt.ShiftModifier)) {
+                        const next = {}
+                        next[index] = true
+                        page.selected = next
+                    }
+                    page.syncModel()
+                    grid.currentIndex = index
+                }
+                onActivated: index => page.log += "open " + index + ";"
+                onTyped: text => page.log += "type " + text + ";"
+            }
+            Component.onCompleted: { syncModel(); grid.currentIndex = -1 }
+        )");
+        auto* grid = item("grid");
+        grid->forceActiveFocus();
+        QCOMPARE(grid->property("columns").toInt(), 3);
+
+        // Start from none: Down lands on 0, Right -> 1, Down -> 4, Left -> 3, Up -> 0.
+        key(Qt::Key_Down);
+        QCOMPARE(grid->property("currentIndex").toInt(), 0);
+        key(Qt::Key_Right);
+        QCOMPARE(grid->property("currentIndex").toInt(), 1);
+        key(Qt::Key_Down);
+        QCOMPARE(grid->property("currentIndex").toInt(), 4);
+        key(Qt::Key_Left);
+        QCOMPARE(grid->property("currentIndex").toInt(), 3);
+        key(Qt::Key_Up);
+        QCOMPARE(grid->property("currentIndex").toInt(), 0);
+
+        // Shift extends selection; End jumps to last item (9), Home back to 0.
+        key(Qt::Key_Right, Qt::ShiftModifier);
+        QVERIFY(takeLog().contains("1+shift;"));
+        key(Qt::Key_End);
+        QCOMPARE(grid->property("currentIndex").toInt(), 9);
+        key(Qt::Key_Home);
+        QCOMPARE(grid->property("currentIndex").toInt(), 0);
+        takeLog();
+
+        // Ctrl+Arrow moves focus without changing selection; Ctrl+Space toggles it.
+        key(Qt::Key_Down, Qt::ControlModifier);
+        QCOMPARE(grid->property("currentIndex").toInt(), 3);
+        QCOMPARE(takeLog(), QString());
+        key(Qt::Key_Space, Qt::ControlModifier);
+        QCOMPARE(takeLog(), QStringLiteral("3+ctrl;"));
+
+        // Enter activates current item; typing reports search text.
+        key(Qt::Key_Return);
+        key(Qt::Key_I);
+        QCOMPARE(takeLog(), QStringLiteral("open 3;type i;"));
+    }
+
+    void itemGridMovesByArrowsInColumnsAndScrollsHorizontally()
+    {
+        // Height 110, top/bottom margin 5 -> 100 available; cellHeight 25 -> 4 rows per column.
+        load(R"(
+            ItemGrid {
+                id: grid
+                objectName: "grid"
+                width: 300; height: 110
+                flow: GridView.FlowTopToBottom
+                fillsWidth: false
+                preferredCellWidth: 120
+                cellHeight: 25
+                model: Array.from({length: 30}, (_, i) => ({name: "row" + i}))
+            }
+        )");
+        auto* grid = item("grid");
+        grid->forceActiveFocus();
+        QCOMPARE(grid->property("rows").toInt(), 4);
+
+        key(Qt::Key_Down);
+        QCOMPARE(grid->property("currentIndex").toInt(), 0);
+        key(Qt::Key_Down);
+        QCOMPARE(grid->property("currentIndex").toInt(), 1);
+        // Right jumps to the same row in the next column (+4).
+        key(Qt::Key_Right);
+        QCOMPARE(grid->property("currentIndex").toInt(), 5);
+        key(Qt::Key_Left);
+        QCOMPARE(grid->property("currentIndex").toInt(), 1);
+        key(Qt::Key_PageDown);
+        QVERIFY(grid->property("currentIndex").toInt() > 5);
+        key(Qt::Key_Home);
+        QCOMPARE(grid->property("currentIndex").toInt(), 0);
+
+        // Vertical wheel turns scroll horizontal-only List view rightwards.
+        const double before = grid->property("contentX").toDouble();
+        QTest::wheelEvent(view_.get(), QPointF(150, 55), {0, -120});
+        QTRY_VERIFY(grid->property("contentX").toDouble() > before);
+    }
+
+    void itemGridRubberBandSelectsScrollsAndDistinguishesDrag()
+    {
+        load(R"(
+            property var picked: []
+            property int lastModifiers: 0
+            property int dragCount: 0
+            property var chosenMap: ({0: true})
+            function rebuild() {
+                grid.model = Array.from({length: 40}, (_, i) => ({name: "f" + i, chosen: !!chosenMap[i]}))
+            }
+            ItemGrid {
+                id: grid
+                objectName: "grid"
+                width: 340; height: 220
+                preferredCellWidth: 100
+                cellHeight: 90
+                selectedRole: "chosen"
+                draggable: true
+                delegate: ItemGridCell {
+                    id: cell
+                    function hitsContent(x: real, y: real): bool {
+                        return x >= 25 && x <= 75 && y >= 15 && y <= 75
+                    }
+                    function contentBounds(): rect { return Qt.rect(25, 15, 50, 60) }
+                    Rectangle { x: 25; y: 15; width: 50; height: 60; color: cell.chosen ? "blue" : "gray" }
+                }
+                onBandSelectionRequested: (indices, modifiers, start) => {
+                    page.picked = Array.from(indices)
+                    page.lastModifiers = modifiers
+                }
+                onDragStarted: ++page.dragCount
+            }
+            Component.onCompleted: rebuild()
+        )");
+        auto* grid = item("grid");
+        QQuickItem* first = named(grid, u"GridItem/f0"_s);
+        QVERIFY(first);
+
+        // Pressing on an item's content starts a drag, never a rubber band.
+        const QPoint onFirst = first->mapToScene({50, 45}).toPoint();
+        press(onFirst);
+        move(onFirst + QPoint(30, 0));
+        release(onFirst + QPoint(30, 0));
+        QCOMPARE(view_->rootObject()->property("dragCount").toInt(), 1);
+        QVERIFY(view_->rootObject()->property("picked").toList().isEmpty());
+
+        // Dragging from blank margin of the grid draws the rubber band and auto-scrolls near bottom edge.
+        const double startY = grid->property("contentY").toDouble();
+        const QPoint blank = grid->mapToScene({4, 4}).toPoint();
+        const QPoint nearBottom = grid->mapToScene({280, grid->height() - 4}).toPoint();
+        press(blank, Qt::ControlModifier);
+        move(blank + QPoint(40, 40));
+        move(nearBottom);
+        QTRY_VERIFY(grid->property("contentY").toDouble() > startY);
+        QTRY_VERIFY(view_->rootObject()->property("picked").toList().size() >= 6);
+        QCOMPARE(view_->rootObject()->property("lastModifiers").toInt(), int(Qt::ControlModifier));
+        release(nearBottom);
+    }
+
+    void tableRubberBandStartsBesideNameAndScrolls()
+    {
+        load(R"(
+            property var picked: []
+            property int dragCount: 0
+            Table {
+                id: table
+                objectName: "table"
+                width: 420; height: 160
+                rowHeight: 24
+                selectedRole: "chosen"
+                draggable: true
+                columns: [
+                    TableColumn { title: "Name"; role: "name"; width: 200; fills: true },
+                    TableColumn { title: "Size"; role: "size"; width: 100 }
+                ]
+                model: Array.from({length: 30}, (_, i) => ({name: "n" + i, size: i, chosen: i === 0}))
+                onBandSelectionRequested: indices => page.picked = Array.from(indices)
+                onDragStarted: ++page.dragCount
+            }
+        )");
+        auto* table = item("table");
+        QQuickItem* row0 = named(table, u"TableRow/n0"_s);
+        QQuickItem* row1 = named(table, u"TableRow/n1"_s);
+        QVERIFY(row0 && row1);
+
+        // Already selected row starts a drag even when pressed on its right half.
+        const QPoint onSelectedRight = row0->mapToScene({row0->width() - 30, row0->height() / 2}).toPoint();
+        press(onSelectedRight);
+        move(onSelectedRight + QPoint(40, 0));
+        release(onSelectedRight + QPoint(40, 0));
+        QCOMPARE(view_->rootObject()->property("dragCount").toInt(), 1);
+        QVERIFY(view_->rootObject()->property("picked").toList().isEmpty());
+
+        // Unselected row pressed outside the name starts a rubber band and auto-scrolls at the bottom.
+        const double startY = table->property("contentY").toDouble();
+        const QPoint blankOnRow1 = row1->mapToScene({row1->width() - 30, row1->height() / 2}).toPoint();
+        const QPoint nearBottom = table->mapToScene({row1->width() - 30, table->height() - 4}).toPoint();
+        press(blankOnRow1);
+        move(blankOnRow1 + QPoint(0, 30));
+        move(nearBottom);
+        QTRY_VERIFY(table->property("contentY").toDouble() > startY);
+        QTRY_VERIFY(view_->rootObject()->property("picked").toList().size() >= 5);
+        release(nearBottom);
+    }
+
+    void tableHeaderMenuTogglesColumnsAndAutoFits()
+    {
+        load(R"(
+            property int edits: 0
+            Table {
+                id: table
+                objectName: "table"
+                width: 460; height: 200
+                customizable: true
+                reorderable: true
+                columns: [
+                    TableColumn { title: "Name"; role: "name"; width: 160; fills: true; hidable: false; movable: false },
+                    TableColumn { title: "Size"; role: "size"; width: 60; minimumWidth: 48 },
+                    TableColumn { title: "Kind"; role: "kind"; width: 60; minimumWidth: 48 }
+                ]
+                model: [{name: "short", size: "1234567890 bytes", kind: "Long document description"}]
+                onColumnsEdited: ++page.edits
+            }
+        )");
+        auto* table = item("table");
+        auto* headerMenu = table->findChild<QObject*>(u"TableHeaderMenu"_s);
+        QVERIFY(headerMenu);
+        QQuickItem* sizeHeading = named(table, u"TableHeading/size"_s);
+        QVERIFY(sizeHeading);
+        const double sizeBefore = sizeHeading->width();
+
+        // Right-click the header: Name cannot be unchecked, Size can be unchecked and hidden.
+        QTest::mouseClick(view_.get(), Qt::RightButton, {}, centerOf(sizeHeading));
+        QTRY_VERIFY(headerMenu->property("opened").toBool());
+        auto* menuContent = headerMenu->property("contentItem").value<QQuickItem*>();
+        QVERIFY(menuContent);
+        QQuickItem* nameItem = named(menuContent, u"TableColumnItem/name"_s);
+        QQuickItem* sizeItem = named(menuContent, u"TableColumnItem/size"_s);
+        QVERIFY(nameItem && sizeItem);
+        QVERIFY(!nameItem->isEnabled());
+        QVERIFY(sizeItem->isEnabled());
+
+        QTRY_VERIFY(sizeItem->window());
+        QVERIFY(QQuickTest::qWaitForPolish(sizeItem->window()));
+        QTest::mouseClick(sizeItem->window(), Qt::LeftButton, {}, sizeItem->mapToScene(sizeItem->boundingRect().center()).toPoint());
+        QTRY_VERIFY(!named(table, u"TableHeading/size"_s));
+        QVERIFY(view_->rootObject()->property("edits").toInt() >= 1);
+
+        // Open menu again, bring Size back, then trigger Auto-fit all columns.
+        QQuickItem* kindHeading = named(table, u"TableHeading/kind"_s);
+        QVERIFY(kindHeading);
+        QTest::mouseClick(view_.get(), Qt::RightButton, {}, centerOf(kindHeading));
+        QTRY_VERIFY(headerMenu->property("opened").toBool());
+        sizeItem = named(menuContent, u"TableColumnItem/size"_s);
+        QTRY_VERIFY(sizeItem && sizeItem->window());
+        QVERIFY(QQuickTest::qWaitForPolish(sizeItem->window()));
+        QTest::mouseClick(sizeItem->window(), Qt::LeftButton, {}, sizeItem->mapToScene(sizeItem->boundingRect().center()).toPoint());
+        QTRY_VERIFY(named(table, u"TableHeading/size"_s));
+
+        QTest::mouseClick(view_.get(), Qt::RightButton, {}, centerOf(named(table, u"TableHeading/size"_s)));
+        QTRY_VERIFY(headerMenu->property("opened").toBool());
+        QQuickItem* autoFit = named(menuContent, u"TableAutoFitAll"_s);
+        QTRY_VERIFY(autoFit && autoFit->window());
+        QVERIFY(QQuickTest::qWaitForPolish(autoFit->window()));
+        QTest::mouseClick(autoFit->window(), Qt::LeftButton, {}, autoFit->mapToScene(autoFit->boundingRect().center()).toPoint());
+        QTRY_VERIFY(named(table, u"TableHeading/size"_s)->width() > sizeBefore);
+    }
+
+    void tableHeaderDragReordersAndDoubleClickFits()
+    {
+        load(R"(
+            property var order: []
+            Table {
+                id: table
+                objectName: "table"
+                width: 460; height: 200
+                reorderable: true
+                columns: [
+                    TableColumn { title: "Name"; role: "name"; width: 160; fills: true; hidable: false; movable: false },
+                    TableColumn { title: "Size"; role: "size"; width: 80; minimumWidth: 48 },
+                    TableColumn { title: "Modified"; role: "modified"; width: 100; minimumWidth: 48 }
+                ]
+                model: [{name: "a.txt", size: "123456789012345 bytes", modified: "2026-01-01"}]
+                onColumnOrderRequested: roles => page.order = Array.from(roles)
+            }
+        )");
+        auto* table = item("table");
+        QQuickItem* nameHeading = named(table, u"TableHeading/name"_s);
+        QQuickItem* sizeHeading = named(table, u"TableHeading/size"_s);
+        QQuickItem* modifiedHeading = named(table, u"TableHeading/modified"_s);
+        QVERIFY(nameHeading && sizeHeading && modifiedHeading);
+
+        // Dragging Modified to the far left stops after Name (Name stays first).
+        const QPoint from = centerOf(modifiedHeading);
+        const QPoint farLeft = centerOf(nameHeading);
+        press(from);
+        move((from + farLeft) / 2);
+        move(farLeft);
+        release(farLeft);
+        QTRY_COMPARE(view_->rootObject()->property("order").toStringList(), QStringList({u"name"_s, u"modified"_s, u"size"_s}));
+        QVERIFY(named(table, u"TableHeading/name"_s)->x() < named(table, u"TableHeading/modified"_s)->x());
+        QVERIFY(named(table, u"TableHeading/modified"_s)->x() < named(table, u"TableHeading/size"_s)->x());
+
+        // Double-clicking the divider after Size widens Size to fit its visible content.
+        const double sizeBefore = named(table, u"TableHeading/size"_s)->width();
+        // Put Size back before Modified so Size has a divider on its right, then double-click it.
+        const QPoint sizeFrom = centerOf(named(table, u"TableHeading/size"_s));
+        const QPoint modCenter = centerOf(named(table, u"TableHeading/modified"_s));
+        press(sizeFrom);
+        move((sizeFrom + modCenter) / 2);
+        move(modCenter);
+        release(modCenter);
+        QTRY_COMPARE(view_->rootObject()->property("order").toStringList(), QStringList({u"name"_s, u"size"_s, u"modified"_s}));
+
+        QQuickItem* divider = named(table, u"TableLine/modified"_s);
+        QVERIFY(divider && QQuickTest::qWaitForPolish(view_.get()));
+        QTest::mouseDClick(view_.get(), Qt::LeftButton, {}, centerOf(divider));
+        QTRY_VERIFY(named(table, u"TableHeading/size"_s)->width() > sizeBefore);
+    }
+
+private:
+    void load(const QByteArray& content)
+    {
+        QQmlComponent component(engine_.get());
+        component.setData("import QtQuick\nimport QtQuick.Templates as T\nimport GlassUi\nItem { id: page\n" + content + "\n}", QUrl());
+        auto* root = qobject_cast<QQuickItem*>(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        root->setSize(view_->size());
+        view_->setContent(QUrl(), nullptr, root);
+        QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+    }
+
+    QQuickItem* item(const char* name) const
+    {
+        return qobject_cast<QQuickItem*>(view_->rootObject()->findChild<QObject*>(QLatin1String(name)));
+    }
+
+    static QQuickItem* named(QQuickItem* root, const QString& name)
+    {
+        if (!root) return nullptr;
+        if (root->objectName() == name) return root;
+        for (QQuickItem* child : root->childItems())
+            if (QQuickItem* found = named(child, name)) return found;
+        return nullptr;
+    }
+
+    static QPoint centerOf(QQuickItem* item)
+    {
+        return item->mapToScene(item->boundingRect().center()).toPoint();
+    }
+
+    QString takeLog()
+    {
+        const QString text = view_->rootObject()->property("log").toString();
+        view_->rootObject()->setProperty("log", QString());
+        return text;
+    }
+
+    void press(const QPoint& point, Qt::KeyboardModifiers modifiers = Qt::NoModifier)
+    {
+        QTest::mousePress(view_.get(), Qt::LeftButton, modifiers, point);
+    }
+    void move(const QPoint& point) { QTest::mouseMove(view_.get(), point); }
+    void release(const QPoint& point, Qt::KeyboardModifiers modifiers = Qt::NoModifier)
+    {
+        QTest::mouseRelease(view_.get(), Qt::LeftButton, modifiers, point);
+    }
+    void key(Qt::Key k, Qt::KeyboardModifiers modifiers = Qt::NoModifier)
+    {
+        QTest::keyClick(view_.get(), k, modifiers);
+    }
+
+    std::unique_ptr<QQmlEngine> engine_;
+    std::unique_ptr<QQuickView> view_;
+};
+
+QTEST_MAIN(ItemViewsTest)
+#include "item_views_test.moc"

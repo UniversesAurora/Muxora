@@ -11,6 +11,8 @@ T.ScrollBar {
     readonly property real inset: 3 * GlassTheme.unit
     readonly property real thickness: Math.round(6 + 5 * grown) * GlassTheme.unit
     property bool showsMoves: true // comes into sight when something moves; else with show()
+    // For a horizontal-only view: vertical wheel turns scroll it horizontally.
+    property bool takesVertical: false
     property color knobColor: GlassTheme.ink(0.5)
     property bool wide: false
     property real grown: 0
@@ -28,8 +30,9 @@ T.ScrollBar {
     function show() { still.restart() }
     Timer { id: still; interval: 1 }
     WheelScroll {
-        view: control.parent
+        view: control.policy === T.ScrollBar.AlwaysOff ? null : control.parent
         orientation: control.orientation
+        takesVertical: control.takesVertical
         still: GlassTheme.reduceMotion
     }
 

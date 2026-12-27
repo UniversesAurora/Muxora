@@ -46,8 +46,22 @@ bool WheelScroll::eventFilter(QObject* watched, QEvent* event)
     if (event->type() != QEvent::Wheel || watched != view_ || !view_->isInteractive())
         return false;
     const auto& wheel = static_cast<const QWheelEvent&>(*event);
-    // A touch pad that says how far is followed by the view itself.
-    if (!wheel.pixelDelta().isNull() || !turn(wheel))
+    // A touch pad that says how far is followed by the view itself, unless
+    // vertical turns are mapped onto a horizontal-only view.
+    if (!wheel.pixelDelta().isNull()) {
+        if (orientation_ != Qt::Horizontal || !takesVertical_ || wheel.pixelDelta().x() != 0 || wheel.pixelDelta().y() == 0)
+            return false;
+        const auto [least, most] = range();
+        const double before = at();
+        const double next = std::clamp(before - wheel.pixelDelta().y(), least, most);
+        if (next == before)
+            return false;
+        motion_.stop();
+        moveTo(next);
+        event->accept();
+        return true;
+    }
+    if (!turn(wheel))
         return false;
     event->accept();
     return true;
@@ -57,7 +71,10 @@ bool WheelScroll::eventFilter(QObject* watched, QEvent* event)
 bool WheelScroll::turn(const QWheelEvent& event)
 {
     const bool column = orientation_ == Qt::Vertical;
-    const double turns = (column ? event.angleDelta().y() : event.angleDelta().x()) / double(QWheelEvent::DefaultDeltasPerStep);
+    const int delta = column ? event.angleDelta().y()
+                             : event.angleDelta().x() != 0 ? event.angleDelta().x()
+                             : takesVertical_ ? event.angleDelta().y() : 0;
+    const double turns = delta / double(QWheelEvent::DefaultDeltasPerStep);
     if (turns == 0)
         return false;
     const auto [least, most] = range();
