@@ -45,6 +45,7 @@ struct ContextMenuPlacement {
     QStringList path;
     QString contentType; // Empty matches any host content type.
     int order = 0;
+    bool startsGroup = false; // With a line above it, or above its submenu.
 };
 
 struct Command {

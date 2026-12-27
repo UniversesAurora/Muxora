@@ -166,6 +166,8 @@ void appendContextContributions(Nodes& nodes, CommandMenuSurface surface,
         auto resolved = describeItems({CommandMenuItem::action(contribution.command.id)}, manager, context);
         if (!owner) return;
         auto* destination = contribution.placement.contentType.isEmpty() ? &general : &ofContent;
+        if (contribution.placement.startsGroup)
+            destination->append(separator);
         QStringList path;
         for (const auto& title : contribution.placement.path) {
             path.append(title);
