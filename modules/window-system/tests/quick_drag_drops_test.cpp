@@ -2178,7 +2178,10 @@ private slots:
         const auto gone = [&] { workspace.reset(); manager.reset(); };
 
         if (when == QLatin1String("drop")) {
-            connect(manager.get(), &WindowManager::layoutChanged, this, [&] { if (manager) gone(); });
+            // The place of a window that was just shown is a change as well.
+            connect(manager.get(), &WindowManager::layoutChanged, this, [&] {
+                if (manager && manager->model().group(group)->tabs.first() == moving) gone();
+            });
             const auto place = test::tabPoint(dock->group(group), kept);
             pointer.move(place);
             pointer.release(place);
