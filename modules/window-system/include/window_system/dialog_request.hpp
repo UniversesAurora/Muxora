@@ -7,14 +7,15 @@
 #include <QVariantMap>
 #include <QVector>
 #include <functional>
+#include <optional>
 
 namespace window_system {
 
 // One input of a dialog. Values are QString for text and int for numbers.
 struct DialogField {
     // The value of a check box is a bool. Keys records a shortcut, whose
-    // value is its portable text.
-    enum class Kind { Text, Password, Lines, Integer, Check, Choice, Keys };
+    // value is its portable text. Info shows a read-only value inside the card.
+    enum class Kind { Text, Password, Lines, Integer, Check, Choice, Keys, Info };
     QString id;    // The key of its value; also its object name.
     QString label; // May hold a & mnemonic.
     Kind kind = Kind::Text;
@@ -29,6 +30,10 @@ struct DialogField {
     // Whether it is there with these values; always when unset. One that is
     // not keeps its value.
     std::function<bool(const QVariantMap& values)> shown = {};
+    // Optional button beside the field (or above Lines), updated with
+    // WindowManager::setDialogField().
+    QString actionText = {};
+    std::function<void(const QVariantMap& values)> action = {};
 };
 
 // A dialog over a window, shown by the presentation without blocking the
@@ -57,6 +62,8 @@ struct DialogRequest {
     std::function<QString(const QVariantMap& values)> note;
     // Checked as the layout changes; the dialog closes once it returns false.
     std::function<bool()> applies;
+    // Runs when the user edits a field; must not destroy the dialog.
+    std::function<void(const QString& id, const QVariantMap& values)> changed;
     std::function<void(const QVariantMap& values)> accepted;
     // Runs once the dialog has closed, accepted or not.
     std::function<void()> finished;
@@ -72,6 +79,8 @@ public:
     virtual void open(quint64 id, WindowId window, DialogRequest request, std::function<void()> finished) = 0;
     virtual void close(quint64 id) = 0;
     virtual void raise(quint64 id) = 0;
+    virtual void updateField(quint64 /*id*/, const QString& /*field*/, const QVariant& /*value*/,
+                             const std::optional<QString>& /*actionText*/) {}
 };
 
 } // namespace window_system

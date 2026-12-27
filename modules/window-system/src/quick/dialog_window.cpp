@@ -44,7 +44,7 @@ bool listOpen(const QQuickItem* item)
 DialogWindow::DialogWindow(QWindow* owner, DialogRequest request, std::function<void()> finished, QObject* parent)
     : QObject(parent), request_(std::move(request)), finished_(std::move(finished))
 {
-    static const char* kinds[] = {"text", "password", "lines", "integer", "check", "choice", "keys"};
+    static const char* kinds[] = {"text", "password", "lines", "integer", "check", "choice", "keys", "info"};
     for (const auto& field : std::as_const(request_.fields)) {
         QVariantList choices;
         for (const auto& [label, value] : field.choices) choices.append(QVariantMap{{"label", label}, {"value", value}});
@@ -52,6 +52,7 @@ DialogWindow::DialogWindow(QWindow* owner, DialogRequest request, std::function<
             {"kind", kinds[int(field.kind)]}, {"value", field.value}, {"minimum", field.minimum}, {"maximum", field.maximum},
             {"suffix", field.suffix}, {"emptyText", field.emptyText}, {"choices", choices}, {"readOnly", field.readOnly}});
         values_.insert(field.id, field.value);
+        if (!field.actionText.isEmpty()) actionTexts_.insert(field.id, field.actionText);
     }
     shown_ = fieldsToShow();
     const auto [window, content] = createFloatingWindow(this, owner, SceneComponent::Dialog, {{"dialog", QVariant::fromValue(this)}});
@@ -116,7 +117,8 @@ bool DialogWindow::question() const
     // More than this needs the width of a sheet, or room to say what is wrong.
     return !request_.problem && request_.minimumSize.isEmpty() && request_.text.size() <= 300 && request_.fields.size() <= 2
         && std::all_of(request_.fields.begin(), request_.fields.end(), [](const auto& field) {
-               return field.kind == DialogField::Kind::Text || field.kind == DialogField::Kind::Password || field.kind == DialogField::Kind::Check;
+               return field.actionText.isEmpty() && !field.action
+                   && (field.kind == DialogField::Kind::Text || field.kind == DialogField::Kind::Password || field.kind == DialogField::Kind::Check);
            });
 }
 
@@ -141,6 +143,35 @@ void DialogWindow::setValue(const QString& id, const QVariant& value)
 {
     if (!values_.contains(id) || values_.value(id) == value) return;
     values_.insert(id, value);
+    if (auto shown = fieldsToShow(); shown != shown_) {
+        shown_ = std::move(shown);
+        emit shownChanged();
+    }
+    emit valuesChanged();
+    if (request_.changed && !done_) request_.changed(id, values_);
+}
+
+void DialogWindow::triggerAction(const QString& id)
+{
+    if (done_) return;
+    const auto field = std::ranges::find(request_.fields, id, &DialogField::id);
+    if (field != request_.fields.end() && field->action) field->action(values_);
+}
+
+void DialogWindow::updateField(const QString& id, const QVariant& value, const std::optional<QString>& actionText)
+{
+    if (done_ || !values_.contains(id)) return;
+    bool changed = false;
+    if (value.isValid() && values_.value(id) != value) {
+        values_.insert(id, value);
+        changed = true;
+    }
+    if (actionText && actionTexts_.value(id).toString() != *actionText) {
+        if (actionText->isEmpty()) actionTexts_.remove(id);
+        else actionTexts_.insert(id, *actionText);
+        changed = true;
+    }
+    if (!changed) return;
     if (auto shown = fieldsToShow(); shown != shown_) {
         shown_ = std::move(shown);
         emit shownChanged();
@@ -250,5 +281,9 @@ void QuickDialogs::open(quint64 id, WindowId window, DialogRequest request, std:
 
 void QuickDialogs::close(quint64 id) { if (auto* dialog = dialogs_.value(id).data()) dialog->reject(); }
 void QuickDialogs::raise(quint64 id) { if (auto* dialog = dialogs_.value(id).data()) dialog->raise(); }
+void QuickDialogs::updateField(quint64 id, const QString& field, const QVariant& value, const std::optional<QString>& actionText)
+{
+    if (auto* dialog = dialogs_.value(id).data()) dialog->updateField(field, value, actionText);
+}
 
 } // namespace window_system::quick

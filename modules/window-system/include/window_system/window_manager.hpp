@@ -183,6 +183,9 @@ public:
     void closeDialog(quint64 dialog);
     // Brings an open dialog forward; false once it has closed.
     bool raiseDialog(quint64 dialog);
+    // Updates an open dialog field's value (when valid) and/or action button label.
+    void setDialogField(quint64 dialog, const QString& field, const QVariant& value,
+                        const std::optional<QString>& actionText = {});
     // The current visibility of every live pane is reported when the handler
     // is installed. Later changes are coalesced once per event-loop turn.
     // Cross-window moves report affected panes as hidden before reparenting.

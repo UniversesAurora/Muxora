@@ -59,4 +59,11 @@ bool WindowManager::raiseDialog(quint64 dialog)
     return true;
 }
 
+void WindowManager::setDialogField(quint64 dialog, const QString& field, const QVariant& value,
+                                   const std::optional<QString>& actionText)
+{
+    if (!d->openDialogs.contains(dialog)) return;
+    if (auto* presenter = dialogPresenter()) presenter->updateField(dialog, field, value, actionText);
+}
+
 } // namespace window_system

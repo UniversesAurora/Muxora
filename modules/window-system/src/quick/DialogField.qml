@@ -16,7 +16,22 @@ Loader {
         item.objectName = field.id
         ready(item)
     }
-    sourceComponent: ({ integer: number, check: labelled ? toggle : check, choice: choice, lines: lines, keys: keys })[field.kind]
+    Connections {
+        target: root.dialog
+        function onValuesChanged() {
+            if (!root.item || root.field.kind === "info") return
+            const value = root.dialog.values[root.field.id]
+            if (root.field.kind === "choice") {
+                const next = root.field.choices.findIndex(choice => choice.value === value)
+                if (next >= 0 && root.item.currentIndex !== next) root.item.currentIndex = next
+                return
+            }
+            const property = ({ check: "checked", integer: "number", keys: "sequence" })[root.field.kind] ?? "text"
+            const next = property === "checked" ? Boolean(value) : property === "number" ? Number(value ?? 0) : String(value ?? "")
+            if (root.item[property] !== next) root.item[property] = next
+        }
+    }
+    sourceComponent: ({ integer: number, check: labelled ? toggle : check, choice: choice, lines: lines, keys: keys, info: info })[field.kind]
         ?? (field.choices.length > 0 ? combo : line)
 
     Component {
@@ -93,6 +108,16 @@ Loader {
             readOnly: root.field.readOnly
             text: root.field.value ?? ""
             onTextEdited: root.store(text)
+        }
+    }
+    Component {
+        id: info
+        Label {
+            Accessible.name: root.field.label
+            text: String(root.dialog.values[root.field.id] ?? "")
+            color: GlassTheme.secondaryLabel
+            horizontalAlignment: Text.AlignRight
+            elide: Text.ElideMiddle
         }
     }
 }

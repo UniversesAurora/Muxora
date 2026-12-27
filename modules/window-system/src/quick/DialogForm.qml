@@ -74,18 +74,35 @@ FocusScope {
                     delegate: CardRow {
                         id: row
                         required property var modelData
+                        readonly property string actionText: String(root.dialog.actionTexts[modelData.id] ?? "")
                         title: modelData.label
                         visible: root.shows(modelData)
-                        DialogField {
-                            dialog: root.dialog
-                            field: row.modelData
-                            labelled: true
-                            // Text has room to be typed, and the whole row without a label;
-                            // the rest is as wide as it needs.
+                        Row {
+                            spacing: 8 * root.unit
                             readonly property real room: row.title ? Math.max(0.6 * row.width, row.width - row.titleWidth - 16 * root.unit) : row.width
-                            width: ["text", "password", "keys"].includes(field.kind) ? Math.round(row.title ? 0.6 * row.width : row.width)
-                                : Math.min(implicitWidth, room)
-                            onReady: control => root.ready(control)
+                            readonly property real buttonRoom: actionButton.visible ? actionButton.implicitWidth + spacing : 0
+                            DialogField {
+                                anchors.verticalCenter: parent.verticalCenter
+                                dialog: root.dialog
+                                field: row.modelData
+                                labelled: true
+                                // Text has room to be typed, and the whole row without a label;
+                                // the rest is as wide as it needs.
+                                readonly property real available: Math.max(0, parent.room - parent.buttonRoom)
+                                width: field.kind === "info" ? available : ["text", "password", "keys"].includes(field.kind)
+                                    ? Math.max(0, Math.round(row.title ? 0.6 * row.width : row.width) - parent.buttonRoom)
+                                    : Math.min(implicitWidth, available)
+                                onReady: control => root.ready(control)
+                            }
+                            Button {
+                                id: actionButton
+                                objectName: row.modelData.id + "Action"
+                                anchors.verticalCenter: parent.verticalCenter
+                                controlSize: GlassTheme.Small
+                                visible: row.actionText.length > 0
+                                text: row.actionText
+                                onClicked: root.dialog.triggerAction(row.modelData.id)
+                            }
                         }
                     }
                 }
@@ -103,20 +120,38 @@ FocusScope {
                 delegate: Item {
                     id: part
                     required property var modelData
+                    readonly property string actionText: String(root.dialog.actionTexts[modelData.id] ?? "")
                     width: area.width
                     visible: root.shows(modelData)
-                    height: area.height / Math.max(1, root.shownLines)
-                    Label {
-                        id: label
+                    height: visible ? area.height / Math.max(1, root.shownLines) : 0
+                    Item {
+                        id: header
                         y: 10 * root.unit
                         width: parent.width
-                        height: text.length > 0 ? implicitHeight : 0
-                        text: part.modelData.label
+                        height: Math.max(label.implicitHeight, linesAction.visible ? linesAction.implicitHeight : 0)
+                        visible: part.modelData.label.length > 0 || linesAction.visible
+                        Label {
+                            id: label
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - (linesAction.visible ? linesAction.width + 8 * root.unit : 0)
+                            text: part.modelData.label
+                            elide: Text.ElideRight
+                        }
+                        Button {
+                            id: linesAction
+                            objectName: part.modelData.id + "Action"
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            controlSize: GlassTheme.Small
+                            visible: part.actionText.length > 0
+                            text: part.actionText
+                            onClicked: root.dialog.triggerAction(part.modelData.id)
+                        }
                     }
                     DialogField {
                         dialog: root.dialog
                         field: part.modelData
-                        y: label.y + label.height + (label.height > 0 ? 6 * root.unit : 0)
+                        y: header.visible ? header.y + header.height + 6 * root.unit : 10 * root.unit
                         width: parent.width
                         height: parent.height - y
                         onReady: control => root.ready(control)

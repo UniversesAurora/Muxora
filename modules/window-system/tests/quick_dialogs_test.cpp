@@ -650,6 +650,84 @@ private slots:
         QTest::keyClick(dialog, Qt::Key_Escape);
         QTRY_COMPARE(finished, 1);
     }
+
+    // Read-only info rows skip initial focus; inline action buttons and
+    // setDialogField update live values, button labels and dynamic visibility
+    // without re-firing changed() recursively.
+    void infoFieldActionAndLiveUpdate()
+    {
+        Workspace w;
+        QVERIFY(w.show());
+        quint64 id = 0;
+        int changedCalls = 0;
+        QVariantMap accepted;
+        DialogRequest request;
+        request.name = QStringLiteral("InfoActionDialog");
+        request.title = QStringLiteral("Properties");
+        request.minimumSize = QSize(440, 0);
+        request.fields = {
+            {.id = QStringLiteral("size"), .label = QStringLiteral("Size"), .kind = DialogField::Kind::Info,
+             .value = QStringLiteral("Not calculated"), .actionText = QStringLiteral("Calculate"),
+             .action = [&](const QVariantMap&) {
+                 w.manager.setDialogField(id, QStringLiteral("size"), QStringLiteral("42 B"), QStringLiteral("Stop"));
+                 w.manager.setDialogField(id, QStringLiteral("result"), QStringLiteral("abc123"), QStringLiteral("Copy"));
+             }},
+            {.id = QStringLiteral("octal"), .label = QStringLiteral("Permissions"), .kind = DialogField::Kind::Text,
+             .value = QStringLiteral("0644")},
+            {.id = QStringLiteral("suid"), .label = QStringLiteral("Set user ID"), .kind = DialogField::Kind::Check,
+             .value = false},
+            {.id = QStringLiteral("result"), .label = QStringLiteral("Checksum"), .kind = DialogField::Kind::Lines,
+             .value = QString(), .readOnly = true,
+             .shown = [](const QVariantMap& values) { return !values.value(QStringLiteral("result")).toString().isEmpty(); }},
+        };
+        request.changed = [&](const QString& field, const QVariantMap& values) {
+            ++changedCalls;
+            if (field == QStringLiteral("suid"))
+                w.manager.setDialogField(id, QStringLiteral("octal"), values.value(field).toBool() ? QStringLiteral("4644") : QStringLiteral("0644"));
+        };
+        request.accepted = [&](const QVariantMap& values) { accepted = values; };
+        id = w.manager.openDialog(w.window, std::move(request));
+        QVERIFY(id);
+        QQuickWindow* dialog = nullptr;
+        QTRY_VERIFY((dialog = dialogWindow(QStringLiteral("InfoActionDialog"))));
+        QVERIFY(QTest::qWaitForWindowActive(dialog));
+
+        // Initial focus skips Kind::Info and lands on the first editable field.
+        auto* octal = namedItem(dialog->contentItem(), QStringLiteral("octal"));
+        auto* size = namedItem(dialog->contentItem(), QStringLiteral("size"));
+        auto* sizeAction = namedItem(dialog->contentItem(), QStringLiteral("sizeAction"));
+        auto* result = namedItem(dialog->contentItem(), QStringLiteral("result"));
+        auto* accept = namedItem(dialog->contentItem(), QStringLiteral("DialogAccept"));
+        QVERIFY(octal && size && sizeAction && result && accept);
+        QTRY_VERIFY(octal->hasActiveFocus());
+        QVERIFY(!result->isVisible());
+        QCOMPARE(size->property("text").toString(), QStringLiteral("Not calculated"));
+        QVERIFY(size->width() > 0); // It can be read.
+        QCOMPARE(sizeAction->property("text").toString(), QStringLiteral("Calculate"));
+
+        // Clicking the inline action updates both fields, action labels, and grows the dialog.
+        QTest::mouseClick(dialog, Qt::LeftButton, {}, centre(sizeAction));
+        QTRY_COMPARE(size->property("text").toString(), QStringLiteral("42 B"));
+        QCOMPARE(sizeAction->property("text").toString(), QStringLiteral("Stop"));
+        QTRY_VERIFY(result->isVisible());
+        QCOMPARE(result->property("text").toString(), QStringLiteral("abc123"));
+        auto* resultAction = namedItem(dialog->contentItem(), QStringLiteral("resultAction"));
+        QVERIFY(resultAction && resultAction->isVisible());
+        QCOMPARE(resultAction->property("text").toString(), QStringLiteral("Copy"));
+        QTRY_VERIFY(result->mapToScene(QPointF(0, result->height())).y() < accept->mapToScene({}).y());
+
+        // User edit fires changed() once; programmatic setDialogField updates the linked control without looping.
+        auto* suid = namedItem(dialog->contentItem(), QStringLiteral("suid"));
+        QVERIFY(suid);
+        QTest::mouseClick(dialog, Qt::LeftButton, {}, centre(suid));
+        QTRY_COMPARE(octal->property("text").toString(), QStringLiteral("4644"));
+        QCOMPARE(changedCalls, 1);
+
+        QTest::mouseClick(dialog, Qt::LeftButton, {}, centre(accept));
+        QTRY_VERIFY(!dialogWindow(QStringLiteral("InfoActionDialog")));
+        QCOMPARE(accepted.value(QStringLiteral("octal")).toString(), QStringLiteral("4644"));
+        QCOMPARE(accepted.value(QStringLiteral("suid")).toBool(), true);
+    }
 };
 
 WINDOW_SYSTEM_TEST_MAIN(QuickDialogsTest, "quick-dialogs", Gui)

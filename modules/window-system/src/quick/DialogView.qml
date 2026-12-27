@@ -37,7 +37,7 @@ Item {
     ]
 
     // Typing starts in the first field, with its text selected.
-    readonly property string firstId: dialog.fields.find(field => !field.readOnly)?.id ?? ""
+    readonly property string firstId: dialog.fields.find(field => field.kind !== "info" && !field.readOnly)?.id ?? ""
     function takeFocus(control: Item) {
         if (control.objectName !== firstId) return
         const target = control.editor ?? control
