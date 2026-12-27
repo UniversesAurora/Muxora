@@ -266,7 +266,7 @@ QJsonObject restoreSnapshot(int tabs)
         const auto* record = model.tab(tab);
         panes.append(QJsonObject{{"id", record->activePane.toString(QUuid::WithoutBraces)},
             {"title", record->title}, {"type", "bench.text"}, {"state", QJsonObject{}},
-            {"showIcon", true}, {"topBarSharing", "shared"}, {"bottomBarSharing", "shared"}});
+            {"topBarSharing", "shared"}, {"bottomBarSharing", "shared"}});
     }
     snapshot.insert(QStringLiteral("panes"), panes);
     snapshot.insert(QStringLiteral("windows"), QJsonArray{QJsonObject{

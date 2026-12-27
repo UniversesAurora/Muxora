@@ -103,7 +103,7 @@ private slots:
     void tabBarMenusOfferTheirOwnKindOfBar_data();
     void tabBarMenusOfferTheirOwnKindOfBar();
     void tabFolderMenuOffersIconChoicesAndUpdatesSelection();
-    void tabListMenuUsesContentSymbolsAndRespectsIconVisibility();
+    void tabListMenuUsesContentSymbols();
 };
 
 void MenuDescriptionsTest::applicationTreeUsesSemanticGroupsAndCoversEveryCommand()
@@ -424,8 +424,8 @@ void MenuDescriptionsTest::windowListGroupsFamiliesAtTheEnd()
 void MenuDescriptionsTest::tabAppearanceTogglesAreClassifiedAndChecked_data()
 {
     QTest::addColumn<bool>("floating"); QTest::addColumn<QString>("id");
-    QTest::newRow("floating") << true << QStringLiteral("presentation.toggleIcons");
-    for (const auto* id : {"presentation.toggleIcons", "presentation.toggleNewTabButton", "presentation.toggleNumbers",
+    QTest::newRow("floating") << true << QStringLiteral("presentation.toggleNumbers");
+    for (const auto* id : {"presentation.toggleNewTabButton", "presentation.toggleNumbers",
                            "presentation.toggleSidebarTitleClipping", "presentation.toggleMultiline", "presentation.toggleAllRows",
                            "presentation.toggleWheelExpandRows"})
         QTest::newRow(id) << false << QString::fromLatin1(id);
@@ -453,8 +453,8 @@ void MenuDescriptionsTest::tabAppearanceTogglesAreClassifiedAndChecked()
     const auto tree = describeApplicationMenu(floating ? CommandMenuSurface::FloatingApplication : CommandMenuSurface::Application, &manager, window);
     const bool sidebar = id == "presentation.toggleSidebarTitleClipping";
     const auto* menu = menuAt(tree, {"view", sidebar ? "sidebarAppearance" : "tabBar"}); QVERIFY(menu);
-    const QStringList expected = sidebar ? QStringList{"presentation.toggleSidebarIcons", "presentation.toggleSidebarNumbers", "presentation.toggleSidebarTitleClipping"}
-        : QStringList{"presentation.toggleIcons", "presentation.toggleNewTabButton", "presentation.toggleNumbers",
+    const QStringList expected = sidebar ? QStringList{"presentation.toggleSidebarNumbers", "presentation.toggleSidebarTitleClipping"}
+        : QStringList{"presentation.toggleNewTabButton", "presentation.toggleNumbers",
             "presentation.toggleMultiline", "presentation.toggleAllRows", "presentation.toggleWheelExpandRows"};
     QCOMPARE(ids(menu->children), expected);
     QHash<QString, int> occurrences; walk(tree, occurrences);
@@ -469,7 +469,6 @@ void MenuDescriptionsTest::tabAppearanceTogglesAreClassifiedAndChecked()
         QCOMPARE(occurrences.value(QString::fromLatin1(placement)), 0);
     }
     const auto value = [&id](const TabAppearance& appearance) {
-        if (id == "presentation.toggleIcons") return appearance.showIcons;
         if (id == "presentation.toggleNewTabButton") return appearance.showNewTabButton;
         if (id == "presentation.toggleNumbers") return appearance.showNumbers;
         if (id == "presentation.toggleSidebarTitleClipping") return appearance.clipSidebarTitles;
@@ -497,7 +496,7 @@ void MenuDescriptionsTest::tabBarMenusOfferTheirOwnKindOfBar_data()
     QTest::newRow("central") << false; QTest::newRow("pinned") << true;
 }
 
-// A tab bar's menu has the icon and number toggles and the placement of its
+// A tab bar's menu has the number toggle and the placement of its
 // own kind of bar, central or pinned sidebar. Row options follow multiline,
 // and the wheel needs rows that fold (tab strip design 3.4).
 void MenuDescriptionsTest::tabBarMenusOfferTheirOwnKindOfBar()
@@ -522,12 +521,9 @@ void MenuDescriptionsTest::tabBarMenusOfferTheirOwnKindOfBar()
         auto chosen = context; chosen.args = item->arguments;
         return manager.executeInContext(item->commandId, chosen);
     };
-    const QString icons = pinned ? "presentation.toggleSidebarIcons" : "presentation.toggleIcons";
     const QString numbers = pinned ? "presentation.toggleSidebarNumbers" : "presentation.toggleNumbers";
-    QVERIFY(row(icons) && row(numbers));
-    QCOMPARE(row(icons)->action.checked, std::optional<bool>(!pinned));
+    QVERIFY(row(numbers));
     QCOMPARE(row(numbers)->action.checked, std::optional<bool>(false));
-    QVERIFY(!row(pinned ? "presentation.toggleIcons" : "presentation.toggleSidebarIcons"));
     QVERIFY(!row(pinned ? "presentation.toggleNumbers" : "presentation.toggleSidebarNumbers"));
     QVERIFY(row("presentation.toggleMultiline"));
     QCOMPARE(row("presentation.toggleMultiline")->action.checked, std::optional<bool>(false));
@@ -604,7 +600,7 @@ void MenuDescriptionsTest::tabFolderMenuOffersIconChoicesAndUpdatesSelection()
     QCOMPARE(itemWithId(refreshedIcons->children, QStringLiteral("star"))->action.checked, std::optional<bool>(true));
 }
 
-void MenuDescriptionsTest::tabListMenuUsesContentSymbolsAndRespectsIconVisibility()
+void MenuDescriptionsTest::tabListMenuUsesContentSymbols()
 {
     WindowManager manager;
     manager.setContentSymbol(QStringLiteral("terminal"), QStringLiteral("terminal"));
@@ -612,19 +608,11 @@ void MenuDescriptionsTest::tabListMenuUsesContentSymbolsAndRespectsIconVisibilit
     const auto registered = manager.addTab(window, TabOptions{QStringLiteral("Shell"), QStringLiteral("terminal"), {}});
     const auto group = manager.model().groupForTab(registered);
     manager.addTab(window, TabOptions{QStringLiteral("Notes"), QStringLiteral("unregistered"), {}}, group);
-    manager.addTab(window, TabOptions{QStringLiteral("Plain"), QStringLiteral("terminal"), {}, false}, group);
 
     const auto list = describeTabListMenu(&manager, group);
-    QCOMPARE(list.size(), 3);
+    QCOMPARE(list.size(), 2);
     QCOMPARE(list.at(0).iconName, QStringLiteral("terminal"));
     QCOMPARE(list.at(1).iconName, QStringLiteral("window"));
-    QVERIFY(list.at(2).iconName.isEmpty());
-
-    auto appearance = manager.tabAppearance();
-    appearance.showIcons = false;
-    QVERIFY(manager.setTabAppearance(appearance));
-    for (const auto& row : describeTabListMenu(&manager, group))
-        QVERIFY(row.iconName.isEmpty());
 }
 
 WINDOW_SYSTEM_TEST_MAIN(MenuDescriptionsTest, "menu-descriptions", Gui)

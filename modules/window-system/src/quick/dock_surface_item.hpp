@@ -148,7 +148,6 @@ private:
     TabContentItem* page(TabId tab);
     void layoutCenter();
     void syncEdges();
-    [[nodiscard]] QString putAwaySymbol(TabId tab) const;
     [[nodiscard]] bool isPutAway(TabId tab) const;
     // Closes it without a change of what is active.
     void leavePeek();

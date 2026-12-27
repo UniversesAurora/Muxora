@@ -31,7 +31,7 @@ private slots:
     void flagCommandsUseSameAppearanceAndValidateArguments();
     void namedChoicesAndWidthLimitsRoundTrip();
     void omittedFieldsUseTheirOwnDefaults();
-    void contentSymbolsFollowRegisteredTypesAndTabVisibility();
+    void contentSymbolsFollowRegisteredTypes();
     void folderIconsRoundTripThroughCommandsLayoutAndRejectUnknownNames();
 };
 
@@ -45,9 +45,9 @@ void TabAppearanceTest::defaultsHaveSeparatePlacementAndConservativeFlags()
     QCOMPARE(appearance.rowExpansion, TabRowExpansion::Overlay); QVERIFY(!appearance.wheelExpandRows);
     QCOMPARE(appearance.minimumTabWidth, defaultMinimumTabWidth);
     QCOMPARE(appearance.verticalTabWidth, defaultVerticalTabWidth);
-    QVERIFY(appearance.showIcons); QVERIFY(appearance.showNewTabButton); QVERIFY(!appearance.showNumbers);
+    QVERIFY(appearance.showNewTabButton); QVERIFY(!appearance.showNumbers);
     QVERIFY(appearance.showGroupNames);
-    QVERIFY(!appearance.showSidebarIcons); QVERIFY(!appearance.showSidebarNumbers);
+    QVERIFY(!appearance.showSidebarNumbers);
     QVERIFY(!appearance.clipSidebarTitles); QCOMPARE(appearance.maximumSidebarTitleWidth, defaultTabTitleWidth);
     QCOMPARE(appearance.maximumStickyTabWidth, defaultMaximumStickyTabWidth);
     QVERIFY(!appearance.stickyTabsOnSeparateRow);
@@ -70,9 +70,9 @@ void TabAppearanceTest::appearanceAndEveryPaletteStateRoundTrip()
     appearance.multiline = true; appearance.wheelExpandRows = true;
     appearance.showAllRows = false; appearance.rowExpansion = TabRowExpansion::Push;
     appearance.minimumTabWidth = 150; appearance.verticalTabWidth = 280;
-    appearance.showIcons = false; appearance.showNewTabButton = false; appearance.showNumbers = true;
+    appearance.showNewTabButton = false; appearance.showNumbers = true;
     appearance.showGroupNames = false;
-    appearance.showSidebarIcons = true; appearance.showSidebarNumbers = false;
+    appearance.showSidebarNumbers = true;
     appearance.clipSidebarTitles = true; appearance.maximumSidebarTitleWidth = 251;
     appearance.maximumStickyTabWidth = 240; appearance.stickyTabsOnSeparateRow = true;
     appearance.preventStickyClose = StickyTabCloseGuard::Mouse;
@@ -162,7 +162,7 @@ void TabAppearanceTest::invalidAppearanceIsAtomic_data()
     QTest::addColumn<QString>("field"); QTest::addColumn<QJsonValue>("value");
     QTest::newRow("wrongPlacement") << QString("centralPlacement") << QJsonValue("middle");
     QTest::newRow("wrongPinnedPlacement") << QString("pinnedPlacement") << QJsonValue(false);
-    QTest::newRow("wrongFlag") << QString("showIcons") << QJsonValue("false");
+    QTest::newRow("wrongFlag") << QString("showNumbers") << QJsonValue("false");
     QTest::newRow("minimumTabWidthString") << QString("minimumTabWidth") << QJsonValue("120");
     QTest::newRow("minimumTabWidthBoolean") << QString("minimumTabWidth") << QJsonValue(true);
     QTest::newRow("minimumTabWidthNull") << QString("minimumTabWidth") << QJsonValue(QJsonValue::Null);
@@ -213,10 +213,8 @@ void TabAppearanceTest::invalidAppearanceIsAtomic()
 void TabAppearanceTest::flagCommandsUseSameAppearanceAndValidateArguments()
 {
     WindowManager manager;
-    for (const auto& item : {std::pair{"presentation.toggleIcons", &TabAppearance::showIcons},
-        std::pair{"presentation.toggleNewTabButton", &TabAppearance::showNewTabButton},
+    for (const auto& item : {std::pair{"presentation.toggleNewTabButton", &TabAppearance::showNewTabButton},
         std::pair{"presentation.toggleNumbers", &TabAppearance::showNumbers},
-        std::pair{"presentation.toggleSidebarIcons", &TabAppearance::showSidebarIcons},
         std::pair{"presentation.toggleSidebarNumbers", &TabAppearance::showSidebarNumbers},
         std::pair{"presentation.toggleSidebarTitleClipping", &TabAppearance::clipSidebarTitles}}) {
         // Each command changes its own flag and nothing else.
@@ -287,9 +285,9 @@ void TabAppearanceTest::omittedFieldsUseTheirOwnDefaults()
     changed.minimumTabWidth = 150; changed.verticalTabWidth = 280;
     changed.maximumSidebarTitleWidth = 243; changed.maximumStickyTabWidth = 260;
     for (const auto flag : {&TabAppearance::multiline, &TabAppearance::showAllRows,
-        &TabAppearance::wheelExpandRows, &TabAppearance::showIcons,
+        &TabAppearance::wheelExpandRows,
         &TabAppearance::showNewTabButton, &TabAppearance::showNumbers, &TabAppearance::showGroupNames, &TabAppearance::joinToolbars,
-        &TabAppearance::showSidebarIcons, &TabAppearance::showSidebarNumbers,
+        &TabAppearance::showSidebarNumbers,
         &TabAppearance::clipSidebarTitles, &TabAppearance::stickyTabsOnSeparateRow})
         changed.*flag = !(changed.*flag);
     changed.colors.removeLast();
@@ -307,7 +305,7 @@ void TabAppearanceTest::omittedFieldsUseTheirOwnDefaults()
     QVERIFY(manager.settings().load({}).isEmpty()); QCOMPARE(manager.tabAppearance(), TabAppearance{});
 }
 
-void TabAppearanceTest::contentSymbolsFollowRegisteredTypesAndTabVisibility()
+void TabAppearanceTest::contentSymbolsFollowRegisteredTypes()
 {
     WindowManager manager;
     manager.setContentSymbol(QStringLiteral("terminal"), QStringLiteral("terminal"));
@@ -316,16 +314,9 @@ void TabAppearanceTest::contentSymbolsFollowRegisteredTypesAndTabVisibility()
     const auto terminal = manager.addTab(window, {QStringLiteral("Shell"), QStringLiteral("terminal"), {}});
     const auto files = manager.addTab(window, {QStringLiteral("Browse"), QStringLiteral("files"), {}});
     const auto unregistered = manager.addTab(window, {QStringLiteral("Notes"), QStringLiteral("notes"), {}});
-    const auto hidden = manager.addTab(window, {QStringLiteral("Plain"), QStringLiteral("terminal"), {}, false});
     QCOMPARE(manager.tabSymbol(terminal), QStringLiteral("terminal"));
     QCOMPARE(manager.tabSymbol(files), QStringLiteral("folder"));
     QCOMPARE(manager.tabSymbol(unregistered), QStringLiteral("window"));
-    QVERIFY(manager.tabSymbol(hidden).isEmpty());
-
-    QVERIFY(manager.setTabIconVisible(terminal, false));
-    QVERIFY(manager.tabSymbol(terminal).isEmpty());
-    QVERIFY(manager.setTabIconVisible(terminal, true));
-    QCOMPARE(manager.tabSymbol(terminal), QStringLiteral("terminal"));
 
     manager.setContentSymbol(QStringLiteral("terminal"), QStringLiteral("command"));
     QCOMPARE(manager.tabSymbol(terminal), QStringLiteral("command"));

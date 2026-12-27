@@ -127,7 +127,7 @@ int main(int argc, char** argv)
     if (!windows.swapGroups(splitGroup, originalGroup) || !windows.mergeGroups(splitGroup, originalGroup)
         || windows.model().group(splitGroup) || windows.model().groupForTab(splitTab) != originalGroup
         || !windows.closeTab(splitTab) || windows.model().tab(tab)->activePane != pane) return 152;
-    if (windows.tabAppearance().showSidebarIcons || windows.tabAppearance().showSidebarNumbers) return 153;
+    if (windows.tabAppearance().showSidebarNumbers) return 153;
     const auto originalAppearance = windows.tabAppearance();
     if (originalAppearance.minimumTabWidth != window_system::defaultMinimumTabWidth
         || originalAppearance.maximumStickyTabWidth != window_system::defaultMaximumStickyTabWidth

@@ -297,9 +297,6 @@ void ScriptHost::Private::installWindowApi() {
     handlers["tabs.sticky"] = [this](const Args &a, const Context &c) {
         return result(manager->setTabSticky(target(a, 0, c, Target::Tab), boolean(a, 1, true)));
     };
-    handlers["tabs.icon"] = [this](const Args &a, const Context &c) {
-        return result(manager->setTabIconVisible(target(a, 0, c, Target::Tab), boolean(a, 1)));
-    };
     handlers["tabs.move"] = [this](const Args &a, const Context &c) {
         return result(manager->moveTab(target(a, 0, c, Target::Tab), identifier(a, 1),
                                        placement(text(a, 2, "center")), number(a.value(3), -1, -1, 100000)));

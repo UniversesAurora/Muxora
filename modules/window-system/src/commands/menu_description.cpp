@@ -42,9 +42,7 @@ std::optional<CommandActionDescription> describeCommandAction(
     if (id == "workspace.restoreGroupToCenter")
         result.visible = group && group->location != GroupLocation::Central;
     std::optional<bool> appearanceChecked;
-    if (id == "presentation.toggleIcons") appearanceChecked = manager->tabAppearance().showIcons;
-    else if (id == "presentation.toggleSidebarIcons") appearanceChecked = manager->tabAppearance().showSidebarIcons;
-    else if (id == "presentation.toggleSidebarNumbers") appearanceChecked = manager->tabAppearance().showSidebarNumbers;
+    if (id == "presentation.toggleSidebarNumbers") appearanceChecked = manager->tabAppearance().showSidebarNumbers;
     else if (id == "presentation.toggleNewTabButton") appearanceChecked = manager->tabAppearance().showNewTabButton;
     else if (id == "presentation.toggleNumbers") appearanceChecked = manager->tabAppearance().showNumbers;
     else if (id == "presentation.toggleSidebarTitleClipping") appearanceChecked = manager->tabAppearance().clipSidebarTitles;
@@ -442,7 +440,7 @@ QVector<MenuItemDescription> describeTabPresentationMenu(
             if (!addFlag(QString::fromLatin1(id))) return {};
         return result;
     }
-    for (const auto* id : {pinned ? "presentation.toggleSidebarIcons" : "presentation.toggleIcons", "presentation.toggleNewTabButton",
+    for (const auto* id : {"presentation.toggleNewTabButton",
                            pinned ? "presentation.toggleSidebarNumbers" : "presentation.toggleNumbers"})
         if (!addFlag(QString::fromLatin1(id))) return {};
     const auto appearance = manager->tabAppearance();
@@ -494,7 +492,6 @@ QVector<MenuItemDescription> describeTabListMenu(WindowManager* manager, GroupId
     const auto* record = manager->model().group(group);
     if (!record) return {};
     QVector<MenuItemDescription> result;
-    const auto appearance = manager->tabAppearance();
     for (const auto id : record->tabs) {
         MenuItemDescription item;
         item.kind = MenuItemDescription::Kind::Tab;
@@ -504,7 +501,7 @@ QVector<MenuItemDescription> describeTabListMenu(WindowManager* manager, GroupId
         item.action.checkable = true;
         item.action.checked = id == record->activeTab;
         item.arguments.insert(QStringLiteral("tab"), id);
-        if (appearance.showIcons) item.iconName = manager->tabSymbol(id);
+        item.iconName = manager->tabSymbol(id);
         if (const auto preset = manager->tabColorPreset(tab->colorId)) item.marker = preset->groupInactive.line;
         if (manager->isTabSticky(id))
             item.rowActions.append({QStringLiteral("unstick"), QStringLiteral("pin"),

@@ -245,7 +245,7 @@ private slots:
         QFETCH(bool, separateRow);
         WindowManager manager;
         auto appearance = manager.tabAppearance();
-        appearance.showIcons = false; appearance.showNewTabButton = false;
+        appearance.showNewTabButton = false;
         appearance.stickyTabsOnSeparateRow = separateRow;
         QVERIFY(manager.setTabAppearance(appearance));
         QuickWorkspace workspace(manager);

@@ -41,7 +41,7 @@ struct WindowManager::Private {
     {
         const auto live = descriptors.constFind(pane);
         return live != descriptors.cend() && live->title == saved.title && live->contentType == saved.contentType
-            && live->name == saved.name && live->showIcon == saved.showIcon && live->topBarSharing == saved.topBarSharing
+            && live->name == saved.name && live->topBarSharing == saved.topBarSharing
             && live->bottomBarSharing == saved.bottomBarSharing
             && QJsonObject::fromVariantMap(live->state) == QJsonObject::fromVariantMap(saved.state);
     }

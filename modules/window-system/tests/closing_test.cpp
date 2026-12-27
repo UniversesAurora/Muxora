@@ -380,7 +380,7 @@ private slots:
         connect(&manager, &WindowManager::layoutChanged, &manager, [&] {
             if (!std::exchange(requested, true)) accepted = manager.requestCloseAllWindows();
         });
-        QVERIFY(manager.setTabIconVisible(tab, false)); QVERIFY(accepted);
+        QVERIFY(manager.setTabSticky(tab, true)); QVERIFY(accepted);
         QCOMPARE(closed.count(), 1); QCOMPARE(saving.count(), 1); QVERIFY(manager.model().windows().isEmpty());
     }
 };

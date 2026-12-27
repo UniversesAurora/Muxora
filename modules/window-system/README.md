@@ -50,7 +50,7 @@ Windows 上界面字体的后备字体表由模块预先填进 Qt 的缓存（[�
 
 `setContentVisibilityHandler()` 报告每个 Pane 的内容是否实际可见，供宿主释放 GPU 缓存这类只在显示时需要的资源。安装后先收到一次完整快照，之后每个事件循环最多一批；跨顶层窗口移动时在改挂前同步报告隐藏。哪些情况算显示、回调里能做什么，见 [通用窗口系统设计 §3.1](../../docs/design/window-system-design.md#31-标签视图与内容可见性)。
 
-Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用上下位置；Tab 的附加栏作为默认栏。`pinTab()` 只处理当前标签，`pinEdge()` 明确处理该侧全部标签。`setTabSticky()` 把标签置于本组标签栏最前面（与固定到侧栏无关），`isTabSticky()` 查询；模型中 `GroupRecord::stickyTabs` 是开头连续置顶的标签数，规则见 [标签栏设计 · 置顶标签](../../docs/design/tab-strip-design.md#6-置顶标签)。每种内容的图标用 `setContentSymbol()` 登记；单个标签可通过 `TabOptions::showIcon` 或 `setTabIconVisible()` 控制；中央栏使用 `TabAppearance::showIcons`，固定和非固定侧栏使用 `showSidebarIcons`，开启时仍尊重单标签设置。
+Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用上下位置；Tab 的附加栏作为默认栏。`pinTab()` 只处理当前标签，`pinEdge()` 明确处理该侧全部标签。`setTabSticky()` 把标签置于本组标签栏最前面（与固定到侧栏无关），`isTabSticky()` 查询；模型中 `GroupRecord::stickyTabs` 是开头连续置顶的标签数，规则见 [标签栏设计 · 置顶标签](../../docs/design/tab-strip-design.md#6-置顶标签)。每种内容的图标用 `setContentSymbol()` 登记，未登记的默认用 `"window"`，所有标签始终显示图标。
 
 达到拖动阈值后，鼠标仍在原标签条或收纳条内时只显示标签预览，内容留在原处。首次离条才移入真实轻量窗口并清理空组，Esc 恢复原布局和控件实例。标签条按释放位置插入，内容区不隐式合并。详见 [交互细则](../../docs/design/window-interaction-design.md)。
 
@@ -134,7 +134,7 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 ### 标签外观、排序与整组移动
 
-[TabAppearance](include/window_system/tab_appearance.hpp) 通过 `tabAppearance()` / `setTabAppearance()` 读取和完整校验后应用。`centralPlacement` 与 `pinnedPlacement` 分别选择中央和固定侧栏标签位于哪一边，`joinToolbars` 决定窗口里唯一的一条横向标签栏是否并进工具条。中央栏使用 `showIcons`、`showNumbers`；侧栏使用独立的 `showSidebarIcons`、`showSidebarNumbers`，默认均关闭，其中图标只管固定的，收着的面板总有图标。编号从 1 开始：中央与固定栏按本组顺序，非固定收纳条按整侧顺序，跨内部组继续递增。`showNewTabButton` 控制各标签栏末尾的新建入口。右键打开目标菜单，不切换标签；菜单含本栏适用的显隐、多行和上下位置设置。
+[TabAppearance](include/window_system/tab_appearance.hpp) 通过 `tabAppearance()` / `setTabAppearance()` 读取和完整校验后应用。`centralPlacement` 与 `pinnedPlacement` 分别选择中央和固定侧栏标签位于哪一边，`joinToolbars` 决定窗口里唯一的一条横向标签栏是否并进工具条。中央栏使用 `showNumbers`，侧栏使用独立的 `showSidebarNumbers`，默认均关闭；编号从 1 开始：中央与固定栏按本组顺序，非固定收纳条按整侧顺序，跨内部组继续递增。`showNewTabButton` 控制各标签栏末尾的新建入口。右键打开目标菜单，不切换标签；菜单含本栏适用的显隐、多行和上下位置设置。
 
 `minimumTabWidth` 是横向标签最窄的宽度，`maximumStickyTabWidth` 是单独一行的置顶标签最宽的宽度。`multiline`、`showAllRows`、`rowExpansion`（`TabRowExpansion::Push`／`Overlay`）和 `wheelExpandRows` 控制多行，见 [多行](../../docs/design/tab-strip-design.md#31-多行)。
 

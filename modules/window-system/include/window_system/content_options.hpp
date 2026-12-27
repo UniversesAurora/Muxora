@@ -13,7 +13,6 @@ struct TabOptions {
     QString title;
     QString contentType;
     QVariantMap state;
-    bool showIcon = true;
     PaneBarSharing topBarSharing = PaneBarSharing::Shared;
     PaneBarSharing bottomBarSharing = PaneBarSharing::Shared;
     // Opens the tab at the end of this tab folder. Without one, a tab opened

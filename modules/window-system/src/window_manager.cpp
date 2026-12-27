@@ -382,8 +382,7 @@ WindowOptions WindowManager::windowOptions(WindowId window) const { return d->op
 void WindowManager::setContentSymbol(const QString& contentType, const QString& symbol) { d->contentSymbols.insert(contentType, symbol); }
 QString WindowManager::tabSymbol(TabId tab) const
 {
-    const auto options = tabOptions(tab);
-    return options.showIcon ? d->contentSymbols.value(options.contentType, QStringLiteral("window")) : QString();
+    return d->contentSymbols.value(tabOptions(tab).contentType, QStringLiteral("window"));
 }
 TabOptions WindowManager::tabOptions(TabId tab) const
 {
@@ -391,12 +390,6 @@ TabOptions WindowManager::tabOptions(TabId tab) const
     if (!record) return {};
     auto options = d->descriptors.value(record->activePane); options.title = record->title;
     return options;
-}
-bool WindowManager::setTabIconVisible(TabId tab, bool visible)
-{
-    if (!d->model.tab(tab)) return false;
-    for (const auto pane : d->model.panes(tab)) d->descriptors[pane].showIcon = visible;
-    refresh(); return true;
 }
 PaneId WindowManager::splitPane(TabId tab, PaneId pane, Placement placement)
 {

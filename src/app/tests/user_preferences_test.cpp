@@ -90,11 +90,9 @@ void UserPreferencesTest::windowSettings_data()
     row("tabs.showAllRows", false, &TabAppearance::showAllRows, false);
     row("tabs.rowExpansion", "push", &TabAppearance::rowExpansion, TabRowExpansion::Push);
     row("tabs.wheelExpandRows", true, &TabAppearance::wheelExpandRows, true);
-    row("tabs.showIcons", false, &TabAppearance::showIcons, false);
     row("tabs.showNewTabButton", false, &TabAppearance::showNewTabButton, false);
     row("tabs.showNumbers", true, &TabAppearance::showNumbers, true);
     row("tabs.showGroupNames", false, &TabAppearance::showGroupNames, false);
-    row("tabs.showSidebarIcons", true, &TabAppearance::showSidebarIcons, true);
     row("tabs.showSidebarNumbers", true, &TabAppearance::showSidebarNumbers, true);
     row("tabs.clipSidebarTitles", true, &TabAppearance::clipSidebarTitles, true);
     row("tabs.maximumSidebarTitleWidth", 243, &TabAppearance::maximumSidebarTitleWidth, 243);
@@ -144,13 +142,13 @@ void UserPreferencesTest::invalidWindowSettingsUseDefaults()
 {
     QTemporaryDir root; QVERIFY(root.isValid());
     QVERIFY(write(root.filePath("settings.json"),
-        R"({"window.revealDelayMs":199,"tabs.showIcons":0,"tabs.colors":[{}],"tabs.minimumTabWidth":39,"tabs.maximumStickyTabWidth":401})"));
+        R"({"window.revealDelayMs":199,"tabs.showNumbers":0,"tabs.colors":[{}],"tabs.minimumTabWidth":39,"tabs.maximumStickyTabWidth":401})"));
     WindowManager manager;
     muxora::UserPreferences preferences(root.path());
     preferences.keep(manager.settings());
     QCOMPARE(manager.behavior().revealDelayMs, WindowBehavior{}.revealDelayMs);
     QCOMPARE(manager.tabAppearance(), TabAppearance{});
-    for (const auto* id : {"window.revealDelayMs", "tabs.showIcons", "tabs.colors", "tabs.minimumTabWidth", "tabs.maximumStickyTabWidth"})
+    for (const auto* id : {"window.revealDelayMs", "tabs.showNumbers", "tabs.colors", "tabs.minimumTabWidth", "tabs.maximumStickyTabWidth"})
         QVERIFY2(preferences.diagnostic().contains(id), id);
 }
 

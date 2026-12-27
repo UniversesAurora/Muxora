@@ -107,10 +107,6 @@ constexpr LuaApiParameter tabsStickyParams[] = {
     {"tab_id", "string", true, "Tab ID, or nil for the current tab."},
     {"sticky", "boolean", true, "Whether the tab is sticky (defaults to true)."},
 };
-constexpr LuaApiParameter tabsIconParams[] = {
-    {"tab_id", "string", true, "Tab ID, or nil for the current tab."},
-    {"visible", "boolean", false, "Whether the tab icon is shown."},
-};
 constexpr LuaApiParameter tabsMoveParams[] = {
     {"tab_id", "string", true, "Tab ID, or nil for the current tab."},
     {"group_id", "string", false, "Destination tab group ID."},
@@ -633,9 +629,6 @@ constexpr LuaApiFunction catalog[] = {
     {"tabs", "sticky", tabsStickyParams, "boolean",
      "Pin or unpin a sticky tab at the start of its tab strip.",
      "tabs.sticky", true},
-    {"tabs", "icon", tabsIconParams, "boolean",
-     "Show or hide an individual tab's icon.",
-     "tabs.icon", true},
     {"tabs", "move", tabsMoveParams, "boolean",
      "Move a tab into an existing group or a split beside it.",
      "tabs.move", true},

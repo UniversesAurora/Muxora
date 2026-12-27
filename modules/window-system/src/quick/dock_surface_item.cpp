@@ -111,7 +111,7 @@ void DockSurfaceItem::syncEdges()
             const auto& tab = *model.tab(id);
             rows.append({.id = id, .tint = tint(tab.colorId),
                          .title = appearance.showSidebarNumbers ? QStringLiteral("%1  %2").arg(rows.size() + 1).arg(tab.title) : tab.title,
-                         .symbol = putAwaySymbol(id)});
+                         .symbol = manager_.tabSymbol(id)});
         }
         bar->show(shown && !rows.isEmpty(), appearance.clipSidebarTitles ? uiPixels(appearance.maximumSidebarTitleWidth) : 0);
         bar->tabs()->show(rows);
@@ -119,12 +119,6 @@ void DockSurfaceItem::syncEdges()
         if (bar->upright() && bar->shown() && !bar->view())
             createSceneItem(SceneComponent::EdgeCapsule, *overlay_, {{QStringLiteral("owner"), QVariant::fromValue(bar)}});
     }
-}
-
-QString DockSurfaceItem::putAwaySymbol(TabId tab) const
-{
-    const auto symbol = manager_.tabSymbol(tab);
-    return symbol.isEmpty() ? QStringLiteral("window") : symbol; // There may be nothing else to see of it.
 }
 
 void DockSurfaceItem::answer(EdgeBarItem& bar, TabBarOwner::Ask what, TabId tab, QRect where)
@@ -185,7 +179,7 @@ void DockSurfaceItem::showPeek(GroupId group, TabId tab)
         });
     }
     peek_->setSize(overlay_->size());
-    peek_->setTitle(manager_.model().tab(tab)->title, putAwaySymbol(tab));
+    peek_->setTitle(manager_.model().tab(tab)->title, manager_.tabSymbol(tab));
     peek_->setPage(page(tab));
     // Either tells the host, which may close or delete anything.
     if (released_ || !peek_ || peekTab_ != tab) return;
@@ -644,10 +638,9 @@ QList<TabRow> DockSurfaceItem::rowsOf(const GroupRecord& record) const
         // Of a folded folder only the current tab is left.
         if (folder && folder->collapsed && tab.id != record.activeTab) continue;
         const bool numbered = pinned ? appearance.showSidebarNumbers : appearance.showNumbers;
-        const bool symbols = pinned ? appearance.showSidebarIcons : appearance.showIcons;
         rows.append({.id = tab.id, .pinned = index < record.stickyTabs, .folder = tab.folder, .tint = tint(tab.colorId),
                      .title = numbered ? QStringLiteral("%1  %2").arg(index + 1).arg(tab.title) : tab.title,
-                     .symbol = symbols ? manager_.tabSymbol(tab.id) : QString()});
+                     .symbol = manager_.tabSymbol(tab.id)});
     }
     return rows;
 }
@@ -745,7 +738,7 @@ void DockSurfaceItem::sync()
     if (!peek_ || released_) return;
     // A panel closes when its tab is not put away any more, or elsewhere.
     if (!isPutAway(peekTab_) || model.groupForTab(peekTab_) != peekGroup_) return leavePeek();
-    peek_->setTitle(model.tab(peekTab_)->title, putAwaySymbol(peekTab_));
+    peek_->setTitle(model.tab(peekTab_)->title, manager_.tabSymbol(peekTab_));
     if (auto* page = pages_.value(peekTab_).data()) page->sync();
 }
 
@@ -824,9 +817,7 @@ void DockSurfaceItem::showGuest(TabBarOwner* bar, const TabRow& guest, QPoint gl
     if (guestBar_ != bar)
         if (const auto previous = std::exchange(guestBar_, bar)) previous->dismissGuest();
     if (!bar) return;
-    auto row = guest;
-    if (const auto* edge = qobject_cast<EdgeBarItem*>(bar); edge && row.symbol.isEmpty()) row.symbol = QStringLiteral("window");
-    bar->carryGuest(row, global);
+    bar->carryGuest(guest, global);
 }
 
 TabSpot DockSurfaceItem::dropGuest(QUuid now)

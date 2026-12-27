@@ -307,10 +307,6 @@
         <translation>还原</translation>
     </message>
     <message>
-        <source>Show tab icons</source>
-        <translation>显示标签图标</translation>
-    </message>
-    <message>
         <source>Show new tab button</source>
         <translation>显示新建标签按钮</translation>
     </message>
@@ -321,10 +317,6 @@
     <message>
         <source>Show tab numbers</source>
         <translation>显示标签编号</translation>
-    </message>
-    <message>
-        <source>Show icons in the tab bars of pinned sidebars. Hidden by default; per-tab icon visibility still applies. Panels that are put away always have one.</source>
-        <translation>在固定侧栏的标签栏里显示图标，默认隐藏；单个标签的图标设置仍然有效。收着的面板总有图标。</translation>
     </message>
     <message>
         <source>Clip long auto-hide sidebar tab titles</source>
@@ -1201,10 +1193,6 @@
         <translation>设置固定边栏分区大小</translation>
     </message>
     <message>
-        <source>Show sidebar tab icons</source>
-        <translation>显示侧边栏标签图标</translation>
-    </message>
-    <message>
         <source>Show sidebar tab numbers</source>
         <translation>显示侧边栏标签编号</translation>
     </message>
@@ -1770,10 +1758,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
     <message>
         <source>Turning the wheel towards the content opens the other rows, turning it away closes them.</source>
         <translation>朝内容方向滚动滚轮展开其他行，反方向收起。</translation>
-    </message>
-    <message>
-        <source>Applies to central tab bars independently of sidebars. Per-tab icon visibility set by the host still applies.</source>
-        <translation>控制普通中央标签栏，不影响侧边栏；仍遵循宿主为单个标签隐藏图标的设置。</translation>
     </message>
     <message>
         <source>Show central tab numbers before the icon, starting at 1 in each tab bar.</source>

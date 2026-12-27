@@ -205,7 +205,6 @@ public:
     bool setZenMode(WindowId window, bool enabled);
     [[nodiscard]] bool zenMode(WindowId window) const;
     [[nodiscard]] WindowViewState windowViewState(WindowId window) const;
-    bool setTabIconVisible(TabId tab, bool visible);
     bool setTabColor(TabId tab, QString colorId);
     bool sortTabs(GroupId group, TabSortOrder order);
     // A sticky tab stays at the front of its group's tab bar and survives
@@ -261,7 +260,7 @@ public:
     // What tabs with this kind of content show before their title: a name of
     // the symbol set of glass-ui. Others show a window.
     void setContentSymbol(const QString& contentType, const QString& symbol);
-    // Empty when the tab is to have none.
+    // The symbol set for the tab's content type, or "window" when none is set.
     [[nodiscard]] QString tabSymbol(TabId tab) const;
     // The title, size and bar choices a window was created or restored with.
     [[nodiscard]] WindowOptions windowOptions(WindowId window) const;

@@ -307,10 +307,6 @@
         <translation>Restore</translation>
     </message>
     <message>
-        <source>Show tab icons</source>
-        <translation>Show tab icons</translation>
-    </message>
-    <message>
         <source>Show new tab button</source>
         <translation>Show new tab button</translation>
     </message>
@@ -321,10 +317,6 @@
     <message>
         <source>Show tab numbers</source>
         <translation>Show tab numbers</translation>
-    </message>
-    <message>
-        <source>Show icons in the tab bars of pinned sidebars. Hidden by default; per-tab icon visibility still applies. Panels that are put away always have one.</source>
-        <translation>Show icons in the tab bars of pinned sidebars. Hidden by default; per-tab icon visibility still applies. Panels that are put away always have one.</translation>
     </message>
     <message>
         <source>Clip long auto-hide sidebar tab titles</source>
@@ -1204,10 +1196,6 @@
         <translation>Set pinned sidebar region size</translation>
     </message>
     <message>
-        <source>Show sidebar tab icons</source>
-        <translation>Show sidebar tab icons</translation>
-    </message>
-    <message>
         <source>Show sidebar tab numbers</source>
         <translation>Show sidebar tab numbers</translation>
     </message>
@@ -1775,10 +1763,6 @@ The current window or content does not meet this command&apos;s conditions.</tra
     <message>
         <source>Turning the wheel towards the content opens the other rows, turning it away closes them.</source>
         <translation>Turning the wheel towards the content opens the other rows, turning it away closes them.</translation>
-    </message>
-    <message>
-        <source>Applies to central tab bars independently of sidebars. Per-tab icon visibility set by the host still applies.</source>
-        <translation>Applies to central tab bars independently of sidebars. Per-tab icon visibility set by the host still applies.</translation>
     </message>
     <message>
         <source>Show central tab numbers before the icon, starting at 1 in each tab bar.</source>
