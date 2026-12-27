@@ -107,6 +107,8 @@ set(controls
     src/controls/ToolGroup.qml
     src/controls/ToolTip.qml
     src/controls/WindowBackdrop.qml
+    src/controls/WindowButton.qml
+    src/controls/WindowButtons.qml
     src/controls/WindowContents.qml)
 set_source_files_properties(src/controls/Arrival.qml src/controls/GlassTheme.qml src/controls/SymbolSet.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(fonts fonts/Phosphor.ttf fonts/Phosphor-Fill.ttf fonts/Phosphor-Duotone.ttf)
@@ -201,7 +203,7 @@ endif()
 qt_add_shaders(GlassUi glass_ui_shaders
     PREFIX /glass-ui/shaders BASE src/render BATCHABLE PRECOMPILE GLSL "330"
     FILES src/render/drops.frag src/render/field.frag src/render/glass.vert src/render/glass.frag src/render/round_rect.vert src/render/round_rect.frag
-          src/render/scroll_edge.frag src/render/soften.vert src/render/soften.frag
+          src/render/scroll_edge.frag src/render/soften.vert src/render/soften.frag src/render/window_button.frag
     OUTPUT_TARGETS glass_ui_shader_objects)
 
 # The controls have a few words of their own.

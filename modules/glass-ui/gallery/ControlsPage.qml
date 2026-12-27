@@ -56,6 +56,7 @@ Item {
                     Button { text: "Regular" }
                     Button { text: "Large"; controlSize: GlassTheme.Large; icon.name: "folder" }
                 }
+                WindowButtons {}
             }
             Part {
                 title: "Choices"

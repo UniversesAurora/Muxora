@@ -90,6 +90,8 @@ private slots:
     void aWheelGoesOnOutsideWhatCannotScrollFurther();
     void progressBarEndsAtTheLatestValue();
     void buttonWithAToolTipIsPressedByTheLeftButtonOnly();
+    void pointerOverAWindowButtonShowsTheSignsOfAll();
+    void windowButtonActsWhereItIsReleased();
     void tableSelectsActivatesAndSorts();
     void tableLeavesTheSelectionToItsModel();
     void linesOfTheTableChangeTheWidthsBesideThem();
@@ -1534,6 +1536,45 @@ void ControlsTest::buttonWithAToolTipIsPressedByTheLeftButtonOnly()
     QCOMPARE(clicked.count(), 0);
     click(middle);
     QCOMPARE(clicked.count(), 1);
+}
+
+void ControlsTest::pointerOverAWindowButtonShowsTheSignsOfAll()
+{
+    load("WindowButtons { objectName: 'buttons'; x: 100; y: 100 }");
+    const auto signs = [&] {
+        double least = 1, most = 0;
+        for (const auto* name : {"close", "minimize", "maximize"}) {
+            const double shown = item(name)->property("signOpacity").toDouble();
+            least = std::min(least, shown);
+            most = std::max(most, shown);
+        }
+        return std::pair(least, most);
+    };
+    move({10, 10});
+    QTRY_COMPARE(signs(), std::pair(0.0, 0.0));
+    move(at(item("minimize"), 0.5));
+    QTRY_COMPARE(signs(), std::pair(1.0, 1.0));
+    move({10, 10});
+    QTRY_COMPARE(signs(), std::pair(0.0, 0.0));
+    // The window reports the pointer over this one, which gets no events then.
+    item("maximize")->setProperty("hovered", true);
+    QTRY_COMPARE(signs(), std::pair(1.0, 1.0));
+}
+
+void ControlsTest::windowButtonActsWhereItIsReleased()
+{
+    load("WindowButtons { objectName: 'buttons'; x: 100; y: 100 }");
+    QSignalSpy closed(object("buttons"), SIGNAL(closeRequested()));
+    const QPoint middle = at(item("close"), 0.5);
+    press(middle);
+    move(middle + QPoint(0, 60));
+    release(middle + QPoint(0, 60));
+    QCOMPARE(closed.count(), 0);
+    press(middle);
+    move(middle + QPoint(0, 60));
+    move(middle);
+    release(middle);
+    QCOMPARE(closed.count(), 1);
 }
 
 void ControlsTest::whatHasABarFollowsAWheelHoweverFastItTurns()

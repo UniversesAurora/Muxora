@@ -37,6 +37,7 @@ Glass {                      // 玻璃放在它外面、上面
 | --- | --- |
 | 图标 | `Symbol`、`SymbolTile` |
 | 按钮 | `Button`、`ToolGroup` 里的 `ToolButton`、`Disclosure` |
+| 窗口 | `WindowButtons`：关闭、最小化、最大化的红黄绿按钮 |
 | 选择 | `CheckBox`、`RadioButton`、`Switch`、`SegmentedControl`、`ComboBox` |
 | 数值和进度 | `Slider`、`SpinBox`、`NumberField`、`ProgressBar`、`BusyIndicator` |
 | 文字 | `Label`、`TextField`、`SearchField`、`TextArea` |
