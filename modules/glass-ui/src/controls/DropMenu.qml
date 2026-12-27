@@ -27,6 +27,11 @@ DropLevel {
     drawnOpacity: morph.moving ? 1 : morph.menuShown
     hinge: Qt.point(morph.buttonPlace.x + morph.buttonPlace.width / 2, morph.buttonPlace.y + morph.buttonPlace.height / 2)
 
+    // Beside a button that stays nothing takes the glass over at the end: it
+    // fades on the way, or a last drop of it would be cut off at once.
+    readonly property real parting: !leaving || !keepsButton ? 1
+        : Math.max(0, Math.min(1, 2 * (morph.menuRect.height - button.height) / Math.max(1, height - button.height)))
+
     // All is at rest again, and the button is seen itself.
     readonly property bool isBack: leaving && !morph.moving
     // Until then: sooner, the button would jump to its place.
@@ -128,14 +133,14 @@ DropLevel {
         DropGlass {
             id: buttonDrops
             visible: opacity > 0 && !control.isBack
-            opacity: morph.buttonGlass
+            opacity: morph.buttonGlass * control.parting
             shortSide: Math.min(morph.buttonPlace.width, morph.buttonPlace.height)
             hasButton: !control.keepsButton
             hasMenu: !morph.still
         }
         DropGlass {
             id: drops
-            opacity: morph.menuGlass
+            opacity: morph.menuGlass * control.parting
             shortSide: Math.min(control.width, control.height)
             hasButton: morph.moving && !morph.still && !control.keepsButton
             hasFlex: true
@@ -158,7 +163,7 @@ DropLevel {
             symbol: faceLayer
             buttonRect: onDrops(morph.buttonRect)
             symbolSize: Qt.size(faceLayer.sourceRect.width, faceLayer.sourceRect.height)
-            menuShown: morph.menuShown
+            menuShown: morph.menuShown * control.parting
             menuBlur: morph.menuBlur
             buttonScale: morph.buttonScale
             buttonShown: control.keepsButton ? 0 : morph.buttonShown
