@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
-// The Quick command palette and window selector as floating panels.
+// The Quick command palette and window selector, which come out of the title,
+// or lie in a window of their own where no strip is in sight.
 // Dimensions: the dismiss and modal options, presses inside, outside and in
 // the panel's own popups, the application going inactive, the context a
 // palette captured, a choice still queued when the host deletes everything,
 // host code deleting the manager while the palette asks about commands, the
 // selector, and a window or pane change after which the host deletes the
 // manager later.
-#include "quick_menu_test_support.hpp"
+#include "quick_toolbar_test_support.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 
@@ -18,6 +19,7 @@
 #include <QScreen>
 #include <QTest>
 #include "support/test_main.hpp"
+#include <algorithm>
 #include <functional>
 #include <memory>
 #ifdef Q_OS_WIN
@@ -25,7 +27,7 @@
 #endif
 
 using namespace window_system;
-using namespace quick_menu_test;
+using namespace quick_toolbar_test;
 
 namespace {
 
@@ -54,15 +56,6 @@ protected:
     }
 };
 
-QQuickWindow* panel(const QString& name)
-{
-    for (auto* window : QGuiApplication::topLevelWindows())
-        if (window->objectName() == name && window->isVisible()) return qobject_cast<QQuickWindow*>(window);
-    return nullptr;
-}
-
-QPoint centre(const QQuickItem* item) { return item->mapToScene(item->boundingRect().center()).toPoint(); }
-
 struct Fixture {
     std::unique_ptr<WindowManager> manager = std::make_unique<WindowManager>();
     std::unique_ptr<QuickWorkspace> workspace = std::make_unique<QuickWorkspace>(*manager);
@@ -83,12 +76,27 @@ struct Fixture {
         shown->requestActivate();
         return QTest::qWaitForWindowActive(shown);
     }
-    QQuickWindow* palette(const FloatingPanelOptions& options = {}) const
+    // Open, and ready to type in.
+    QQuickItem* palette(const FloatingPanelOptions& options = {}) const
     {
         manager->showCommandPalette(window, options);
-        QQuickWindow* opened = nullptr;
-        return QTest::qWaitFor([&] { return (opened = panel(QStringLiteral("CommandPalette"))); })
-            && QTest::qWaitForWindowExposed(opened) ? opened : nullptr;
+        QQuickItem* opened = nullptr;
+        return QTest::qWaitFor([&] {
+            opened = commandPanel(QStringLiteral("CommandPalette"));
+            const auto* search = opened ? namedItem(opened, QStringLiteral("PanelSearch")) : nullptr;
+            return search && search->hasActiveFocus();
+        }) ? opened : nullptr;
+    }
+    // One of its rows, once the list is there and can be clicked.
+    QQuickItem* row(const QPointer<QQuickItem>& palette, const QString& command) const
+    {
+        QQuickItem* found = nullptr;
+        const bool there = QTest::qWaitFor([&] {
+            found = palette ? namedItem(palette, QStringLiteral("PanelRow/") + command) : nullptr;
+            for (auto* item = found; item; item = item->parentItem()) if (item->opacity() < 1) return false;
+            return found != nullptr;
+        });
+        return there && comesToRest(found) ? found : nullptr;
     }
     // Adds a command that records how it ran.
     void probe(const QString& id, int& runs, CommandContext* context = nullptr) const
@@ -105,23 +113,15 @@ void type(QQuickWindow* window, const QString& text)
     for (const auto character : text) QTest::keyClick(window, character.toLatin1());
 }
 
-// Another window beside the panel, off its frame and inside the screen.
-std::unique_ptr<QQuickWindow> besides(const QQuickWindow* panelWindow, Target*& target)
+// Another window in a corner of the screen.
+std::unique_ptr<QQuickWindow> besides(const QQuickWindow* first, Target*& target)
 {
     auto other = std::make_unique<QQuickWindow>();
     other->setFlags(Qt::Tool | Qt::FramelessWindowHint);
     target = new Target;
     target->setParentItem(other->contentItem());
     target->setSize({120, 40});
-    const QSize size(120, 40);
-    const auto available = panelWindow->screen()->availableGeometry();
-    const auto inset = available.adjusted(8, 8, -8, -8);
-    for (const auto& point : {inset.topLeft(), QPoint(inset.right() - size.width() + 1, inset.top()),
-                             QPoint(inset.left(), inset.bottom() - size.height() + 1),
-                             inset.bottomRight() - QPoint(size.width() - 1, size.height() - 1)}) {
-        const QRect candidate(point, size);
-        if (!panelWindow->frameGeometry().intersects(candidate)) { other->setGeometry(candidate); break; }
-    }
+    other->setGeometry(QRect(first->screen()->availableGeometry().topLeft() + QPoint(8, 8), QSize(120, 40)));
     other->show();
     return other;
 }
@@ -142,12 +142,12 @@ private slots:
         f.probe(QStringLiteral("host.first"), first);
         f.probe(QStringLiteral("host.second"), second);
         QVERIFY(f.show());
-        QPointer<QQuickWindow> palette = f.palette();
-        QVERIFY(palette && QTest::qWaitForWindowActive(palette.data()));
-        type(palette, QStringLiteral("host."));
-        QQuickItem* row = nullptr;
-        QTRY_VERIFY((row = namedItem(palette->contentItem(), QStringLiteral("PanelRow/host.second"))));
-        QTest::mouseClick(palette.data(), Qt::LeftButton, Qt::NoModifier, centre(row));
+        QPointer<QQuickItem> palette = f.palette();
+        QVERIFY(palette);
+        type(f.view(), QStringLiteral("host."));
+        const auto* row = f.row(palette, QStringLiteral("host.second"));
+        QVERIFY(row);
+        click(f.view(), row);
         QTRY_COMPARE(second, 1);
         QCOMPARE(first, 0);
         QTRY_VERIFY(!palette);
@@ -157,15 +157,14 @@ private slots:
     {
         Fixture f;
         QVERIFY(f.show());
-        QPointer<QQuickWindow> palette = f.palette();
-        QVERIFY(palette && QTest::qWaitForWindowActive(palette.data()));
-        type(palette, QStringLiteral("workspace.closeTabs"));
-        QQuickItem* closeAll = nullptr;
-        QQuickItem* closeLeft = nullptr;
-        QTRY_VERIFY((closeAll = namedItem(palette->contentItem(), QStringLiteral("PanelRow/workspace.closeTabs.all"))));
-        QTRY_VERIFY((closeLeft = namedItem(palette->contentItem(), QStringLiteral("PanelRow/workspace.closeTabs.left"))));
+        QPointer<QQuickItem> palette = f.palette();
+        QVERIFY(palette);
+        type(f.view(), QStringLiteral("workspace.closeTabs"));
+        const auto* closeAll = f.row(palette, QStringLiteral("workspace.closeTabs.all"));
+        const auto* closeLeft = f.row(palette, QStringLiteral("workspace.closeTabs.left"));
+        QVERIFY(closeAll && closeLeft);
         QVERIFY(closeAll->property("current").toBool());
-        QTest::mouseClick(palette.data(), Qt::LeftButton, Qt::NoModifier, centre(closeLeft));
+        click(f.view(), closeLeft);
         QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
 
         QVERIFY(f.manager->model().tab(f.tab));
@@ -178,44 +177,47 @@ private slots:
         QTest::newRow("nonmodal-dismiss") << true << false;
         QTest::newRow("modal-persistent") << false << true;
     }
-    // The palette blocks its owner only when modal, and only a dismissing
-    // palette closes on a press in another window, which still gets the
-    // press. By default it is neither modal nor persistent. Esc closes it.
+    // The palette keeps the mouse from its window only when modal, and only a
+    // dismissing palette closes on a press beside it, which still gets where it
+    // is meant for. By default it is neither modal nor persistent. Esc closes it.
     void paletteOptionsAreIndependent()
     {
         QFETCH(bool, dismiss); QFETCH(bool, modal);
         Fixture f;
+        auto* target = new Target;
+        f.workspace->setContentFactory([target](const TabOptions&, PaneId) { return target; });
         QVERIFY(f.show());
         const FloatingPanelOptions defaults;
         QVERIFY(defaults.dismissOnOutsidePress); QVERIFY(!defaults.modal);
-        QPointer<QQuickWindow> palette = f.palette({dismiss, modal}); QVERIFY(palette);
-        QCOMPARE(palette->modality(), modal ? Qt::WindowModal : Qt::NonModal);
-        QCOMPARE(QGuiApplication::modalWindow(), modal ? palette.data() : nullptr);
-        Target* target = nullptr;
-        const auto other = besides(palette, target);
-        QVERIFY(QTest::qWaitForWindowExposed(other.get()));
-        QVERIFY(!palette->frameGeometry().intersects(other->frameGeometry()));
-        QTest::mouseClick(other.get(), Qt::LeftButton, Qt::NoModifier, centre(target));
-        QCOMPARE(target->presses, 1);
+        QPointer<QQuickItem> palette = f.palette({dismiss, modal}); QVERIFY(palette);
+        const auto bottom = target->mapToScene({20, target->height() - 20}).toPoint();
+        QTest::mouseClick(f.view(), Qt::LeftButton, Qt::NoModifier, bottom);
+        QCOMPARE(target->presses, modal ? 0 : 1);
         if (dismiss) { QTRY_VERIFY(!palette); return; }
         QTest::qWait(50);
         QVERIFY(palette && palette->isVisible());
-        palette->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(palette));
-        QTest::keyClick(palette.data(), Qt::Key_Escape);
+        QTest::keyClick(f.view(), Qt::Key_Escape);
         QTRY_VERIFY(!palette);
     }
 
-    // Its window reaches further than what is drawn. There the mouse is for
+    // Without a strip that it could come out of, the palette has a window. That
+    // reaches further than what is drawn. There the mouse is for
     // the window below, and a press closes the palette.
     void nothingInvisibleTakesThePress()
     {
         Fixture f;
         QVERIFY(f.show());
-        QPointer<QQuickWindow> palette = f.palette(); QVERIFY(palette);
-        QVERIFY(QTest::qWaitForWindowActive(palette.data()));
+        QVERIFY(f.manager->setToolbarsVisible(f.window, false));
+        QTRY_VERIFY(!toolbarsOf(f.view())->isVisible());
+        f.manager->showCommandPalette(f.window);
+        QPointer<QQuickWindow> palette;
+        QTRY_VERIFY(std::ranges::any_of(QGuiApplication::topLevelWindows(), [&](QWindow* window) {
+            return window->objectName() == u"CommandPalette" && (palette = qobject_cast<QQuickWindow*>(window));
+        }));
+        QVERIFY(QTest::qWaitForWindowActive(palette));
         type(palette, QStringLiteral("no such command"));
         QTRY_VERIFY(!namedItem(palette->contentItem(), QStringLiteral("PanelList"))->property("count").toInt());
-        const QPoint search = palette->mapToGlobal(centre(namedItem(palette->contentItem(), QStringLiteral("PanelSearch"))));
+        const QPoint search = palette->mapToGlobal(middleOf(namedItem(palette->contentItem(), QStringLiteral("PanelSearch"))));
         const QPoint below(search.x(), f.view()->geometry().bottom() - 1);
         QVERIFY(palette->geometry().contains(below));
 #ifdef Q_OS_WIN
@@ -237,14 +239,14 @@ private slots:
         Fixture f;
         QVERIFY(f.show());
         const QPointer<QQuickWindow> view(f.view());
-        QPointer<QQuickWindow> palette = f.palette(); QVERIFY(palette);
+        QPointer<QQuickItem> palette = f.palette(); QVERIFY(palette);
         Target* target = nullptr;
-        const auto other = besides(palette, target);
+        const auto other = besides(f.view(), target);
         QVERIFY(QTest::qWaitForWindowExposed(other.get()));
         OnEvent observer; observer.trigger = QEvent::MouseButtonPress;
         observer.run = [&] { f.workspace.reset(); f.manager.reset(); };
         target->installEventFilter(&observer);
-        QTest::mouseClick(other.get(), Qt::LeftButton, Qt::NoModifier, centre(target));
+        QTest::mouseClick(other.get(), Qt::LeftButton, Qt::NoModifier, middleOf(target));
         QVERIFY(!f.manager); QVERIFY(!view);
         QTRY_VERIFY(!palette);
     }
@@ -255,18 +257,18 @@ private slots:
     {
         Fixture f;
         QVERIFY(f.show());
-        QPointer<QQuickWindow> palette = f.palette(); QVERIFY(palette);
-        auto* search = namedItem(palette->contentItem(), QStringLiteral("PanelSearch")); QVERIFY(search);
-        QTest::mouseClick(palette.data(), Qt::LeftButton, Qt::NoModifier, centre(search));
+        QPointer<QQuickItem> palette = f.palette(); QVERIFY(palette);
+        auto* search = namedItem(palette, QStringLiteral("PanelSearch")); QVERIFY(search);
+        QVERIFY(comesToRest(search));
+        click(f.view(), search);
         QTest::qWait(50);
         QVERIFY(palette && palette->isVisible());
         QQuickWindow owned;
         owned.setFlags(Qt::Popup | Qt::FramelessWindowHint);
-        owned.setTransientParent(palette);
-        owned.setGeometry(QRect(palette->frameGeometry().bottomRight() + QPoint(30, 30), QSize(80, 40)));
+        owned.setTransientParent(f.view());
+        owned.setGeometry(QRect(f.view()->geometry().bottomLeft() + QPoint(30, -80), QSize(80, 40)));
         owned.show(); QVERIFY(QTest::qWaitForWindowExposed(&owned));
         const QPoint local(8, 8), global = owned.mapToGlobal(local);
-        QVERIFY(!palette->frameGeometry().contains(global));
         QMouseEvent press(QEvent::MouseButtonPress, local, global, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
         QCoreApplication::sendEvent(&owned, &press);
         QTest::qWait(50);
@@ -284,11 +286,11 @@ private slots:
         QFETCH(bool, dismiss);
         Fixture f;
         QVERIFY(f.show());
-        QPointer<QQuickWindow> palette = f.palette({dismiss, false}); QVERIFY(palette);
+        QPointer<QQuickItem> palette = f.palette({dismiss, false}); QVERIFY(palette);
         QEvent deactivate(QEvent::ApplicationDeactivate);
         QCoreApplication::sendEvent(qApp, &deactivate);
         QCoreApplication::processEvents();
-        QCOMPARE(palette && palette->isVisible(), !dismiss);
+        QCOMPARE(bool(commandPanel(QStringLiteral("CommandPalette"))), !dismiss);
     }
 
     // A command chosen in the palette runs in the window, tab and pane that
@@ -304,13 +306,15 @@ private slots:
         int runs = 0; CommandContext ran;
         f.probe(QStringLiteral("host.paletteProbe"), runs, &ran);
         QVERIFY(f.show());
-        QPointer<QQuickWindow> palette = f.palette({false, false}); QVERIFY(palette);
+        QPointer<QQuickItem> palette = f.palette({false, false}); QVERIFY(palette);
         QVERIFY(manager.activateTab(other));
-        palette->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(palette));
-        type(palette, QStringLiteral("host.paletteprobe"));
-        QTRY_VERIFY(namedItem(palette->contentItem(), QStringLiteral("PanelRow/host.paletteProbe")));
+        auto* search = namedItem(palette, QStringLiteral("PanelSearch"));
+        QVERIFY(comesToRest(search));
+        click(f.view(), search);
+        type(f.view(), QStringLiteral("host.paletteprobe"));
+        QTRY_VERIFY(namedItem(palette, QStringLiteral("PanelRow/host.paletteProbe")));
         QKeyEvent press(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier), release(QEvent::KeyRelease, Qt::Key_Return, Qt::NoModifier);
-        QCoreApplication::sendEvent(palette, &press); QCoreApplication::sendEvent(palette, &release);
+        QCoreApplication::sendEvent(f.view(), &press); QCoreApplication::sendEvent(f.view(), &release);
         QCOMPARE(runs, 0);
         QTRY_COMPARE(runs, 1);
         QCOMPARE(ran.window, f.window); QCOMPARE(ran.tab, f.tab); QCOMPARE(ran.pane, selectedPane);
@@ -325,12 +329,11 @@ private slots:
         int runs = 0;
         f.probe(QStringLiteral("host.pending"), runs);
         QVERIFY(f.show());
-        QPointer<QQuickWindow> palette = f.palette(); QVERIFY(palette);
-        QVERIFY(QTest::qWaitForWindowActive(palette));
-        type(palette, QStringLiteral("host.pending"));
-        QTRY_VERIFY(namedItem(palette->contentItem(), QStringLiteral("PanelRow/host.pending")));
+        QPointer<QQuickItem> palette = f.palette(); QVERIFY(palette);
+        type(f.view(), QStringLiteral("host.pending"));
+        QTRY_VERIFY(namedItem(palette, QStringLiteral("PanelRow/host.pending")));
         QKeyEvent press(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier), release(QEvent::KeyRelease, Qt::Key_Return, Qt::NoModifier);
-        QCoreApplication::sendEvent(palette, &press); QCoreApplication::sendEvent(palette, &release);
+        QCoreApplication::sendEvent(f.view(), &press); QCoreApplication::sendEvent(f.view(), &release);
         f.workspace.reset(); f.manager.reset();
         QCoreApplication::processEvents();
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
@@ -358,12 +361,12 @@ private slots:
         QVERIFY(!f.manager);
         QCoreApplication::processEvents();
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        QTRY_VERIFY(!panel(QStringLiteral("CommandPalette")));
+        QTRY_VERIFY(!commandPanel(QStringLiteral("CommandPalette")));
     }
 
-    // The selector does not block its owner; choosing a window found by its
+    // Choosing a window found by its
     // tab's title activates it with that tab current.
-    void selectorIsNonModalAndActivatesTheSelectedWindow()
+    void theSelectorActivatesTheSelectedWindow()
     {
         Fixture f;
         auto& manager = *f.manager;
@@ -373,14 +376,13 @@ private slots:
         QVERIFY(manager.activateTab(targetTab));
         QVERIFY(f.show(floating)); QVERIFY(f.show());
         manager.showWindowSelector(f.window);
-        QPointer<QQuickWindow> selector;
-        QTRY_VERIFY((selector = panel(QStringLiteral("WindowSelector"))));
-        QCOMPARE(selector->modality(), Qt::NonModal); QVERIFY(!QGuiApplication::modalWindow());
-        QVERIFY(QTest::qWaitForWindowActive(selector));
-        type(selector, QStringLiteral("selector target"));
-        QTRY_VERIFY(namedItem(selector->contentItem(), QStringLiteral("PanelRow/") + floating.toString(QUuid::WithoutBraces)));
-        QTRY_VERIFY(!namedItem(selector->contentItem(), QStringLiteral("PanelRow/") + f.window.toString(QUuid::WithoutBraces)));
-        QTest::keyClick(selector.data(), Qt::Key_Return);
+        QPointer<QQuickItem> selector;
+        QTRY_VERIFY((selector = commandPanel(QStringLiteral("WindowSelector"))));
+        QTRY_VERIFY(namedItem(selector, QStringLiteral("PanelSearch"))->hasActiveFocus());
+        type(f.view(), QStringLiteral("selector target"));
+        QTRY_VERIFY(namedItem(selector, QStringLiteral("PanelRow/") + floating.toString(QUuid::WithoutBraces)));
+        QTRY_VERIFY(!namedItem(selector, QStringLiteral("PanelRow/") + f.window.toString(QUuid::WithoutBraces)));
+        QTest::keyClick(f.view(), Qt::Key_Return);
         QTRY_COMPARE(manager.context().window, floating);
         QCOMPARE(manager.context(floating).tab, targetTab);
         QTRY_VERIFY(!selector);

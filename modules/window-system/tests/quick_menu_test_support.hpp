@@ -26,4 +26,15 @@ inline QRect menuArea(QQuickWindow* menu)
         if (item->inherits("QQuickPopupItem")) return QRectF(item->mapToGlobal(QPointF()), item->size()).toAlignedRect();
     return {};
 }
+// A command panel that is open in one of the windows. On its way back into
+// the title it is not.
+inline QQuickItem* commandPanel(const QString& name)
+{
+    for (auto* window : QGuiApplication::topLevelWindows()) {
+        auto* view = qobject_cast<QQuickWindow*>(window);
+        if (!view || !view->isVisible()) continue;
+        for (auto* item : view->contentItem()->childItems()) if (item->objectName() == name && !item->property("leaving").toBool()) return item;
+    }
+    return nullptr;
+}
 } // namespace quick_menu_test

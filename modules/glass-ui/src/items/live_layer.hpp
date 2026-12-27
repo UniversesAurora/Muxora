@@ -13,7 +13,7 @@ class LiveLayer : public QQuickShaderEffectSource {
     Q_OBJECT
     QML_ELEMENT
 public:
-    using QQuickShaderEffectSource::QQuickShaderEffectSource;
+    explicit LiveLayer(QQuickItem* parent = nullptr);
 
 protected:
     QSGNode* updatePaintNode(QSGNode* node, UpdatePaintNodeData* data) override;

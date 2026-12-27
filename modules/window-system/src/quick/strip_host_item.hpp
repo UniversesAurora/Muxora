@@ -4,6 +4,7 @@
 #include "chrome/strip_layout_state.hpp"
 #include "chrome/toolbar_description.hpp"
 #include "chrome/toolbar_editor.hpp"
+#include "command_panel.hpp"
 #include "strip_item.hpp"
 
 #include <QPointer>
@@ -60,6 +61,10 @@ public:
     // What a blank that the window is moved by has in its menu besides.
     std::function<QVector<MenuItemDescription>()> windowItems;
 
+    // Where the panel of a command comes from: the strip whose button runs it,
+    // otherwise the title.
+    [[nodiscard]] PanelOrigin panelOrigin() const;
+
     [[nodiscard]] QStringList toolbarIds() const override;
     [[nodiscard]] QString toolbarTitle(const QString& id) const override;
     [[nodiscard]] std::optional<ToolbarState> toolbarState(const QString& id) const override;
@@ -92,7 +97,7 @@ private:
     void pull(const QString& id, double width);
     void commit();
     void showMenu(StripItem& strip, QQuickItem* button, QQuickItem* face);
-    void run(const QString& command, const QVariantMap& arguments = {});
+    void run(const QString& strip, const QString& command, const QVariantMap& arguments = {});
 
     [[nodiscard]] StripLayoutSnapshot defaultLayout() const;
     void restoreLayout(const QJsonObject& saved);
@@ -144,6 +149,7 @@ private:
     QVector<ShownRow> shownRows_;
     std::optional<Drag> drag_;
     QPointer<PopupMenu> popup_;
+    QString asking_; // the strip that runs a command right now
     int topInset_ = 0, bottomInset_ = 0, minimumWidth_ = 0;
     bool arranging_ = false;
 };

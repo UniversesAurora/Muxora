@@ -589,9 +589,30 @@ bool StripHostItem::eventFilter(QObject* object, QEvent* event)
     return true;
 }
 
-void StripHostItem::run(const QString& command, const QVariantMap& arguments)
+void StripHostItem::run(const QString& strip, const QString& command, const QVariantMap& arguments)
 {
+    const QPointer<StripHostItem> self(this);
+    const auto before = std::exchange(asking_, strip);
     if (const auto callback = triggered) callback(command, arguments);
+    if (self) asking_ = before;
+}
+
+PanelOrigin StripHostItem::panelOrigin() const
+{
+    const auto capsule = [this](const QString& id) -> QQuickItem* {
+        const auto* strip = strips_.value(id);
+        return strip && strip->shown() ? strip->property("capsule").value<QQuickItem*>() : nullptr;
+    };
+    auto* button = capsule(asking_);
+    if (!button) button = capsule(titleStrip);
+    if (!button) button = capsule(menuId_);
+    if (!button || !isVisible() || !window()->isVisible()) return {};
+    PanelOrigin origin{button, uiPixelsF(20), uiPixelsF(20)};
+    if (captionButtons_ && button->mapToItem(this, QPointF()).y() < captionButtons_->height()) {
+        auto& side = captionButtons_->leading() ? origin.before : origin.after;
+        side = std::max(side, captionButtons_->width() + uiPixels(stripGap));
+    }
+    return origin;
 }
 
 void StripHostItem::showMenu(StripItem& strip, QQuickItem* button, QQuickItem* face)
@@ -608,7 +629,7 @@ void StripHostItem::showMenu(StripItem& strip, QQuickItem* button, QQuickItem* f
         return items;
     };
     popup->setRefreshHandler(describe);
-    connect(popup, &PopupMenu::triggered, this, [this](const MenuItemDescription& item) { run(item.commandId, item.arguments); });
+    connect(popup, &PopupMenu::triggered, this, [this, id = strip.id_](const MenuItemDescription& item) { run(id, item.commandId, item.arguments); });
     connect(popup, &PopupMenu::closed, popup, &QObject::deleteLater);
     if (!popup->openFrom(button, face, describe())) delete popup;
 }

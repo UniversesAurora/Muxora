@@ -233,37 +233,30 @@ void ScriptLifecycleTest::panelPoliciesCanBeConfiguredWithoutNestedExecution() {
     QVERIFY(QTest::qWaitForWindowActive(view));
     ScriptHost host(&manager);
     QVERIFY(load(host));
-    const auto panel = [](const QString &name) -> QQuickWindow * {
-        for (auto *window : QGuiApplication::topLevelWindows())
-            if (window->objectName() == name && window->isVisible())
-                return qobject_cast<QQuickWindow *>(window);
+    const auto panel = [view](const QString &name) -> QQuickItem * {
+        for (auto *item : view->contentItem()->childItems())
+            if (item->objectName() == name)
+                return item;
         return nullptr;
     };
-    // A press in the main window away from the panel above it.
-    const auto pressOutside = [view](const QWindow *panel) {
-        for (const QPoint corner : {QPoint(5, 5), QPoint(view->width() - 5, view->height() - 5), QPoint(5, view->height() - 5)})
-            if (!panel->geometry().contains(view->mapToGlobal(corner))) {
-                QTest::mouseClick(view, Qt::LeftButton, {}, corner);
-                return true;
-            }
-        return false;
-    };
+    // The panels lie at the title, far from this corner.
+    const auto pressOutside = [view] { QTest::mouseClick(view, Qt::LeftButton, {}, QPoint(5, view->height() - 5)); };
     auto reply = run(host, "return muxora.ui.command_palette(nil,{modal=true,dismiss_on_outside=false})");
     QVERIFY2(reply.ok, qPrintable(reply.error));
     QTRY_VERIFY(panel("CommandPalette"));
-    QPointer<QQuickWindow> palette(panel("CommandPalette"));
-    QCOMPARE(palette->modality(), Qt::WindowModal);
-    QVERIFY(pressOutside(palette));
+    QPointer<QQuickItem> palette(panel("CommandPalette"));
+    QVERIFY(palette->property("modal").toBool());
+    pressOutside();
     QCoreApplication::processEvents();
     QVERIFY(palette && palette->isVisible());
-    QTest::keyClick(palette.data(), Qt::Key_Escape);
+    QTest::keyClick(view, Qt::Key_Escape);
     QTRY_VERIFY(!palette);
     reply = run(host, "return muxora.ui.window_selector(nil,{modal=false,dismiss_on_outside=true})");
     QVERIFY2(reply.ok, qPrintable(reply.error));
     QTRY_VERIFY(panel("WindowSelector"));
-    QPointer<QQuickWindow> selector(panel("WindowSelector"));
-    QCOMPARE(selector->modality(), Qt::NonModal);
-    QVERIFY(pressOutside(selector));
+    QPointer<QQuickItem> selector(panel("WindowSelector"));
+    QVERIFY(!selector->property("modal").toBool());
+    pressOutside();
     QTRY_VERIFY(!selector);
     reply = run(host, "return muxora.ui.command_palette(nil,{modal='yes'})");
     QVERIFY(!reply.ok);

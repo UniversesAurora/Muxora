@@ -45,6 +45,7 @@ set(controls
     src/controls/Disclosure.qml
     src/controls/DisclosureMark.qml
     src/controls/DropLevel.qml
+    src/controls/DropContent.qml
     src/controls/DropMenu.qml
     src/controls/DropMenuItem.qml
     src/controls/DropRows.qml

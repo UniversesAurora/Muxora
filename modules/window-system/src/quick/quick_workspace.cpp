@@ -212,6 +212,7 @@ public:
         return record && record->kind != toolbarKind_;
     }
     ToolbarEditor* toolbarEditor() const { return toolbars_; }
+    [[nodiscard]] quick::PanelOrigin panelOrigin() const { return toolbars_->panelOrigin(); }
     void setToolbarCommit(std::function<void(const QJsonObject&, const QJsonObject&)> commit)
     {
         toolbars_->committed = std::move(commit);
@@ -342,7 +343,11 @@ public:
     bool delivering() const { return delivering_ > 0 || dock->answering(); }
     // A menu that came out of the glass of this window holds on to its items
     // and may not be taken apart in the middle of them.
-    ~WorkspaceQuickWindow() override { qDeleteAll(findChildren<quick::PopupMenu*>()); }
+    ~WorkspaceQuickWindow() override
+    {
+        qDeleteAll(findChildren<quick::PopupMenu*>());
+        qDeleteAll(findChildren<quick::CommandPanel*>());
+    }
 
     void release()
     {
@@ -613,6 +618,13 @@ struct QuickWorkspace::Private final : WindowPresenter {
     quick::ContentHost host;
     quick::ContentBars bars;
     QHash<WindowId, QPointer<WorkspaceQuickWindow>> windows;
+    QPointer<quick::CommandPanel> showPanel(WindowId id, const FloatingPanelOptions& options, quick::CommandPanel::Setup setup)
+    {
+        const auto window = windows.value(id);
+        QPointer panel = new quick::CommandPanel(window, options, std::move(setup), window ? window->panelOrigin() : quick::PanelOrigin{});
+        panel->open();
+        return panel;
+    }
     // Includes windows awaiting deleteLater after removal from the model.
     QSet<WorkspaceQuickWindow*> ownedWindows;
     quick::TabDrag drag;
@@ -826,7 +838,7 @@ QuickWorkspace::QuickWorkspace(WindowManager& manager, QObject* parent)
             if (!executed && owner && owner->model().window(context.window))
                 owner->setStatus(context.window, QCoreApplication::translate("WindowSystem", "Command was not executed: %1").arg(id));
         };
-        new quick::CommandPanel(d->windows.value(context.window), options, std::move(setup));
+        d->showPanel(context.window, options, std::move(setup));
     });
     connect(&manager, &WindowManager::windowSelectorRequested, this, [this](WindowId source, const FloatingPanelOptions& options) {
         const QPointer<WindowManager> owner(&d->manager);
@@ -839,7 +851,8 @@ QuickWorkspace::QuickWorkspace(WindowManager& manager, QObject* parent)
         setup.rows = [owner](const QString& query) { return owner ? windowSelectorRows(owner, query) : QVector<PanelRow>{}; };
         setup.acceptable = [owner](const QString& id) { return owner && owner->model().window(WindowId(id)); };
         setup.accepted = [owner](const QString& id) { if (owner) owner->activateWindow(WindowId(id)); };
-        auto* panel = new quick::CommandPanel(d->windows.value(source), options, std::move(setup));
+        const auto panel = d->showPanel(source, options, std::move(setup));
+        if (!panel) return;
         // Windows opened or closed meanwhile appear in the list.
         connect(&d->manager, &WindowManager::layoutChanged, panel, &quick::CommandPanel::refresh);
     });
@@ -973,8 +986,7 @@ bool QuickWorkspace::setPaneBar(PaneId pane, QQuickItem* bar, bool top)
 
 bool QuickWorkspace::pick(WindowId window, PickRequest request)
 {
-    QQuickWindow* owner = this->window(window);
-    if (!owner) return false;
+    if (!this->window(window)) return false;
     quick::CommandPanel::Setup setup;
     setup.name = std::move(request.name);
     setup.title = setup.heading = std::move(request.title);
@@ -993,7 +1005,7 @@ bool QuickWorkspace::pick(WindowId window, PickRequest request)
         return rows;
     };
     setup.accepted = std::move(request.picked);
-    new quick::CommandPanel(owner, {}, std::move(setup));
+    d->showPanel(window, {}, std::move(setup));
     return true;
 }
 QQuickWindow* QuickWorkspace::window(WindowId window) const { return d->windows.value(window); }

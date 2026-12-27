@@ -1160,17 +1160,12 @@ private slots:
         QTRY_VERIFY(workspace.window(main) && workspace.window(floating));
         auto* view = workspace.window(main);
         view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
-        const auto panel = [](const QString& name) -> QQuickWindow* {
-            for (auto* window : QGuiApplication::topLevelWindows())
-                if (window->objectName() == name && window->isVisible()) return qobject_cast<QQuickWindow*>(window);
-            return nullptr;
-        };
         manager.showWindowSelector(main);
-        QTRY_VERIFY(panel("WindowSelector"));
-        QPointer<QQuickWindow> selector(panel("WindowSelector"));
-        QVERIFY(QTest::qWaitForWindowActive(selector));
-        QTest::keyClick(selector.data(), Qt::Key_Down);
-        QTest::keyClick(selector.data(), Qt::Key_Return);
+        QTRY_VERIFY(commandPanel("WindowSelector"));
+        QPointer<QQuickItem> selector(commandPanel("WindowSelector"));
+        QTRY_VERIFY(namedItem(selector, "PanelSearch")->hasActiveFocus());
+        QTest::keyClick(view, Qt::Key_Down);
+        QTest::keyClick(view, Qt::Key_Return);
         QTRY_VERIFY(!selector);
         QTRY_COMPARE(manager.context().window, floating);
     }

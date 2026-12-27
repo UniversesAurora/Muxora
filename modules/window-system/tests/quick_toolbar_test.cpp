@@ -468,6 +468,24 @@ private slots:
         else QTRY_COMPARE(f.state().width, -1);
     }
 
+    // The title opens the command panel; a window that shows one bar of tabs
+    // only has that in its place.
+    void theTitleOpensTheCommandPanel()
+    {
+        Fixture f;
+        f.show();
+        const auto* title = stripItem(f.view, "title");
+        const auto* tabs = stripItem(f.view, "tabs");
+        QVERIFY(tabs->shown() != title->shown());
+        const auto split = f.manager.addTab(f.id, {QStringLiteral("Beside")}, f.manager.model().groupForTab(f.tab));
+        QVERIFY(f.manager.moveTab(split, f.manager.model().groupForTab(f.tab), Placement::Right));
+        QTRY_VERIFY(title->shown() && !tabs->shown());
+        QVERIFY(comesToRest(stripItem(f.view, "title")));
+        click(f.view, title);
+        QTRY_VERIFY(commandPanel("CommandPalette"));
+        QTest::keyClick(f.view, Qt::Key_Escape);
+        QTRY_VERIFY(!commandPanel("CommandPalette"));
+    }
 };
 
 WINDOW_SYSTEM_TEST_MAIN(QuickToolbarTest, "quick-toolbar", Gui)

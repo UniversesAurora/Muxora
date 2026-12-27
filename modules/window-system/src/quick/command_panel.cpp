@@ -2,6 +2,7 @@
 #include "command_panel.hpp"
 #include "floating_window.hpp"
 #include "platform/click_through.hpp"
+#include "qml_scene_component.hpp"
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QMouseEvent>
@@ -10,9 +11,30 @@
 
 namespace window_system::quick {
 
-CommandPanel::CommandPanel(QWindow* owner, const FloatingPanelOptions& options, Setup setup)
+CommandPanel::CommandPanel(QWindow* owner, const FloatingPanelOptions& options, Setup setup, const PanelOrigin& origin)
     : setup_(std::move(setup)), options_(options)
 {
+    if (origin.button) comeOutOf(origin);
+    else showWindow(owner);
+}
+
+void CommandPanel::open()
+{
+    const QPointer<CommandPanel> self(this);
+    refresh();
+    if (!self || !window_) return;
+    window_->installEventFilter(this);
+    if (ownsWindow_) {
+        window_->show();
+        window_->requestActivate();
+    }
+    takeFocus();
+    if (options_.dismissOnOutsidePress) qApp->installEventFilter(this);
+}
+
+void CommandPanel::showWindow(QWindow* owner)
+{
+    ownsWindow_ = true;
     const auto [window, content] = createFloatingWindow(this, owner, SceneComponent::CommandPanel, {{"panel", QVariant::fromValue(this)}});
     window_ = window;
     content_ = content;
@@ -29,21 +51,66 @@ CommandPanel::CommandPanel(QWindow* owner, const FloatingPanelOptions& options, 
     letClicksThrough(window, [this](QPointF point) { return covers(point); });
     connect(window, &QWindow::visibleChanged, this, [this](bool visible) { if (!visible) close(); });
     if (owner) connect(owner, &QObject::destroyed, this, &CommandPanel::close);
-    refresh();
-    window->installEventFilter(this);
-    window->show();
-    window->requestActivate();
-    // Typing starts in the search field.
-    content->findChild<QQuickItem*>(QStringLiteral("PanelSearch"))->forceActiveFocus(Qt::PopupFocusReason);
-    if (options_.dismissOnOutsidePress) qApp->installEventFilter(this);
+}
+
+void CommandPanel::comeOutOf(const PanelOrigin& origin)
+{
+    window_ = origin.button->window();
+    focusBefore_ = window_->activeFocusItem();
+    // One that is there already only changes what it is about.
+    qreal progress = 0;
+    if (auto* previous = window_->findChild<CommandPanel*>({}, Qt::FindDirectChildrenOnly)) {
+        if (previous->focusBefore_ && previous->holdsFocus()) focusBefore_ = previous->focusBefore_;
+        if (previous->content_->property("button").value<QQuickItem*>() == origin.button)
+            progress = previous->content_->property("progress").toReal();
+        delete previous;
+    }
+    setParent(window_); // which deletes it while it still is whole
+    content_ = createSceneItem(SceneComponent::CommandDrop, *window_->contentItem(),
+        {{"panel", QVariant::fromValue(this)}, {"button", QVariant::fromValue(origin.button)}, {"before", origin.before},
+         {"after", origin.after}, {"modal", options_.modal}, {"begin", progress}});
+    content_->setObjectName(setup_.name);
+    connect(origin.button, &QObject::destroyed, this, [this] { delete this; });
+    // What gets the keys by itself meanwhile, such as a page that has just been
+    // shown, has them when the panel is gone. A press elsewhere closes it.
+    if (options_.dismissOnOutsidePress) connect(window_, &QQuickWindow::activeFocusItemChanged, this, [this] {
+        if (closing_ || !window_->activeFocusItem() || holdsFocus()) return;
+        focusBefore_ = window_->activeFocusItem();
+        takeFocus();
+    }, Qt::QueuedConnection);
 }
 
 CommandPanel::~CommandPanel()
 {
     if (qApp) qApp->removeEventFilter(this);
     // The view goes while the panel it reads is still whole.
-    delete window_.data();
+    if (ownsWindow_) delete window_.data();
+    else delete content_.data();
 }
+
+bool CommandPanel::holdsFocus() const
+{
+    const auto* focused = window_->activeFocusItem();
+    return focused && content_->isAncestorOf(focused);
+}
+
+// Typing goes into the search field.
+void CommandPanel::takeFocus() { content_->findChild<QQuickItem*>(QStringLiteral("PanelSearch"))->forceActiveFocus(Qt::PopupFocusReason); }
+
+void CommandPanel::giveFocusBack()
+{
+    if (!ownsWindow_ && focusBefore_ && holdsFocus()) focusBefore_->forceActiveFocus(Qt::PopupFocusReason);
+}
+
+void CommandPanel::leave()
+{
+    if (ownsWindow_) {
+        if (window_) window_->hide();
+        deleteLater();
+    } else QMetaObject::invokeMethod(content_, "leave");
+}
+
+void CommandPanel::gone() { deleteLater(); }
 
 bool CommandPanel::covers(QPointF point) const
 {
@@ -55,7 +122,10 @@ bool CommandPanel::covers(QPointF point) const
 void CommandPanel::refresh()
 {
     const QString previous = current_ >= 0 && current_ < rows_.size() ? rows_.at(current_).id : setup_.initial;
-    rows_ = setup_.rows ? setup_.rows(query_) : QVector<PanelRow>{};
+    const QPointer<CommandPanel> self(this);
+    auto rows = setup_.rows ? std::function(setup_.rows)(QString(query_)) : QVector<PanelRow>{};
+    if (!self) return;
+    rows_ = std::move(rows);
     rowValues_.clear();
     for (const auto& row : std::as_const(rows_)) {
         rowValues_.append(QVariantMap{{"id", row.id}, {"title", row.title}, {"detail", row.detail}, {"keys", row.keys},
@@ -121,13 +191,12 @@ void CommandPanel::activate(int index)
     closing_ = true;
     if (qApp) qApp->removeEventFilter(this);
     // The choice runs after this input returns, and may close the owner;
-    // the panel goes after it. Hiding the active panel first would hand
-    // the activation back to its owner, ahead of a window the choice shows.
+    // the panel goes after it. Hiding an active window first would hand the
+    // activation back to its owner, ahead of a window the choice shows.
+    giveFocusBack();
     QMetaObject::invokeMethod(qApp, [accepted, id, self = QPointer<CommandPanel>(this)] {
         if (accepted) accepted(id);
-        if (!self) return;
-        if (self->window_) self->window_->hide();
-        self->deleteLater();
+        if (self) self->leave();
     }, Qt::QueuedConnection);
 }
 
@@ -135,8 +204,8 @@ void CommandPanel::close()
 {
     if (std::exchange(closing_, true)) return;
     if (qApp) qApp->removeEventFilter(this);
-    if (window_) window_->hide();
-    deleteLater();
+    giveFocusBack();
+    leave();
 }
 
 bool CommandPanel::eventFilter(QObject* watched, QEvent* event)
@@ -144,7 +213,7 @@ bool CommandPanel::eventFilter(QObject* watched, QEvent* event)
     if (closing_ || !window_ || !window_->isVisible()) return false;
     // Esc closes and the list keys move the selection from any control of
     // the panel.
-    if (watched == window_ && event->type() == QEvent::KeyPress) {
+    if (watched == window_ && event->type() == QEvent::KeyPress && (ownsWindow_ || holdsFocus())) {
         const auto* key = static_cast<QKeyEvent*>(event);
         if (key->key() == Qt::Key_Escape) { close(); return true; }
         if ((key->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier) {
@@ -153,17 +222,22 @@ bool CommandPanel::eventFilter(QObject* watched, QEvent* event)
             if (step) { move(step); return true; }
         }
     }
-    if (!options_.dismissOnOutsidePress || watched == window_) return false;
+    if (!options_.dismissOnOutsidePress) return false;
     if (event->type() == QEvent::ApplicationDeactivate) close();
-    else if (auto* target = qobject_cast<QWindow*>(watched); target && event->type() == QEvent::MouseButtonPress) {
-        // A popup the panel opened, as a field's menu, is part of it.
-        for (auto* owner = target; owner; owner = owner->transientParent())
-            if (owner == window_) return false;
-        // The press still reaches its own target; only the panel goes.
-        const auto* mouse = static_cast<QMouseEvent*>(event);
-        if (!covers(window_->mapFromGlobal(mouse->globalPosition()))) close();
-    }
+    else if (auto* target = qobject_cast<QWindow*>(watched); target && event->type() == QEvent::MouseButtonPress)
+        dismissOnPress(target, static_cast<QMouseEvent*>(event)->globalPosition());
     return false;
+}
+
+// The press still reaches its own target; only the panel goes.
+void CommandPanel::dismissOnPress(QWindow* target, QPointF global)
+{
+    if (target == window_ && ownsWindow_) return;
+    // A popup the panel opened, as a field's menu, is part of it.
+    if (target != window_ && (ownsWindow_ || target->type() == Qt::Popup)) {
+        for (auto* owner = target; owner; owner = owner->transientParent()) if (owner == window_) return;
+    }
+    if (!covers(window_->mapFromGlobal(global))) close();
 }
 
 } // namespace window_system::quick

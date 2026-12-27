@@ -65,6 +65,6 @@ void StripItem::pull(double width) { host_->pull(id_, width); }
 void StripItem::letGo() { host_->commit(); }
 void StripItem::resetWidth() { host_->resetToolbarWidth(id_); }
 void StripItem::showMenu(QQuickItem* button, QQuickItem* face) { host_->showMenu(*this, button, face); }
-void StripItem::run(const QString& command) { host_->run(command); }
+void StripItem::run(const QString& command) { host_->run(id_, command); }
 
 } // namespace window_system::quick

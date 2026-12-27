@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
-import QtQuick.Templates as T
 import GlassUi
 
 // The command palette and all other lists to choose from, after Spotlight:
@@ -54,18 +53,9 @@ Item {
         height: root.barHeight
         cornerRadius: height / 2
 
-        TextField {
-            id: search
-            objectName: "PanelSearch"
+        PanelField {
             anchors.fill: parent
-            focus: true
-            leftPadding: 24 * root.unit
-            rightPadding: 24 * root.unit
-            font: ControlFont.sized(GlassTheme.baseFont, 20 * root.unit)
-            placeholderText: root.panel.placeholder
-            background: null
-            onTextChanged: root.panel.search(text)
-            onAccepted: root.panel.accept()
+            panel: root.panel
         }
     }
 
@@ -83,162 +73,13 @@ Item {
             response: 0.2
             damping: 0.95
             enabled: behind.ready && !GlassTheme.reduceMotion
-            target: Math.min(root.height - results.y - root.room,
-                (heading.visible ? heading.height : 0) + (root.panel.rows.length ? root.panel.rows.length * list.rowHeight + 2 * list.margin : 44 * root.unit))
+            target: Math.min(root.height - results.y - root.room, matches.natural)
         }
-
-        Label {
-            id: heading
-            objectName: "PanelHeading"
-            x: 20 * root.unit
-            width: parent.width - 2 * x
-            height: 38 * root.unit
-            topPadding: 6 * root.unit
-            visible: root.panel.heading.length > 0
-            text: root.panel.heading
-            font.pixelSize: 11 * root.unit
-            font.weight: Font.DemiBold
-            color: GlassTheme.secondaryLabel
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
-            Rectangle {
-                y: parent.height - height
-                width: parent.width
-                height: 1 / Screen.devicePixelRatio
-                color: GlassTheme.separator
-            }
-        }
-        Text {
-            objectName: "PanelEmpty"
+        PanelRows {
+            id: matches
             anchors.fill: parent
-            anchors.topMargin: heading.visible ? heading.height : 0
-            visible: !root.panel.rows.length
-            text: root.panel.emptyText
-            font: GlassTheme.fontOf(GlassTheme.Regular)
-            color: GlassTheme.secondaryLabel
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
-        // It ends before the edge, where the corners would cut a selected row.
-        ListView {
-            id: list
-            objectName: "PanelList"
-            readonly property real margin: 7 * root.unit
-            // All alike, so that they line up.
-            readonly property bool twoLines: root.panel.rows.some(row => row.detail.length > 0)
-            readonly property bool symbols: root.panel.rows.some(row => row.symbol.length > 0)
-            readonly property real rowHeight: (twoLines ? 44 : 32) * root.unit
-            anchors.fill: parent
-            anchors.topMargin: (heading.visible ? heading.height : 0) + margin
-            anchors.bottomMargin: margin
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            acceptedButtons: Qt.NoButton // Of the mouse; a finger scrolls.
-            model: root.panel.rows
-            currentIndex: root.panel.current
-            highlightFollowsCurrentItem: false
-            T.ScrollBar.vertical: ScrollBar {
-                topPadding: 13 * root.unit
-                bottomPadding: 13 * root.unit
-            }
-            Connections {
-                target: root.panel
-                function onCurrentChanged() { Qt.callLater(list.showCurrent) }
-            }
-            function showCurrent() { positionViewAtIndex(Math.max(0, root.panel.current), ListView.Contain) }
-            delegate: Item {
-                id: row
-                required property int index
-                required property var modelData
-                objectName: "PanelRow/" + modelData.id
-                readonly property bool current: index === root.panel.current
-                readonly property color ink: modelData.enabled ? GlassTheme.label : GlassTheme.disabledLabel
-                width: ListView.view.width
-                height: list.rowHeight
-                Accessible.role: Accessible.ListItem
-                Accessible.name: modelData.title
-                Accessible.selected: current
-
-                RoundRect {
-                    anchors.fill: parent
-                    anchors.leftMargin: list.margin
-                    anchors.rightMargin: list.margin
-                    radius: Math.min(height / 2, results.cornerRadius - list.margin)
-                    visible: row.current
-                    color: GlassTheme.ink(0.1)
-                }
-                Symbol {
-                    id: symbol
-                    x: 20 * root.unit
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: list.symbols
-                    name: row.modelData.symbol
-                    size: 20 * root.unit
-                    color: row.ink
-                }
-                Column {
-                    anchors.verticalCenter: parent.verticalCenter
-                    x: list.symbols ? symbol.x + symbol.width + 12 * root.unit : symbol.x
-                    width: keys.x - x - 12 * root.unit
-                    spacing: 1 * root.unit
-                    Text {
-                        width: parent.width
-                        text: row.modelData.title
-                        textFormat: Text.PlainText
-                        font: GlassTheme.fontOf(GlassTheme.Regular)
-                        color: row.ink
-                        elide: Text.ElideRight
-                    }
-                    Text {
-                        width: parent.width
-                        visible: text.length > 0
-                        text: row.modelData.detail
-                        textFormat: Text.PlainText
-                        font: GlassTheme.fontOf(GlassTheme.Small)
-                        color: row.modelData.enabled ? GlassTheme.secondaryLabel : GlassTheme.disabledLabel
-                        elide: Text.ElideRight
-                    }
-                }
-                Row {
-                    id: keys
-                    anchors.verticalCenter: parent.verticalCenter
-                    x: parent.width - width - 20 * root.unit
-                    spacing: 6 * root.unit
-                    Repeater {
-                        model: row.modelData.keys
-                        RoundRect {
-                            required property string modelData
-                            implicitWidth: label.implicitWidth + 12 * root.unit
-                            implicitHeight: 18 * root.unit
-                            radius: 5 * root.unit
-                            color: GlassTheme.ink(0.08)
-                            Text {
-                                id: label
-                                anchors.centerIn: parent
-                                text: parent.modelData
-                                font: GlassTheme.fontOf(GlassTheme.Small)
-                                color: row.modelData.enabled ? GlassTheme.secondaryLabel : GlassTheme.disabledLabel
-                            }
-                        }
-                    }
-                }
-                MouseArea {
-                    id: area
-                    anchors.fill: parent
-                    onPressed: root.panel.select(row.index)
-                    onClicked: root.panel.activate(row.index)
-                }
-                HoverHandler { id: pointer }
-                Loader {
-                    active: pointer.hovered && row.modelData.toolTip.length > 0
-                    sourceComponent: ToolTip {
-                        parent: area
-                        popupType: T.Popup.Window
-                        visible: true
-                        text: row.modelData.toolTip
-                    }
-                }
-            }
+            panel: root.panel
+            cornerRadius: results.cornerRadius
         }
     }
 }

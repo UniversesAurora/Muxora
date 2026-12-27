@@ -41,7 +41,8 @@ inline QQuickItem* toolButton(QQuickWindow* view, const QString& strip, const QS
     return item ? namedItem(item, command) : nullptr;
 }
 
-inline QPoint middleOf(const QQuickItem* item) { return item->mapToScene(item->boundingRect().center()).toPoint(); }
+// By its size: the bounding rectangle of a text field is that of its text.
+inline QPoint middleOf(const QQuickItem* item) { return item->mapToScene(QRectF({}, item->size()).center()).toPoint(); }
 
 inline void click(QQuickWindow* view, const QQuickItem* item)
 {
@@ -74,7 +75,7 @@ inline bool comesToRest(const QPointer<QQuickItem>& item)
     QRectF last;
     return QTest::qWaitFor([&] {
         quick_settle::settle();
-        const auto now = item ? item->mapRectToScene(item->boundingRect()) : QRectF();
+        const auto now = item ? item->mapRectToScene(QRectF({}, item->size())) : QRectF();
         return !now.isEmpty() && std::exchange(last, now) == now;
     });
 }
