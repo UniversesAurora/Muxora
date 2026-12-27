@@ -22,8 +22,8 @@
 #include <QScopeGuard>
 #include <QScreen>
 #include <QSet>
-#include <QSignalSpy>
 #include <QTest>
+#include "quick_settle.hpp"
 #include "support/test_main.hpp"
 #include <cmath>
 #include <iterator>
@@ -525,33 +525,33 @@ void NativeFrameTest::keepsDrawingAfterResizes()
     QTRY_VERIFY(workspace.window(id));
     auto* window = workspace.window(id);
     QVERIFY(QTest::qWaitForWindowExposed(window));
-    QSignalSpy frames(window, &QQuickWindow::frameSwapped);
+    quick_settle::Frames frames(window);
     for (const QSize size : {QSize(700, 400), QSize(760, 460), QSize(720, 480), QSize(720, 480), QSize(800, 500)}) {
         QTest::qWait(150); // Until what came before is over.
         const bool changes = window->size() != size;
-        frames.clear();
+        frames.count = 0;
         window->resize(size);
         // By itself, and before anything else asks for a frame.
-        if (changes) QTRY_VERIFY(!frames.isEmpty());
+        if (changes) QTRY_VERIFY(frames.count > 0);
         QCOMPARE(window->contentItem()->size().toSize(), size);
         const QImage shown = window->grabWindow();
         QCOMPARE(shown.size(), size * window->effectiveDevicePixelRatio());
         QTest::qWait(150);
-        frames.clear();
+        frames.count = 0;
         window->requestUpdate();
-        QTRY_VERIFY(!frames.isEmpty());
+        QTRY_VERIFY(frames.count > 0);
     }
     // Asked by the system long after a resize, it draws too.
     QTest::qWait(150);
-    frames.clear();
+    frames.count = 0;
     QVERIFY(RedrawWindow(HWND(window->winId()), nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW));
-    QTRY_VERIFY(!frames.isEmpty());
+    QTRY_VERIFY(frames.count > 0);
     // Hidden and shown at another size, it draws at once.
     window->hide();
     window->resize(640, 420);
-    frames.clear();
+    frames.count = 0;
     window->show();
-    QTRY_VERIFY(!frames.isEmpty());
+    QTRY_VERIFY(frames.count > 0);
 }
 
 // The window's own minimum and maximum size hold for the user's sizing, for
@@ -681,9 +681,9 @@ void NativeFrameTest::nativePaintMessagesCannotReplaceTheCustomClient()
     for (const int y : {6, 16, 26}) for (const int x : {width - 110, width - 70, width - 25}) samples.append(QPoint(x, y));
     for (const auto point : {QPoint(8, height / 2), QPoint(width / 2, height / 2), QPoint(width - 8, height - 8)}) samples.append(point);
     // A frame drawn as the active window, in which caption and content differ.
-    QSignalSpy frames(f.view, &QQuickWindow::frameSwapped);
+    quick_settle::Frames frames(f.view);
     f.view->requestUpdate();
-    QTRY_VERIFY(!frames.isEmpty());
+    QTRY_VERIFY(frames.count > 0);
     QCOMPARE(DwmFlush(), S_OK);
     QVector<COLORREF> before;
     QTRY_VERIFY(readWindowPixels(f.view, samples, before) && before.first() != before.at(before.size() - 2));

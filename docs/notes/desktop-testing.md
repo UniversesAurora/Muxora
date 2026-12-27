@@ -14,6 +14,7 @@
 
 - **发给窗口的鼠标消息不改变 `QCursor::pos()`**：用例依赖它时才移动真实鼠标，放进 `input` 层。
 - **动画结束后才成立的状态用 `QTRY_*`**：Release 比 Debug 快，只在 Debug 下跑过的用例收尾前要在 Release 下跑一次。
+- **等一帧画完用 `quick_settle::Frames`，不用 `QSignalSpy`**：`frameSwapped` 从渲染线程发出，监听它的 `QSignalSpy` 正在销毁时还会被叫到，测试偶尔就崩溃。
 - **最大化后等几何稳定**：等窗口几何等于屏幕可用区，再断言。
 - **测“指针不动时”的反应，先关掉会定时重算的功能**（例如 `revealDuringDrag`），否则撤掉修复用例仍然通过。
 - **双击事件不能代替点击**：`mouseDClick` 不会给输入框焦点。先点击，再全选输入。
