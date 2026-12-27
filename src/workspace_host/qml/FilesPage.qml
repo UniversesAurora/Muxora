@@ -65,5 +65,6 @@ Page {
             chooser.item.open()
         }
         function onAddressWanted() { (root.files.active === 0 ? left : right.item).askForAddress() }
+        function onRenameWanted() { (root.files.active === 0 ? left : right.item).beginRename() }
     }
 }

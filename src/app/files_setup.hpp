@@ -42,6 +42,10 @@ private:
     void openTerminal(const std::shared_ptr<FilePlace>& place, const FilePath& folder);
     void refresh(const QString& place, const std::optional<FilePath>& folder, const FileBrowser* except = nullptr);
     void restoreTransfers();
+    void loadViewState();
+    void saveViewState() const;
+    void rememberView(const QString& mode);
+    void setColumns(const QVariantList& columns);
     void showProgress();
     void askAboutExisting();
 
@@ -55,6 +59,9 @@ private:
     SshSetup& ssh_;
     QQmlEngine& engine_;
     const QString transfersFile_;
+    const QString runtimeFile_;
+    QString lastView_ = QStringLiteral("details");
+    QVariantList columns_;
     const std::shared_ptr<FilePlace> local_;
     TransferQueue transfers_;
     RemoteEdits edits_;

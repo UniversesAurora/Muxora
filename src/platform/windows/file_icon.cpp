@@ -7,6 +7,7 @@
 #include <commoncontrols.h>
 #include <objbase.h>
 #include <shellapi.h>
+#include <shobjidl.h>
 #include <wrl/client.h>
 
 #include <QDir>
@@ -140,6 +141,57 @@ QImage fetchByExtension(const QString& extension, int pixels)
     return imageForIndex(info.iIcon, pixels);
 }
 
+QImage fetchForLocalFile(const QString& localPath, int pixels)
+{
+    const QString native = QDir::toNativeSeparators(localPath);
+    if (!native.isEmpty()) {
+        SHFILEINFOW info{};
+        if (SHGetFileInfoW(reinterpret_cast<const wchar_t*>(native.utf16()), 0, &info, sizeof(info), SHGFI_SYSICONINDEX)) {
+            if (QImage image = imageForIndex(info.iIcon, pixels); !image.isNull())
+                return image;
+        }
+    }
+    return fetchByExtension(fileIconExtension(localPath), pixels);
+}
+
+QImage imageFromBitmap(HBITMAP bitmap)
+{
+    BITMAP info{};
+    if (!GetObjectW(bitmap, sizeof(info), &info) || info.bmWidth <= 0 || info.bmHeight <= 0)
+        return {};
+    BITMAPINFOHEADER header{};
+    header.biSize = sizeof(header);
+    header.biWidth = info.bmWidth;
+    header.biHeight = -info.bmHeight; // top-down
+    header.biPlanes = 1;
+    header.biBitCount = 32;
+    header.biCompression = BI_RGB;
+    QImage image(info.bmWidth, info.bmHeight, QImage::Format_ARGB32_Premultiplied);
+    HDC dc = GetDC(nullptr);
+    if (!dc)
+        return {};
+    const int lines = GetDIBits(dc, bitmap, 0, UINT(info.bmHeight), image.bits(),
+                                reinterpret_cast<BITMAPINFO*>(&header), DIB_RGB_COLORS);
+    ReleaseDC(nullptr, dc);
+    if (lines == 0)
+        return {};
+    // Shell thumbnail handlers return either premultiplied alpha (e.g. PNGs) or
+    // all-zero alpha bytes (e.g. JPEGs); treat all-zero alpha as opaque.
+    bool hasAlpha = false;
+    for (int y = 0; y < image.height() && !hasAlpha; ++y) {
+        const auto* row = reinterpret_cast<const QRgb*>(image.constScanLine(y));
+        for (int x = 0; x < image.width(); ++x) {
+            if (qAlpha(row[x]) != 0) {
+                hasAlpha = true;
+                break;
+            }
+        }
+    }
+    if (!hasAlpha)
+        image.reinterpretAsFormat(QImage::Format_RGB32);
+    return image;
+}
+
 } // namespace
 
 QImage fileIconForExtension(const QString& extension, int pixels)
@@ -154,15 +206,32 @@ QImage fileIconForLocalFile(const QString& localPath, int pixels)
 {
     Q_ASSERT(pixels > 0);
     const ComScope com;
+    return fetchForLocalFile(localPath, pixels);
+}
+
+QImage fileThumbnailForLocalFile(const QString& localPath, int pixels)
+{
+    Q_ASSERT(pixels > 0);
+    const ComScope com;
     const QString native = QDir::toNativeSeparators(localPath);
     if (!native.isEmpty()) {
-        SHFILEINFOW info{};
-        if (SHGetFileInfoW(reinterpret_cast<const wchar_t*>(native.utf16()), 0, &info, sizeof(info), SHGFI_SYSICONINDEX)) {
-            if (QImage image = imageForIndex(info.iIcon, pixels); !image.isNull())
-                return image;
+        ComPtr<IShellItemImageFactory> factory;
+        if (SUCCEEDED(SHCreateItemFromParsingName(reinterpret_cast<const wchar_t*>(native.utf16()), nullptr,
+                                                  IID_PPV_ARGS(factory.ReleaseAndGetAddressOf())))
+            && factory) {
+            HBITMAP bitmap = nullptr;
+            if (SUCCEEDED(factory->GetImage(SIZE{pixels, pixels}, SIIGBF_THUMBNAILONLY | SIIGBF_BIGGERSIZEOK, &bitmap)) && bitmap) {
+                QImage image = imageFromBitmap(bitmap);
+                DeleteObject(bitmap);
+                if (!image.isNull()) {
+                    if (image.width() > pixels || image.height() > pixels)
+                        image = image.scaled(pixels, pixels, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+                    return image;
+                }
+            }
         }
     }
-    return fetchByExtension(fileIconExtension(localPath), pixels);
+    return fetchForLocalFile(localPath, pixels);
 }
 
 } // namespace muxora

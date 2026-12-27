@@ -15,4 +15,9 @@ namespace muxora {
 // the extension icon when the file cannot be inspected. Safe on a worker thread.
 [[nodiscard]] QImage fileIconForLocalFile(const QString& localPath, int pixels);
 
+// The system's thumbnail for a real local file at the requested physical pixel
+// size, falling back to its system icon when no thumbnail is available. Safe on
+// a worker thread.
+[[nodiscard]] QImage fileThumbnailForLocalFile(const QString& localPath, int pixels);
+
 } // namespace muxora

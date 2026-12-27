@@ -9,6 +9,8 @@ Item {
     property string name
     property bool folder: false
     property string localPath
+    property bool thumbnail: false
+    property double modified: 0
     property real size: 16 * GlassTheme.unit
     property bool accented: false
 
@@ -27,7 +29,9 @@ Item {
     Image {
         anchors.fill: parent
         visible: !root.folder
-        source: root.folder || root.name === "" ? "" : FileIcons.url(root.name, root.localPath)
+        source: root.folder || root.name === "" ? ""
+            : root.thumbnail ? FileIcons.thumbnailUrl(root.name, root.localPath, Math.trunc(root.modified))
+            : FileIcons.url(root.name, root.localPath)
         // Logical pixels: QQuickImageBase multiplies sourceSize by the window's
         // devicePixelRatio for requestedSize and reloads when DPR changes.
         sourceSize: Qt.size(Math.max(1, Math.round(root.size)), Math.max(1, Math.round(root.size)))

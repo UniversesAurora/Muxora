@@ -589,6 +589,29 @@ void FileBrowser::select(int row, int how)
     setSelected(std::move(names));
 }
 
+void FileBrowser::selectBand(const QList<int>& rows, int modifiers, bool start)
+{
+    if (start)
+        bandBase_ = selected_;
+    const bool toggle = (modifiers & Qt::ControlModifier) != 0;
+    const bool add = (modifiers & Qt::ShiftModifier) != 0;
+    selected_ = (toggle || add) ? bandBase_ : QSet<QByteArray>{};
+    QByteArray last;
+    for (const int row : rows) {
+        if (row < 0 || row >= int(shown_.size()))
+            continue;
+        const QByteArray& name = entries_[size_t(shown_[size_t(row)])].info.name;
+        if (toggle && !add && bandBase_.contains(name))
+            selected_.remove(name);
+        else
+            selected_.insert(name);
+        last = name;
+    }
+    if (!last.isEmpty())
+        current_ = anchor_ = last;
+    tellSelection();
+}
+
 void FileBrowser::selectAll()
 {
     selectWhere([](const Entry&) { return true; }, true);

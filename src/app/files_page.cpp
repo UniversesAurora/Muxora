@@ -13,7 +13,10 @@
 #include <QLocale>
 #include <QMimeData>
 #include <QPointer>
+#include <QSet>
 #include <QStandardPaths>
+#include <algorithm>
+#include <array>
 
 using namespace Qt::StringLiterals;
 using namespace window_system;
@@ -23,10 +26,27 @@ namespace {
 
 const std::array placeKeys = {u"place"_s, u"otherPlace"_s};
 const std::array folderKeys = {u"folder"_s, u"otherFolder"_s};
+const std::array viewKeys = {u"view"_s, u"otherView"_s};
 const auto followsKey = u"follows"_s;
 const auto followingKey = u"following"_s;
 const auto directoryKey = u"directory"_s; // Of terminals.
 const auto bookmarks = u"files.bookmarks"_s;
+
+constexpr std::array<QLatin1StringView, 5> viewModes = {
+    "largeIcons"_L1, "smallIcons"_L1, "list"_L1, "details"_L1, "thumbnails"_L1,
+};
+
+struct SortRole {
+    FileBrowser::Column column;
+    QLatin1StringView role;
+};
+constexpr std::array<SortRole, 5> sortRoles = {{
+    {FileBrowser::Name, "name"_L1},
+    {FileBrowser::Size, "size"_L1},
+    {FileBrowser::Modified, "modified"_L1},
+    {FileBrowser::Permissions, "permissions"_L1},
+    {FileBrowser::Owner, "owner"_L1},
+}};
 
 const auto nameField = u"name"_s;
 const auto targetField = u"target"_s;
@@ -50,10 +70,56 @@ FilesPage::FilesPage(const FileServices& services, PaneId pane) : services_(serv
     const QVariantMap state = services_.windows.paneOptions(pane).state;
     follows_ = QUuid::fromString(state.value(followsKey).toString());
     following_ = state.value(followingKey).toBool();
+    const QString fallback = services_.lastView && isValidView(services_.lastView()) ? services_.lastView() : u"details"_s;
+    const QString leftSaved = state.value(viewKeys[0]).toString();
+    views_[0] = isValidView(leftSaved) ? leftSaved : fallback;
+    const QString rightSaved = state.value(viewKeys[1]).toString();
+    views_[1] = isValidView(rightSaved) ? rightSaved : views_[0];
     addSide(0, state.value(placeKeys[0]).toString(), FilePath::decoded(state.value(folderKeys[0]).toString()));
     if (state.contains(placeKeys[1]))
         addSide(1, state.value(placeKeys[1]).toString(), FilePath::decoded(state.value(folderKeys[1]).toString()));
     connect(&services_.windows, &WindowManager::paneStateChanged, this, &FilesPage::follow);
+}
+
+bool FilesPage::isValidView(const QString& mode)
+{
+    return std::ranges::any_of(viewModes, [&](QLatin1StringView known) { return mode == known; });
+}
+
+QVariantList FilesPage::normalizeColumns(const QVariantList& columns)
+{
+    QVariantList result;
+    QSet<QString> seen;
+    QVariantMap nameEntry;
+    for (const QVariant& item : columns) {
+        const QVariantMap map = item.toMap();
+        const QString role = map.value(u"role"_s).toString();
+        if (role.isEmpty() || seen.contains(role))
+            continue;
+        seen.insert(role);
+        QVariantMap clean{{u"role"_s, role}, {u"shown"_s, role == "name"_L1 ? true : map.value(u"shown"_s, true).toBool()}};
+        if (const double width = map.value(u"width"_s).toDouble(); width > 0)
+            clean.insert(u"width"_s, width);
+        if (role == "name"_L1)
+            nameEntry = clean;
+        else
+            result.append(clean);
+    }
+    if (!nameEntry.isEmpty())
+        result.prepend(nameEntry);
+    return result;
+}
+
+int FilesPage::renameSelectionEnd(const QString& name, bool isFolder)
+{
+    if (isFolder)
+        return int(name.size());
+    const qsizetype dot = name.lastIndexOf(u'.');
+    if (dot <= 0 || dot + 1 >= name.size())
+        return int(name.size());
+    if (std::ranges::all_of(QStringView(name).first(dot), [](QChar c) { return c == u'.'; }))
+        return int(name.size());
+    return int(dot);
 }
 
 QVariantMap FilesPage::stateFor(const QString& place, const FilePath& folder, PaneId follows)
@@ -82,11 +148,13 @@ void FilesPage::addSide(int side, const QString& id, const FilePath& folder)
 QVariantMap FilesPage::state() const
 {
     QVariantMap state = stateFor(left()->placeId(), left()->folder(), follows_);
+    state.insert(viewKeys[0], views_[0]);
     if (!follows_.isNull())
         state.insert(followingKey, following_);
     if (right()) {
         state.insert(placeKeys[1], right()->placeId());
         state.insert(folderKeys[1], right()->folder().encoded());
+        state.insert(viewKeys[1], views_[1]);
     }
     return state;
 }
@@ -123,6 +191,116 @@ void FilesPage::setActive(int side)
 {
     if (std::exchange(active_, side) != side)
         emit activeChanged();
+}
+
+void FilesPage::setView(int side, const QString& mode)
+{
+    Q_ASSERT(side == 0 || side == 1);
+    if (!isValidView(mode))
+        return;
+    if (services_.rememberView)
+        services_.rememberView(mode);
+    if (views_[size_t(side)] == mode)
+        return;
+    views_[size_t(side)] = mode;
+    save();
+    emit viewsChanged();
+}
+
+QVariantList FilesPage::columns() const
+{
+    return services_.columns ? services_.columns() : QVariantList();
+}
+
+void FilesPage::setColumns(const QVariantList& columns)
+{
+    if (services_.saveColumns)
+        services_.saveColumns(normalizeColumns(columns));
+}
+
+QString FilesPage::sortRoleFor(int column) const
+{
+    const auto found = std::ranges::find(sortRoles, FileBrowser::Column(column), &SortRole::column);
+    return found != sortRoles.end() ? QString::fromLatin1(found->role) : u"name"_s;
+}
+
+void FilesPage::sortByRole(int side, const QString& role)
+{
+    Q_ASSERT(side == 0 || side == 1);
+    FileBrowser* target = sides_[size_t(side)].get();
+    if (!target)
+        return;
+    const auto found = std::ranges::find_if(sortRoles, [&](const SortRole& entry) { return role == entry.role; });
+    if (found != sortRoles.end())
+        target->sortBy(found->column);
+}
+
+void FilesPage::setSortDescending(int side, bool descending)
+{
+    Q_ASSERT(side == 0 || side == 1);
+    FileBrowser* target = sides_[size_t(side)].get();
+    if (target && target->descending() != descending)
+        target->sortBy(target->sortedBy());
+}
+
+QVariantMap FilesPage::beginRename(int side)
+{
+    const FileBrowser& target = *sides_[size_t(side)];
+    if (target.selectedCount() != 1)
+        return {};
+    renaming_[size_t(side)] = target.selectedPaths().first();
+    const int row = renamedRow(side);
+    if (row < 0)
+        return {};
+    const QString name = QString::fromUtf8(renaming_[size_t(side)].name());
+    return {{u"row"_s, row}, {u"name"_s, name}, {u"chosen"_s, renameSelectionEnd(name, target.isFolderAt(row))}};
+}
+
+int FilesPage::renamedRow(int side) const
+{
+    const FileBrowser& target = *sides_[size_t(side)];
+    for (int row = 0; row < target.rowCount(); ++row) {
+        if (target.data(target.index(row), FileBrowser::FileNameRole).toByteArray() == renaming_[size_t(side)].name())
+            return row;
+    }
+    return -1;
+}
+
+QString FilesPage::renameProblem(int side, const QString& name) const
+{
+    const FileBrowser& target = *sides_[size_t(side)];
+    const QByteArray old = renaming_[size_t(side)].name();
+    if (name.isEmpty())
+        return QCoreApplication::translate("Muxora", "Enter a name.");
+    if (name == QString::fromUtf8(old))
+        return {};
+    const QByteArray wanted = name.toUtf8();
+    const bool server = target.place()->isServer();
+    const LocalFiles local;
+    if (wanted.contains('/') || wanted == "." || wanted == ".." || (!server && local.nameFor(wanted) != wanted))
+        return QCoreApplication::translate("Muxora", "A file cannot have this name.");
+    const auto key = [&](const QByteArray& bytes) { return server ? bytes : local.nameKey(bytes); };
+    for (int row = 0; row < target.rowCount(); ++row) {
+        const QByteArray other = target.data(target.index(row), FileBrowser::FileNameRole).toByteArray();
+        if (other != old && key(other) == key(wanted))
+            return QCoreApplication::translate("Muxora", "A file with this name already exists.");
+    }
+    return {};
+}
+
+void FilesPage::finishRename(int side, const QString& name)
+{
+    const FilePath from = renaming_[size_t(side)];
+    if (name == QString::fromUtf8(from.name()))
+        return;
+    FileBrowser& target = *sides_[size_t(side)];
+    const FilePath to = target.folder().child(name.toUtf8());
+    const LocalFiles local;
+    // Where case makes no difference the new name is there already.
+    const bool onlyCase = !target.place()->isServer() && local.nameKey(from.name()) == local.nameKey(to.name());
+    target.change([from, to, onlyCase](FileSystem& files, const std::stop_token&, FileError* error) {
+        return files.rename(from, to, onlyCase, error);
+    }, to.name());
 }
 
 void FilesPage::setPlace(int side, const QString& id, const FilePath& folder)
@@ -408,9 +586,7 @@ void FilesPage::makeLink()
 
 void FilesPage::rename()
 {
-    const FilePath from = browser().selectedPaths().first();
-    askForName(QCoreApplication::translate("Muxora", "Rename"), QString::fromUtf8(from.name()),
-               [from](FileSystem& files, const FilePath& path, FileError* error) { return path == from || files.rename(from, path, false, error); });
+    emit renameWanted();
 }
 
 void FilesPage::askToRemove(bool trash)
@@ -509,15 +685,19 @@ void FilesPage::toggleOther()
     if (right()) {
         if (active_ == 1) {
             std::swap(sides_[0], sides_[1]); // The one the user works with stays.
+            std::swap(views_[0], views_[1]);
             follows_ = window_system::PaneId(); // That was the other one.
         }
         setActive(0);
         const auto gone = std::exchange(sides_[1], nullptr);
         emit sidesChanged();
+        emit viewsChanged();
     } else {
         // What was looked at before is on the left, as in other programs.
+        views_[1] = views_[0];
         addSide(1, left()->placeId(), left()->folder());
         emit sidesChanged();
+        emit viewsChanged();
     }
     save();
 }
@@ -576,6 +756,20 @@ void FilesPage::goToBookmark()
     services_.workspace.pick(window(), std::move(request));
 }
 
+void FilesPage::viewLargeIcons() { setView(active_, u"largeIcons"_s); }
+void FilesPage::viewSmallIcons() { setView(active_, u"smallIcons"_s); }
+void FilesPage::viewList() { setView(active_, u"list"_s); }
+void FilesPage::viewDetails() { setView(active_, u"details"_s); }
+void FilesPage::viewThumbnails() { setView(active_, u"thumbnails"_s); }
+
+void FilesPage::nextView()
+{
+    const QString& current = views_[size_t(active_)];
+    const auto found = std::ranges::find_if(viewModes, [&](QLatin1StringView mode) { return current == mode; });
+    const size_t next = found == viewModes.end() ? 0 : size_t(found - viewModes.begin() + 1) % viewModes.size();
+    setView(active_, QString::fromLatin1(viewModes[next]));
+}
+
 struct FilesPage::Action {
     const char* id;
     const char* title;
@@ -583,6 +777,7 @@ struct FilesPage::Action {
     Method run;
     QStringList keys = {};
     const char* alternate = nullptr; // See Command::alternate. That one is not in the menu itself.
+    bool inContextMenu = true;
 };
 
 void FilesPage::addCommands(WindowManager& windows, const std::function<FilesPage*(const CommandContext&)>& at)
@@ -598,7 +793,7 @@ void FilesPage::addCommands(WindowManager& windows, const std::function<FilesPag
         {"cut", QT_TRANSLATE_NOOP("Muxora", "Cut files"), Needs::Some, &FilesPage::cutFiles, {u"Ctrl+X"_s}},
         {"paste", QT_TRANSLATE_NOOP("Muxora", "Paste files"), Needs::Nothing, &FilesPage::paste, {u"Ctrl+V"_s, u"Shift+Ins"_s}},
         {"copyPath", QT_TRANSLATE_NOOP("Muxora", "Copy the path"), Needs::Nothing, &FilesPage::copyPath, {u"Ctrl+Shift+C"_s}},
-        {"rename", QT_TRANSLATE_NOOP("Muxora", "Rename the file…"), Needs::One, &FilesPage::rename, {u"F2"_s}},
+        {"rename", QT_TRANSLATE_NOOP("Muxora", "Rename the file"), Needs::One, &FilesPage::rename, {u"F2"_s}},
         {"delete", QT_TRANSLATE_NOOP("Muxora", "Delete files…"), Needs::Some, &FilesPage::remove, {u"Del"_s}, "deleteForGood"},
         {"deleteForGood", QT_TRANSLATE_NOOP("Muxora", "Delete files for good…"), Needs::Some, &FilesPage::removeForGood, {u"Shift+Del"_s}},
         {"properties", QT_TRANSLATE_NOOP("Muxora", "Properties and permissions…"), Needs::Some, &FilesPage::changeProperties, {u"Alt+Return"_s}},
@@ -618,10 +813,17 @@ void FilesPage::addCommands(WindowManager& windows, const std::function<FilesPag
         {"follow", QT_TRANSLATE_NOOP("Muxora", "Follow the terminal or stay in the folder"), Needs::Nothing, &FilesPage::toggleFollowing},
         {"bookmark", QT_TRANSLATE_NOOP("Muxora", "Add or remove the bookmark of this folder"), Needs::Nothing, &FilesPage::addBookmark, {u"Ctrl+D"_s}},
         {"bookmarks", QT_TRANSLATE_NOOP("Muxora", "Go to a bookmark…"), Needs::Nothing, &FilesPage::goToBookmark},
+        {"viewLargeIcons", QT_TRANSLATE_NOOP("Muxora", "Show as large icons"), Needs::Nothing, &FilesPage::viewLargeIcons, {}, nullptr, false},
+        {"viewSmallIcons", QT_TRANSLATE_NOOP("Muxora", "Show as small icons"), Needs::Nothing, &FilesPage::viewSmallIcons, {}, nullptr, false},
+        {"viewList", QT_TRANSLATE_NOOP("Muxora", "Show as list"), Needs::Nothing, &FilesPage::viewList, {}, nullptr, false},
+        {"viewDetails", QT_TRANSLATE_NOOP("Muxora", "Show as details"), Needs::Nothing, &FilesPage::viewDetails, {}, nullptr, false},
+        {"viewThumbnails", QT_TRANSLATE_NOOP("Muxora", "Show as thumbnails"), Needs::Nothing, &FilesPage::viewThumbnails, {}, nullptr, false},
+        {"nextView", QT_TRANSLATE_NOOP("Muxora", "Switch to the next view"), Needs::Nothing, &FilesPage::nextView, {}, nullptr, false},
     };
     int order = 0;
     for (const Action& action : actions) {
-        const bool listed = std::ranges::none_of(actions, [&](const Action& other) { return qstrcmp(other.alternate, action.id) == 0; });
+        const bool listed = action.inContextMenu
+            && std::ranges::none_of(actions, [&](const Action& other) { return qstrcmp(other.alternate, action.id) == 0; });
         const auto canRun = [needs = action.needs, run = action.run](const FilesPage& page) {
             if (run == &FilesPage::copyToOther && !page.right())
                 return false;

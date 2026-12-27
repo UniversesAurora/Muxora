@@ -21,15 +21,21 @@ namespace muxora {
 // extension so all files of that type share one cached image.
 [[nodiscard]] QUrl fileIconUrl(const QString& name, const QString& localPath);
 
+// The "image://file-icons/..." URL for a thumbnail of a local file, keyed by
+// modification time so changed files are fetched again. Server files (empty
+// `localPath`) fall back to the extension icon URL.
+[[nodiscard]] QUrl fileThumbnailUrl(const QString& name, const QString& localPath, qint64 modified);
+
 // Parsed payload of an "image://file-icons/..." request ID.
 struct FileIconRequest {
-    bool isLocalPath = false;
-    QString value; // Native local path when isLocalPath; otherwise sanitized extension (empty: unknown file).
+    enum class Kind { Extension, LocalFile, Thumbnail };
+    Kind kind = Kind::Extension;
+    QString value; // Native local path for LocalFile/Thumbnail; otherwise sanitized extension (empty: unknown file).
 };
 
 [[nodiscard]] FileIconRequest parseFileIconId(const QString& id);
 
-// Exposes fileIconUrl() to QML so FileIcon.qml uses the same rules as C++.
+// Exposes fileIconUrl() and fileThumbnailUrl() to QML so FileIcon.qml uses the same rules as C++.
 class FileIcons : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -38,6 +44,10 @@ public:
     Q_INVOKABLE static QUrl url(const QString& name, const QString& localPath)
     {
         return fileIconUrl(name, localPath);
+    }
+    Q_INVOKABLE static QUrl thumbnailUrl(const QString& name, const QString& localPath, qint64 modified)
+    {
+        return fileThumbnailUrl(name, localPath, modified);
     }
 };
 

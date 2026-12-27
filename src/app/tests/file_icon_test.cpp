@@ -3,8 +3,10 @@
 #include "workspace_host/file_icon_url.hpp"
 
 #include <QCoreApplication>
+#include <QImage>
 #include <QQuickImageProvider>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 #include <memory>
 
@@ -65,7 +67,7 @@ private slots:
         QCOMPARE(url.scheme(), u"image"_s);
         QCOMPARE(url.host(), u"file-icons"_s);
         const FileIconRequest parsed = parseFileIconId(providerIdOf(url));
-        QVERIFY(!parsed.isLocalPath);
+        QCOMPARE(parsed.kind, FileIconRequest::Kind::Extension);
         QCOMPARE(parsed.value, expected);
     }
 
@@ -94,11 +96,11 @@ private slots:
         QVERIFY(localUrl != serverUrl);
 
         const FileIconRequest localRequest = parseFileIconId(providerIdOf(localUrl));
-        QVERIFY(localRequest.isLocalPath);
+        QCOMPARE(localRequest.kind, FileIconRequest::Kind::LocalFile);
         QCOMPARE(localRequest.value, localPath);
 
         const FileIconRequest serverRequest = parseFileIconId(providerIdOf(serverUrl));
-        QVERIFY(!serverRequest.isLocalPath);
+        QCOMPARE(serverRequest.kind, FileIconRequest::Kind::Extension);
         QCOMPARE(serverRequest.value, extension);
     }
 
@@ -108,12 +110,28 @@ private slots:
         QCOMPARE(fileIconUrl(u"NOTES.TXT"_s, u"C:\\dir\\NOTES.TXT"_s), fileIconUrl(u"other.txt"_s, {}));
     }
 
+    void thumbnailUrlUsesModifiedStampForLocalAndFallsBackForServer()
+    {
+        const QUrl first = fileThumbnailUrl(u"photo.png"_s, u"C:\\dir\\photo.png"_s, 100);
+        const QUrl updated = fileThumbnailUrl(u"photo.png"_s, u"C:\\dir\\photo.png"_s, 200);
+        QVERIFY(first != updated);
+        const FileIconRequest parsed = parseFileIconId(providerIdOf(first));
+        QCOMPARE(parsed.kind, FileIconRequest::Kind::Thumbnail);
+        QCOMPARE(parsed.value, u"C:\\dir\\photo.png"_s);
+
+        const QUrl remote = fileThumbnailUrl(u"photo.png"_s, {}, 100);
+        QCOMPARE(remote, fileIconUrl(u"photo.png"_s, {}));
+        const FileIconRequest remoteParsed = parseFileIconId(providerIdOf(remote));
+        QCOMPARE(remoteParsed.kind, FileIconRequest::Kind::Extension);
+        QCOMPARE(remoteParsed.value, u"png"_s);
+    }
+
     void malformedIdsFallBackToUnknownFile()
     {
         for (const QString& bad : {QString(), u"bogus/txt"_s, u"ext/..%2Ffoo"_s, u"ext/a%3Ab"_s,
-                                   u"ext/"_s + QString(300, u'a'), u"file/"_s}) {
+                                   u"ext/"_s + QString(300, u'a'), u"file/"_s, u"thumb/"_s, u"thumb/123/"_s, u"thumb/no-slash"_s}) {
             const FileIconRequest parsed = parseFileIconId(bad);
-            QVERIFY(!parsed.isLocalPath);
+            QCOMPARE(parsed.kind, FileIconRequest::Kind::Extension);
             QVERIFY(parsed.value.isEmpty());
         }
     }
@@ -176,6 +194,35 @@ private slots:
             QVERIFY(factory);
             QCOMPARE(factory->textureSize(), QSize(48, 48));
         }
+    }
+
+    void windowsThumbnailsRenderImagesAndFallBackToIcon()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString pngPath = dir.filePath(u"sample.png"_s);
+        QImage source(128, 128, QImage::Format_ARGB32);
+        source.fill(QColor(0x20, 0x80, 0xe0));
+        QVERIFY(source.save(pngPath, "PNG"));
+
+        const QImage thumb = fileThumbnailForLocalFile(pngPath, 96);
+        QVERIFY(!thumb.isNull());
+        QVERIFY(thumb.width() > 0 && thumb.width() <= 96);
+        QVERIFY(thumb.height() > 0 && thumb.height() <= 96);
+
+        // Missing or non-thumbnail file falls back to the system icon.
+        const QImage fallback = fileThumbnailForLocalFile(dir.filePath(u"missing.zzznosuchext123"_s), 64);
+        QVERIFY(!fallback.isNull());
+        QVERIFY(fallback.width() > 0 && fallback.width() <= 64);
+
+        FileIconProvider provider;
+        const QUrl url = fileThumbnailUrl(u"sample.png"_s, pngPath, 42);
+        std::unique_ptr<QQuickImageResponse> response(provider.requestImageResponse(providerIdOf(url), QSize(96, 96)));
+        QSignalSpy done(response.get(), &QQuickImageResponse::finished);
+        QTRY_COMPARE(done.size(), 1);
+        const std::unique_ptr<QQuickTextureFactory> factory(response->textureFactory());
+        QVERIFY(factory);
+        QVERIFY(factory->textureSize().width() > 0 && factory->textureSize().width() <= 96);
     }
 #endif
 };

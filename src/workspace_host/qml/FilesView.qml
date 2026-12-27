@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Templates as T
 import GlassUi
 
 // One folder, as a window of the Finder shows it: what is in it, and below
@@ -13,8 +14,36 @@ FocusScope {
     readonly property string placeName: places.find(place => place.value === browser.place)?.text ?? ""
     readonly property bool narrow: width < 480 * unit
     property bool searching: false // In a narrow one, in place of the title.
+    readonly property string mode: side === 0 ? page.leftView : page.rightView
+    readonly property bool isDetails: mode === "details"
+    readonly property bool isLargeIcons: mode === "largeIcons"
+    readonly property bool isThumbnails: mode === "thumbnails"
+    readonly property bool isSmallIcons: mode === "smallIcons"
+    readonly property bool isList: mode === "list"
+    readonly property bool isTile: isLargeIcons || isThumbnails
+    readonly property Item activeView: isDetails ? table : grid
+    readonly property string currentSortRole: page.sortRoleFor(browser.sortedBy)
+    readonly property var viewModes: [
+        {id: "largeIcons", title: qsTranslate("Muxora", "Large icons"), symbol: "largeIcons"},
+        {id: "smallIcons", title: qsTranslate("Muxora", "Small icons"), symbol: "smallIcons"},
+        {id: "list", title: qsTranslate("Muxora", "List"), symbol: "list"},
+        {id: "details", title: qsTranslate("Muxora", "Details"), symbol: "details"},
+        {id: "thumbnails", title: qsTranslate("Muxora", "Thumbnails"), symbol: "picture"}
+    ]
+    readonly property string viewSymbol: viewModes.find(item => item.id === mode).symbol
+    property bool syncingColumns: false
+    property int renameRevision: 0
+
     onActiveFocusChanged: if (activeFocus) page.active = side
-    onBrowserChanged: filter.follow()
+    onBrowserChanged: {
+        renameField.cancel()
+        filter.follow()
+    }
+    onModeChanged: {
+        if (listHost.activeFocus) activeView.forceActiveFocus()
+        if (browser.current >= 0) Qt.callLater(() => activeView.showRow(browser.current))
+        renameRevision += 1
+    }
     TapHandler { acceptedButtons: Qt.BackButton; onTapped: back.click() }
     TapHandler { acceptedButtons: Qt.ForwardButton; onTapped: forward.click() }
 
@@ -25,15 +54,60 @@ FocusScope {
         address.forceActiveFocus(Qt.ShortcutFocusReason)
     }
 
-    // Those with something in them, as far as there is room beside the name. A
+    function beginRename() {
+        const target = page.beginRename(side)
+        if (!target.name) return
+        activeView.showRow(target.row)
+        renameRevision += 1
+        renameField.begin(target.name, target.chosen)
+    }
+
+    // Those the user wants shown, as far as there is room beside the name. A
     // name that the user made narrower leaves just what the others got.
     function hasRoomFor(column: TableColumn): bool {
+        if (!column.available || !column.wanted) return false
         let room = table.room - Math.min(180, name.width)
-        for (const other of [modified, size, permissions, owner]) {
+        for (const other of table.orderedColumns) {
+            if (other === name || !other.available || !other.wanted) continue
             room -= other.width
             if (other === column) return room > -0.5
         }
         return false
+    }
+
+    function applyColumns() {
+        const saved = page.columns
+        if (!saved || saved.length === 0) return
+        syncingColumns = true
+        const order = []
+        const byRole = {}
+        for (const col of table.columns) byRole[col.role] = col
+        for (const entry of saved) {
+            const role = entry.role
+            order.push(role)
+            const col = byRole[role]
+            if (!col) continue
+            if (col.hidable && entry.shown !== undefined) ControlValue.set(col, "wanted", Boolean(entry.shown))
+            if (entry.width !== undefined && entry.width >= col.minimumWidth) col.width = entry.width
+        }
+        ControlValue.set(table, "columnOrder", order)
+        syncingColumns = false
+    }
+
+    function saveColumns() {
+        if (syncingColumns) return
+        const data = table.orderedColumns.map(col => ({
+            role: col.role,
+            shown: col.hidable ? col.wanted : true,
+            width: Math.round(col.width)
+        }))
+        page.setColumns(data)
+    }
+
+    Component.onCompleted: applyColumns()
+    Connections {
+        target: view.page
+        function onColumnsChanged() { view.applyColumns() }
     }
 
     Toolbar {
@@ -42,9 +116,10 @@ FocusScope {
         title: view.searching ? "" : view.browser.names[view.browser.names.length - 1] ?? ""
         subtitle: {
             if (view.searching) return ""
+            const items = view.activeView.count
             const amount = view.browser.busy ? qsTranslate("Muxora", "Working…")
-                : view.browser.selectedCount > 0 ? qsTranslate("Muxora", "%1 items, %2 selected").arg(table.count).arg(view.browser.selectedCount)
-                : qsTranslate("Muxora", "%1 items").arg(table.count)
+                : view.browser.selectedCount > 0 ? qsTranslate("Muxora", "%1 items, %2 selected").arg(items).arg(view.browser.selectedCount)
+                : qsTranslate("Muxora", "%1 items").arg(items)
             return view.placeName ? view.placeName + " — " + amount : amount
         }
         leading: ToolGroup {
@@ -57,7 +132,7 @@ FocusScope {
                 enabled: view.browser.canGoBack
                 onClicked: {
                     view.browser.back()
-                    table.forceActiveFocus()
+                    view.activeView.forceActiveFocus()
                 }
             }
             ToolButton {
@@ -69,7 +144,7 @@ FocusScope {
                 enabled: view.browser.canGoForward
                 onClicked: {
                     view.browser.forward()
-                    table.forceActiveFocus()
+                    view.activeView.forceActiveFocus()
                 }
             }
         }
@@ -82,7 +157,7 @@ FocusScope {
                 tip: qsTranslate("Muxora", "Up")
                 onClicked: {
                     view.browser.up()
-                    table.forceActiveFocus()
+                    view.activeView.forceActiveFocus()
                 }
             }
             ToolButton {
@@ -92,7 +167,110 @@ FocusScope {
                 tip: qsTranslate("Muxora", "Refresh")
                 onClicked: {
                     view.browser.refresh()
-                    table.forceActiveFocus()
+                    view.activeView.forceActiveFocus()
+                }
+            }
+            ToolButton {
+                id: viewButton
+                objectName: "FilesViewMode"
+                separated: true
+                icon.name: view.viewSymbol
+                tip: qsTranslate("Muxora", "View options")
+                onClicked: viewMenu.popup(viewButton, 0, viewButton.height + 4 * view.unit)
+                Menu {
+                    id: viewMenu
+                    objectName: "FilesViewMenu"
+                    onAboutToShow: {
+                        for (let i = 0; i < viewItems.count; ++i) {
+                            const item = viewItems.objectAt(i) as MenuItem
+                            if (item) ControlValue.set(item, "checked", view.mode === view.viewModes[i].id)
+                        }
+                        ControlValue.set(showHiddenItem, "checked", view.browser.showsHidden)
+                    }
+                    Instantiator {
+                        id: viewItems
+                        model: view.viewModes
+                        delegate: MenuItem {
+                            required property var modelData
+                            objectName: "FilesViewMode/" + modelData.id
+                            icon.name: modelData.symbol
+                            text: modelData.title
+                            checkable: true
+                            checked: view.mode === modelData.id
+                            onTriggered: {
+                                view.page.setView(view.side, modelData.id)
+                                view.activeView.forceActiveFocus()
+                            }
+                        }
+                        onObjectAdded: (index, object) => viewMenu.insertItem(index, object as T.MenuItem)
+                        onObjectRemoved: (index, object) => viewMenu.removeItem(object as T.MenuItem)
+                    }
+                    MenuSeparator {}
+                    Menu {
+                        id: sortMenu
+                        objectName: "FilesSortMenu"
+                        title: qsTranslate("Muxora", "Sort by")
+                        onAboutToShow: {
+                            for (let i = 0; i < sortItems.count; ++i) {
+                                const item = sortItems.objectAt(i) as MenuItem
+                                if (item) ControlValue.set(item, "checked", view.currentSortRole === item.role)
+                            }
+                            ControlValue.set(sortAscending, "checked", !view.browser.descending)
+                            ControlValue.set(sortDescending, "checked", view.browser.descending)
+                        }
+                        Instantiator {
+                            id: sortItems
+                            model: table.orderedColumns.filter(column => column.available && column.sortable)
+                            delegate: MenuItem {
+                                required property TableColumn modelData
+                                readonly property string role: modelData.role
+                                objectName: "FilesSort/" + modelData.role
+                                text: modelData.title
+                                checkable: true
+                                checked: view.currentSortRole === modelData.role
+                                onTriggered: {
+                                    view.page.sortByRole(view.side, modelData.role)
+                                    view.activeView.forceActiveFocus()
+                                }
+                            }
+                            onObjectAdded: (index, object) => sortMenu.insertItem(index, object as T.MenuItem)
+                            onObjectRemoved: (index, object) => sortMenu.removeItem(object as T.MenuItem)
+                        }
+                        MenuSeparator {}
+                        MenuItem {
+                            id: sortAscending
+                            objectName: "FilesSortAscending"
+                            text: qsTranslate("Muxora", "Ascending")
+                            checkable: true
+                            checked: !view.browser.descending
+                            onTriggered: {
+                                view.page.setSortDescending(view.side, false)
+                                view.activeView.forceActiveFocus()
+                            }
+                        }
+                        MenuItem {
+                            id: sortDescending
+                            objectName: "FilesSortDescending"
+                            text: qsTranslate("Muxora", "Descending")
+                            checkable: true
+                            checked: view.browser.descending
+                            onTriggered: {
+                                view.page.setSortDescending(view.side, true)
+                                view.activeView.forceActiveFocus()
+                            }
+                        }
+                    }
+                    MenuItem {
+                        id: showHiddenItem
+                        objectName: "FilesShowHidden"
+                        text: qsTranslate("Muxora", "Show hidden files")
+                        checkable: true
+                        checked: view.browser.showsHidden
+                        onTriggered: {
+                            view.browser.showsHidden = !view.browser.showsHidden
+                            view.activeView.forceActiveFocus()
+                        }
+                    }
                 }
             }
             ToolButton {
@@ -131,116 +309,356 @@ FocusScope {
             onActiveFocusChanged: if (!activeFocus && text === "") view.searching = false
             Keys.onEscapePressed: {
                 if (clearable) empty()
-                table.forceActiveFocus()
+                view.activeView.forceActiveFocus()
             }
-            Keys.onDownPressed: table.forceActiveFocus()
-            onAccepted: table.forceActiveFocus()
+            Keys.onDownPressed: view.activeView.forceActiveFocus()
+            onAccepted: view.activeView.forceActiveFocus()
             Connections {
                 target: view.browser
-                function onViewChanged() { filter.follow() }
+                function onViewChanged() {
+                    filter.follow()
+                    view.renameRevision += 1
+                }
             }
         }
     }
 
-    Table {
-        id: table
+    FocusScope {
+        id: listHost
         objectName: "FilesList"
-        readonly property var windowSystemContextKeys: ({filesFocus: true}) // For the keys of the commands.
-        bar: bar
+        readonly property var windowSystemContextKeys: ({filesFocus: !renameField.active})
         y: bar.height
         width: parent.width
         height: foot.y - y
         focus: true
-        rowHeight: 22 * view.unit
-        model: view.browser
-        currentIndex: view.browser.current
-        selectedRole: "selected"
-        keepsPlace: true
-        findsTyped: true
-        draggable: true
-        sortRole: columns[view.browser.sortedBy].role
-        sortDescending: view.browser.descending
-        onSortRequested: role => view.browser.sortBy(columns.findIndex(column => column.role === role))
-        onActivated: index => view.browser.activate(index)
-        onTyped: text => view.browser.find(text)
-        onSelectionRequested: (index, modifiers) => {
-            if (index < 0) view.browser.selectNone()
-            else view.browser.select(index, modifiers & Qt.ShiftModifier ? 2 : modifiers & Qt.ControlModifier ? 1 : 0)
-        }
-        onDragStarted: {
+
+        function startDrag() {
             if (view.page.dragFromServer(view.side)) return
             dragged.Drag.mimeData = view.page.dragged(view.side)
             dragged.Drag.active = true
         }
-        Connections {
-            target: view.browser
-            function onFolderChanged() { table.showBeginning() }
-            function onSelectionChanged() { if (view.browser.current >= 0) table.showRow(view.browser.current) }
+        function handleSelection(index: int, modifiers: int) {
+            if (index < 0) view.browser.selectNone()
+            else view.browser.select(index, modifiers & Qt.ShiftModifier ? 2 : modifiers & Qt.ControlModifier ? 1 : 0)
         }
 
-        // In the order of FileBrowser::Column.
-        columns: [
-            TableColumn {
-                id: name
-                title: qsTranslate("Muxora", "Name")
-                role: "name"
-                width: 250
-                minimumWidth: 120
-                fills: true
-                cell: TableCell {
-                    id: cell
-                    leading: FileIcon {
-                        anchors.verticalCenter: parent.verticalCenter
-                        name: cell.entry?.name ?? ""
-                        folder: cell.entry?.isFolder ?? false
-                        localPath: cell.entry?.localPath ?? ""
-                        accented: cell.accented
-                    }
-                    trailing: Label {
-                        height: parent.height
-                        verticalAlignment: Text.AlignVCenter
-                        text: cell.entry?.kind === 2 ? " ↗" : ""
-                        color: cell.accented ? GlassTheme.accentSecondaryLabel : GlassTheme.secondaryLabel
-                    }
-                }
-            },
-            TableColumn {
-                id: size
-                title: qsTranslate("Muxora", "Size")
-                role: "size"
-                width: 80
-                secondary: true
-                alignRight: true
-                shown: view.hasRoomFor(size)
-                cell: TableCell { text: entry?.size === undefined ? "--" : view.page.sizeText(entry.size) }
-            },
-            TableColumn {
-                id: modified
-                title: qsTranslate("Muxora", "Modified")
-                role: "modified"
-                width: 152
-                secondary: true
-                shown: view.hasRoomFor(modified)
-                cell: TableCell { text: entry?.modified === undefined ? "--" : view.page.timeText(entry.modified) }
-            },
-            TableColumn {
-                id: permissions
-                title: qsTranslate("Muxora", "Permissions")
-                role: "permissions"
-                width: 90
-                secondary: true
-                shown: view.browser.place !== "local" && view.hasRoomFor(permissions)
-                cell: TableCell { text: entry?.permissions === undefined ? "--" : view.page.permissionsText(entry.permissions) }
-            },
-            TableColumn {
-                id: owner
-                title: qsTranslate("Muxora", "Owner")
-                role: "owner"
-                width: 80
-                secondary: true
-                shown: view.browser.place !== "local" && view.hasRoomFor(owner)
+        Connections {
+            target: view.browser
+            function onFolderChanged() {
+                renameField.cancel()
+                view.activeView.showBeginning()
             }
-        ]
+            function onSelectionChanged() {
+                if (view.browser.current >= 0) view.activeView.showRow(view.browser.current)
+            }
+            function onModelReset() { view.renameRevision += 1 }
+        }
+
+        Table {
+            id: table
+            objectName: "FilesTable"
+            anchors.fill: parent
+            visible: view.isDetails
+            focus: view.isDetails
+            bar: bar
+            rowHeight: 22 * view.unit
+            model: view.isDetails ? view.browser : null
+            currentIndex: view.browser.current
+            selectedRole: "selected"
+            keepsPlace: true
+            findsTyped: true
+            draggable: true
+            customizable: true
+            reorderable: true
+            sortRole: view.currentSortRole
+            sortDescending: view.browser.descending
+            onSortRequested: role => view.page.sortByRole(view.side, role)
+            onActivated: index => view.browser.activate(index)
+            onTyped: text => view.browser.find(text)
+            onSelectionRequested: (index, modifiers) => listHost.handleSelection(index, modifiers)
+            onBandSelectionRequested: (indices, modifiers, start) => view.browser.selectBand(indices, modifiers, start)
+            onDragStarted: listHost.startDrag()
+            onColumnsEdited: view.saveColumns()
+
+            columns: [
+                TableColumn {
+                    id: name
+                    title: qsTranslate("Muxora", "Name")
+                    role: "name"
+                    width: 250
+                    minimumWidth: 120
+                    fills: true
+                    hidable: false
+                    movable: false
+                    cell: TableCell {
+                        id: cell
+                        readonly property bool renamingHere: renameField.active && (cell.entry?.name ?? "") === renameField.originalName
+                        label.visible: !renamingHere
+                        leading: FileIcon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            name: cell.entry?.name ?? ""
+                            folder: cell.entry?.isFolder ?? false
+                            localPath: cell.entry?.localPath ?? ""
+                            accented: cell.accented
+                        }
+                        trailing: Label {
+                            height: parent.height
+                            verticalAlignment: Text.AlignVCenter
+                            visible: !cell.renamingHere
+                            text: cell.entry?.kind === 2 ? " ↗" : ""
+                            color: cell.accented ? GlassTheme.accentSecondaryLabel : GlassTheme.secondaryLabel
+                        }
+                    }
+                },
+                TableColumn {
+                    id: size
+                    title: qsTranslate("Muxora", "Size")
+                    role: "size"
+                    width: 80
+                    secondary: true
+                    alignRight: true
+                    shown: view.hasRoomFor(size)
+                    cell: TableCell { text: entry?.size === undefined ? "--" : view.page.sizeText(entry.size) }
+                },
+                TableColumn {
+                    id: modified
+                    title: qsTranslate("Muxora", "Modified")
+                    role: "modified"
+                    width: 152
+                    secondary: true
+                    shown: view.hasRoomFor(modified)
+                    cell: TableCell { text: entry?.modified === undefined ? "--" : view.page.timeText(entry.modified) }
+                },
+                TableColumn {
+                    id: permissions
+                    title: qsTranslate("Muxora", "Permissions")
+                    role: "permissions"
+                    width: 90
+                    secondary: true
+                    available: view.browser.place !== "local"
+                    shown: view.hasRoomFor(permissions)
+                    cell: TableCell { text: entry?.permissions === undefined ? "--" : view.page.permissionsText(entry.permissions) }
+                },
+                TableColumn {
+                    id: owner
+                    title: qsTranslate("Muxora", "Owner")
+                    role: "owner"
+                    width: 80
+                    secondary: true
+                    available: view.browser.place !== "local"
+                    shown: view.hasRoomFor(owner)
+                }
+            ]
+        }
+
+        Component {
+            id: tileCell
+            ItemGridCell {
+                id: cell
+                readonly property real iconSize: (view.isThumbnails ? 96 : 64) * view.unit
+                readonly property real boxPad: 6 * view.unit
+                readonly property real boxSize: iconSize + 2 * boxPad
+                readonly property real boxX: Math.round((width - boxSize) / 2)
+                readonly property real boxY: 6 * view.unit
+                readonly property bool renamingHere: renameField.active && (cell.entry?.name ?? "") === renameField.originalName
+                readonly property string displayName: (cell.entry?.name ?? "") + (cell.entry?.kind === 2 ? " ↗" : "")
+                readonly property real pillWidth: Math.min(nameText.width, Math.max(24 * view.unit, nameText.paintedWidth + 10 * view.unit))
+                readonly property real pillX: (width - pillWidth) / 2
+
+                function hitsContent(x: real, y: real): bool {
+                    const inBox = x >= boxX && x <= boxX + boxSize && y >= boxY && y <= boxY + boxSize
+                    const inLabel = x >= pillX && x <= pillX + pillWidth
+                        && y >= nameText.y - 2 * view.unit && y <= nameText.y + Math.max(nameText.paintedHeight, 14 * view.unit) + 2 * view.unit
+                    return inBox || inLabel
+                }
+                function contentBounds(): rect {
+                    const left = Math.min(boxX, pillX)
+                    const right = Math.max(boxX + boxSize, pillX + pillWidth)
+                    const top = boxY
+                    const bottom = nameText.y + Math.max(nameText.paintedHeight, 16 * view.unit) + 2 * view.unit
+                    return Qt.rect(left, top, right - left, bottom - top)
+                }
+
+                RoundRect {
+                    x: cell.boxX
+                    y: cell.boxY
+                    width: cell.boxSize
+                    height: cell.boxSize
+                    radius: 6 * view.unit
+                    visible: cell.chosen || cell.dropTarget
+                    color: GlassTheme.fill
+                }
+                RoundRect {
+                    x: cell.boxX
+                    y: cell.boxY
+                    width: cell.boxSize
+                    height: cell.boxSize
+                    radius: 6 * view.unit
+                    visible: cell.current && !cell.chosen && cell.emphasized
+                    color: "transparent"
+                    borderWidth: 1
+                    borderColor: GlassTheme.focusRing
+                }
+                FileIcon {
+                    x: cell.boxX + cell.boxPad
+                    y: cell.boxY + cell.boxPad
+                    size: cell.iconSize
+                    name: cell.entry?.name ?? ""
+                    folder: cell.entry?.isFolder ?? false
+                    localPath: cell.entry?.localPath ?? ""
+                    thumbnail: view.isThumbnails
+                    modified: cell.entry?.modified ?? 0
+                    accented: false
+                }
+                RoundRect {
+                    x: cell.pillX
+                    y: nameText.y - 1 * view.unit
+                    width: cell.pillWidth
+                    height: nameText.paintedHeight + 2 * view.unit
+                    radius: 4 * view.unit
+                    visible: !cell.renamingHere && (cell.accented || cell.chosen)
+                    color: cell.accented ? GlassTheme.selection : GlassTheme.inactiveSelection
+                }
+                Label {
+                    id: nameText
+                    x: 4 * view.unit
+                    y: cell.boxY + cell.boxSize + 4 * view.unit
+                    width: cell.width - 8 * view.unit
+                    visible: !cell.renamingHere
+                    text: cell.displayName
+                    font: GlassTheme.fontOf(GlassTheme.Small)
+                    color: cell.accented ? GlassTheme.accentLabel : GlassTheme.label
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                    maximumLineCount: 2
+                    elide: Text.ElideRight // In the middle only a single line can be.
+                }
+            }
+        }
+
+        Component {
+            id: compactCell
+            ItemGridCell {
+                id: cell
+                readonly property bool renamingHere: renameField.active && (cell.entry?.name ?? "") === renameField.originalName
+                readonly property string displayName: (cell.entry?.name ?? "") + (cell.entry?.kind === 2 ? " ↗" : "")
+                readonly property real contentRight: Math.min(width - 6 * view.unit, compactLabel.x + compactLabel.paintedWidth + 4 * view.unit)
+
+                function hitsContent(x: real, y: real): bool {
+                    return y >= 1 * view.unit && y <= height - 1 * view.unit
+                        && x >= 6 * view.unit && x <= Math.max(compactLabel.x + 16 * view.unit, contentRight)
+                }
+                function contentBounds(): rect {
+                    return Qt.rect(2 * view.unit, 1 * view.unit, width - 4 * view.unit, height - 2 * view.unit)
+                }
+
+                RoundRect {
+                    x: 2 * view.unit
+                    y: 1 * view.unit
+                    width: parent.width - 4 * view.unit
+                    height: parent.height - 2 * view.unit
+                    radius: 6 * view.unit
+                    visible: cell.accented || cell.chosen
+                    color: cell.accented ? GlassTheme.selection : GlassTheme.inactiveSelection
+                }
+                RoundRect {
+                    x: 2 * view.unit
+                    y: 1 * view.unit
+                    width: parent.width - 4 * view.unit
+                    height: parent.height - 2 * view.unit
+                    radius: 6 * view.unit
+                    visible: cell.current && !cell.chosen && cell.emphasized
+                    color: "transparent"
+                    borderWidth: 1
+                    borderColor: GlassTheme.focusRing
+                }
+                FileIcon {
+                    x: 8 * view.unit
+                    anchors.verticalCenter: parent.verticalCenter
+                    size: 16 * view.unit
+                    name: cell.entry?.name ?? ""
+                    folder: cell.entry?.isFolder ?? false
+                    localPath: cell.entry?.localPath ?? ""
+                    accented: cell.accented
+                }
+                Label {
+                    id: compactLabel
+                    x: 30 * view.unit
+                    width: parent.width - x - 8 * view.unit
+                    height: parent.height
+                    visible: !cell.renamingHere
+                    text: cell.displayName
+                    color: cell.accented ? GlassTheme.accentLabel : GlassTheme.label
+                    verticalAlignment: Text.AlignVCenter
+                    elide: Text.ElideRight
+                }
+            }
+        }
+
+        ItemGrid {
+            id: grid
+            objectName: "FilesGrid"
+            anchors.fill: parent
+            visible: !view.isDetails
+            focus: !view.isDetails
+            bar: bar
+            model: !view.isDetails ? view.browser : null
+            currentIndex: view.browser.current
+            selectedRole: "selected"
+            nameRole: "name"
+            keepsPlace: true
+            findsTyped: true
+            draggable: true
+            flow: view.isList ? GridView.FlowTopToBottom : GridView.FlowLeftToRight
+            fillsWidth: !view.isList
+            preferredCellWidth: (view.isThumbnails ? 140 : view.isLargeIcons ? 108 : 200) * view.unit
+            cellHeight: (view.isThumbnails ? 154 : view.isLargeIcons ? 122 : 22) * view.unit
+            contentInsetX: (view.isTile ? 8 : 2) * view.unit
+            contentInsetY: (view.isTile ? 6 : 1) * view.unit
+            delegate: view.isTile ? tileCell : compactCell
+            onActivated: index => view.browser.activate(index)
+            onTyped: text => view.browser.find(text)
+            onSelectionRequested: (index, modifiers) => listHost.handleSelection(index, modifiers)
+            onBandSelectionRequested: (indices, modifiers, start) => view.browser.selectBand(indices, modifiers, start)
+            onDragStarted: listHost.startDrag()
+        }
+
+        // Stays outside the view's delegates so directory refreshes never destroy it.
+        FileRenameField {
+            id: renameField
+            z: 3
+            anchors.fill: parent
+            readonly property int targetRow: active && view.renameRevision >= 0 ? view.page.renamedRow(view.side) : -1
+            readonly property rect targetRect: targetRow >= 0
+                ? (view.isDetails ? table.rowRect(targetRow) : grid.cellRect(targetRow))
+                : Qt.rect(0, 0, 0, 0)
+            readonly property real tileBoxSize: (view.isThumbnails ? 96 : 64) * view.unit + 12 * view.unit
+            property real keptX: 0
+            property real keptY: 0
+            property real keptMaxWidth: 200 * view.unit
+            readonly property real computedX: view.isDetails ? table.inset + 30 * view.unit
+                : view.isTile ? targetRect.x + targetRect.width / 2
+                : targetRect.x + 30 * view.unit
+            readonly property real computedY: view.isTile ? targetRect.y + 6 * view.unit + tileBoxSize + 2 * view.unit
+                : targetRect.y
+            readonly property real computedMaxWidth: view.isDetails
+                ? Math.max(48 * view.unit, (table.widths[0] ?? 200 * view.unit) - 36 * view.unit + 8 * view.unit)
+                : view.isTile ? Math.max(48 * view.unit, targetRect.width - 8 * view.unit)
+                : Math.max(48 * view.unit, targetRect.width - 36 * view.unit + 8 * view.unit)
+            onTargetRectChanged: if (targetRow >= 0) { keptX = computedX; keptY = computedY; keptMaxWidth = computedMaxWidth }
+            anchorX: targetRow >= 0 ? computedX : keptX
+            anchorY: targetRow >= 0 ? computedY : keptY
+            maxWidth: targetRow >= 0 ? computedMaxWidth : keptMaxWidth
+            fieldHeight: view.isTile ? 20 * view.unit : 22 * view.unit
+            centered: view.isTile
+            textFont: view.isTile ? GlassTheme.fontOf(GlassTheme.Small) : GlassTheme.fontOf(GlassTheme.Regular)
+            validate: newName => view.page.renameProblem(view.side, newName)
+            onCommitted: (newName, restoreFocus) => {
+                view.page.finishRename(view.side, newName)
+                if (restoreFocus) view.activeView.forceActiveFocus()
+            }
+            onCanceled: view.activeView.forceActiveFocus()
+        }
 
         Item {
             id: dragged
@@ -253,14 +671,18 @@ FocusScope {
             anchors.fill: parent
             function takes(drag) { return drag.hasUrls || drag.formats.includes(type) }
             function folderAt(x: real, y: real): int {
-                const row = table.rowAt(x, y)
+                const row = view.isDetails ? table.rowAt(x, y) : grid.itemAt(x, y)
                 return row >= 0 && view.browser.isFolderAt(row) ? row : -1
             }
+            function setDrop(index: int) {
+                if (view.isDetails) table.dropIndex = index
+                else grid.dropIndex = index
+            }
             onEntered: drag => drag.accepted = takes(drag)
-            onPositionChanged: drag => table.dropIndex = folderAt(drag.x, drag.y)
-            onExited: table.dropIndex = -1
+            onPositionChanged: drag => setDrop(folderAt(drag.x, drag.y))
+            onExited: setDrop(-1)
             onDropped: drop => {
-                table.dropIndex = -1
+                setDrop(-1)
                 const ours = drop.formats.includes(type) ? drop.getDataAsArrayBuffer(type) : new ArrayBuffer(0)
                 view.page.drop(view.side, folderAt(drop.x, drop.y), drop.urls, ours)
                 // The files are taken care of here, whatever the other side would do after a move.
@@ -268,13 +690,14 @@ FocusScope {
             }
         }
     }
+
     Rectangle {
         objectName: "FilesProblem"
         z: 2 // Over the header, which is in the bar.
         visible: view.browser.problem !== ""
-        y: table.y
-        width: table.width
-        height: table.height
+        y: listHost.y
+        width: listHost.width
+        height: listHost.height
         color: GlassTheme.window
         EmptyNote {
             symbol: "warning"
@@ -307,7 +730,7 @@ FocusScope {
             currentIndex: view.places.findIndex(place => place.value === view.browser.place)
             onActivated: index => {
                 view.page.setPlace(view.side, view.places[index].value)
-                table.forceActiveFocus()
+                view.activeView.forceActiveFocus()
             }
         }
         Item {
@@ -390,7 +813,7 @@ FocusScope {
                             Accessible.name: folder.modelData
                             Accessible.onPressAction: open()
                             function open() {
-                                table.forceActiveFocus()
+                                view.activeView.forceActiveFocus()
                                 view.browser.up(view.browser.names.length - 1 - folder.index) // This is gone then.
                             }
                             MouseArea {
@@ -427,7 +850,7 @@ FocusScope {
             onActivated: index => view.browser.openBeside(index)
             Connections {
                 target: beside.popup
-                function onClosed() { if (beside.activeFocus) table.forceActiveFocus() }
+                function onClosed() { if (beside.activeFocus) view.activeView.forceActiveFocus() }
             }
             Connections {
                 target: view.browser
@@ -454,10 +877,10 @@ FocusScope {
             Accessible.name: qsTranslate("Muxora", "Folder")
             onAccepted: {
                 view.browser.openAddress(text)
-                table.forceActiveFocus()
+                view.activeView.forceActiveFocus()
             }
             onActiveFocusChanged: if (!activeFocus) editing = false
-            Keys.onEscapePressed: table.forceActiveFocus()
+            Keys.onEscapePressed: view.activeView.forceActiveFocus()
         }
     }
 }

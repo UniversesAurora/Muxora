@@ -496,6 +496,26 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Refresh</translation>
     </message>
     <message>
+        <source>View options</source>
+        <translation>View options</translation>
+    </message>
+    <message>
+        <source>Sort by</source>
+        <translation>Sort by</translation>
+    </message>
+    <message>
+        <source>Ascending</source>
+        <translation>Ascending</translation>
+    </message>
+    <message>
+        <source>Descending</source>
+        <translation>Descending</translation>
+    </message>
+    <message>
+        <source>Show hidden files</source>
+        <translation>Show hidden files</translation>
+    </message>
+    <message>
         <source>The folder cannot be shown</source>
         <translation>The folder cannot be shown</translation>
     </message>
@@ -536,6 +556,26 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>%1 items</translation>
     </message>
     <message>
+        <source>Large icons</source>
+        <translation>Large icons</translation>
+    </message>
+    <message>
+        <source>Small icons</source>
+        <translation>Small icons</translation>
+    </message>
+    <message>
+        <source>List</source>
+        <translation>List</translation>
+    </message>
+    <message>
+        <source>Details</source>
+        <translation>Details</translation>
+    </message>
+    <message>
+        <source>Thumbnails</source>
+        <translation>Thumbnails</translation>
+    </message>
+    <message>
         <source>%1 items, %2 selected</source>
         <translation>%1 items, %2 selected</translation>
     </message>
@@ -561,6 +601,14 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>A file cannot have this name.</source>
         <translation>A file cannot have this name.</translation>
+    </message>
+    <message>
+        <source>Enter a name.</source>
+        <translation>Enter a name.</translation>
+    </message>
+    <message>
+        <source>A file with this name already exists.</source>
+        <translation>A file with this name already exists.</translation>
     </message>
     <message>
         <source>New file</source>
@@ -687,8 +735,32 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Copy the path</translation>
     </message>
     <message>
-        <source>Rename the file…</source>
-        <translation>Rename the file…</translation>
+        <source>Rename the file</source>
+        <translation>Rename the file</translation>
+    </message>
+    <message>
+        <source>Show as large icons</source>
+        <translation>Show as large icons</translation>
+    </message>
+    <message>
+        <source>Show as small icons</source>
+        <translation>Show as small icons</translation>
+    </message>
+    <message>
+        <source>Show as list</source>
+        <translation>Show as list</translation>
+    </message>
+    <message>
+        <source>Show as details</source>
+        <translation>Show as details</translation>
+    </message>
+    <message>
+        <source>Show as thumbnails</source>
+        <translation>Show as thumbnails</translation>
+    </message>
+    <message>
+        <source>Switch to the next view</source>
+        <translation>Switch to the next view</translation>
     </message>
     <message>
         <source>Delete files…</source>

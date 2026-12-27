@@ -101,6 +101,9 @@ public:
     [[nodiscard]] QList<FileInfo> selected() const; // In the order shown.
     [[nodiscard]] QList<FilePath> selectedPaths() const;
     Q_INVOKABLE void select(int row, int how);
+    // Applies a rubber-band selection over `rows`. `start` snapshots the
+    // selection before Shift (add) or Ctrl (invert) adjustments.
+    Q_INVOKABLE void selectBand(const QList<int>& rows, int modifiers, bool start);
     Q_INVOKABLE void selectAll();
     Q_INVOKABLE void selectNone();
     // By masks for files, folders or both. Returns what is wrong with them.
@@ -178,6 +181,7 @@ private:
 
     QSet<QByteArray> selected_;
     QSet<QByteArray> savedSelection_;
+    QSet<QByteArray> bandBase_;
     QByteArray current_;
     QByteArray anchor_; // Where a range starts.
     QByteArray selectNext_; // Once the list is there.

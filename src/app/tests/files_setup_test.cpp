@@ -16,6 +16,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSaveFile>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -202,25 +203,141 @@ private slots:
         QTRY_VERIFY(file(tab, u"a.txt"_s));
         page(tab)->left()->select(row(tab, u"a.txt"_s), 0);
         QTest::keyClick(window(), Qt::Key_F2);
-        QQuickWindow* question = nullptr;
-        QTRY_VERIFY((question = dialog(u"FileNameDialog"_s)) && question->activeFocusItem());
+        QQuickItem* field = nullptr;
+        QTRY_VERIFY((field = itemNamed(content(tab), u"FilesRenameField"_s)) && field->hasActiveFocus());
+        QCOMPARE(field->property("selectedText").toString(), u"a"_s);
         for (const char c : {'c', '/'})
-            QTest::keyClick(question, c);
-        QTest::keyClick(question, Qt::Key_Return);
-        QVERIFY(dialog(u"FileNameDialog"_s)); // That is no name.
-        QTest::keyClick(question, Qt::Key_Backspace);
-        QTest::keyClick(question, Qt::Key_Return);
-        QTRY_VERIFY(file(tab, u"c"_s));
-        QCOMPARE(read(u"server/c"_s), "from the server");
-        QTRY_VERIFY(file(other, u"c"_s));
+            QTest::keyClick(window(), c);
+        QTest::keyClick(window(), Qt::Key_Return);
+        QVERIFY(field->isVisible()); // Invalid name stays open with an error below.
+        QTRY_VERIFY(itemNamed(content(tab), u"FilesRenameError"_s)->isVisible());
+        QTest::keyClick(window(), Qt::Key_Backspace);
+        QTest::keyClick(window(), Qt::Key_Return);
+        QTRY_VERIFY(!field->isVisible());
+        QTRY_VERIFY(file(tab, u"c.txt"_s));
+        QCOMPARE(read(u"server/c.txt"_s), "from the server");
+        QTRY_VERIFY(file(other, u"c.txt"_s));
 
         put(u"server/docs/deep"_s, "x");
         page(tab)->left()->selectAll();
         QTest::keyClick(window(), Qt::Key_Delete);
+        QQuickWindow* question = nullptr;
         QTRY_VERIFY((question = dialog(u"DeleteFilesDialog"_s)) && question->activeFocusItem());
         QTest::keyClick(question, Qt::Key_Return);
         QTRY_VERIFY(QDir(directory_->filePath(u"server"_s)).isEmpty());
         QTRY_COMPARE(rows(tab), 0);
+    }
+
+    void renamesInPlaceValidatesCancelsBlursAndSurvivesRefresh()
+    {
+        QCOMPARE(FilesPage::renameSelectionEnd(u"archive.tar.gz"_s, false), 11);
+        QCOMPARE(FilesPage::renameSelectionEnd(u"Makefile"_s, false), 8);
+        QCOMPARE(FilesPage::renameSelectionEnd(u".bashrc"_s, false), 7);
+        QCOMPARE(FilesPage::renameSelectionEnd(u"folder.d"_s, true), 8);
+
+        put(u"here/other.txt"_s, "other");
+        const TabId tab = show(LocalPlace::localId, u"here"_s);
+        QTRY_VERIFY(file(tab, u"b.txt"_s) && file(tab, u"other.txt"_s));
+        page(tab)->left()->select(row(tab, u"b.txt"_s), 0);
+        QTest::keyClick(window(), Qt::Key_F2);
+        QQuickItem* field = nullptr;
+        QTRY_VERIFY((field = itemNamed(content(tab), u"FilesRenameField"_s)) && field->hasActiveFocus());
+        QCOMPARE(field->property("selectedText").toString(), u"b"_s);
+
+        // Duplicate name keeps the editor open and explains why.
+        type(window(), u"other"_s);
+        QTest::keyClick(window(), Qt::Key_Return);
+        QVERIFY(field->isVisible());
+        QTRY_VERIFY(itemNamed(content(tab), u"FilesRenameError"_s)->isVisible());
+
+        // Escape cancels without renaming and returns focus to the list.
+        QTest::keyClick(window(), Qt::Key_Escape);
+        QTRY_VERIFY(!field->isVisible());
+        QVERIFY(file(tab, u"b.txt"_s));
+        QTRY_VERIFY(itemNamed(content(tab), u"FilesList"_s)->hasActiveFocus());
+
+        // Refreshing the folder mid-rename does not interrupt editing; blur commits it.
+        QTest::keyClick(window(), Qt::Key_F2);
+        QTRY_VERIFY(field->isVisible() && field->hasActiveFocus());
+        type(window(), u"renamed"_s);
+        QSignalSpy reset(page(tab)->left(), &QAbstractItemModel::modelReset);
+        page(tab)->left()->refresh();
+        QTRY_VERIFY(reset.size() >= 1 && !page(tab)->left()->busy());
+        QVERIFY(field->isVisible());
+        QVERIFY(field->hasActiveFocus());
+        QCOMPARE(field->property("text").toString(), u"renamed.txt"_s);
+
+        itemNamed(content(tab), u"FilesFilter"_s)->forceActiveFocus();
+        QTRY_VERIFY(!field->isVisible());
+        QTRY_VERIFY(file(tab, u"renamed.txt"_s));
+        QCOMPARE(read(u"here/renamed.txt"_s), "from here");
+    }
+
+    void switchesViewsPerSideAndRemembersLastChoice()
+    {
+        const TabId tab = show(LocalPlace::localId, u"here"_s);
+        QTRY_VERIFY(file(tab, u"b.txt"_s));
+        QCOMPARE(page(tab)->leftView(), u"details"_s);
+        QVERIFY(itemNamed(content(tab), u"FilesTable"_s)->isVisible());
+        QVERIFY(!itemNamed(content(tab), u"FilesGrid"_s)->isVisible());
+
+        QVERIFY(manager_->execute(u"files.viewLargeIcons"_s));
+        QCOMPARE(page(tab)->leftView(), u"largeIcons"_s);
+        QTRY_VERIFY(itemNamed(content(tab), u"FilesGrid"_s)->isVisible());
+        QVERIFY(!itemNamed(content(tab), u"FilesTable"_s)->isVisible());
+
+        QVERIFY(manager_->execute(u"files.nextView"_s));
+        QCOMPARE(page(tab)->leftView(), u"smallIcons"_s);
+        QVERIFY(manager_->execute(u"files.viewThumbnails"_s));
+        QCOMPARE(page(tab)->leftView(), u"thumbnails"_s);
+
+        // Each side has its own, which is kept with the pane.
+        QVERIFY(manager_->execute(u"files.toggleOther"_s));
+        QTRY_VERIFY(itemNamed(content(tab), u"FilesRight"_s));
+        page(tab)->setActive(1);
+        QVERIFY(manager_->execute(u"files.viewList"_s));
+        QCOMPARE(page(tab)->leftView(), u"thumbnails"_s);
+        QCOMPARE(page(tab)->rightView(), u"list"_s);
+
+        const QVariantMap state = manager_->paneOptions(manager_->model().panes(tab).first()).state;
+        const TabId again = manager_->addTab(window_, {u"Files"_s, u"files"_s, state});
+        QTRY_VERIFY(content(again));
+        QCOMPARE(page(again)->leftView(), u"thumbnails"_s);
+        QCOMPARE(page(again)->rightView(), u"list"_s);
+
+        // A brand-new files page starts in the last chosen view.
+        const TabId fresh = show(LocalPlace::localId, u"here"_s);
+        QCOMPARE(page(fresh)->leftView(), u"list"_s);
+    }
+
+    void sharesColumnChoicesAcrossPagesAndRestarts()
+    {
+        const TabId first = show(LocalPlace::localId, u"here"_s);
+        const TabId second = show(LocalPlace::localId, u"here"_s);
+        QTRY_VERIFY(itemNamed(content(first), u"TableHeading/size"_s));
+        QTRY_VERIFY(itemNamed(content(second), u"TableHeading/size"_s));
+
+        page(first)->setColumns({
+            QVariantMap{{u"role"_s, u"modified"_s}, {u"shown"_s, true}, {u"width"_s, 170}},
+            QVariantMap{{u"role"_s, u"name"_s}, {u"shown"_s, false}, {u"width"_s, 220}},
+            QVariantMap{{u"role"_s, u"size"_s}, {u"shown"_s, false}, {u"width"_s, 90}},
+        });
+        // Name stays first and shown; Size is hidden in both tabs.
+        QTRY_VERIFY(!itemNamed(content(second), u"TableHeading/size"_s));
+        QVERIFY(itemNamed(content(second), u"TableHeading/name"_s));
+        QVERIFY(QQuickTest::qWaitForPolish(window()));
+        QVERIFY(itemNamed(content(second), u"TableHeading/name"_s)->x() < itemNamed(content(second), u"TableHeading/modified"_s)->x());
+        QVERIFY(manager_->activateTab(first));
+        QTRY_VERIFY(!itemNamed(content(first), u"TableHeading/size"_s));
+
+        // Persists across restart.
+        end();
+        start();
+        const TabId after = show(LocalPlace::localId, u"here"_s);
+        QTRY_VERIFY(itemNamed(content(after), u"TableHeading/modified"_s));
+        QVERIFY(!itemNamed(content(after), u"TableHeading/size"_s));
+        QVERIFY(QQuickTest::qWaitForPolish(window()));
+        QVERIFY(itemNamed(content(after), u"TableHeading/name"_s)->x() < itemNamed(content(after), u"TableHeading/modified"_s)->x());
     }
 
     void sendsBackWhatIsEdited()

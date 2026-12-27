@@ -3,6 +3,7 @@
 #include "compare_page.hpp"
 #include "file_icon_provider.hpp"
 
+#include "common/json_file.hpp"
 #include "common/save_file.hpp"
 #include "files/local_files.hpp"
 #include "ssh_setup.hpp"
@@ -17,7 +18,9 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QLocale>
 #include <QMimeDatabase>
 #include <QProcess>
@@ -46,6 +49,16 @@ const auto leftFolder = u"leftFolder"_s;
 const auto rightPlace = u"rightPlace"_s;
 const auto rightFolder = u"rightFolder"_s;
 const auto allField = u"all"_s;
+const auto filesStateKey = u"files"_s;
+const auto viewStateKey = u"view"_s;
+const auto columnsStateKey = u"columns"_s;
+
+QJsonObject runtimeContents(const QString& path)
+{
+    JsonFile file;
+    QString error;
+    return file.read(path, &error) ? file.value.toObject() : QJsonObject();
+}
 
 struct Way {
     WhenExists what;
@@ -129,6 +142,7 @@ FilesSetup::FilesSetup(WindowManager& windows, QuickWorkspace& workspace, SshSet
     , ssh_(ssh)
     , engine_(engine)
     , transfersFile_(QDir(stateDirectory).filePath(u"transfers.json"_s))
+    , runtimeFile_(QDir(stateDirectory).filePath(u"runtime.json"_s))
     , local_(std::make_shared<LocalPlace>())
     , edits_(QDir(stateDirectory).filePath(u"edits"_s))
     , services_{windows, workspace,
@@ -147,9 +161,14 @@ FilesSetup::FilesSetup(WindowManager& windows, QuickWorkspace& workspace, SshSet
                 [this](const FileBrowser& left, const FileBrowser& right) {
                     windows_.addTab(windows_.context().window, {QCoreApplication::translate("Muxora", "Comparison"), ComparePage::contentType,
                         {{leftPlace, left.placeId()}, {leftFolder, left.folder().encoded()}, {rightPlace, right.placeId()}, {rightFolder, right.folder().encoded()}}});
-                }}
+                },
+                [this] { return lastView_; },
+                [this](const QString& mode) { rememberView(mode); },
+                [this] { return columns_; },
+                [this](const QVariantList& columns) { setColumns(columns); }}
 {
     FileIconProvider::addTo(engine_);
+    loadViewState();
     windows_.setContentSymbol(FilesPage::contentType, u"folder"_s);
     windows_.setContentSymbol(ComparePage::contentType, u"compare"_s);
     windows_.setContentSymbol(TransfersPage::contentType, u"transfers"_s);
@@ -331,6 +350,53 @@ void FilesSetup::restoreTransfers()
 {
     if (QFile file(transfersFile_); file.open(QIODevice::ReadOnly))
         transfers_.restore(QJsonDocument::fromJson(file.readAll()).array(), [this](const QString& id) { return place(id); });
+}
+
+void FilesSetup::loadViewState()
+{
+    const QJsonObject section = runtimeContents(runtimeFile_).value(filesStateKey).toObject();
+    if (const QString savedView = section.value(viewStateKey).toString(); FilesPage::isValidView(savedView))
+        lastView_ = savedView;
+    QVariantList parsed;
+    for (const QJsonValue& item : section.value(columnsStateKey).toArray()) {
+        if (item.isObject())
+            parsed.append(item.toObject().toVariantMap());
+    }
+    columns_ = FilesPage::normalizeColumns(parsed);
+}
+
+void FilesSetup::saveViewState() const
+{
+    QJsonObject all = runtimeContents(runtimeFile_);
+    QJsonArray columnsArray;
+    for (const QVariant& item : columns_)
+        columnsArray.append(QJsonObject::fromVariantMap(item.toMap()));
+    all.insert(filesStateKey, QJsonObject{{viewStateKey, lastView_}, {columnsStateKey, columnsArray}});
+    QString error;
+    if (!JsonFile::write(runtimeFile_, QJsonDocument(all).toJson(), &error))
+        qWarning().noquote() << error;
+}
+
+void FilesSetup::rememberView(const QString& mode)
+{
+    if (!FilesPage::isValidView(mode) || lastView_ == mode)
+        return;
+    lastView_ = mode;
+    saveViewState();
+}
+
+void FilesSetup::setColumns(const QVariantList& columns)
+{
+    const QVariantList normalized = FilesPage::normalizeColumns(columns);
+    if (columns_ == normalized)
+        return;
+    columns_ = normalized;
+    saveViewState();
+    pages_.removeAll(nullptr);
+    for (const auto& page : pages_) {
+        if (page)
+            emit page->columnsChanged();
+    }
 }
 
 void FilesSetup::stop()

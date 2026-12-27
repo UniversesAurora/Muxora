@@ -74,18 +74,36 @@ QUrl fileIconUrl(const QString& name, const QString& localPath)
     return QUrl::fromEncoded("image://file-icons/ext/"_ba + QUrl::toPercentEncoding(extension));
 }
 
+QUrl fileThumbnailUrl(const QString& name, const QString& localPath, qint64 modified)
+{
+    if (!localPath.isEmpty()) {
+        return QUrl::fromEncoded("image://file-icons/thumb/"_ba + QByteArray::number(modified)
+                                 + '/' + QUrl::toPercentEncoding(localPath));
+    }
+    return fileIconUrl(name, {});
+}
+
 FileIconRequest parseFileIconId(const QString& id)
 {
+    if (id.startsWith(u"thumb/"_s)) {
+        const qsizetype slash = id.indexOf(u'/', 6);
+        if (slash > 6) {
+            const QString path = QUrl::fromPercentEncoding(id.sliced(slash + 1).toUtf8());
+            if (!path.isEmpty())
+                return {.kind = FileIconRequest::Kind::Thumbnail, .value = path};
+        }
+        return {};
+    }
     if (id.startsWith(u"file/"_s)) {
         const QString path = QUrl::fromPercentEncoding(id.sliced(5).toUtf8());
         if (!path.isEmpty())
-            return {.isLocalPath = true, .value = path};
+            return {.kind = FileIconRequest::Kind::LocalFile, .value = path};
         return {};
     }
     if (id.startsWith(u"ext/"_s)) {
         const QString extension = QUrl::fromPercentEncoding(id.sliced(4).toUtf8());
         if (isValidExtension(extension))
-            return {.isLocalPath = false, .value = extension.toLower()};
+            return {.kind = FileIconRequest::Kind::Extension, .value = extension.toLower()};
     }
     return {};
 }

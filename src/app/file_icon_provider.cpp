@@ -37,8 +37,17 @@ public:
     void run()
     {
         if (!cancelled_.load(std::memory_order_relaxed)) {
-            image_ = request_.isLocalPath ? fileIconForLocalFile(request_.value, pixels_)
-                                          : fileIconForExtension(request_.value, pixels_);
+            switch (request_.kind) {
+            case FileIconRequest::Kind::Extension:
+                image_ = fileIconForExtension(request_.value, pixels_);
+                break;
+            case FileIconRequest::Kind::LocalFile:
+                image_ = fileIconForLocalFile(request_.value, pixels_);
+                break;
+            case FileIconRequest::Kind::Thumbnail:
+                image_ = fileThumbnailForLocalFile(request_.value, pixels_);
+                break;
+            }
         }
         // Emit on the response's thread so callers connecting right after
         // requestImageResponse() cannot miss an immediate completion.

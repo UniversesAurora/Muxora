@@ -495,6 +495,26 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>刷新</translation>
     </message>
     <message>
+        <source>View options</source>
+        <translation>视图选项</translation>
+    </message>
+    <message>
+        <source>Sort by</source>
+        <translation>排序方式</translation>
+    </message>
+    <message>
+        <source>Ascending</source>
+        <translation>升序</translation>
+    </message>
+    <message>
+        <source>Descending</source>
+        <translation>降序</translation>
+    </message>
+    <message>
+        <source>Show hidden files</source>
+        <translation>显示隐藏文件</translation>
+    </message>
+    <message>
         <source>The folder cannot be shown</source>
         <translation>无法显示这个文件夹</translation>
     </message>
@@ -535,6 +555,26 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>%1 项</translation>
     </message>
     <message>
+        <source>Large icons</source>
+        <translation>大图标</translation>
+    </message>
+    <message>
+        <source>Small icons</source>
+        <translation>小图标</translation>
+    </message>
+    <message>
+        <source>List</source>
+        <translation>列表</translation>
+    </message>
+    <message>
+        <source>Details</source>
+        <translation>详细信息</translation>
+    </message>
+    <message>
+        <source>Thumbnails</source>
+        <translation>缩略图</translation>
+    </message>
+    <message>
         <source>%1 items, %2 selected</source>
         <translation>%1 项，已选 %2 项</translation>
     </message>
@@ -559,6 +599,14 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>A file cannot have this name.</source>
         <translation>文件不能用这个名字。</translation>
+    </message>
+    <message>
+        <source>Enter a name.</source>
+        <translation>请输入名称。</translation>
+    </message>
+    <message>
+        <source>A file with this name already exists.</source>
+        <translation>已有同名的文件或文件夹。</translation>
     </message>
     <message>
         <source>New file</source>
@@ -685,8 +733,32 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>复制路径</translation>
     </message>
     <message>
-        <source>Rename the file…</source>
-        <translation>重命名…</translation>
+        <source>Rename the file</source>
+        <translation>重命名</translation>
+    </message>
+    <message>
+        <source>Show as large icons</source>
+        <translation>以大图标显示</translation>
+    </message>
+    <message>
+        <source>Show as small icons</source>
+        <translation>以小图标显示</translation>
+    </message>
+    <message>
+        <source>Show as list</source>
+        <translation>以列表显示</translation>
+    </message>
+    <message>
+        <source>Show as details</source>
+        <translation>以详细信息显示</translation>
+    </message>
+    <message>
+        <source>Show as thumbnails</source>
+        <translation>以缩略图显示</translation>
+    </message>
+    <message>
+        <source>Switch to the next view</source>
+        <translation>切换下一种视图</translation>
     </message>
     <message>
         <source>Delete files…</source>

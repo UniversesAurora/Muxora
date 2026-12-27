@@ -25,6 +25,11 @@ struct FileServices {
     std::function<void(const std::shared_ptr<FilePlace>&, const FilePath&, bool asText)> open;
     std::function<void(const std::shared_ptr<FilePlace>&, const FilePath&)> openTerminal;
     std::function<void(const FileBrowser& left, const FileBrowser& right)> compare;
+    // Shared view and column choices, kept across pages and restarts.
+    std::function<QString()> lastView;
+    std::function<void(const QString& mode)> rememberView;
+    std::function<QVariantList()> columns;
+    std::function<void(const QVariantList& columns)> saveColumns;
 };
 
 // One or two folders as a page in the workspace shows them, and what the user
@@ -35,6 +40,9 @@ class FilesPage final : public QObject {
     Q_PROPERTY(QObject* right READ right NOTIFY sidesChanged) // Null: only one is shown.
     Q_PROPERTY(QVariantList places READ places NOTIFY placesChanged)
     Q_PROPERTY(int active READ active WRITE setActive NOTIFY activeChanged)
+    Q_PROPERTY(QString leftView READ leftView NOTIFY viewsChanged)
+    Q_PROPERTY(QString rightView READ rightView NOTIFY viewsChanged)
+    Q_PROPERTY(QVariantList columns READ columns NOTIFY columnsChanged)
 
 public:
     static inline const QString contentType = QStringLiteral("files");
@@ -44,6 +52,11 @@ public:
 
     // For a tab that starts there. `follows`: the pane of a terminal.
     [[nodiscard]] static QVariantMap stateFor(const QString& place, const FilePath& folder, window_system::PaneId follows = {});
+    [[nodiscard]] static bool isValidView(const QString& mode);
+    [[nodiscard]] static QVariantList normalizeColumns(const QVariantList& columns);
+    // Selection end when renaming: excludes the extension for ordinary files,
+    // selects all for folders and leading-dot names like ".bashrc".
+    [[nodiscard]] static int renameSelectionEnd(const QString& name, bool isFolder);
     // `at` finds the page that a command is about.
     static void addCommands(window_system::WindowManager& windows,
                             const std::function<FilesPage*(const window_system::CommandContext&)>& at);
@@ -52,6 +65,20 @@ public:
     [[nodiscard]] FileBrowser* right() const { return sides_[1].get(); }
     [[nodiscard]] int active() const { return active_; }
     void setActive(int side);
+    [[nodiscard]] QString leftView() const { return views_[0]; }
+    [[nodiscard]] QString rightView() const { return views_[1]; }
+    Q_INVOKABLE void setView(int side, const QString& mode);
+    [[nodiscard]] QVariantList columns() const;
+    Q_INVOKABLE void setColumns(const QVariantList& columns);
+    [[nodiscard]] Q_INVOKABLE QString sortRoleFor(int column) const;
+    Q_INVOKABLE void sortByRole(int side, const QString& role);
+    Q_INVOKABLE void setSortDescending(int side, bool descending);
+    // Renames the one selected file in its place: {row, name, chosen}, the
+    // length of what is selected of the name at first; empty if there is none.
+    Q_INVOKABLE QVariantMap beginRename(int side);
+    [[nodiscard]] Q_INVOKABLE int renamedRow(int side) const; // -1 once it is gone
+    [[nodiscard]] Q_INVOKABLE QString renameProblem(int side, const QString& name) const;
+    Q_INVOKABLE void finishRename(int side, const QString& name);
 
     [[nodiscard]] QVariantList places() const { return services_.places(); }
     Q_INVOKABLE void setPlace(int side, const QString& id) { setPlace(side, id, {}); }
@@ -79,9 +106,12 @@ signals:
     void sidesChanged();
     void placesChanged();
     void activeChanged();
+    void viewsChanged();
+    void columnsChanged();
     void filesWanted();  // The page asks which to upload,
     void folderWanted(); // and into which one to download,
-    void addressWanted(); // and for the path of a folder in the active view.
+    void addressWanted(); // and for the path of a folder in the active view,
+    void renameWanted();  // and to rename the single selected item in place.
 
 private:
     // Some files of a place, on their way from one view to another.
@@ -141,10 +171,18 @@ private:
     void openTerminal();
     void addBookmark();
     void goToBookmark();
+    void viewLargeIcons();
+    void viewSmallIcons();
+    void viewList();
+    void viewDetails();
+    void viewThumbnails();
+    void nextView();
 
     const FileServices services_;
     const window_system::PaneId pane_;
     std::array<std::unique_ptr<FileBrowser>, 2> sides_;
+    std::array<QString, 2> views_;
+    std::array<FilePath, 2> renaming_;
     int active_ = 0;
     window_system::PaneId follows_; // A terminal.
     bool following_ = false;
