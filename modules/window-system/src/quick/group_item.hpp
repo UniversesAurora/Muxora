@@ -31,6 +31,7 @@ struct GroupLook {
     Q_PROPERTY(bool plus MEMBER plus)
     Q_PROPERTY(bool panel MEMBER panel)
     Q_PROPERTY(bool strong MEMBER strong)
+    Q_PROPERTY(bool plain MEMBER plain)
     Q_PROPERTY(bool folded MEMBER folded)
     Q_PROPERTY(double leastWidth MEMBER leastWidth)
     Q_PROPERTY(double greatestPinnedWidth MEMBER greatestPinnedWidth)
@@ -50,6 +51,7 @@ public:
     bool plus = true;
     bool panel = false;       // At a side of the window, from where its tabs can be put away.
     bool strong = true;       // What the window is about right now.
+    bool plain = false;       // Titles without symbols.
     bool folded = false;      // A column with only the symbols.
     double leastWidth = 120;
     double greatestPinnedWidth = 200;

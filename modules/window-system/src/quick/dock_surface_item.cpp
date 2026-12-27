@@ -674,6 +674,7 @@ void DockSurfaceItem::syncGroup(GroupItem& view, const GroupRecord& record, bool
     look.plus = appearance.showNewTabButton;
     look.panel = pinned;
     look.strong = this->window() && this->window()->isActive() && window && window->activeGroup == record.id;
+    look.plain = !(pinned ? appearance.showSidebarIcons : appearance.showIcons);
     look.folded = record.tabStripIconsOnly;
     look.leastWidth = appearance.minimumTabWidth;
     look.greatestPinnedWidth = appearance.maximumStickyTabWidth;

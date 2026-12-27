@@ -307,6 +307,10 @@
         <translation>还原</translation>
     </message>
     <message>
+        <source>Show tab icons</source>
+        <translation>显示标签图标</translation>
+    </message>
+    <message>
         <source>Show new tab button</source>
         <translation>显示新建标签按钮</translation>
     </message>
@@ -317,6 +321,10 @@
     <message>
         <source>Show tab numbers</source>
         <translation>显示标签编号</translation>
+    </message>
+    <message>
+        <source>Beside the titles in the tab bars of pinned sidebars. Panels that are put away always have one.</source>
+        <translation>固定侧栏的标签栏在标题旁显示图标。收着的面板总有图标。</translation>
     </message>
     <message>
         <source>Clip long auto-hide sidebar tab titles</source>
@@ -1193,6 +1201,10 @@
         <translation>设置固定边栏分区大小</translation>
     </message>
     <message>
+        <source>Show sidebar tab icons</source>
+        <translation>显示侧边栏标签图标</translation>
+    </message>
+    <message>
         <source>Show sidebar tab numbers</source>
         <translation>显示侧边栏标签编号</translation>
     </message>
@@ -1758,6 +1770,10 @@ The current window or content does not meet this command&apos;s conditions.</sou
     <message>
         <source>Turning the wheel towards the content opens the other rows, turning it away closes them.</source>
         <translation>朝内容方向滚动滚轮展开其他行，反方向收起。</translation>
+    </message>
+    <message>
+        <source>Beside the titles in the central tab bars. A tab without room for its title shows its icon in any case.</source>
+        <translation>中央标签栏在标题旁显示图标。放不下标题的标签总会显示图标。</translation>
     </message>
     <message>
         <source>Show central tab numbers before the icon, starting at 1 in each tab bar.</source>

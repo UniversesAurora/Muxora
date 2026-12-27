@@ -73,9 +73,11 @@ VS Code 的用户设置使用 JSONC，允许注释和尾逗号；窗口位置和
 | `tabs.showAllRows` | 默认 `true`，始终显示所有行；关闭后平时只显示活动标签所在行。仅在 `tabs.multiline` 开启时生效，否则保留值。 |
 | `tabs.rowExpansion` | 收起的行怎样展开：`push` 推开内容、`overlay`（默认）盖在内容上，见 [多行](tab-strip-design.md#31-多行)。 |
 | `tabs.wheelExpandRows` | 默认 `false`，用滚轮展开和收起，规则见 [多行](tab-strip-design.md#31-多行)。不可用时保留值，设置页和菜单显示为不可用。 |
+| `tabs.showIcons` | 默认 `true`；中央标签栏在标题旁显示图标。关掉后，只有看不到标题的标签还显示图标。 |
 | `tabs.showNewTabButton` | 默认 `true`，标签栏旁的新建按钮；隐藏不移除新建命令。 |
 | `tabs.showGroupNames` | 默认 `true`；在标签栏旁显示有名字的标签组的名称，见 [标签组名称](tab-strip-design.md#13-标签组名称)。 |
 | `tabs.showNumbers` | 默认 `false`；编号位于图标左侧，使用本栏当前顺序，从 1 开始。 |
+| `tabs.showSidebarIcons` | 默认 `false`；同上，管固定侧栏的标签栏。收着的面板总有图标。 |
 | `tabs.showSidebarNumbers` | 默认 `false`；固定栏按本组编号，非固定条按整侧连续编号。 |
 | `tabs.clipSidebarTitles` | 默认 `false`；限制四边非固定收纳条的标题长度。 |
 | `tabs.maximumSidebarTitleWidth` | 非固定收纳条的文字最大长度，单位 `px`，对应 Qt 逻辑像素，默认 `160`，允许整数 `0–1000000`；`0` 不显示标题文字。关闭限制时保留数值。 |
@@ -86,7 +88,7 @@ VS Code 的用户设置使用 JSONC，允许注释和尾逗号；窗口位置和
 
 置顶标签的几项在设置页“标签”里单独的“置顶标签”一组。
 
-新建入口、编号和多行开关也可从标签栏右键菜单修改。普通位置与固定位置分别控制标签栏位置。命令 `presentation.toggleNewTabButton`、`presentation.toggleNumbers`、`presentation.toggleMultiline`、`presentation.toggleAllRows`、`presentation.toggleWheelExpandRows` 共用这些字段；带 `visible` 参数时必须是布尔值。`presentation.setRowExpansion` 使用字符串参数 `mode` 选择 `push` 或 `overlay`。不适用的开关保留原值，命令按设置的适用条件启用。
+图标、新建入口、编号和多行开关也可从标签栏右键菜单修改。普通位置与固定位置分别控制标签栏位置。命令 `presentation.toggleIcons`、`presentation.toggleNewTabButton`、`presentation.toggleNumbers`、`presentation.toggleMultiline`、`presentation.toggleAllRows`、`presentation.toggleWheelExpandRows` 共用这些字段；带 `visible` 参数时必须是布尔值。`presentation.setRowExpansion` 使用字符串参数 `mode` 选择 `push` 或 `overlay`。不适用的开关保留原值，命令按设置的适用条件启用。
 
 标题长度放在设置页“标签”里，关闭限制时禁用并保留数值。同一行放滑条和数字框，后缀使用 `px`。滑条覆盖 `0–1000`，数字框支持完整范围；超出滑条范围的输入仍原样保留，不能被滑条夹回边界。
 
@@ -397,7 +399,7 @@ Muxora 在前台时，它的快捷键优先于别的程序的全局热键：剪�
 用例由程序检查结果，不依赖人工或模型读取截图，也不以 computer use 执行测试。新增外观和排序检查与完整 JSONC 配置服务的后续验收分别记录，具体执行结果见预览说明。
 
 - JSONC 注释、尾逗号、未知项保留和精确编辑；重复键、语法／类型错误、首次启动和最近有效快照。
-- 标签外观严格 JSON 的类型、完整颜色状态、重复 ID、无效颜色和替换失败保留；多行与滚轮展开前提、两种位置、编号／新建入口和跨窗口恢复一致。
+- 标签外观严格 JSON 的类型、完整颜色状态、重复 ID、无效颜色和替换失败保留；多行与滚轮展开前提、两种位置、图标／编号／新建入口和跨窗口恢复一致。
 - 六种排序保持活动标签、内容身份和稳定次序；整组移动、关闭许可及取消的命名集合层不残留命令或存储。
 - GUI 与直接编辑一致，作用域来源正确；会话外观可覆盖，全局设置不能覆盖 SSH config 连接身份。
 - 原子替换监听、并发窗口、外部编辑冲突、只读文件、写入失败和损坏恢复；不丢失用户注释或悄悄写旧版本。

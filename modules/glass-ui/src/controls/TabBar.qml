@@ -47,6 +47,9 @@ Item {
     // At the side: that is the right one of the window.
     property bool onRight: false
 
+    // The titles alone; a tab shows its symbol where it has no room for one.
+    property bool plain: false
+
     // Longer names are cut off where they are snug.
     property real greatestNameWidth: 240 * GlassTheme.unit
 

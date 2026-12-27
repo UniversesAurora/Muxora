@@ -62,10 +62,12 @@ struct TabAppearance {
     // are this wide and scroll.
     int minimumTabWidth = defaultMinimumTabWidth;
     int verticalTabWidth = defaultVerticalTabWidth;
+    bool showIcons = true;
     bool showNewTabButton = true;
     bool showNumbers = false;
     // Show named groups' names in their strips.
     bool showGroupNames = true;
+    bool showSidebarIcons = false;
     bool showSidebarNumbers = false;
     // Of the panels that are put away. Limits the displayed text in Qt logical
     // pixels, never the stored title or the space of icons and numbers.

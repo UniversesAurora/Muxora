@@ -307,6 +307,10 @@
         <translation>Restore</translation>
     </message>
     <message>
+        <source>Show tab icons</source>
+        <translation>Show tab icons</translation>
+    </message>
+    <message>
         <source>Show new tab button</source>
         <translation>Show new tab button</translation>
     </message>
@@ -317,6 +321,10 @@
     <message>
         <source>Show tab numbers</source>
         <translation>Show tab numbers</translation>
+    </message>
+    <message>
+        <source>Beside the titles in the tab bars of pinned sidebars. Panels that are put away always have one.</source>
+        <translation>Beside the titles in the tab bars of pinned sidebars. Panels that are put away always have one.</translation>
     </message>
     <message>
         <source>Clip long auto-hide sidebar tab titles</source>
@@ -1196,6 +1204,10 @@
         <translation>Set pinned sidebar region size</translation>
     </message>
     <message>
+        <source>Show sidebar tab icons</source>
+        <translation>Show sidebar tab icons</translation>
+    </message>
+    <message>
         <source>Show sidebar tab numbers</source>
         <translation>Show sidebar tab numbers</translation>
     </message>
@@ -1763,6 +1775,10 @@ The current window or content does not meet this command&apos;s conditions.</tra
     <message>
         <source>Turning the wheel towards the content opens the other rows, turning it away closes them.</source>
         <translation>Turning the wheel towards the content opens the other rows, turning it away closes them.</translation>
+    </message>
+    <message>
+        <source>Beside the titles in the central tab bars. A tab without room for its title shows its icon in any case.</source>
+        <translation>Beside the titles in the central tab bars. A tab without room for its title shows its icon in any case.</translation>
     </message>
     <message>
         <source>Show central tab numbers before the icon, starting at 1 in each tab bar.</source>

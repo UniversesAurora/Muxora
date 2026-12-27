@@ -55,6 +55,7 @@ private slots:
     void whatIsUnderASheetGetsNothingOfThePointer();
     void clickOnASymbolChoosesTheTabAsTheSheetUnfolds_data();
     void clickOnASymbolChoosesTheTabAsTheSheetUnfolds();
+    void foldedTabIsKnownByItsSymbolAlsoInAPlainBar();
     void nameIsChangedInItsPlace_data();
     void nameIsChangedInItsPlace();
 
@@ -711,6 +712,36 @@ void TabBarTest::clickOnASymbolChoosesTheTabAsTheSheetUnfolds()
     QTRY_VERIFY(second->property("closes").toBool());
     click(symbol);
     QCOMPARE(made->property("asked").toString(), "choose 2 ");
+}
+
+void TabBarTest::foldedTabIsKnownByItsSymbolAlsoInAPlainBar()
+{
+    QQmlComponent component(engine_.get());
+    component.setData(R"(
+        import QtQuick
+        import GlassUi
+        TabSheet {
+            y: 100; height: 250; folded: true
+            backdrop: scenery
+            GlassBackdrop { id: scenery }
+            bar.plain: true
+            bar.model: ListModel {
+                ListElement { tabId: 1; pinned: false; folder: 0; head: false; tint: "transparent"; title: "First tab"; symbol: "terminal"; count: 1; folded: false }
+            }
+        })", QUrl());
+    const std::unique_ptr<QObject> made(component.createWithInitialProperties({{"parent", QVariant::fromValue(view_->rootObject())}}));
+    auto* sheet = qobject_cast<QQuickItem*>(made.get());
+    QVERIFY2(sheet, qPrintable(component.errorString()));
+    TabItem* first = nullptr;
+    QTRY_VERIFY((first = tab(1, sheet->findChild<TabFlow*>())));
+    const auto shows = [first](const char* property, const QString& value) {
+        return std::ranges::any_of(first->findChildren<QQuickItem*>(), [&](const QQuickItem* item) {
+            return item->property(property).toString() == value && item->isVisible();
+        });
+    };
+    QTRY_VERIFY(shows("name", "terminal") && !shows("text", "First tab"));
+    move(first->mapToScene(first->boundingRect().center()).toPoint());
+    QTRY_VERIFY(!shows("name", "terminal") && shows("text", "First tab"));
 }
 
 void TabBarTest::nameIsChangedInItsPlace_data()

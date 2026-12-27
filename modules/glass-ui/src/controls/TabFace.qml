@@ -21,13 +21,16 @@ TabShell {
     // A pin says so where nothing else tells a pinned tab from the others.
     readonly property bool marked: unpins && !bar.pinnedApart
     readonly property bool shaded: amongPinned && (column ? !bar.stacked : compact)
+    // Beside the title; one that the bar does not want there is still what a
+    // tab without a title shows.
+    readonly property bool pictured: symbol !== "" && !bar.plain
     // In a line the button takes the place of the symbol, so that nothing is
     // kept free for it and the tab stays even. Not in the middle of a tab,
     // where the symbol is beside a very short title.
     // In a column it lies away from the edge of the window: there the pointer
     // is as the bar unfolds, and a click must not close anything.
     readonly property bool closesAtEnd: column && !bar.onRight
-    readonly property bool swaps: symbol !== "" && !marked && (column ? bar.onRight : label.implicitWidth >= buttonSize)
+    readonly property bool swaps: pictured && !marked && (column ? bar.onRight : label.implicitWidth >= buttonSize)
     // Rows begin at the left, all other tabs have their content in the middle.
     readonly property bool listed: column && (!amongPinned || bar.stacked)
     readonly property real centered: column && !bar.stacked ? pinnedness.value : column ? 0 : 1
@@ -45,7 +48,7 @@ TabShell {
     readonly property real sideRoom: indent + (column ? 10 : 8) * GlassTheme.unit
     readonly property real buttonRoom: 25 * GlassTheme.unit
     readonly property real markRoom: marked ? buttonSize + gap : 0
-    readonly property real symbolRoom: symbol !== "" ? symbolSize + gap : 0
+    readonly property real symbolRoom: pictured ? symbolSize + gap : 0
 
     // For the width that the tab is about to have: the text is not cut anew
     // on the way there. Where it will not be seen, it fades as it is.
@@ -140,7 +143,7 @@ TabShell {
             shaded: true
             color: tab.tint.a > 0 && !symbolSpace.isLogo ? Qt.tint(GlassTheme.label, Qt.alpha(tab.tint, 0.75)) : symbolSpace.ownColor
             visible: tab.symbol !== "" && opacity > 0
-            opacity: tab.swaps ? 1 - action.opacity : 1
+            opacity: tab.swaps ? 1 - action.opacity : tab.pictured ? 1 : 1 - label.opacity
             scale: 0.7 + 0.3 * opacity
         }
         Text {

@@ -132,6 +132,7 @@ Item {
             onUsualWidthChosen: root.group.changeColumn(0, root.look.folded)
             bar {
                 strong: root.look.strong
+                plain: root.look.plain
                 model: root.group.tabs
                 current: root.group.current
             }

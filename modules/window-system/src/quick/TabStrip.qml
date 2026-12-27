@@ -108,6 +108,7 @@ Item {
         greatestPinnedWidth: root.look.greatestPinnedWidth * GlassTheme.unit
         greatestHeight: Math.max(root.group.height * (root.lies ? 0.5 : 0.4), root.foldedHeight + 26 * GlassTheme.unit)
         strong: root.look.strong
+        plain: root.look.plain
         // In the dark glass is lighter than what is around it by itself, and
         // the current tab would no longer stand out.
         troughStrength: sheet.visible && GlassTheme.dark ? 1 - glass.opacity : 1

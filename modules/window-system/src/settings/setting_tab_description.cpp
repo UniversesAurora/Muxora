@@ -25,9 +25,11 @@ void fields(auto& value, auto visit)
     visit("tabs.showAllRows", value.showAllRows);
     visit("tabs.rowExpansion", value.rowExpansion);
     visit("tabs.wheelExpandRows", value.wheelExpandRows);
+    visit("tabs.showIcons", value.showIcons);
     visit("tabs.showNewTabButton", value.showNewTabButton);
     visit("tabs.showNumbers", value.showNumbers);
     visit("tabs.showGroupNames", value.showGroupNames);
+    visit("tabs.showSidebarIcons", value.showSidebarIcons);
     visit("tabs.showSidebarNumbers", value.showSidebarNumbers);
     visit("tabs.clipSidebarTitles", value.clipSidebarTitles);
     visit("tabs.maximumSidebarTitleWidth", value.maximumSidebarTitleWidth);
@@ -91,6 +93,10 @@ void declareTabAppearance(SettingsRegistry& settings)
         .title = QCoreApplication::translate("WindowSystem", "Expand tab rows with mouse wheel"),
         .description = QCoreApplication::translate("WindowSystem", "Turning the wheel towards the content opens the other rows, turning it away closes them."),
         .kind = Kind::Toggle, .defaultValue = defaults.wheelExpandRows});
+    settings.add({.category = "tabs/content", .id = "tabs.showIcons",
+        .title = QCoreApplication::translate("WindowSystem", "Show tab icons"),
+        .description = QCoreApplication::translate("WindowSystem", "Beside the titles in the central tab bars. A tab without room for its title shows its icon in any case."),
+        .kind = Kind::Toggle, .defaultValue = defaults.showIcons});
     settings.add({.category = "tabs/content", .id = "tabs.showNewTabButton",
         .title = QCoreApplication::translate("WindowSystem", "Show new tab button"),
         .description = QCoreApplication::translate("WindowSystem", "Show the plus button at the end of the tab bar. A right click on it lists what can be opened. When hidden, menus, commands, and shortcuts can still create tabs."),
@@ -103,6 +109,10 @@ void declareTabAppearance(SettingsRegistry& settings)
         .title = QCoreApplication::translate("WindowSystem", "Show tab group names"),
         .description = QCoreApplication::translate("WindowSystem", "Show a named group's name at the end of its tab bar."),
         .kind = Kind::Toggle, .defaultValue = defaults.showGroupNames});
+    settings.add({.category = "tabs/content", .id = "tabs.showSidebarIcons",
+        .title = QCoreApplication::translate("WindowSystem", "Show sidebar tab icons"),
+        .description = QCoreApplication::translate("WindowSystem", "Beside the titles in the tab bars of pinned sidebars. Panels that are put away always have one."),
+        .kind = Kind::Toggle, .defaultValue = defaults.showSidebarIcons});
     settings.add({.category = "tabs/content", .id = "tabs.showSidebarNumbers",
         .title = QCoreApplication::translate("WindowSystem", "Show sidebar tab numbers"),
         .description = QCoreApplication::translate("WindowSystem", "Show numbers in pinned and auto-hide sidebar bars independently. Hidden by default. Number pinned bars separately and each auto-hide side continuously, starting at 1."),

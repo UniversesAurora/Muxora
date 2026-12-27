@@ -1321,6 +1321,7 @@ private slots:
         QCOMPARE(group->tabs()->rows().first().title, QStringLiteral("Alpha"));
 
         auto appearance = f.manager.tabAppearance();
+        appearance.showIcons = false;
         appearance.showNumbers = true;
         appearance.showNewTabButton = false;
         appearance.showGroupNames = false;
@@ -1328,8 +1329,8 @@ private slots:
         appearance.maximumStickyTabWidth = 260;
         QVERIFY(f.manager.setTabAppearance(appearance));
 
-        QTRY_COMPARE(group->tabs()->rows().first().title, QStringLiteral("1  Alpha"));
-        QCOMPARE(group->tabs()->rows().first().symbol, QStringLiteral("terminal"));
+        QTRY_VERIFY(group->look().plain);
+        QCOMPARE(group->tabs()->rows().first().title, QStringLiteral("1  Alpha"));
         QCOMPARE(group->look().leastWidth, 180.0);
         QCOMPARE(group->look().greatestPinnedWidth, 260.0);
         QVERIFY(group->look().name.isEmpty());
