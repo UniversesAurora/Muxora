@@ -550,7 +550,8 @@ QRectF TabFlow::inColumn(QRectF rect) const
 {
     const QRectF& area = layout_.area;
     rect.setWidth(std::clamp(rect.width(), std::min(rect.height(), area.width()), area.width()));
-    rect.moveLeft(std::clamp(rect.left(), area.left(), area.right() - rect.width()));
+    // From its edge: right() less the width can be a hair less than left().
+    rect.moveLeft(area.left() + std::clamp(rect.left() - area.left(), 0.0, area.width() - rect.width()));
     return rect;
 }
 

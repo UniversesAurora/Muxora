@@ -38,6 +38,7 @@ private slots:
     void narrowFolderDoesNotJumpToAndFroOverAWideTab_data();
     void narrowFolderDoesNotJumpToAndFroOverAWideTab();
     void headAtTheTopOfAColumnTakesTheClick();
+    void narrowestColumnHoldsItsTabs();
     void tabFromElsewhereIsUnderThePointer();
     void tabsStayWhereTheyAreAsOneIsCarriedOverThem();
     void tabPulledOutIsAskedForOnce();
@@ -429,6 +430,21 @@ void TabBarTest::headAtTheTopOfAColumnTakesTheClick()
     QTRY_VERIFY(tab(6)->isVisible() && tab(6)->opacity() == 1 && rectOf(tab(6)).top() == flow_->view().top());
     click(middleOf(6));
     QTRY_COMPARE(view_->rootObject()->property("asked").toString(), "fold 6");
+}
+
+// With this size of the text its edges have no exact numbers.
+void TabBarTest::narrowestColumnHoldsItsTabs()
+{
+    const double unit = 14.0 / 13;
+    engine_->singletonInstance<QObject*>("GlassUi", "GlassTheme")->setProperty("unit", unit);
+    bar_->setProperty("stacked", true);
+    bar_->setSize({52 * unit, 400});
+    flow_->setArrangement(TabFlow::Column);
+    QTRY_COMPARE(tab(3)->width(), tab(3)->restWidth());
+    for (const int id : {1, 2, 3}) {
+        QVERIFY(tab(id)->isVisible() && tab(id)->width() > 0);
+        QTRY_VERIFY(rectOf(tab(id)).left() > 0 && rectOf(tab(id)).right() < bar_->width());
+    }
 }
 
 void TabBarTest::tabFromElsewhereIsUnderThePointer()
