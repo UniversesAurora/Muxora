@@ -648,7 +648,7 @@ void TabFlow::take(TabItem* item, QPointF at)
     held_ = lifted_ = tab;
     guest_ = false;
     heightAtTake_ = layout_.height;
-    pointer_ = at;
+    pointer_ = mapToScene(at);
     grab_ = {(at.x() - rect.x()) / std::max(1.0, rect.width()), (at.y() - rect.y()) / std::max(1.0, rect.height())};
     slot_ = int(std::ranges::find(order_, tab) - order_.begin());
     lift_.target = still_ ? 0 : 1;
@@ -663,7 +663,7 @@ void TabFlow::welcome(int id, QPointF at)
     held_ = lifted_ = *found;
     std::erase(laidOut_, held_); // It has no place yet.
     guest_ = true;
-    pointer_ = at;
+    pointer_ = mapToScene(at);
     grab_ = {0.5, 0.5};
     slot_ = slotAt(at);
     lift_ = still_ ? SpringState{} : SpringState{1, 0, 1};
@@ -678,7 +678,7 @@ void TabFlow::carry(QPointF at)
 {
     if (!held_)
         return;
-    pointer_ = at;
+    pointer_ = mapToScene(at);
     followPointer();
     showNow();
 }
@@ -687,12 +687,13 @@ void TabFlow::followPointer()
 {
     // The line of the pinned tabs goes as the last of them leaves it. The
     // pointer, which was over the bar, still is then.
+    const QPointF at = mapFromScene(pointer_);
     const QRectF bar(0, 0, width(), std::max(layout_.height, heightAtTake_));
     const int slot = slot_;
     const bool pinned = held_->pinned;
     // Later: this runs in the middle of an event of the tab, which goes away
     // with the answer.
-    if (!guest_ && distanceTo(bar, pointer_) > kDetachDistance * shape_.unit) {
+    if (!guest_ && distanceTo(bar, at) > kDetachDistance * shape_.unit) {
         QMetaObject::invokeMethod(this, [this, tab = held_] {
             if (tab != held_ || guest_)
                 return;
@@ -700,17 +701,17 @@ void TabFlow::followPointer()
             // must not be torn out again by the moves that are still to come.
             const int id = tab->item->tabId();
             endDrag();
-            emit detached(id, pointer_);
+            emit detached(id, mapFromScene(pointer_));
         }, Qt::QueuedConnection);
     }
-    slot_ = slotAt(pointer_);
+    slot_ = slotAt(at);
     if (slot_ != slot || held_->pinned != pinned) {
         glides_ = true;
         arrange();
     }
     RectMotion& way = held_->motion.way();
     const QSizeF size(way.width.value, way.height.value);
-    QPointF corner = pointer_ - QPointF(grab_.x() * size.width(), grab_.y() * size.height());
+    QPointF corner = at - QPointF(grab_.x() * size.width(), grab_.y() * size.height());
     const QRectF& area = layout_.area;
     corner = {std::clamp(corner.x(), area.left(), std::max(area.left(), area.right() - size.width())),
               std::clamp(corner.y(), area.top(), std::max(area.top(), area.bottom() - size.height()))};
@@ -786,7 +787,8 @@ void TabFlow::scrollAtEnds(double seconds)
     if (!held_ || held_->pinned || layout_.range <= 0)
         return;
     const bool line = shape_.arrangement == TabArrangement::Row;
-    const double at = line ? pointer_.x() : pointer_.y();
+    const QPointF pointer = mapFromScene(pointer_);
+    const double at = line ? pointer.x() : pointer.y();
     const double low = line ? layout_.view.left() : layout_.view.top();
     const double high = line ? layout_.view.right() : layout_.view.bottom();
     const double zone = kScrollZone * shape_.unit;

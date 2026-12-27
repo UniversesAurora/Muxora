@@ -249,7 +249,7 @@ private:
 
     Tab* held_ = nullptr;
     Tab* lifted_ = nullptr; // it, and then until it lies in the bar again
-    QPointF pointer_;
+    QPointF pointer_; // In the scene: the bar may move below it.
     QPointF grab_; // where the pointer has it, as a share of its size
     double heightAtTake_ = 0;
     int slot_ = -1; // in the order of the shown tabs
