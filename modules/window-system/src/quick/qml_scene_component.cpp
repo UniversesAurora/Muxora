@@ -27,7 +27,11 @@ QQmlEngine& sceneEngine()
     static QPointer<QQmlEngine> engine;
     if (!engine) {
         initializeSceneResources();
-        engine = new QQmlEngine(qApp);
+        engine = new QQmlEngine;
+        // Not a child of the application: that deletes its children when it no
+        // longer delivers events, and the engine then waits forever for its
+        // thread that reads images.
+        qAddPostRoutine([] { delete engine; });
     }
     return *engine;
 }
