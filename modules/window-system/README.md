@@ -44,7 +44,7 @@ Windows 上界面字体的后备字体表由模块预先填进 Qt 的缓存（[�
 
 窗格内容在第一次显示时才由内容工厂创建，显示过的保留；附加栏可在内容工厂里设置，随页面一起显示。只要文字的栏用管理器的 `setTabTextBar()` / `setPaneTextBar()`，不必自己建界面。
 
-内容的标题变了就调用 `setPaneTitle()`，标签显示活动窗格的标题，不算布局改动。`renameTab()` 设的是用户起的名字，有名字就一直显示它，传空字符串恢复显示内容的标题；要显示的文字用 `TabOptions::shownTitle()` 取。
+内容的标题和图标变了就调用 `setPaneTitle()` 和 `setPaneSymbol()`，标签显示活动窗格的标题和图标，不算布局改动，也不重建内容。`setPaneSymbol()` 设的图标不随布局保存，传空字符串恢复使用内容类型的默认图标。`renameTab()` 设的是用户起的名字，有名字就一直显示它，传空字符串恢复显示内容的标题；要显示的文字用 `TabOptions::shownTitle()` 取。
 
 内容正在做什么用 `setPaneActivity()` 报告：在工作、等用户处理、做完了还是出错了，进度多少，有几条没看过的通知。用户看到需要处理的窗格后，模块清掉“做完”“出错”和没看过的通知，并发出 `paneActivitySeen()`。`workspace.nextAttention` 命令依次转到需要用户处理的窗格。
 
@@ -196,7 +196,7 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 `executeInContext(commandId, context)` 使用已经捕获的窗口、组、标签和窗格 ID；执行前及宿主的可用性回调后再次核验目标。已关闭或移到其他窗口的目标不会被替换成当前焦点。命令面板采用此入口；`execute()` 仍按指定窗口解析当前上下文。
 
-命令新增、移除和改标题（`setTitle`）通过 `setCatalogChangedHandler` 通知，绑定修改通过 `setBindingsChangedHandler` 通知。WindowManager 将目录的界面刷新合并到下一事件循环；注册过程中不提前调用命令的 `enabled`，批量注册也不会递归刷新菜单。需要观察界面贡献的宿主应等待该提交，命令本身注册后即可查询和执行。
+命令新增、移除和改标题／图标（`setTitle`、`setIcon`）通过 `setCatalogChangedHandler` 通知，绑定修改通过 `setBindingsChangedHandler` 通知。WindowManager 将目录的界面刷新合并到下一事件循环；注册过程中不提前调用命令的 `enabled`，批量注册也不会递归刷新菜单。需要观察界面贡献的宿主应等待该提交，命令本身注册后即可查询和执行。
 
 ## 界面字体与缩放
 

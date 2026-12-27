@@ -34,6 +34,7 @@ struct WindowManager::Private {
     QHash<WindowId, WindowKind> visibilityKinds;
     QHash<PaneId, TabOptions> descriptors;
     QHash<QString, QString> contentSymbols;
+    QHash<PaneId, QString> paneSymbols;
     // While content is made for a layout that has not replaced this one yet.
     const QHash<PaneId, TabOptions>* restoring = nullptr;
     // Folder is an insertion hint. Compare only fields saved for the pane.

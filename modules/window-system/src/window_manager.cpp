@@ -255,6 +255,16 @@ bool WindowManager::setPaneTitle(PaneId pane, const QString& title)
     if (d->updateTitle(tab)) emit tabTitleChanged(tab);
     return true;
 }
+bool WindowManager::setPaneSymbol(PaneId pane, const QString& symbol)
+{
+    if (!d->descriptors.contains(pane)) return false;
+    const auto tab = d->model.tabForPane(pane);
+    const QString before = tabSymbol(tab);
+    if (symbol.isEmpty()) d->paneSymbols.remove(pane);
+    else d->paneSymbols.insert(pane, symbol);
+    if (tabSymbol(tab) != before) emit tabSymbolChanged(tab);
+    return true;
+}
 // Adds the tab to the model with its descriptor.
 TabId WindowManager::addTabRecord(WindowId window, const TabOptions& options, GroupId group, int insertionIndex)
 {
@@ -382,7 +392,10 @@ WindowOptions WindowManager::windowOptions(WindowId window) const { return d->op
 void WindowManager::setContentSymbol(const QString& contentType, const QString& symbol) { d->contentSymbols.insert(contentType, symbol); }
 QString WindowManager::tabSymbol(TabId tab) const
 {
-    return d->contentSymbols.value(tabOptions(tab).contentType, QStringLiteral("window"));
+    const auto* record = d->model.tab(tab);
+    if (!record) return QStringLiteral("window");
+    if (const auto own = d->paneSymbols.value(record->activePane); !own.isEmpty()) return own;
+    return d->contentSymbols.value(d->descriptors.value(record->activePane).contentType, QStringLiteral("window"));
 }
 TabOptions WindowManager::tabOptions(TabId tab) const
 {
@@ -863,6 +876,7 @@ void WindowManager::refresh()
     for (auto it = d->descriptors.begin(); it != d->descriptors.end();)
         it = livePanes.contains(it.key()) ? std::next(it) : d->descriptors.erase(it);
     for (const auto tab : d->model.tabs().keys()) d->updateTitle(tab);
+    d->paneSymbols.removeIf([&](const auto& entry) { return !livePanes.contains(entry.key()); });
     d->activities.removeIf([&](const auto& entry) { return !livePanes.contains(entry.key()); });
     d->paneContextKeys.removeIf([&](const auto& entry) { return !livePanes.contains(entry.key()); });
     for (const auto id : d->options.keys()) if (!d->model.window(id)) {

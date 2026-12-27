@@ -138,6 +138,11 @@ public:
     bool setPaneTitle(PaneId pane, const QString& title);
     // The tab shows another title; nothing else in the layout has changed.
     Q_SIGNAL void tabTitleChanged(TabId tab);
+    // What the content shows as its icon, as often as it likes. Empty uses
+    // the symbol of the pane's content type again. Not saved with the layout.
+    bool setPaneSymbol(PaneId pane, const QString& symbol);
+    // The tab shows another symbol; nothing else in the layout has changed.
+    Q_SIGNAL void tabSymbolChanged(TabId tab);
     // What goes on in the content. What is done, has failed or was noticed
     // counts only until the user is in the pane: the manager then drops it.
     // It says so whenever the user is in a pane that needed them.
@@ -260,7 +265,8 @@ public:
     // What tabs with this kind of content show before their title: a name of
     // the symbol set of glass-ui. Others show a window.
     void setContentSymbol(const QString& contentType, const QString& symbol);
-    // The symbol set for the tab's content type, or "window" when none is set.
+    // The symbol of the tab's active pane, or that of its content type, or
+    // "window" when neither is set.
     [[nodiscard]] QString tabSymbol(TabId tab) const;
     // The title, size and bar choices a window was created or restored with.
     [[nodiscard]] WindowOptions windowOptions(WindowId window) const;

@@ -90,6 +90,7 @@ public:
     // running command does not invalidate the retained invocation callback.
     bool remove(const QString& id);
     bool setTitle(const QString& id, const QString& title);
+    bool setIcon(const QString& id, const QString& icon);
     // Replaces every binding; an empty sequence removes them all.
     bool setShortcut(const QString& id, const QKeySequence& shortcut);
     bool setBindings(const QString& id, QVector<CommandBinding> bindings);

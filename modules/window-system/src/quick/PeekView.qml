@@ -97,7 +97,6 @@ Item {
                 size: 16 * root.unit
                 name: root.panel.symbol
                 shaded: true
-                color: GlassTheme.label
                 visible: name !== ""
             }
             Text {

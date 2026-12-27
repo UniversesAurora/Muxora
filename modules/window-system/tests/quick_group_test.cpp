@@ -5,6 +5,7 @@
 // in glass-ui's tab_bar_test.
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
+#include "quick/peek_item.hpp"
 #include "quick/qml_scene_component.hpp"
 #include "quick_menu_test_support.hpp"
 #include "quick_tabs.hpp"
@@ -1351,6 +1352,64 @@ private slots:
         QVERIFY(page.isVisible());
         target.reset();
         QVERIFY(!page.parentItem());
+    }
+
+    // Content tells its symbol at any time: it reaches every place that shows
+    // one, and the content stays.
+    void everyPlaceShowsTheSymbolOfAPane()
+    {
+        WorkspaceFixture f;
+        f.manager.setContentSymbol(QStringLiteral("test"), QStringLiteral("terminal"));
+        Command create;
+        create.id = QStringLiteral("test.create");
+        create.title = QStringLiteral("Ubuntu");
+        create.icon = QStringLiteral("os/ubuntu");
+        create.execute = [&](const CommandContext& ctx) { return !f.addTab(ctx.window, QStringLiteral("New"), ctx.group).isNull(); };
+        QVERIFY(f.manager.commands().add(std::move(create)));
+        QVERIFY(f.manager.setTabCreationCommands(QStringLiteral("test.create"), {QStringLiteral("test.create")}));
+
+        const auto window = f.openWindow({620, 380});
+        const auto first = f.addTab(window, QStringLiteral("First"));
+        const auto side = f.addTab(window, QStringLiteral("Side"));
+        QVERIFY(f.manager.moveTabToEdge(side, Edge::Left));
+        const auto groupId = f.manager.model().groupForTab(first);
+        const auto sideGroup = f.manager.model().groupForTab(side);
+        const auto firstPane = f.manager.model().tab(first)->activePane;
+        const auto sidePane = f.manager.model().tab(side)->activePane;
+
+        auto* view = f.activateView(window);
+        QVERIFY(view);
+        auto* surface = f.dock(window);
+        QVERIFY(surface);
+        GroupItem* group = nullptr;
+        QTRY_VERIFY((group = surface->group(groupId)) && settledTab(view, group, first));
+        const QPointer<ClickablePage> page = f.pageOf(first);
+        QVERIFY(page);
+        QCOMPARE(group->tabs()->rows().first().symbol, QStringLiteral("terminal"));
+
+        QVERIFY(f.manager.setPaneSymbol(firstPane, QStringLiteral("os/ubuntu")));
+        QTRY_COMPARE(group->tabs()->rows().first().symbol, QStringLiteral("os/ubuntu"));
+        QCOMPARE(f.pageOf(first), page.data());
+
+        auto* edgeBar = surface->edgeBar(Edge::Left);
+        QVERIFY(edgeBar);
+        surface->showPeek(sideGroup, side);
+        QTRY_VERIFY(surface->peek() && surface->peek()->symbol() == QStringLiteral("terminal"));
+        QVERIFY(f.manager.setPaneSymbol(sidePane, QStringLiteral("os/debian")));
+        QTRY_COMPARE(edgeBar->tabs()->rows().first().symbol, QStringLiteral("os/debian"));
+        QTRY_COMPARE(surface->peek()->symbol(), QStringLiteral("os/debian"));
+        surface->closePeek();
+
+        // The menu of the "+", also while it is open.
+        QQuickItem* plus = nullptr;
+        QTRY_VERIFY((plus = groupControl(view, group, QStringLiteral("NewTabButton"))) && plus->isVisible());
+        QTest::mouseClick(view, Qt::RightButton, Qt::NoModifier, sceneCenter(plus));
+        QTRY_VERIFY(group->busy() && !group->kinds().isEmpty());
+        QCOMPARE(group->kinds().first().toMap().value(QStringLiteral("icon")).toString(), QStringLiteral("os/ubuntu"));
+        QVERIFY(f.manager.commands().setIcon(QStringLiteral("test.create"), QStringLiteral("rocket")));
+        QTRY_COMPARE(group->kinds().first().toMap().value(QStringLiteral("icon")).toString(), QStringLiteral("rocket"));
+        QTest::keyClick(view, Qt::Key_Escape);
+        QTRY_VERIFY(!group->busy());
     }
 };
 

@@ -10,6 +10,7 @@
 #include "commands/tab_presentation_commands.hpp"
 #include <window_system/window_manager.hpp>
 #include <QHash>
+#include <QJsonObject>
 #include <QSet>
 #include <QSignalSpy>
 #include <QTest>
@@ -104,6 +105,8 @@ private slots:
     void tabBarMenusOfferTheirOwnKindOfBar();
     void tabFolderMenuOffersIconChoicesAndUpdatesSelection();
     void tabListMenuUsesContentSymbols();
+    void paneSymbolOverridesContentSymbolAndIsNotSaved();
+    void tabCreationMenuCarriesAndUpdatesCommandIcons();
 };
 
 void MenuDescriptionsTest::applicationTreeUsesSemanticGroupsAndCoversEveryCommand()
@@ -613,6 +616,69 @@ void MenuDescriptionsTest::tabListMenuUsesContentSymbols()
     QCOMPARE(list.size(), 2);
     QCOMPARE(list.at(0).iconName, QStringLiteral("terminal"));
     QCOMPARE(list.at(1).iconName, QStringLiteral("window"));
+}
+
+void MenuDescriptionsTest::paneSymbolOverridesContentSymbolAndIsNotSaved()
+{
+    WindowManager manager;
+    manager.setContentSymbol(QStringLiteral("terminal"), QStringLiteral("terminal"));
+    const auto window = manager.createWindow();
+    const auto tab = manager.addTab(window, TabOptions{QStringLiteral("Shell"), QStringLiteral("terminal"), {}});
+    const auto group = manager.model().groupForTab(tab);
+    const auto firstPane = manager.model().tab(tab)->activePane;
+
+    QSignalSpy changed(&manager, &WindowManager::tabSymbolChanged);
+    QVERIFY(manager.setPaneSymbol(firstPane, QStringLiteral("os/ubuntu")));
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(changed.first().first().toUuid(), tab);
+    QCOMPARE(manager.tabSymbol(tab), QStringLiteral("os/ubuntu"));
+    QCOMPARE(describeTabListMenu(&manager, group).first().iconName, QStringLiteral("os/ubuntu"));
+    // Setting the same symbol again emits no duplicate notification.
+    QVERIFY(manager.setPaneSymbol(firstPane, QStringLiteral("os/ubuntu")));
+    QCOMPARE(changed.count(), 1);
+
+    // Splitting and switching panes follows the active pane's symbol.
+    const auto secondPane = manager.splitPane(tab, firstPane, Placement::Right);
+    QVERIFY(manager.setPaneSymbol(secondPane, QStringLiteral("os/debian")));
+    QVERIFY(manager.focusPane(tab, secondPane));
+    QCOMPARE(manager.tabSymbol(tab), QStringLiteral("os/debian"));
+    QVERIFY(manager.focusPane(tab, firstPane));
+    QCOMPARE(manager.tabSymbol(tab), QStringLiteral("os/ubuntu"));
+
+    // Not saved in the layout: restored tabs fall back until content reports again.
+    const QJsonObject saved = manager.saveLayout();
+    WindowManager restored;
+    restored.setContentSymbol(QStringLiteral("terminal"), QStringLiteral("terminal"));
+    QVERIFY(restored.restoreLayout(saved).ok);
+    QCOMPARE(restored.tabSymbol(tab), QStringLiteral("terminal"));
+
+    // Clearing the pane symbol returns to the content type's symbol.
+    QVERIFY(manager.setPaneSymbol(firstPane, {}));
+    QCOMPARE(manager.tabSymbol(tab), QStringLiteral("terminal"));
+    QCOMPARE(describeTabListMenu(&manager, group).first().iconName, QStringLiteral("terminal"));
+}
+
+void MenuDescriptionsTest::tabCreationMenuCarriesAndUpdatesCommandIcons()
+{
+    WindowManager manager;
+    const auto window = manager.createWindow();
+    const auto tab = manager.addTab(window, TabOptions{QStringLiteral("One"), QStringLiteral("label"), {}});
+    const auto group = manager.model().groupForTab(tab);
+    const auto run = [](const CommandContext&) { return true; };
+    QVERIFY(manager.commands().add({.id = QStringLiteral("test.a"), .title = QStringLiteral("Ubuntu"), .execute = run, .icon = QStringLiteral("os/ubuntu")}));
+    QVERIFY(manager.commands().add({.id = QStringLiteral("test.b"), .title = QStringLiteral("Debian"), .execute = run, .icon = QStringLiteral("os/debian")}));
+    QVERIFY(manager.setTabCreationCommands(QStringLiteral("test.a"), {QStringLiteral("test.a"), QStringLiteral("test.b")}));
+
+    auto menu = describeTabCreationMenu(&manager, window, group);
+    QCOMPARE(menu.size(), 2);
+    QCOMPARE(menu.at(0).iconName, QStringLiteral("os/ubuntu"));
+    QCOMPARE(menu.at(1).iconName, QStringLiteral("os/debian"));
+
+    QSignalSpy changed(&manager, &WindowManager::commandsChanged);
+    QVERIFY(manager.commands().setIcon(QStringLiteral("test.a"), QStringLiteral("rocket")));
+    QTRY_COMPARE(changed.count(), 1);
+    menu = describeTabCreationMenu(&manager, window, group);
+    QCOMPARE(menu.at(0).iconName, QStringLiteral("rocket"));
 }
 
 WINDOW_SYSTEM_TEST_MAIN(MenuDescriptionsTest, "menu-descriptions", Gui)

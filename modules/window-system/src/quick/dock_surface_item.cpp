@@ -602,7 +602,8 @@ void DockSurfaceItem::offerKinds(GroupItem& view, GroupId group)
     QVariantList kinds;
     const QPointer<GroupItem> alive(&view);
     for (const auto& item : describeTabCreationMenu(&manager_, window_, group))
-        kinds.append(QVariantMap{{"id", item.commandId}, {"title", item.action.title}, {"enabled", item.action.enabled},
+        kinds.append(QVariantMap{{"id", item.commandId}, {"title", item.action.title}, {"icon", item.iconName},
+                                 {"enabled", item.action.enabled},
                                  {"separator", item.kind == MenuItemDescription::Kind::Separator}});
     if (alive) view.setKinds(kinds);
 }

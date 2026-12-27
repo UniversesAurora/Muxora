@@ -96,10 +96,10 @@ Item {
                 x: 20 * GlassTheme.unit
                 anchors.verticalCenter: parent.verticalCenter
                 visible: list.symbols
+                enabled: row.modelData.enabled
                 name: row.modelData.symbol
                 shaded: true
                 size: 20 * GlassTheme.unit
-                color: row.ink
             }
             Column {
                 anchors.verticalCenter: parent.verticalCenter

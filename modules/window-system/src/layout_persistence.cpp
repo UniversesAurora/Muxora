@@ -333,6 +333,7 @@ OperationResult WindowManager::restoreLayout(const QJsonObject& snapshot)
     const bool previouslyBlocked = blockSignals(true);
     auto unblock = qScopeGuard([self, previouslyBlocked] { if (self) self->blockSignals(previouslyBlocked); });
     d->drag->releaseForMutation();
+    for (const auto pane : closing) d->paneSymbols.remove(pane);
     d->descriptors = descriptors; d->model = std::move(candidate);
     d->options.clear(); d->viewStates.clear();
     d->inputMethods.reset();

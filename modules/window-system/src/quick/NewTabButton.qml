@@ -46,6 +46,7 @@ ToolGroup {
                         required property var modelData
                         objectName: modelData.id
                         text: modelData.title
+                        icon.name: modelData.icon
                         enabled: modelData.enabled
                         onTriggered: root.owner.newTab(modelData.id)
                     }

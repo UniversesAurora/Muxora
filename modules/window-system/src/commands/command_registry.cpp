@@ -183,6 +183,17 @@ bool CommandRegistry::setTitle(const QString& id, const QString& title)
     if (changed) changed();
     return state->alive;
 }
+bool CommandRegistry::setIcon(const QString& id, const QString& icon)
+{
+    const auto state = state_;
+    const auto found = state->indexById.constFind(id);
+    if (found == state->indexById.cend()) return false;
+    if (state->commands[*found].icon == icon) return true;
+    state->commands[*found].icon = icon;
+    const auto changed = state->catalogChanged;
+    if (changed) changed();
+    return state->alive;
+}
 void CommandRegistry::setCatalogChangedHandler(std::function<void()> handler)
 {
     state_->catalogChanged = std::move(handler);

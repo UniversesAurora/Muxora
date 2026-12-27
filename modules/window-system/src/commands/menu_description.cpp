@@ -409,6 +409,7 @@ QVector<MenuItemDescription> describeTabCreationMenu(WindowManager* manager, Win
         item.action.title = definition.title;
         // As the existing new-tab menu: type titles only, without shortcuts.
         item.action.enabled = enabled;
+        item.iconName = definition.icon;
         result.append(std::move(item));
     }
     tidy(result);
