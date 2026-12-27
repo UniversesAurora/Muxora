@@ -54,12 +54,16 @@ T.MenuItem {
     }
     contentItem: Item {
         Symbol {
+            id: glyph
             x: control.symbolStart - 1
             size: 15 * GlassTheme.unit
             y: (parent.height - height) / 2
             visible: name !== ""
+            enabled: control.enabled
             name: control.icon.name
-            color: control.icon.color.a > 0 && !control.lit ? control.icon.color : title.color
+            color: control.lit ? title.color
+                : glyph.isLogo ? glyph.ownColor
+                : control.icon.color.a > 0 ? control.icon.color : title.color
         }
         MenuTitle {
             id: title

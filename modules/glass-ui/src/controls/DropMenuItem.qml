@@ -76,12 +76,16 @@ T.MenuItem {
             color: control.ink
         }
         Symbol {
+            id: glyph
             x: control.column + 25.25 * control.point - width / 2
             y: (parent.height - height) / 2
             visible: name !== ""
+            enabled: control.enabled
             name: control.symbol
             size: 20 * GlassTheme.unit
-            color: control.enabled ? control.symbolColor : control.ink
+            color: !control.enabled ? control.ink
+                : glyph.isLogo && glyph.brand.a > 0 ? glyph.brand
+                : control.symbolColor
         }
         component Title: MenuTitle {
             x: control.titleStart

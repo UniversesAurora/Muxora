@@ -116,7 +116,7 @@ set(controls
     src/controls/WindowButtons.qml
     src/controls/WindowContents.qml)
 set_source_files_properties(src/controls/Arrival.qml src/controls/GlassTheme.qml src/controls/SymbolSet.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
-set(fonts fonts/Phosphor.ttf fonts/Phosphor-Fill.ttf fonts/Phosphor-Duotone.ttf)
+set(fonts fonts/Phosphor.ttf fonts/Phosphor-Fill.ttf fonts/Phosphor-Duotone.ttf fonts/font-logos.ttf)
 foreach(file IN LISTS controls fonts)
     get_filename_component(name "${file}" NAME)
     set_source_files_properties("${file}" PROPERTIES QT_RESOURCE_ALIAS "${name}")

@@ -36,12 +36,14 @@ TabShell {
         anchors.fill: parent
         clip: name.visible && name.opacity < 1
         Symbol {
+            id: symbolSpace
             x: tab.column && tab.bar.onRight ? tab.width - width - 8 * GlassTheme.unit : 8 * GlassTheme.unit
             y: (parent.height - height) / 2
             size: 16 * GlassTheme.unit
             name: tab.symbol
             shaded: true
-            color: tab.tint.a > 0 ? Qt.tint(GlassTheme.glassLabel, Qt.alpha(tab.tint, 0.75)) : GlassTheme.glassLabel
+            color: symbolSpace.isLogo ? (symbolSpace.brand.a > 0 ? symbolSpace.brand : GlassTheme.glassLabel)
+                : tab.tint.a > 0 ? Qt.tint(GlassTheme.glassLabel, Qt.alpha(tab.tint, 0.75)) : GlassTheme.glassLabel
         }
         Text {
             id: name

@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: MIT
 #include "items/glass_item.hpp"
 
+#include <QImage>
 #include <QLineF>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickView>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QStyleHints>
+#include <QTemporaryDir>
 #include <QTest>
+#include <QUrl>
 #include <QtQuickTest>
 #include <glass_ui/glass_ui.hpp>
 #include <algorithm>
@@ -97,6 +101,7 @@ private slots:
     void tableLeavesTheSelectionToItsModel();
     void linesOfTheTableChangeTheWidthsBesideThem();
     void rowsUnderTheBarAreNotForThePointer();
+    void symbolHandlesLogosAndImageUrls();
 
 private:
     void load(const QByteArray& content);
@@ -1831,6 +1836,74 @@ void ControlsTest::rowsUnderTheBarAreNotForThePointer()
     table->setEnabled(false);
     click(header);
     QCOMPARE(log(), QString());
+}
+
+void ControlsTest::symbolHandlesLogosAndImageUrls()
+{
+    QTest::failOnWarning(QRegularExpression(QStringLiteral("There is no symbol")));
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString picturePath = directory.filePath(QStringLiteral("icon.png"));
+    QImage picture(4, 4, QImage::Format_ARGB32);
+    picture.fill(Qt::transparent);
+    QVERIFY(picture.save(picturePath));
+    const QString pictureUrl = QUrl::fromLocalFile(picturePath).toString();
+
+    load(QByteArray(R"(
+        readonly property bool providerAllowed: SymbolSet.isImage("image://file-icons/file/x")
+        readonly property bool localAllowed: SymbolSet.isImage("file:///C:/icon.png")
+        readonly property bool uncRefused: SymbolSet.isImage("file://server/share/icon.png")
+        readonly property bool remoteRefused: SymbolSet.isImage("https://example.com/icon.png")
+        readonly property bool missingLogoKnown: SymbolSet.has("os/synology")
+        Symbol { objectName: "ubuntu"; name: "os/ubuntu"; shaded: true }
+        Symbol { objectName: "linux"; name: "os/linux" }
+        Symbol { objectName: "windows"; name: "os/windows"; shaded: true }
+        Symbol { objectName: "macos"; name: "os/macos" }
+        Symbol { objectName: "android"; name: "os/android" }
+        Symbol { objectName: "terminal"; name: "terminal"; shaded: true }
+        Symbol { objectName: "picture"; name: ")") + pictureUrl.toUtf8() + R"("; shaded: true }
+    )");
+
+    auto* root = view_->rootObject();
+    QVERIFY(root->property("providerAllowed").toBool());
+    QVERIFY(root->property("localAllowed").toBool());
+    QVERIFY(!root->property("uncRefused").toBool());
+    QVERIFY(!root->property("remoteRefused").toBool());
+    QVERIFY(!root->property("missingLogoKnown").toBool());
+
+    const auto activeLoaders = [](QQuickItem* symbol) {
+        int count = 0;
+        for (QQuickItem* child : symbol->childItems())
+            if (child->inherits("QQuickLoader") && child->property("active").toBool()) ++count;
+        return count;
+    };
+
+    for (const char* name : {"ubuntu", "linux"}) {
+        auto* symbol = item(name);
+        QVERIFY(symbol);
+        QVERIFY(symbol->property("isLogo").toBool());
+        QVERIFY(!symbol->property("isImage").toBool());
+        QVERIFY(symbol->property("fromLogoFont").toBool());
+        QVERIFY(!symbol->property("character").toString().isEmpty());
+        QCOMPARE(activeLoaders(symbol), 0);
+    }
+    for (const char* name : {"windows", "macos", "android"}) {
+        auto* symbol = item(name);
+        QVERIFY(symbol);
+        QVERIFY(symbol->property("isLogo").toBool());
+        QVERIFY(!symbol->property("isImage").toBool());
+        QVERIFY(!symbol->property("fromLogoFont").toBool());
+        QVERIFY(!symbol->property("character").toString().isEmpty());
+        QCOMPARE(activeLoaders(symbol), 0);
+    }
+
+    auto* terminal = item("terminal");
+    QVERIFY(terminal && !terminal->property("isLogo").toBool() && !terminal->property("isImage").toBool());
+    QCOMPARE(activeLoaders(terminal), 1);
+
+    auto* pictureSymbol = item("picture");
+    QVERIFY(pictureSymbol && pictureSymbol->property("isImage").toBool() && !pictureSymbol->property("isLogo").toBool());
+    QCOMPARE(activeLoaders(pictureSymbol), 1);
 }
 
 QTEST_MAIN(ControlsTest)
