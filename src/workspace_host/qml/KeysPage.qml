@@ -92,6 +92,7 @@ Page {
                     id: name
                     leading: Symbol {
                         name: "key"
+                        shaded: true
                         y: (parent.height - height) / 2
                         color: name.accented ? GlassTheme.accentLabel : GlassTheme.accent
                     }

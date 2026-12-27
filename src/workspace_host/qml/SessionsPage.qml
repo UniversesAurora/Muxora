@@ -134,7 +134,7 @@ Page {
                     x: 16 * root.unit
                     anchors.verticalCenter: parent.verticalCenter
                     name: row.model.symbol
-                    filled: row.folder
+                    shaded: true
                     color: row.accented ? GlassTheme.accentLabel : GlassTheme.accent
                 }
                 Label {

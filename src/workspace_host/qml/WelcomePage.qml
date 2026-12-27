@@ -53,6 +53,7 @@ Page {
                         anchors.verticalCenter: parent.verticalCenter
                         size: 20 * root.unit
                         name: row.modelData.symbol
+                        shaded: true
                         color: GlassTheme.accent
                     }
                     Label {

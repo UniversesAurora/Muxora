@@ -97,6 +97,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: list.symbols
                 name: row.modelData.symbol
+                shaded: true
                 size: 20 * GlassTheme.unit
                 color: row.ink
             }

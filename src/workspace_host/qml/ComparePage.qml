@@ -49,7 +49,7 @@ Page {
         spacing: 6 * root.unit
         Symbol {
             name: "folder"
-            filled: true
+            shaded: true
             color: folder.taken ? GlassTheme.accent : GlassTheme.secondaryLabel
         }
         Label {

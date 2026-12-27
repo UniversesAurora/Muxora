@@ -372,6 +372,7 @@ FocusScope {
                             anchors.verticalCenter: parent.verticalCenter
                             size: 14 * view.unit
                             name: "drive"
+                            shaded: true
                             color: mouse.containsMouse ? GlassTheme.label : GlassTheme.secondaryLabel
                         }
                         Label {

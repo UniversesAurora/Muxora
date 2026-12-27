@@ -96,6 +96,7 @@ Item {
                 y: (parent.height - height) / 2
                 size: 16 * root.unit
                 name: root.panel.symbol
+                shaded: true
                 color: GlassTheme.label
                 visible: name !== ""
             }

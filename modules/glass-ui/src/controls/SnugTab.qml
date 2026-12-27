@@ -40,6 +40,7 @@ TabShell {
             y: (parent.height - height) / 2
             size: 16 * GlassTheme.unit
             name: tab.symbol
+            shaded: true
             color: tab.tint.a > 0 ? Qt.tint(GlassTheme.glassLabel, Qt.alpha(tab.tint, 0.75)) : GlassTheme.glassLabel
         }
         Text {
