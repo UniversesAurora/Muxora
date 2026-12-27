@@ -9,6 +9,9 @@ T.ItemDelegate {
     id: control
     property bool emphasized: ListView.view ? ListView.view.activeFocus : activeFocus
     property real cornerRadius: 6 * GlassTheme.unit
+    // Between the row and the edges of its list. Not for `x`: a ListView puts
+    // its rows at 0 whenever it moves them.
+    property real margin: 0
 
     readonly property bool accented: highlighted && emphasized && Window.active
 
@@ -16,8 +19,10 @@ T.ItemDelegate {
     implicitHeight: 24 * GlassTheme.unit
     implicitWidth: implicitContentWidth + leftPadding + rightPadding
     padding: 0
-    leftPadding: 10 * GlassTheme.unit
-    rightPadding: 10 * GlassTheme.unit
+    leftInset: margin
+    rightInset: margin
+    leftPadding: margin + 10 * GlassTheme.unit
+    rightPadding: margin + 10 * GlassTheme.unit
     contentItem: Text {
         text: control.text
         font: control.font

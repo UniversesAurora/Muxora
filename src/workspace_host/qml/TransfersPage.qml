@@ -64,8 +64,8 @@ Page {
             required property int index
             readonly property color faint: accented ? GlassTheme.accentSecondaryLabel : GlassTheme.secondaryLabel
             objectName: "Transfer-" + model.name
-            x: 10 * root.unit
-            width: list.width - 2 * x
+            margin: 10 * root.unit
+            width: list.width
             implicitHeight: 58 * root.unit
             cornerRadius: 8 * root.unit
             highlighted: root.transfers.current === index

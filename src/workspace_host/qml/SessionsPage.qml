@@ -98,11 +98,11 @@ Page {
             readonly property bool heading: model.kind === "group"
             readonly property bool folder: model.kind === "folder"
             objectName: "Session-" + model.name
-            x: 10 * root.unit
-            width: list.width - 2 * x
+            margin: 10 * root.unit
+            width: list.width
             implicitHeight: 28 * root.unit
             cornerRadius: 8 * root.unit
-            leftPadding: (heading ? 8 : 4 + 14 * model.depth) * root.unit
+            leftPadding: margin + (heading ? 8 : 4 + 14 * model.depth) * root.unit
             highlighted: ListView.isCurrentItem
             Accessible.name: model.address ? model.name + ", " + model.address : model.name
             onDoubleClicked: root.sessions.activate()
