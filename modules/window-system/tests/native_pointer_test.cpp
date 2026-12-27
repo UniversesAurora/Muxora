@@ -6,6 +6,7 @@
 // user's screen, when it is on, has a picture for it. Anything a message can drive belongs in the
 // other suites, see native_input.hpp.
 #include "quick/button_item.hpp"
+#include "quick/caption_buttons.hpp"
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
 #include "quick/popup_menu.hpp"
@@ -239,10 +240,7 @@ private slots:
         pointer(view, content->mapToGlobal(content->boundingRect().center()).toPoint());
         QTRY_VERIFY(shownTip().isEmpty());
         // The maximize button lies in the frame, where Windows sends other messages.
-        QQuickItem* maximize = nullptr;
-        for (auto* item : view->contentItem()->findChildren<QQuickItem*>())
-            if (item->property("role").toString() == QStringLiteral("maximize")) maximize = item;
-        QVERIFY(maximize);
+        auto* maximize = view->contentItem()->findChild<quick::CaptionButtons*>()->maximizeButton();
         pointer(view, maximize->mapToGlobal(maximize->boundingRect().center()).toPoint());
         QTRY_COMPARE(shownTip(), static_cast<quick::ButtonItem*>(maximize)->toolTip());
 

@@ -146,7 +146,7 @@ add_library(WindowSystemQuick STATIC
       src/quick/accessibility.cpp
     src/quick/dialog_window.cpp
     src/quick/rail_button_item.cpp src/quick/rail_item.cpp src/quick/picture_item.cpp
-    src/quick/tab_content_item.cpp src/quick/peek_item.cpp src/quick/window_chrome_item.cpp src/quick/dock_guide_item.cpp src/quick/tab_drag.cpp src/quick/dock_surface_item.cpp src/quick/quick_workspace.cpp
+    src/quick/tab_content_item.cpp src/quick/peek_item.cpp src/quick/window_chrome_item.cpp src/quick/caption_buttons.cpp src/quick/dock_guide_item.cpp src/quick/tab_drag.cpp src/quick/dock_surface_item.cpp src/quick/quick_workspace.cpp
     include/window_system/quick_workspace.hpp)
 add_library(WindowSystem::Quick ALIAS WindowSystemQuick)
 set_target_properties(WindowSystemQuick PROPERTIES EXPORT_NAME Quick AUTOMOC ON)
@@ -155,7 +155,7 @@ target_compile_features(WindowSystemQuick PUBLIC cxx_std_20)
 target_include_directories(WindowSystemQuick PRIVATE src src/quick)
 foreach(menu_file IN ITEMS PopupMenuNode PopupMenuRow PopupMenuSeparator ApplicationMenuBar HoverToolTip CommandPanelView
         SettingsPageView SettingRow KeyField DialogView DialogField DialogForm DialogShade ShortcutsPageView AccessibleMetadata PathStroke
-        TabGroupView TabStrip NewTabButton GroupButton TabAnswers DockGuides)
+        TabGroupView TabStrip NewTabButton GroupButton TabAnswers DockGuides CaptionLights)
     set_source_files_properties(src/quick/${menu_file}.qml PROPERTIES QT_RESOURCE_ALIAS ${menu_file}.qml)
 endforeach()
 # The QML files are compiled into the library's resources; the object
@@ -169,7 +169,7 @@ qt_add_qml_module(WindowSystemQuick URI WindowSystem.Internal VERSION 1.0 NO_PLU
         src/quick/PageSidebar.qml src/quick/SettingsPageView.qml src/quick/SettingRow.qml src/quick/KeyField.qml
         src/quick/DialogView.qml src/quick/DialogField.qml src/quick/DialogForm.qml src/quick/DialogShade.qml src/quick/ShortcutsPageView.qml src/quick/AccessibleMetadata.qml src/quick/PathStroke.qml
         src/quick/TabGroupView.qml src/quick/TabStrip.qml src/quick/NewTabButton.qml src/quick/GroupButton.qml src/quick/TabAnswers.qml
-        src/quick/DockGuides.qml)
+        src/quick/DockGuides.qml src/quick/CaptionLights.qml)
 target_link_libraries(WindowSystemQuick PUBLIC Qt6::Quick WindowSystem::Core PRIVATE GlassUi::GlassUi Qt6::QuickControls2 WindowSystemPresentation WindowSystemSurfaces WindowSystemPlatform)
 
 # Keep editable Qt Linguist sources in version control; compiled catalogs are

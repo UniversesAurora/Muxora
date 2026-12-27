@@ -109,7 +109,7 @@ std::optional<StripVacancyAdjustment> stripVacancyAdjustment(
         if (strips[after].visible) { next = after; break; }
     const int filler = rightOfElastic ? next : previous;
     const int across = rightOfElastic ? previous : next;
-    if (filler < 0 || strips[filler].elastic || strips[filler].fixedWidth) return std::nullopt;
+    if (filler < 0 || strips[filler].elastic) return std::nullopt;
     StripVacancyAdjustment result{filler, -1};
     if (across >= 0 && !strips[across].elastic)
         result.requestedWidth = int(std::min<qint64>(std::numeric_limits<int>::max(),

@@ -140,8 +140,8 @@ try {
     $script:taskExpectedPanes = @($taskHidden.panes.id | Sort-Object) -join '|'
     # A window saves its toolbar rows once they differ from the default ones:
     # move one toolbar to the bottom. Restart must not duplicate or drop it.
-    $taskNormalWindow['strips'] = @{ locked = $true; strips = @{ menu = @{}; title = @{}; 'caption-controls' = @{}; workspace = @{} }
-        rows = @(, @('menu', 'title', 'caption-controls')); bottomRows = @(, @('workspace')) }
+    $taskNormalWindow['strips'] = @{ locked = $true; strips = @{ menu = @{}; title = @{}; workspace = @{} }
+        rows = @(, @('menu', 'title')); bottomRows = @(, @('workspace')) }
     Write-ViewSnapshot $taskHidden
     $taskBaseline = Invoke-ViewRun 'restore-bottom-toolbar-fixture'
     $taskNormalWindow = Get-ViewWindow $taskBaseline

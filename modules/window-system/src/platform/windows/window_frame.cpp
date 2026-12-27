@@ -105,7 +105,7 @@ public:
             if (handle && GetCapture() == handle) ReleaseCapture();
         }
         if (!self) return;
-        if (previous && callback) callback(previous, false);
+        if (previous && callback) callback(previous, std::nullopt);
     }
 
     NativeFrameClient client;
@@ -696,7 +696,7 @@ bool handleNativeFrame(QWindow* window, void* message, qintptr* result)
             state->pressedDestroyed = QObject::connect(button, &QObject::destroyed, state,
                 [state] { if (state) state->cancelPress(); });
             const auto callback = state->client.setCaptionPressed;
-            if (callback) callback(button, true);
+            if (callback) callback(button, position);
             if (!state) { *result = 0; return true; }
             if (state->pressed) SetCapture(msg->hwnd);
             *result = 0;
@@ -718,9 +718,7 @@ bool handleNativeFrame(QWindow* window, void* message, qintptr* result)
         const auto position = logicalClientPosition(window, msg->hwnd, screenPosition(msg->lParam), false);
         const QPointer<QObject> pressed = state->pressed;
         const auto callback = state->client.setCaptionPressed;
-        const bool inside = nativeCaptionButtonAt(window, position) == pressed;
-        if (!state) { *result = 0; return true; }
-        if (pressed && callback) callback(pressed, inside);
+        if (callback) callback(pressed, position);
         *result = 0;
         return true;
     }

@@ -20,6 +20,7 @@
   {"file": "modules/window-system/src/commands/window_commands.cpp", "text": "Right", "count": 1, "reason": "Portable QKeySequence key name or sequence; never translated as UI prose."},
   {"file": "modules/window-system/src/commands/window_commands.cpp", "text": "Up", "count": 1, "reason": "Portable QKeySequence key name or sequence; never translated as UI prose."},
   {"file": "modules/window-system/src/layout_persistence.cpp", "text": "add the field to windowRecordFields()", "count": 1, "reason": "Developer-only Q_ASSERT_X diagnostic, not a recoverable application error."},
+  {"file": "modules/window-system/src/settings/setting_view_description.cpp", "text": "Windows", "count": 1, "reason": "Product name; the same in both supported UI languages."},
   {"file": "modules/window-system/src/localization/localization.cpp", "text": "English", "count": 1, "reason": "Language name; the same spelling is used in both supported UI languages."},
   {"file": "modules/window-system/src/localization/localization.cpp", "text": "简体中文", "count": 1, "reason": "Language autonym; always shown in its own language."},
   {"file": "src/app/config_sync.cpp", "text": "Include muxora/config", "count": 1, "reason": "Line of an OpenSSH configuration."},

@@ -14,7 +14,7 @@ QStringList keys(InputMethodScope)
 }
 QStringList keys(NewTabPosition) { return {"beginning", "beforeActive", "afterActive", "end"}; }
 QStringList keys(WindowKind) { return {"workbench", "floating"}; }
-QStringList keys(CaptionButtonOrder) { return {"windows", "reversed", "macos"}; }
+QStringList keys(WindowButtonStyle) { return {"windows", "macos"}; }
 QStringList keys(ViewMode) { return {{}, "window", "group", "pane"}; }
 
 template <class T>
@@ -31,7 +31,7 @@ void fields(auto& value, auto visit)
     visit("window.hideSingleTabWorkbench", value.hideSingleTabWorkbench);
     visit("window.hideSingleTabFloating", value.hideSingleTabFloating);
     visit("window.hideToolbarOptionsWhenLocked", value.hideToolbarOptionsWhenLocked);
-    visit("window.captionButtonOrder", value.captionButtonOrder);
+    visit("window.buttonStyle", value.windowButtonStyle);
     visit("window.zenFullscreenMode", value.zenFullscreenMode);
 }
 
@@ -94,13 +94,12 @@ void declareWindowBehavior(SettingsRegistry& settings)
         .title = QCoreApplication::translate("WindowSystem", "Hide toolbar options when locked with no overflow"),
         .description = QCoreApplication::translate("WindowSystem", "They stay as long as some buttons do not fit."),
         .kind = Kind::Toggle, .defaultValue = defaults.hideToolbarOptionsWhenLocked});
-    settings.add({.category = "window/display", .id = "window.captionButtonOrder",
-        .title = QCoreApplication::translate("WindowSystem", "Window control button order"),
-        .description = QCoreApplication::translate("WindowSystem", "The last two align the buttons to the left with Close outermost, for a window controls toolbar in the top-left corner."),
-        .kind = Kind::Choice, .defaultValue = key(defaults.captionButtonOrder),
-        .choices = {choice(QCoreApplication::translate("WindowSystem", "Windows: Minimize, Maximize, Close (right)"), CaptionButtonOrder::Windows),
-            choice(QCoreApplication::translate("WindowSystem", "Reversed: Close, Maximize, Minimize (left)"), CaptionButtonOrder::Reversed),
-            choice(QCoreApplication::translate("WindowSystem", "macOS: Close, Minimize, Maximize (left)"), CaptionButtonOrder::MacOS)}});
+    settings.add({.category = "window/display", .id = "window.buttonStyle",
+        .title = QCoreApplication::translate("WindowSystem", "Window buttons"),
+        .description = QCoreApplication::translate("WindowSystem", "The buttons that close, minimize and maximize a window. Those of macOS are on the left."),
+        .kind = Kind::Choice, .defaultValue = key(defaults.windowButtonStyle),
+        .choices = {choice(QStringLiteral("Windows"), WindowButtonStyle::Windows),
+            choice(QStringLiteral("macOS"), WindowButtonStyle::MacOS)}});
     settings.add({.category = "window/display", .id = "window.zenFullscreenMode",
         .title = QCoreApplication::translate("WindowSystem", "Default fullscreen scope for Zen mode"),
         .description = QCoreApplication::translate("WindowSystem", "Used when entering Zen mode from a normal window. Keep the current scope if already fullscreen. Exiting Zen mode restores the bars and keeps fullscreen."),

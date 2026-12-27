@@ -66,9 +66,9 @@ NativeFrameClient clientFor(CaptionEndpoint* control)
         QCOMPARE(target, endpoint.data());
         endpoint->hovered = hovered;
     };
-    client.setCaptionPressed = [endpoint](QObject* target, bool pressed) {
+    client.setCaptionPressed = [endpoint](QObject* target, std::optional<QPointF> position) {
         QCOMPARE(target, endpoint.data());
-        endpoint->pressed = pressed;
+        endpoint->pressed = position && endpoint->contains(endpoint->mapFromScene(*position));
     };
     client.activateCaption = [endpoint](QObject* target) {
         QCOMPARE(target, endpoint.data());
@@ -215,7 +215,7 @@ private slots:
         else if (phase == 1)
             client.setCaptionHovered = [&](QObject*, bool hover, QPointF) { if (hover) delete window.data(); };
         else if (phase == 2)
-            client.setCaptionPressed = [&](QObject*, bool press) { if (press) delete window.data(); };
+            client.setCaptionPressed = [&](QObject*, std::optional<QPointF> press) { if (press) delete window.data(); };
         else client.activateCaption = [&](QObject*) { delete window.data(); };
         setNativeFrameClient(window, std::move(client));
         if (phase == 0) SendMessageW(handle, WM_NCHITTEST, 0, point);

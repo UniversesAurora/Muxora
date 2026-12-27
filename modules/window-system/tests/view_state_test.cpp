@@ -114,8 +114,8 @@ void changeWindowRecord(QJsonObject& snapshot, WindowId id, const std::function<
 // A complete toolbar layout of a workbench.
 QJsonObject workbenchStrips()
 {
-    return {{"locked", true}, {"rows", QJsonArray{QJsonArray{"menu", "title", "caption-controls"}, QJsonArray{"workspace"}}},
-        {"strips", QJsonObject{{"menu", QJsonObject{}}, {"workspace", QJsonObject{}}, {"title", QJsonObject{}}, {"caption-controls", QJsonObject{}}}}};
+    return {{"locked", true}, {"rows", QJsonArray{QJsonArray{"menu", "title"}, QJsonArray{"workspace"}}},
+        {"strips", QJsonObject{{"menu", QJsonObject{}}, {"workspace", QJsonObject{}}, {"title", QJsonObject{}}}}};
 }
 
 } // namespace
@@ -144,7 +144,7 @@ private slots:
     void statusItemPreferencesRestorePerWindow();
     void invalidStatusItemRequestsLeaveTheLayoutUnchanged();
     void invalidToolbarResetsLeaveTheLayoutUnchanged();
-    void captionButtonOrderIsSavedWithTheBehavior();
+    void windowButtonStyleIsSavedWithTheBehavior();
     void viewCommandsShowTheirState();
     void invalidPaneBarSharingCallsChangeNothing();
     void invalidPanelSizesChangeNothing();
@@ -361,7 +361,7 @@ void ViewStateTest::malformedDisplaySnapshotsFailBeforeMakingContent_data()
 {
     QTest::addColumn<QString>("kind");
     for (const auto* kind : {"toolbar-flag", "status-flag", "sidebar-flag", "unknown-field", "toolbar-rows", "duplicate-toolbar",
-                            "bottom-rows", "unknown-toolbar-item", "width-priority", "too-narrow", "missing-caption-controls", "unplaced-title"})
+                            "bottom-rows", "unknown-toolbar-item", "width-priority", "too-narrow", "missing-title", "unplaced-title"})
         QTest::newRow(kind) << QString::fromLatin1(kind);
 }
 
@@ -386,7 +386,7 @@ void ViewStateTest::malformedDisplaySnapshotsFailBeforeMakingContent()
         if (kind == "unknown-field") record.insert("viewState", QJsonObject{{"mode", "windowFullscreen"}, {"zen", true}});
         if (kind == "status-flag") record.insert("statusBarVisible", 1);
         if (kind == "sidebar-flag") record.insert("sideBarsVisible", "false");
-        if (kind == "toolbar-rows") strips.insert("rows", QJsonArray{QJsonArray{42, "menu", "title", "caption-controls"}, QJsonArray{"workspace"}});
+        if (kind == "toolbar-rows") strips.insert("rows", QJsonArray{QJsonArray{42, "menu", "title"}, QJsonArray{"workspace"}});
         if (kind == "duplicate-toolbar") {
             QJsonArray rows; // Braces around one array would copy it.
             rows.append(QJsonArray{"menu"});
@@ -397,8 +397,8 @@ void ViewStateTest::malformedDisplaySnapshotsFailBeforeMakingContent()
         if (kind == "width-priority") settings.insert("workspace", QJsonObject{{"naturalWidthPriority", "invalid"}});
         // Toolbars a user could not find or grab again.
         if (kind == "too-narrow") settings.insert("title", QJsonObject{{"width", 11}});
-        if (kind == "missing-caption-controls") settings.remove("caption-controls");
-        if (kind == "unplaced-title") strips.insert("rows", QJsonArray{QJsonArray{"menu", "caption-controls"}, QJsonArray{"workspace"}});
+        if (kind == "missing-title") settings.remove("title");
+        if (kind == "unplaced-title") strips.insert("rows", QJsonArray{QJsonArray{"menu"}, QJsonArray{"workspace"}});
         strips.insert("strips", settings);
         record.insert("strips", strips);
     });
@@ -485,29 +485,29 @@ void ViewStateTest::invalidToolbarResetsLeaveTheLayoutUnchanged()
     QCOMPARE(manager.saveLayout(), before);
 }
 
-// The order is saved with the other window behavior and restored exactly;
+// The style is saved with the other window behavior and restored exactly;
 // unknown values are rejected, and a file without it keeps the default.
-void ViewStateTest::captionButtonOrderIsSavedWithTheBehavior()
+void ViewStateTest::windowButtonStyleIsSavedWithTheBehavior()
 {
     WindowManager manager;
     manager.createWindow();
-    QCOMPARE(manager.behavior().captionButtonOrder, CaptionButtonOrder::Windows);
-    const struct { CaptionButtonOrder order; const char* key; } orders[] = {
-        {CaptionButtonOrder::Reversed, "reversed"}, {CaptionButtonOrder::MacOS, "macos"}, {CaptionButtonOrder::Windows, "windows"}};
-    for (const auto& expected : orders) {
-        auto behavior = manager.behavior(); behavior.captionButtonOrder = expected.order; manager.setBehavior(behavior);
-        const auto order = manager.settings().value("window.captionButtonOrder");
-        QCOMPARE(order.toString(), QString::fromLatin1(expected.key));
+    QCOMPARE(manager.behavior().windowButtonStyle, WindowButtonStyle::Windows);
+    const struct { WindowButtonStyle style; const char* key; } styles[] = {
+        {WindowButtonStyle::MacOS, "macos"}, {WindowButtonStyle::Windows, "windows"}};
+    for (const auto& expected : styles) {
+        auto behavior = manager.behavior(); behavior.windowButtonStyle = expected.style; manager.setBehavior(behavior);
+        const auto style = manager.settings().value("window.buttonStyle");
+        QCOMPARE(style.toString(), QString::fromLatin1(expected.key));
         WindowManager restored;
-        QVERIFY(restored.settings().setValue("window.captionButtonOrder", order));
-        QCOMPARE(restored.behavior().captionButtonOrder, expected.order);
+        QVERIFY(restored.settings().setValue("window.buttonStyle", style));
+        QCOMPARE(restored.behavior().windowButtonStyle, expected.style);
     }
     for (const QJsonValue& value : {QJsonValue("mac"), QJsonValue(true), QJsonValue(2)}) {
-        QVERIFY(!manager.settings().setValue("window.captionButtonOrder", value));
+        QVERIFY(!manager.settings().setValue("window.buttonStyle", value));
     }
     WindowManager restored;
     QVERIFY(restored.settings().load({}).isEmpty());
-    QCOMPARE(restored.behavior().captionButtonOrder, CaptionButtonOrder::Windows);
+    QCOMPARE(restored.behavior().windowButtonStyle, WindowButtonStyle::Windows);
 }
 
 // Full screen, zen and the four bars show their state; zen and Exit are

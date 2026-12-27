@@ -7,6 +7,7 @@
 #include <QSize>
 #include "window_menu.hpp"
 #include <functional>
+#include <optional>
 
 class QObject;
 class QWindow;
@@ -22,7 +23,8 @@ struct NativeFrameClient {
     std::function<QSize()> maximumSize;
     std::function<QObject*(QPointF)> captionButtonAt;
     std::function<void(QObject*, bool, QPointF)> setCaptionHovered;
-    std::function<void(QObject*, bool)> setCaptionPressed;
+    // With the pointer while it is held down, which may have left the button.
+    std::function<void(QObject*, std::optional<QPointF>)> setCaptionPressed;
     std::function<void(QObject*)> activateCaption;
     std::function<void()> frameMarginsChanged;
     bool fixedTop = false; // The upper edge does not resize.

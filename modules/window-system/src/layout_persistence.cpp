@@ -101,7 +101,7 @@ OperationResult validateStripLayout(const QJsonValue& value)
         const auto width = strip.value("width");
         if (!width.isUndefined() && (!width.isDouble() || width.toDouble() != width.toInt(-2)
             || width.toInt(-2) < -1 || width.toInt(-2) > maximumSize)) return {false, QCoreApplication::translate("WindowSystem", "Invalid toolbar width")};
-        const bool options = it.key() != "title" && it.key() != "caption-controls";
+        const bool options = it.key() != "title";
         if (!width.isUndefined() && width.toInt() != -1
             && width.toInt() < minimumStripSavedWidth(options, object.value("locked").toBool(true)))
             return {false, QCoreApplication::translate("WindowSystem", "Toolbar width is below the recoverable minimum")};
@@ -147,8 +147,8 @@ OperationResult validateToolbarKinds(const QJsonValue& value)
             : ids.contains("menu") || ids.contains("workspace");
         if (mixed) return {false, QCoreApplication::translate("WindowSystem", "Toolbar layouts for different window types cannot be mixed")};
         const QStringList required = it.key() == "workbench"
-            ? QStringList{"menu", "workspace", "title", "caption-controls"}
-            : QStringList{"floating-menu", "title", "caption-controls"};
+            ? QStringList{"menu", "workspace", "title"}
+            : QStringList{"floating-menu", "title"};
         QSet<QString> positioned;
         for (const auto* field : {"rows", "bottomRows"})
             for (const auto& row : layout.value(field).toArray())

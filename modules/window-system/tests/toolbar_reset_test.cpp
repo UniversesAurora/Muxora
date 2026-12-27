@@ -87,7 +87,6 @@ private slots:
 
 // The API and the command with a strip bring the menu strip back to its
 // natural width, save no width and keep the order; the title stays elastic.
-// Resetting the window controls does nothing.
 void ToolbarResetTest::publicApiAndExplicitCommandRestoreNaturalWidth()
 {
     QFETCH(bool, floating);
@@ -95,10 +94,8 @@ void ToolbarResetTest::publicApiAndExplicitCommandRestoreNaturalWidth()
     f.show();
     const auto menuId = floating ? QStringLiteral("floating-menu") : QStringLiteral("menu");
     QPointer<CommandStripItem> menu = stripItem(f.view, menuId);
-    QPointer<CommandStripItem> controls = stripItem(f.view, "caption-controls");
-    QVERIFY(menu && controls);
+    QVERIFY(menu);
     const int natural = authored(menu);
-    const int controlsWidth = authored(controls);
     const auto order = f.firstRow();
     QVERIFY(f.manager.setToolbarWidth(f.id, menuId, natural + 70));
     QTRY_COMPARE(authored(menu), natural + 70);
@@ -112,9 +109,6 @@ void ToolbarResetTest::publicApiAndExplicitCommandRestoreNaturalWidth()
     QTRY_COMPARE(authored(menu), natural);
     QCOMPARE(f.firstRow(), order);
     QVERIFY(f.manager.toolbarState(f.id, "title")->elastic);
-    QVERIFY(f.manager.resetToolbarWidth(f.id, "caption-controls"));
-    QCOMPARE(authored(controls), controlsWidth);
-    QCOMPARE(f.settings("caption-controls").value("width").toInt(), -1);
 }
 
 // The options menu's reset runs the registered command: nothing fails, the

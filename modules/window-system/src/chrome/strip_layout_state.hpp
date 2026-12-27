@@ -31,7 +31,6 @@ struct StripLayoutSnapshot {
 struct StripRestorePolicy {
     bool optionsEnabled = true;
     bool elasticRequired = false;
-    bool requiredInLayout = false;
 };
 
 [[nodiscard]] int minimumStripSavedWidth(bool optionsEnabled, bool locked);

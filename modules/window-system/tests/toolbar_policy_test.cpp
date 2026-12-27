@@ -5,6 +5,7 @@
 // sizing command changes only the strip it names.
 #include "quick_toolbar_test_support.hpp"
 #include "quick_menu_test_support.hpp"
+#include "quick/caption_buttons.hpp"
 
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
@@ -185,12 +186,12 @@ void ToolbarPolicyTest::savedContentTitleRecoversMenuResetAndRightAnchoring()
     auto snapshot = manager.saveLayout();
     auto old = windowRecord(snapshot, id).value("strips").toObject();
     old.insert("locked", false);
-    old.insert("rows", QJsonArray{QJsonArray{"workspace", "title", "menu", "caption-controls"}, QJsonArray{}});
+    old.insert("rows", QJsonArray{QJsonArray{"workspace", "title", "menu"}, QJsonArray{}});
     auto values = old.value("strips").toObject();
-    for (const QString strip : {"workspace", "title", "menu", "caption-controls"}) {
+    for (const QString strip : {"workspace", "title", "menu"}) {
         auto entry = values.value(strip).toObject();
         entry.insert("sizing", "content");
-        entry.insert("width", strip == "title" ? 717 : strip == "caption-controls" ? 531 : -1);
+        entry.insert("width", strip == "title" ? 717 : -1);
         if (strip == "menu") entry.insert("naturalWidthPriority", true);
         values.insert(strip, entry);
     }
@@ -202,7 +203,7 @@ void ToolbarPolicyTest::savedContentTitleRecoversMenuResetAndRightAnchoring()
     QVERIFY(manager.setToolbarWidth(id, "menu", 60));
     QTRY_COMPARE(qRound(menu->width()), uiPixels(60));
     const int menuRight = qRound(menu->x() + menu->width());
-    auto* controls = stripItem(view, "caption-controls");
+    auto* controls = view->contentItem()->findChild<quick::CaptionButtons*>();
     const QRectF controlsBounds(controls->position(), controls->size());
     QVERIFY(manager.execute("window.toolbar.resetSize", {{"strip", "menu"}}, id));
     // Unlocked, the menu's natural width has the handle too.

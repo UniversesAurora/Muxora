@@ -1284,7 +1284,7 @@ void ScriptHostTest::settingsRejectWrongValuesAndChangeNothing() {
         {'tabs.stickyTabsOnSeparateRow',{true},{'false',0}},
         {'tabs.preventStickyClose',{'keyboard','mouse','never','keyboardAndMouse'},{'keyboard_and_mouse','always',false}},
         {'window.inputMethodScope',{'application','window','floatingWindow','tabGroup','tab','pane'},{'bad','Tab',false,4,{}}},
-        {'window.captionButtonOrder',{'windows','macos'},{'mac',1}},
+        {'window.buttonStyle',{'windows','macos'},{'mac',1}},
         {'keyboard.commandsToSkipContent',{{},{'user.extra','-window.new'}},{'user.extra',false,{1},{a='b'}}},
       }, muxora.settings.get, muxora.settings.update, 'tabs.multiline', false)
       assert(not pcall(muxora.settings.get, 'no.such.setting'))
@@ -1311,7 +1311,7 @@ void ScriptHostTest::settingsRejectWrongValuesAndChangeNothing() {
     QCOMPARE(manager.tabAppearance().verticalTabWidth, 280);
     QCOMPARE(manager.tabAppearance().maximumSidebarTitleWidth, 113);
     QCOMPARE(manager.behavior().inputMethodScope, InputMethodScope::Pane);
-    QCOMPARE(manager.behavior().captionButtonOrder, CaptionButtonOrder::MacOS);
+    QCOMPARE(manager.behavior().windowButtonStyle, WindowButtonStyle::MacOS);
     QVERIFY(manager.commandsToSkipContent().contains(QStringLiteral("user.extra")));
     QVERIFY(!manager.commandsToSkipContent().contains(QStringLiteral("window.new")));
 }

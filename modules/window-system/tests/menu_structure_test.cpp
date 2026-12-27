@@ -200,8 +200,8 @@ void MenuStructureTest::contextMenusMoveTheClickedTabOrPane()
     QTRY_VERIFY(!popup(view));
 }
 
-// A floating window's chrome holds only its menu, title and window
-// controls, on one row, without the workspace toolbar or a status bar.
+// A floating window's chrome holds only its menu and title, on one
+// row with the window buttons, without the workspace toolbar or a status bar.
 void MenuStructureTest::floatingChromeHasOnlyItsLocalStrips()
 {
     QuickFixture f;
@@ -210,12 +210,10 @@ void MenuStructureTest::floatingChromeHasOnlyItsLocalStrips()
     const auto floating = manager.createWindow(WindowKind::Floating, {}, owner);
     manager.addTab(floating, {QStringLiteral("Floating")});
     auto* view = f.show(floating); QVERIFY(view);
-    QPointer<quick::CommandStripItem> menu, title, controls;
-    QTRY_VERIFY((menu = stripItem(view, "floating-menu")) && (title = stripItem(view, "title"))
-                && (controls = stripItem(view, "caption-controls")));
-    QTRY_VERIFY(menu->isVisible() && title->isVisible() && controls->isVisible());
+    QPointer<quick::CommandStripItem> menu, title;
+    QTRY_VERIFY((menu = stripItem(view, "floating-menu")) && (title = stripItem(view, "title")));
+    QTRY_VERIFY(menu->isVisible() && title->isVisible());
     QCOMPARE(qRound(menu->mapToScene(QPointF()).y()), qRound(title->mapToScene(QPointF()).y()));
-    QCOMPARE(qRound(controls->mapToScene(QPointF()).y()), qRound(title->mapToScene(QPointF()).y()));
     QVERIFY(!stripItem(view, "workspace")); QVERIFY(!stripItem(view, "menu"));
     auto* status = view->contentItem()->findChild<quick::StatusBarItem*>();
     QVERIFY(!status || !status->isVisible());

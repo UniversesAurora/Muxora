@@ -7,6 +7,7 @@
 #include "chrome/strip_constraints.hpp"
 #include "chrome/strip_layout_state.hpp"
 #include "quick/button_item.hpp"
+#include "quick/caption_buttons.hpp"
 #include "quick/window_chrome_item.hpp"
 #include "quick_menu_test_support.hpp"
 #include <window_system/quick_workspace.hpp>
@@ -35,12 +36,12 @@ QJsonObject withStrips(QJsonObject snapshot, WindowId window, const QJsonObject&
 QJsonObject withBottomToolbar(QJsonObject snapshot, WindowId window, const QString& hidden)
 {
     QJsonObject settings;
-    for (const auto* id : {"menu", "title", "caption-controls", "workspace", "test.bar"})
+    for (const auto* id : {"menu", "title", "workspace", "test.bar"})
         settings.insert(id, QJsonObject{{"width", -1}, {"visible", true}});
     settings.insert("test.bar", QJsonObject{{"width", -1}, {"visible", true}, {"excluded", QJsonArray{hidden}}});
     QJsonArray bottomRows; bottomRows.append(QJsonArray{"test.bar"});
     return withStrips(std::move(snapshot), window, {{"locked", true}, {"strips", settings},
-        {"rows", QJsonArray{QJsonArray{"menu", "title", "caption-controls"}, QJsonArray{"workspace"}}},
+        {"rows", QJsonArray{QJsonArray{"menu", "title"}, QJsonArray{"workspace"}}},
         {"bottomRows", bottomRows}});
 }
 quick::CommandStripItem* stripItem(QQuickWindow* view, const QString& id)
@@ -158,18 +159,15 @@ private slots:
         view->resize(1000, 650);
         auto* chrome = view->contentItem()->findChild<quick::WindowChromeItem*>(); QVERIFY(chrome);
         QJsonObject settings;
-        for (const auto* id : {"menu", "title", "caption-controls", "workspace"})
+        for (const auto* id : {"menu", "title", "workspace"})
             settings.insert(id, QJsonObject{{"width", -1}, {"visible", true}});
         settings.insert("title", QJsonObject{{"width", -1}, {"contentVisible", false}});
         settings.insert("menu", QJsonObject{{"width", -1}, {"contentVisible", false}, {"excluded", QJsonArray{"tools"}}});
         const QJsonArray rows{QJsonArray{"menu", "title"}, QJsonArray{"workspace"}};
-        QJsonArray bottomRows; // Braces around one array would copy it.
-        bottomRows.append(QJsonArray{"caption-controls"});
         const auto restored = manager.restoreLayout(withStrips(manager.saveLayout(), window,
-            {{"locked", true}, {"rows", rows}, {"bottomRows", bottomRows}, {"strips", settings}}));
+            {{"locked", true}, {"rows", rows}, {"strips", settings}}));
         QVERIFY2(restored, qPrintable(restored.error));
         QTRY_VERIFY(!chrome->isVisible());
-        QVERIFY(chrome->captionContent()->isVisible());
         view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
         auto* tools = namedItem(view->contentItem(), QStringLiteral("tools")); QVERIFY(tools);
         QVERIFY(!tools->isVisible()); QVERIFY(!tools->isEnabled());
@@ -179,12 +177,8 @@ private slots:
         QTRY_VERIFY(popup(view) && namedItem(popup(view)->contentItem(), QStringLiteral("test.help")));
         QTest::keyClick(popup(view), Qt::Key_Home); QTest::keyClick(popup(view), Qt::Key_Return);
         QTRY_VERIFY(invoked); QTRY_VERIFY(!popup(view));
-        quick::ButtonItem* maximize = nullptr;
-        for (auto* button : chrome->captionContent()->findChildren<quick::ButtonItem*>())
-            if (button->property("role").toString() == "maximize") maximize = button;
-        QVERIFY(maximize);
+        auto* maximize = view->contentItem()->findChild<quick::CaptionButtons*>()->maximizeButton();
         const auto point = maximize->mapToScene(maximize->boundingRect().center());
-        QCOMPARE(chrome->captionButtonAt(point), maximize);
         QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, point.toPoint());
         QTRY_VERIFY(view->windowStates() & Qt::WindowMaximized);
         QVERIFY(manager.requestCloseWindow(window));

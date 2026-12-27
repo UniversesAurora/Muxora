@@ -47,7 +47,6 @@ struct StripSlotInput {
     int width = 0;
     bool visible = true;
     bool elastic = false;
-    bool fixedWidth = false;
 };
 struct StripVacancyAdjustment {
     int index = -1;

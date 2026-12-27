@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 #include "command_strip_host_item.hpp"
+#include "caption_buttons.hpp"
 #include "command_strip_item.hpp"
 #include "path_item.hpp"
 #include "picture_item.hpp"
+#include "window_chrome_item.hpp"
 #include "chrome/strip_layout.hpp"
 #include <window_system/ui_scale.hpp>
 #include <QScopedValueRollback>
@@ -111,7 +113,7 @@ void CommandStripHostItem::restoreLayout(const QVector<CommandToolbarDescription
         for (const auto& content : contents_) {
             defaults.rows[row].append(content.id);
             defaults.strips[content.id].elastic = content.sizing == StripSizing::Elastic;
-            policies.insert(content.id, {content.options, content.constraints.elasticRequired, content.id == QStringLiteral("caption-controls")});
+            policies.insert(content.id, {content.options, content.constraints.elasticRequired});
         }
     }
     for (const auto& description : descriptions) {
@@ -305,8 +307,7 @@ void CommandStripHostItem::removeFromRows(const QString& id)
             const auto* strip = strips_.value(entry).data();
             const auto& preference = layout_.strips[entry];
             const int width = drag_ ? drag_->bounds.value(entry).width() : strip ? qRound(strip->width()) : 0;
-            slotInputs.append({width, preference.visible, preference.elastic.value_or(false),
-                constraintsFor(entry).fixedWidth});
+            slotInputs.append({width, preference.visible, preference.elastic.value_or(false)});
         }
         if (const auto adjustment = stripVacancyAdjustment({slotInputs.constData(), size_t(slotInputs.size())}, index, uiPixels(stripSpacing))) {
             const auto& neighbour = row.at(adjustment->index);
@@ -337,7 +338,7 @@ bool CommandStripHostItem::setToolbarWidth(const QString& id, int width)
 {
     finishDrag(false);
     const int row = rowOf(id);
-    if (row < 0 || constraintsFor(id).fixedWidth || width < minimumSavedWidth(id)) return false;
+    if (row < 0 || width < minimumSavedWidth(id)) return false;
     // Content that may not shrink keeps at least its natural width.
     if (const auto* strip = strips_.value(id).data(); strip && uiPixels(width) < strip->minimumWidth()) return false;
     clearWidthPriority(row);
@@ -476,7 +477,10 @@ std::optional<std::pair<ToolbarArea, int>> CommandStripHostItem::dragTarget(QPoi
             ++local;
         }
         const int band = uiPixels(compactRowHeight);
-        const QRectF newRow(0, area == ToolbarArea::Top ? host->height() : -band, host->width(), band);
+        // Without a row at the top, its first one is that of the caption buttons.
+        const bool besideButtons = area == ToolbarArea::Top && captionRow() < 0;
+        const QRectF newRow = besideButtons ? QRectF(0, 0, host->width(), host->height())
+            : QRectF(0, area == ToolbarArea::Top ? host->height() : -band, host->width(), band);
         if (newRow.adjusted(-reach, 0, reach, 0).contains(position)) return std::pair{area, lastOccupied + 1};
     }
     return std::nullopt;
@@ -528,8 +532,7 @@ void CommandStripHostItem::updateDrag(QPoint global)
 // Dragging a handle moves the boundary at the strip's left edge. The strip on the row's anchored side of that boundary changes
 // width; the strips on the free side keep theirs and move, and the elastic
 // strip absorbs the difference. Left of the elastic strip that is the
-// previous strip; right of it, the dragged strip itself. A fixed-width strip
-// on the anchored side cannot change, so the drag can only reorder.
+// previous strip; right of it, the dragged strip itself.
 bool CommandStripHostItem::resizeDragBoundary(int row, int requestedLeft)
 {
     const auto& original = drag_->original.rows.at(row);
@@ -549,7 +552,7 @@ bool CommandStripHostItem::resizeDragBoundary(int row, int requestedLeft)
     const bool rightOfElastic = elasticBefore && !elastic(drag_->id);
     const auto resized = rightOfElastic ? drag_->id : previous;
     const auto previousBounds = drag_->bounds.value(previous);
-    if (previous.isEmpty() || elastic(resized) || constraintsFor(resized).fixedWidth
+    if (previous.isEmpty() || elastic(resized)
         || requestedLeft < previousBounds.left() + minimum(previous) / 2
         || (!next.isEmpty() && requestedLeft >= drag_->bounds.value(next).left() + minimum(next) / 2)) return false;
     if (rightOfElastic) {
@@ -563,7 +566,7 @@ bool CommandStripHostItem::resizeDragBoundary(int row, int requestedLeft)
     int trailing = minimum(drag_->id);
     for (int after = originalIndex + 1; after < original.size(); ++after)
         if (visible(original.at(after))) trailing += minimum(original.at(after)) + spacing;
-    left = std::min(left, qRound(areaItem(layout_.areas.at(row))->width()) - trailing);
+    left = std::min(left, stripRoom(row).second - trailing);
     layout_.strips[previous].width = storedWidth(previous, std::max(minimum(previous), left - previousBounds.left() - spacing));
     return true;
 }
@@ -595,22 +598,20 @@ void CommandStripHostItem::insertDraggedStrip(int row, QPoint position)
     for (int before = 0; before < index; ++before)
         rightOfElastic |= visible(entries.at(before)) && layout_.strips.value(entries.at(before)).elastic.value_or(false);
     if (rightOfElastic && !draggedElastic) {
-        if (!constraintsFor(drag_->id).fixedWidth) {
-            int boundary = qRound(areaItem(layout_.areas.at(row))->width());
-            for (int after = index; after < entries.size(); ++after)
-                if (const auto* strip = strips_.value(entries.at(after)).data(); strip && visible(entries.at(after))) {
-                    boundary = qRound(strip->x()) - spacing;
-                    break;
-                }
-            const auto* dragged = strips_.value(drag_->id).data();
-            layout_.strips[drag_->id].width = storedWidth(drag_->id, std::max(dragged->minimumWidth(), boundary - handle));
-        }
+        int boundary = stripRoom(row).second;
+        for (int after = index; after < entries.size(); ++after)
+            if (const auto* strip = strips_.value(entries.at(after)).data(); strip && visible(entries.at(after))) {
+                boundary = qRound(strip->x()) - spacing;
+                break;
+            }
+        const auto* dragged = strips_.value(drag_->id).data();
+        layout_.strips[drag_->id].width = storedWidth(drag_->id, std::max(dragged->minimumWidth(), boundary - handle));
     } else {
         for (int previous = index - 1; previous >= 0; --previous) {
             const auto& id = entries.at(previous);
             const auto* strip = strips_.value(id).data();
             if (!strip || !visible(id)) continue;
-            if (!layout_.strips.value(id).elastic.value_or(false) && !constraintsFor(id).fixedWidth)
+            if (!layout_.strips.value(id).elastic.value_or(false))
                 layout_.strips[id].width = storedWidth(id, std::max(strip->minimumWidth(), handle - qRound(strip->x()) - spacing));
             break;
         }
@@ -701,6 +702,7 @@ void CommandStripHostItem::relayout()
     QVarLengthArray<StripAreaRowInput, 8> inputs;
     QVarLengthArray<int, 8> lines;
     minimumWidth_ = 0;
+    const int buttonRow = captionButtons_ ? captionRow() : -1;
     for (int row = 0; row < layout_.rows.size(); ++row) {
         int height = 0, line = 0, count = 0, minimum = 0;
         for (const auto& id : layout_.rows.at(row)) {
@@ -712,9 +714,22 @@ void CommandStripHostItem::relayout()
             line = std::max(line, std::min(wanted, lineHeights_.value(id, wanted)));
             minimum += strip->minimumWidth();
         }
-        minimumWidth_ = std::max(minimumWidth_, minimum + std::max(0, count - 1) * uiPixels(stripSpacing));
+        minimum += std::max(0, count - 1) * uiPixels(stripSpacing);
+        if (row == buttonRow) {
+            line = std::max(line, WindowChromeItem::rowHeight());
+            height = std::max(height, line);
+            captionButtons_->setLineHeight(line);
+            minimum += qCeil(captionButtons_->implicitWidth()) + uiPixels(stripSpacing);
+        }
+        minimumWidth_ = std::max(minimumWidth_, minimum);
         inputs.append({layout_.areas.at(row), height, count > 0});
         lines.append(line);
+    }
+    if (captionButtons_ && buttonRow < 0) {
+        lines.append(WindowChromeItem::rowHeight());
+        inputs.append({ToolbarArea::Top, lines.last(), true});
+        captionButtons_->setLineHeight(lines.last());
+        minimumWidth_ = std::max(minimumWidth_, qCeil(captionButtons_->implicitWidth()));
     }
     auto areas = layoutStripAreas({inputs.constData(), size_t(inputs.size())});
     rowRects_ = QVector<QRectF>(layout_.rows.size());
@@ -733,18 +748,44 @@ void CommandStripHostItem::relayout()
             if (!preference.visible) continue;
             const auto* strip = strips_.value(id).data();
             visible.append(id);
-            const bool fixed = constraintsFor(id).fixedWidth;
-            widths.append({strip->minimumWidth(), preference.width < 0 || fixed ? qCeil(strip->implicitWidth()) : uiPixels(preference.width),
+            widths.append({strip->minimumWidth(), preference.width < 0 ? qCeil(strip->implicitWidth()) : uiPixels(preference.width),
                 preference.elastic.value_or(false), preference.naturalWidthPriority});
         }
-        const auto bounds = layoutStripRow({widths.constData(), size_t(widths.size())}, qRound(width()), 0, uiPixels(stripSpacing));
+        const auto room = stripRoom(row);
+        const auto bounds = layoutStripRow({widths.constData(), size_t(widths.size())}, room.second - room.first, 0, uiPixels(stripSpacing));
         for (int index = 0; index < visible.size(); ++index) {
             auto* strip = strips_.value(visible.at(index)).data();
             strip->setParentItem(parent);
-            strip->setPosition({qreal(bounds.positions.at(index)), qreal(y)});
+            strip->setPosition({qreal(room.first + bounds.positions.at(index)), qreal(y)});
             strip->setSize({qreal(bounds.widths.at(index)), qreal(lineHeights_.contains(visible.at(index)) ? height : lines.at(row))});
         }
     }
+    if (!captionButtons_) return;
+    captionButtons_->setSize({qreal(qCeil(captionButtons_->implicitWidth())), captionButtons_->implicitHeight()});
+    captionButtons_->setPosition({captionButtons_->leading() ? 0 : width() - captionButtons_->width(), 0});
+}
+
+void CommandStripHostItem::setCaptionButtons(CaptionButtons* buttons)
+{
+    delete captionButtons_;
+    captionButtons_ = buttons;
+    relayout();
+}
+
+int CommandStripHostItem::captionRow() const
+{
+    for (int row = 0; row < layout_.rows.size(); ++row)
+        if (layout_.areas.at(row) == ToolbarArea::Top
+            && std::ranges::any_of(layout_.rows.at(row), [this](const QString& id) { return layout_.strips.value(id).visible; })) return row;
+    return -1;
+}
+
+std::pair<int, int> CommandStripHostItem::stripRoom(int row) const
+{
+    const int end = qRound(width());
+    if (!captionButtons_ || row != captionRow()) return {0, end};
+    const int taken = qCeil(captionButtons_->implicitWidth()) + uiPixels(stripSpacing);
+    return captionButtons_->leading() ? std::pair{taken, end} : std::pair{0, end - taken};
 }
 
 } // namespace window_system::quick

@@ -2,6 +2,7 @@
 // Phase 10.4j: the accessibility tree, names, states, native accessible
 // actions and ownership. No rendering or static appearance assertions.
 #include "quick/button_item.hpp"
+#include "quick/caption_buttons.hpp"
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
 #include "quick/qml_scene_component.hpp"
@@ -179,14 +180,17 @@ private slots:
         QVERIFY(titleAccessible);
         QCOMPARE(titleAccessible->role(), QAccessible::TitleBar);
         QCOMPARE(titleAccessible->text(QAccessible::Name), QStringLiteral("Complete window title"));
-        QQuickItem* maximize = nullptr;
-        for (auto* child : title->captionContent()->childItems())
-            if (child->property("role").toString() == QStringLiteral("maximize")) maximize = child;
-        QVERIFY(maximize);
-        title->setExpanded(true);
-        QCOMPARE(QAccessible::queryAccessibleInterface(maximize)->text(QAccessible::Name), QStringLiteral("Restore"));
-        title->setExpanded(false);
-        QCOMPARE(QAccessible::queryAccessibleInterface(maximize)->text(QAccessible::Name), QStringLiteral("Maximize"));
+        for (const auto style : {WindowButtonStyle::Windows, WindowButtonStyle::MacOS}) {
+            auto* buttons = quick::CaptionButtons::create(style, defaultTheme(), window.contentItem());
+            const auto name = [buttons](const char* button) {
+                return QAccessible::queryAccessibleInterface(buttons->findChild<QQuickItem*>(button))->text(QAccessible::Name);
+            };
+            QCOMPARE(name("close"), QStringLiteral("Close window"));
+            QCOMPARE(name("minimize"), QStringLiteral("Minimize"));
+            QCOMPARE(name("maximize"), QStringLiteral("Maximize"));
+            buttons->setExpanded(true);
+            QCOMPARE(name("maximize"), QStringLiteral("Restore"));
+        }
     }
 
     void tabAndFolderActionsFollowStableIdentities()

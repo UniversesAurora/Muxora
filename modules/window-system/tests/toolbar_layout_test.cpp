@@ -101,8 +101,6 @@ void ToolbarLayoutTest::restoreKeepsNewStripsAndRejectsAmbiguousRows()
         bad.insert("bottomRows", bottomRows);
         QVERIFY(!decodeStripLayout(bad, rows, areas, policies));
     }
-    policies["required"].requiredInLayout = true;
-    QVERIFY(!decodeStripLayout(storedLayout(), rows, areas, policies));
 }
 
 void ToolbarLayoutTest::policiesKeepOneEligibleOwner_data()
@@ -186,8 +184,6 @@ void ToolbarLayoutTest::vacancyFillsFromTheAnchoredSide_data()
     QTest::newRow("right-adjacent-to-elastic") << QVector<StripSlotInput>{{.width = 100, .elastic = true}, {30}, {50}}
         << 1 << 2 << -1;
     QTest::newRow("hidden-has-no-footprint") << QVector<StripSlotInput>{{60}, {.width = 40, .visible = false}, {30}}
-        << 1 << -1 << -1;
-    QTest::newRow("fixed-neighbor-keeps-width") << QVector<StripSlotInput>{{.width = 60, .fixedWidth = true}, {40}, {30}}
         << 1 << -1 << -1;
 }
 

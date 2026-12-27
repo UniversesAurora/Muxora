@@ -14,6 +14,7 @@
 #include "menu_bar_overflow.hpp"
 #include "tab_drag.hpp"
 #include "window_chrome_item.hpp"
+#include "caption_buttons.hpp"
 #include "command_strip_host_item.hpp"
 #include "status_bar_item.hpp"
 #include "command_panel.hpp"
@@ -103,10 +104,7 @@ public:
         status_ = new quick::StatusBarItem(contentItem());
         status_->setTheme(theme);
         updateCaption();
-        chrome_->setButtonOrder(manager.behavior().captionButtonOrder);
-        chrome_->minimizeRequested = [this] { showMinimized(); };
         chrome_->maximizeRequested = [this] { windowStates() & (Qt::WindowMaximized | Qt::WindowFullScreen) ? showNormal() : showMaximized(); };
-        chrome_->closeRequested = [this] { close(); };
         chrome_->carriesTabs = [this] {
             const auto* record = manager_.model().window(id_);
             return record && record->kind == WindowKind::Floating;
@@ -119,6 +117,7 @@ public:
         frameLine_->setFill(theme.border);
         toolbars_ = new quick::CommandStripHostItem(contentItem());
         toolbars_->maximizeRequested = chrome_->maximizeRequested;
+        createCaptionButtons();
         chrome_->roomForTabsChanged = [this] { QMetaObject::invokeMethod(this, [this] { if (!released_) syncDock(); }, Qt::QueuedConnection); };
         chrome_->lineHeightChanged = [this] { toolbars_->setLineHeight(QStringLiteral("title"), chrome_->lineHeight()); };
         toolbars_->carriesTabs = chrome_->carriesTabs;
@@ -170,7 +169,7 @@ public:
             if (const auto tab = manager_.context(id_).tab; !tab.isNull()) manager_.activateTab(tab);
         });
         connect(this, &QWindow::windowStateChanged, this, [this](Qt::WindowState state) {
-            chrome_->setExpanded(state == Qt::WindowMaximized || state == Qt::WindowFullScreen);
+            captionButtons_->setExpanded(state == Qt::WindowMaximized || state == Qt::WindowFullScreen);
 #ifdef Q_OS_WIN
             // Maximized and full screen have square corners and no border;
             // Qt's emulated full screen is a normal window to Windows.
@@ -188,10 +187,17 @@ public:
         });
 #ifdef Q_OS_WIN
         NativeFrameClient client;
-        client.captionButtonAt = [this](QPointF position) -> QObject* { return chrome_->captionButtonAt(position); };
-        client.setCaptionHovered = [](QObject* button, bool hovered, QPointF) { static_cast<quick::ButtonItem*>(button)->setHovered(hovered); };
-        client.setCaptionPressed = [](QObject* button, bool pressed) { static_cast<quick::ButtonItem*>(button)->setPressed(pressed); };
-        client.activateCaption = [](QObject* button) { static_cast<quick::ButtonItem*>(button)->click(); };
+        // Only maximizing (restoring) is a native hit, for the Snap flyout of
+        // Windows 11. On the others Windows would show its own tool tips.
+        client.captionButtonAt = [this](QPointF position) -> QObject* {
+            auto* button = captionButtons_->maximizeButton();
+            return button->isVisible() && button->contains(button->mapFromScene(position)) ? button : nullptr;
+        };
+        client.setCaptionHovered = [this](QObject*, bool hovered, QPointF) { captionButtons_->hoverMaximize(hovered); };
+        client.setCaptionPressed = [this](QObject*, std::optional<QPointF> position) {
+            if (position) captionButtons_->holdMaximize(*position); else captionButtons_->releaseMaximize();
+        };
+        client.activateCaption = [this](QObject*) { captionButtons_->clickMaximize(); };
         client.fixedTop = manager.model().isIndependent(id);
         setNativeFrameClient(this, std::move(client));
         applyNativeFrame(this);
@@ -204,6 +210,7 @@ public:
     {
         toolbarKind_ = manager_.model().window(id_)->kind;
         const auto menuId = setMenuContent();
+        if (buttonStyle_ != manager_.behavior().windowButtonStyle) createCaptionButtons();
         toolbars_->sync(descriptions, layout, manager_.interfaceTheme(), manager_.behavior().hideToolbarOptionsWhenLocked);
         menus_->setExcludedRoots(toolbars_->excludedItems(menuId));
         layoutChildren();
@@ -294,7 +301,6 @@ public:
         const auto title = manager_.windowCaption(id_);
         if (this->title() != title) setTitle(title);
         chrome_->setTitle(record && record->kind == WindowKind::Floating ? title : manager_.windowOptions(id_).title);
-        chrome_->setButtonOrder(manager_.behavior().captionButtonOrder);
         if (menus_) menus_->setPresentation(manager_.interfaceTheme());
         const auto* tab = manager_.model().tab(manager_.context(id_).tab);
         status_->setWorkspace(tab ? tab->title : QString(), int(manager_.model().orderedTabs(id_).size()));
@@ -486,6 +492,16 @@ private:
         notifiedMaximized_ = maximized;
         emit manager_.layoutChanged();
     }
+    void createCaptionButtons()
+    {
+        buttonStyle_ = manager_.behavior().windowButtonStyle;
+        captionButtons_ = quick::CaptionButtons::create(buttonStyle_, manager_.interfaceTheme(), toolbars_);
+        captionButtons_->setExpanded(windowStates() & (Qt::WindowMaximized | Qt::WindowFullScreen));
+        connect(captionButtons_, &quick::CaptionButtons::minimizeRequested, this, [this] { showMinimized(); });
+        connect(captionButtons_, &quick::CaptionButtons::maximizeRequested, this, [this] { chrome_->maximizeRequested(); });
+        connect(captionButtons_, &quick::CaptionButtons::closeRequested, this, [this] { close(); });
+        toolbars_->setCaptionButtons(captionButtons_);
+    }
     void createMenus(const Theme& theme, const QVector<MenuItemDescription>& menuItems)
     {
         menus_ = new quick::PopupMenu(theme, this);
@@ -494,8 +510,6 @@ private:
         setMenuContent();
         toolbars_->setContent(QStringLiteral("title"), QCoreApplication::translate("WindowSystem", "Window title"),
             chrome_, {true, true, 96, true}, StripSizing::Elastic);
-        toolbars_->setContent(QStringLiteral("caption-controls"), QCoreApplication::translate("WindowSystem", "Window controls"),
-            chrome_->captionContent(), {false, false, 12, false, true});
         const QPointer<WindowManager> owner(&manager_);
         menus_->setRefreshHandler([owner, id = id_] { return windowMenus(owner, id); });
         connect(&manager_, &WindowManager::commandsChanged, menus_, &quick::PopupMenu::requestCatalogRefresh);
@@ -605,6 +619,7 @@ private:
         setColor(theme.headerBackground);
         if (!self) return;
         chrome_->setTheme(theme);
+        captionButtons_->setTheme(theme);
         status_->setTheme(theme);
         dock->setTheme(theme);
         frameLine_->setFill(theme.border);
@@ -616,6 +631,8 @@ private:
     quint64 themeRevision_ = 0;
     WindowId id_;
     quick::WindowChromeItem* chrome_;
+    quick::CaptionButtons* captionButtons_;
+    WindowButtonStyle buttonStyle_;
     quick::CommandStripHostItem* toolbars_;
     WindowKind toolbarKind_ = WindowKind::Workbench;
     quick::StatusBarItem* status_;

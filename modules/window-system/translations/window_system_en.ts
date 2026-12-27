@@ -1533,6 +1533,14 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>End of tab group</translation>
     </message>
     <message>
+        <source>Window buttons</source>
+        <translation>Window buttons</translation>
+    </message>
+    <message>
+        <source>The buttons that close, minimize and maximize a window. Those of macOS are on the left.</source>
+        <translation>The buttons that close, minimize and maximize a window. Those of macOS are on the left.</translation>
+    </message>
+    <message>
         <source>Applies to tabs created using the plus button, type menu, or commands.</source>
         <translation>Applies to tabs created using the plus button, type menu, or commands.</translation>
     </message>
@@ -1649,20 +1657,8 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Auto-hide sidebars</translation>
     </message>
     <message>
-        <source>Windows: Minimize, Maximize, Close (right)</source>
-        <translation>Windows: Minimize, Maximize, Close (right)</translation>
-    </message>
-    <message>
         <source>They stay as long as some buttons do not fit.</source>
         <translation>They stay as long as some buttons do not fit.</translation>
-    </message>
-    <message>
-        <source>Reversed: Close, Maximize, Minimize (left)</source>
-        <translation>Reversed: Close, Maximize, Minimize (left)</translation>
-    </message>
-    <message>
-        <source>macOS: Close, Minimize, Maximize (left)</source>
-        <translation>macOS: Close, Minimize, Maximize (left)</translation>
     </message>
     <message>
         <source>Hide the tab bar when a workbench window has one tab</source>
@@ -1683,14 +1679,6 @@ The current window or content does not meet this command&apos;s conditions.</tra
     <message>
         <source>Hide toolbar options when locked with no overflow</source>
         <translation>Hide toolbar options when locked with no overflow</translation>
-    </message>
-    <message>
-        <source>Window control button order</source>
-        <translation>Window control button order</translation>
-    </message>
-    <message>
-        <source>The last two align the buttons to the left with Close outermost, for a window controls toolbar in the top-left corner.</source>
-        <translation>The last two align the buttons to the left with Close outermost, for a window controls toolbar in the top-left corner.</translation>
     </message>
     <message>
         <source>Default fullscreen scope for Zen mode</source>

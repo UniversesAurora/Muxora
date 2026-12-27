@@ -65,7 +65,7 @@ QQmlComponent& sceneComponent(SceneComponent kind)
     Q_ASSERT(index < components.size());
     if (!components[index]) {
         components[index] = new QQmlComponent(&sceneEngine(), &sceneEngine());
-        static const std::array names{"PathStroke", "PopupMenuNode", "PopupMenuRow", "PopupMenuSeparator", "ApplicationMenuBar", "HoverToolTip", "CommandPanelView", "SettingsPageView", "DialogView", "ShortcutsPageView", "AccessibleMetadata", "DialogShade", "TabGroupView", "DockGuides"};
+        static const std::array names{"PathStroke", "PopupMenuNode", "PopupMenuRow", "PopupMenuSeparator", "ApplicationMenuBar", "HoverToolTip", "CommandPanelView", "SettingsPageView", "DialogView", "ShortcutsPageView", "AccessibleMetadata", "DialogShade", "TabGroupView", "DockGuides", "CaptionLights"};
         static_assert(names.size() == components.size());
         components[index]->loadFromModule("WindowSystem.Internal", QLatin1String(names[index]));
         if (components[index]->isError())

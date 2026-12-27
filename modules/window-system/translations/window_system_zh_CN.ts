@@ -1528,6 +1528,14 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>标签组末尾</translation>
     </message>
     <message>
+        <source>Window buttons</source>
+        <translation>窗口按钮</translation>
+    </message>
+    <message>
+        <source>The buttons that close, minimize and maximize a window. Those of macOS are on the left.</source>
+        <translation>关闭、最小化和最大化窗口的按钮。macOS 样式的在左边。</translation>
+    </message>
+    <message>
         <source>Applies to tabs created using the plus button, type menu, or commands.</source>
         <translation>适用于加号、类型菜单和命令创建的标签。</translation>
     </message>
@@ -1644,20 +1652,8 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>侧边收纳条</translation>
     </message>
     <message>
-        <source>Windows: Minimize, Maximize, Close (right)</source>
-        <translation>Windows：最小化、最大化、关闭（靠右）</translation>
-    </message>
-    <message>
         <source>They stay as long as some buttons do not fit.</source>
         <translation>有按钮放不下时仍然显示。</translation>
-    </message>
-    <message>
-        <source>Reversed: Close, Maximize, Minimize (left)</source>
-        <translation>反向：关闭、最大化、最小化（靠左）</translation>
-    </message>
-    <message>
-        <source>macOS: Close, Minimize, Maximize (left)</source>
-        <translation>macOS：关闭、最小化、最大化（靠左）</translation>
     </message>
     <message>
         <source>Hide the tab bar when a workbench window has one tab</source>
@@ -1678,14 +1674,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
     <message>
         <source>Hide toolbar options when locked with no overflow</source>
         <translation>锁定工具栏且没有收起按钮时隐藏工具条选项</translation>
-    </message>
-    <message>
-        <source>Window control button order</source>
-        <translation>窗口控制按钮顺序</translation>
-    </message>
-    <message>
-        <source>The last two align the buttons to the left with Close outermost, for a window controls toolbar in the top-left corner.</source>
-        <translation>后两种把按钮靠左对齐，关闭按钮在最左侧，适合把窗口控制工具条移到左上角。</translation>
     </message>
     <message>
         <source>Default fullscreen scope for Zen mode</source>

@@ -98,11 +98,11 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 解锁拖动到最后一行时，工作区一侧出现一行投放预览；其他时候空行没有高度，移走最后一条后该行立即消失。上下区域共用锁定、弹性、压缩和溢出规则。`window.toolbar.move` 支持 `strip`、`area: "top" / "bottom"`、`row`、`index`；不带参数时提供工具条和区域／行的键盘选择菜单，位于“视图 → 工具条 → 移动工具条…”。区域随布局中的 `rows`／`bottomRows` 保存，旧快照沿用顶部区域。
 
-`WindowBehavior::captionButtonOrder` 默认 `CaptionButtonOrder::Windows`，设置页与 Lua `settings` 接口使用 `window.captionButtonOrder`（`windows`／`reversed`／`macos`）。三种顺序分别是“最小化、最大化、关闭”（靠右）、“关闭、最大化、最小化”（靠左）和“关闭、最小化、最大化”（靠左）。
+`WindowBehavior::windowButtonStyle` 默认 `WindowButtonStyle::Windows`，设置页与 Lua `settings` 接口使用 `window.buttonStyle`（`windows`／`macos`）。Windows 的三个按钮在顶部第一行右端，macOS 的红黄绿按钮在左端；它们不是工具条，不出现在布局快照里。
 
 `WindowBehavior::hideToolbarOptionsWhenLocked` 默认 `false`，设置页使用 `window.hideToolbarOptionsWhenLocked`。开启后，锁定且无溢出的普通工具条隐藏选项尾部并释放宽度；溢出或解锁时恢复。禁用工具按钮不绘制高亮边框，只显示灰色图标。
 
-完整布局快照显式保存 `toolbarProfiles` 和 `visibilityProfiles` 对象。各窗口的工具条布局必须属于自身形态，并包含该形态的内置条带；不拆分混合布局、不从窗口记录补共享默认，也不补旧窗口控制条。保存时不预留空尾行。运行中新增脚本工具条仍使用其声明位置，不受此限制。
+完整布局快照显式保存 `toolbarProfiles` 和 `visibilityProfiles` 对象。各窗口的工具条布局必须属于自身形态，并包含该形态的内置条带；不拆分混合布局、不从窗口记录补共享默认，也不补缺少的条带。保存时不预留空尾行。运行中新增脚本工具条仍使用其声明位置，不受此限制。
 
 当前 API 为 0.1 初版，尚在交互迭代阶段，不承诺稳定二进制 ABI。完整 JSONC 用户键位、条件表达式和后续扩展仍按设计逐步接入。
 

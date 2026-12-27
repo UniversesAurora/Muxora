@@ -147,7 +147,6 @@ void CustomChromeTest::toolbarsUseCommandsAndRetainIndependentWindowLayouts() {
     QVERIFY(!manager.toolbarState(first, "custom.tools")->locked);
     QVERIFY(manager.toolbarState(second, "custom.tools")->locked);
     QVERIFY(!manager.setToolbarElastic(first, "title", false));
-    QVERIFY(!manager.setToolbarElastic(first, "caption-controls", true));
     // The other window shows none of the first one's edits.
     auto *other = stripItem(f.workspace->window(second), "custom.tools");
     QTRY_COMPARE(toolbarButtons(f.workspace->window(second), "custom.tools").size(), 1);

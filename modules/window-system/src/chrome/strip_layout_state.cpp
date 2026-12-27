@@ -106,8 +106,6 @@ std::optional<StripLayoutSnapshot> decodeStripLayout(
             result.rows.append(entries); result.areas.append(area);
         }
     }
-    for (auto it = policies.cbegin(); it != policies.cend(); ++it)
-        if (it->requiredInLayout && !seen.contains(it.key())) return std::nullopt;
     retainNewStrips(result, currentRows, currentAreas, seen);
     for (const auto& row : result.rows) {
         int requiredCount = 0;

@@ -55,7 +55,7 @@ VS Code 的用户设置使用 JSONC，允许注释和尾逗号；窗口位置和
 
 `window.inputMethodScope` 选择输入法状态在哪一层分开保存：`application`、`window`、`floatingWindow`、`tabGroup`、`tab`（默认）或 `pane`，含义和恢复规则见 [交互细则 · 输入法状态](window-interaction-design.md#输入法状态)。设置页用下拉框，放在窗口行为分类。
 
-`window.hideToolbarOptionsWhenLocked` 默认 `false`。开启后，已锁定且没有溢出项的工具条隐藏选项入口并释放宽度；解锁或出现溢出项后恢复。标题和窗口控制条原有的禁止选项策略不变。
+`window.hideToolbarOptionsWhenLocked` 默认 `false`。开启后，已锁定且没有溢出项的工具条隐藏选项入口并释放宽度；解锁或出现溢出项后恢复。标题条始终没有选项入口。
 
 ### 3.1 标签外观与颜色
 

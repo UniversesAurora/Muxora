@@ -57,7 +57,6 @@ private slots:
     void movingFollowingStripsRepairsLiveAndEscRestores();
     void rightOfElasticStripsResizeAgainstAnAnchoredRightEdge_data();
     void rightOfElasticStripsResizeAgainstAnAnchoredRightEdge();
-    void fixedWidthStripRightOfElasticOnlyReorders();
     void insertionRightOfElasticSpansToTheRightNeighbour();
     void removalRightOfElasticKeepsTheStripsBeforeInPlace();
     void stripConstraintsProtectContentThroughSizingAndRestore();
@@ -759,31 +758,6 @@ void ChromeInteractionTest::rightOfElasticStripsResizeAgainstAnAnchoredRightEdge
     if (ordinaryAfter) QCOMPARE(h.bounds("after"), following);
 }
 
-// A fixed-width strip on the anchored side of its handle cannot change
-// width, so dragging its handle within the row moves no boundary.
-void ChromeInteractionTest::fixedWidthStripRightOfElasticOnlyReorders()
-{
-    Host h(1200);
-    h.addContent("elastic", 100, StripSizing::Elastic);
-    h.addActions("before", 6);
-    h.addContent("fixed", 90, StripSizing::Content, {false, false, 12, false, true}, false);
-    h.arrange({{"elastic", "before", "fixed"}}, false);
-    h.show();
-    const QRect fixed = h.bounds("fixed"), before = h.bounds("before"), elastic = h.bounds("elastic");
-    const auto settings = h.layout.value("strips");
-    const int handle = uiPixels(stripHandleWidth) / 2;
-    for (const int shift : {-60, -20, 25}) {
-        const auto destination = h.rowPoint(0, fixed.left() + handle + shift);
-        h.startDrag("fixed", destination);
-        QCOMPARE(h.bounds("before"), before);
-        QCOMPARE(h.bounds("elastic"), elastic);
-        h.drop(destination);
-        QCOMPARE(h.bounds("fixed"), fixed);
-        QCOMPARE(h.bounds("before"), before);
-        QCOMPARE(h.layout.value("strips"), settings);
-    }
-}
-
 // Dropped right of the elastic strip, the inserted strip starts at the
 // pointer and reaches its right neighbour; the strip before it keeps its
 // width and the strip after it stays where it is.
@@ -1161,7 +1135,7 @@ void ChromeInteractionTest::contextMenuListsEveryStripAndOmitsUnrelatedWindowKin
     QStringList listed;
     for (const auto& item : describeToolbarAreaMenu(*toolbarsOf(view)))
         if (item.id.startsWith("StripVisibility/")) listed.append(item.arguments.value("strip").toString());
-    QCOMPARE(listed, (QStringList{"menu", "title", "caption-controls", "workspace"}));
+    QCOMPARE(listed, (QStringList{"menu", "title", "workspace"}));
     const auto point = strip->mapToScene(QPointF(strip->width() + 8, strip->height() / 2)).toPoint();
     QContextMenuEvent event(QContextMenuEvent::Mouse, point, view->mapToGlobal(point));
     QCoreApplication::sendEvent(view, &event);

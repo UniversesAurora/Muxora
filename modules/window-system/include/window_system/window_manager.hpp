@@ -41,10 +41,9 @@ struct WindowOptions {
 
 enum class NewTabPosition { Beginning, BeforeActive, AfterActive, End };
 
-// Windows: minimize, maximize, close, aligned to the strip's trailing edge.
-// Reversed (close, maximize, minimize) and MacOS (close, minimize, maximize)
-// align to the leading edge, so the controls can sit in the top-left corner.
-enum class CaptionButtonOrder { Windows, Reversed, MacOS };
+// Windows: minimize, maximize and close at the right end of the title bar.
+// MacOS: the red, yellow and green button at its left end.
+enum class WindowButtonStyle { Windows, MacOS };
 
 struct WindowBehavior {
     InputMethodScope inputMethodScope = InputMethodScope::Tab;
@@ -56,7 +55,7 @@ struct WindowBehavior {
     bool hideSingleTabWorkbench = false;
     bool hideSingleTabFloating = true;
     bool hideToolbarOptionsWhenLocked = false;
-    CaptionButtonOrder captionButtonOrder = CaptionButtonOrder::Windows;
+    WindowButtonStyle windowButtonStyle = WindowButtonStyle::Windows;
     ViewMode zenFullscreenMode = ViewMode::WindowFullscreen;
 };
 

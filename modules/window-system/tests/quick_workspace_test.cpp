@@ -1028,8 +1028,8 @@ private slots:
         // A toolbar layout the Quick windows do not show yet is kept.
         auto record = windows.first().toObject();
         const QJsonObject strips{{"locked", true},
-            {"rows", QJsonArray{QJsonValue(QJsonArray{QStringLiteral("menu"), QStringLiteral("workspace"), QStringLiteral("title"), QStringLiteral("caption-controls")})}},
-            {"strips", QJsonObject{{"menu", QJsonObject{}}, {"workspace", QJsonObject{}}, {"title", QJsonObject{}}, {"caption-controls", QJsonObject{}}}}};
+            {"rows", QJsonArray{QJsonValue(QJsonArray{QStringLiteral("menu"), QStringLiteral("workspace"), QStringLiteral("title")})}},
+            {"strips", QJsonObject{{"menu", QJsonObject{}}, {"workspace", QJsonObject{}}, {"title", QJsonObject{}}}}};
         QVERIFY(!record.contains("strips"));
         record.insert("strips", strips);
         saved.insert("windows", QJsonArray{record});

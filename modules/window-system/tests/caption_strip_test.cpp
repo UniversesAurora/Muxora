@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
-// The window's caption controls and title in the Quick presentation: the
-// controls' fixed width, their order and actions, the title's minimum, full
-// name and double click, and on Windows the native hits of the caption, the
+// The buttons and the title of a window in the Quick presentation: where the
+// buttons of each style are, their actions, the title's minimum, full name and
+// double click, and on Windows the native hits of the caption, the
 // resize rim and the screen edges of an expanded window.
 #include "quick_toolbar_test_support.hpp"
+#include "quick/caption_buttons.hpp"
 #include "quick/window_chrome_item.hpp"
 
 #include <window_system/quick_workspace.hpp>
@@ -28,6 +29,13 @@ using namespace window_system;
 using namespace quick_toolbar_test;
 
 namespace {
+
+// Whether a button of either style looks as if the pointer is over it.
+[[maybe_unused]] bool hovered(const QQuickItem* button)
+{
+    const auto* plain = qobject_cast<const quick::ButtonItem*>(button);
+    return plain ? plain->hovered() : button->property("hovered").toBool();
+}
 
 // A shown workbench, or a floating window over one, with a tab.
 struct Fixture {
@@ -57,11 +65,11 @@ struct Fixture {
         QTRY_COMPARE(qRound(toolbarsOf(view)->width()), view->width());
     }
     quick::WindowChromeItem* chrome() const { return view->contentItem()->findChild<quick::WindowChromeItem*>(); }
-    quick::ButtonItem* button(const QString& role) const
+    quick::CaptionButtons* buttons() const { return view->contentItem()->findChild<quick::CaptionButtons*>(); }
+    QQuickItem* button(const QString& role) const { return buttons()->findChild<QQuickItem*>(role); }
+    void setStyle(WindowButtonStyle style)
     {
-        for (auto* item : chrome()->captionContent()->childItems())
-            if (item->property("role").toString() == role) return static_cast<quick::ButtonItem*>(item);
-        return nullptr;
+        auto behavior = manager.behavior(); behavior.windowButtonStyle = style; manager.setBehavior(behavior);
     }
     QString menuId() const
     {
@@ -147,118 +155,79 @@ class CaptionStripTest final : public QObject {
     Q_OBJECT
 private slots:
     void initTestCase() { qApp->setQuitOnLastWindowClosed(false); }
-    void captionControlsKeepTheirFixedWidth();
-    void captionButtonsFollowTheOrderAndAct_data();
-    void captionButtonsFollowTheOrderAndAct();
+    void captionButtonsStayAtTheirEndOfTheTopRow_data();
+    void captionButtonsStayAtTheirEndOfTheTopRow();
+    void captionButtonsAct_data();
+    void captionButtonsAct();
+    void theStyleChangesInAnOpenWindow();
     void titleKeepsItsMinimumFullNameAndDoubleClick();
 #ifdef Q_OS_WIN
     void maximizeIsTheOnlyNativeCaptionHit_data();
     void maximizeIsTheOnlyNativeCaptionHit();
-    void unavailableCaptionButtonsLeaveTheNativeHit();
+    void fullScreenHasNoNativeCaptionHit();
     void resizeRimFollowsTheWindowState();
     void maximizedControlsOwnTheTopEdge_data();
     void maximizedControlsOwnTheTopEdge();
-    void expandedCloseReachesEveryScreenCorner_data();
-    void expandedCloseReachesEveryScreenCorner();
+    void expandedCloseReachesTheScreenCorner_data();
+    void expandedCloseReachesTheScreenCorner();
 #endif
 };
 
-// The controls have no options, no elastic sizing and no width of their own;
-// they keep it when a neighbour leaves, when a saved layout asks otherwise,
-// in another row and in the narrowest window.
-void CaptionStripTest::captionControlsKeepTheirFixedWidth()
+void CaptionStripTest::captionButtonsStayAtTheirEndOfTheTopRow_data()
 {
+    QTest::addColumn<int>("style");
+    QTest::newRow("windows") << int(WindowButtonStyle::Windows);
+    QTest::newRow("macos") << int(WindowButtonStyle::MacOS);
+}
+
+// Whichever strips lie at the top, and with none there, all three buttons
+// show at their end of the first row and no strip lies on them, also in the
+// narrowest window.
+void CaptionStripTest::captionButtonsStayAtTheirEndOfTheTopRow()
+{
+    QFETCH(int, style);
     Fixture f(false);
-    Command custom;
-    custom.id = QStringLiteral("custom.command"); custom.title = QStringLiteral("Custom command");
-    custom.execute = [](const CommandContext&) { return true; };
-    QVERIFY(f.manager.commands().add(std::move(custom)));
-    QVERIFY(f.manager.registerToolbar({"custom", "Custom strip", {"custom.command"}, ToolbarArea::Top, 0}));
+    f.setStyle(WindowButtonStyle(style));
     f.show();
-    QPointer<quick::CommandStripItem> controls = stripItem(f.view, "caption-controls");
-    QVERIFY(controls);
-    const int natural = authored(controls);
-    QVERIFY(!controls->findChild<quick::ButtonItem*>("StripOverflowButton"));
-    QVERIFY(!f.manager.setToolbarElastic(f.id, "caption-controls", true));
-    QVERIFY(!f.manager.execute("window.toolbar.setSizing", {{"strip", "caption-controls"}, {"sizing", "elastic"}}, f.id));
-    QVERIFY(!f.manager.setToolbarWidth(f.id, "caption-controls", natural - 1));
-    QVERIFY(!f.manager.setToolbarWidth(f.id, "caption-controls", natural + 80));
-    QCOMPARE(authored(controls), natural);
-    QVERIFY(!f.manager.toolbarState(f.id, "caption-controls")->elastic);
-    // The strip after the controls leaves; they do not take its width.
-    QVERIFY(f.manager.moveToolbar(f.id, "caption-controls", ToolbarArea::Top, 0, 0));
-    QVERIFY(f.manager.moveToolbar(f.id, "custom", ToolbarArea::Top, 0, 1));
-    QCOMPARE(toolbarsOf(f.view)->toolbarRows(ToolbarArea::Top).value(0).mid(0, 3),
-        (QStringList{"caption-controls", "custom", f.menuId()}));
-    QVERIFY(f.manager.moveToolbar(f.id, "custom", ToolbarArea::Bottom, 0, 0));
-    QCoreApplication::processEvents();
-    QCOMPARE(authored(controls), natural);
-    QCOMPARE(f.settings("caption-controls").value("width").toInt(-1), -1);
-    // A saved layout cannot widen them or make them elastic.
-    auto layout = f.layout();
-    auto strips = layout.value("strips").toObject();
-    strips.insert("caption-controls", QJsonObject{{"width", 349}, {"sizing", "elastic"}});
-    layout.insert("strips", strips);
-    const auto restored = f.manager.restoreLayout(withStrips(f.manager.saveLayout(), f.id, layout));
-    QVERIFY2(restored, qPrintable(restored.error));
-    QTRY_VERIFY((controls = stripItem(f.view, "caption-controls")));
-    QTRY_COMPARE(authored(controls), natural);
-    QVERIFY(!f.manager.toolbarState(f.id, "caption-controls")->elastic);
-    // In a row of their own and in the narrowest window every button stays
-    // whole inside the controls. The edit saves no width for them.
-    QVERIFY(f.manager.moveToolbar(f.id, "caption-controls", ToolbarArea::Top, 1, 0));
-    QCOMPARE(f.settings("caption-controls").value("width").toInt(-1), -1);
-    QCOMPARE(toolbarsOf(f.view)->toolbarRows(ToolbarArea::Top).value(1).value(0), QStringLiteral("caption-controls"));
+    const bool left = WindowButtonStyle(style) == WindowButtonStyle::MacOS;
+    const auto inPlace = [&] {
+        const auto buttons = sceneRect(f.buttons());
+        if ((left ? buttons.left() : f.view->width() - 1 - buttons.right()) != 0) return false;
+        for (const auto* role : {"minimize", "maximize", "close"})
+            if (const auto* button = f.button(role); !button->isVisible() || !buttons.contains(sceneRect(button))) return false;
+        if (toolbarsOf(f.view)->mapToScene({}).y() != buttons.top()) return false;
+        for (const auto* strip : f.view->contentItem()->findChildren<quick::CommandStripItem*>())
+            if (strip->isVisible() && sceneRect(strip).intersects(buttons)) return false;
+        return true;
+    };
+    QTRY_VERIFY(inPlace());
+    QVERIFY(f.manager.moveToolbar(f.id, "workspace", ToolbarArea::Top, 0, 0));
+    QTRY_VERIFY(inPlace());
     f.view->resize(toolbarsOf(f.view)->minimumWidth(), f.view->height());
     QTRY_COMPARE(qRound(toolbarsOf(f.view)->width()), f.view->width());
-    QCOMPARE(authored(controls), natural);
-    for (const auto* role : {"minimize", "maximize", "close"}) {
-        auto* button = f.button(role); QVERIFY(button && button->isVisible());
-        QVERIFY2(sceneRect(controls).contains(sceneRect(button)), role);
-        QVERIFY2(QRect(QPoint(), f.view->size()).contains(sceneRect(button)), role);
-    }
+    QTRY_VERIFY(inPlace());
+    int index = 0;
+    for (const auto* strip : {"title", "menu", "workspace"}) QVERIFY(f.manager.moveToolbar(f.id, strip, ToolbarArea::Bottom, index++, 0));
+    QTRY_VERIFY(inPlace());
 }
 
-void CaptionStripTest::captionButtonsFollowTheOrderAndAct_data()
+void CaptionStripTest::captionButtonsAct_data()
 {
-    QTest::addColumn<bool>("floating"); QTest::addColumn<bool>("maximized");
-    QTest::newRow("workbench-restored") << false << false;
-    QTest::newRow("floating-maximized") << true << true;
+    QTest::addColumn<bool>("floating"); QTest::addColumn<bool>("maximized"); QTest::addColumn<int>("style");
+    QTest::newRow("workbench-restored") << false << false << int(WindowButtonStyle::Windows);
+    QTest::newRow("floating-maximized") << true << true << int(WindowButtonStyle::Windows);
+    QTest::newRow("macos") << false << false << int(WindowButtonStyle::MacOS);
 }
 
-// In a second row, restored or maximized, each order puts the three buttons
-// side by side across the whole strip. The buttons then minimize, maximize,
-// restore and close the window, asking the close guard.
-void CaptionStripTest::captionButtonsFollowTheOrderAndAct()
+// The buttons minimize, maximize, restore and close the window, asking the
+// close guard.
+void CaptionStripTest::captionButtonsAct()
 {
-    QFETCH(bool, floating); QFETCH(bool, maximized);
+    QFETCH(bool, floating); QFETCH(bool, maximized); QFETCH(int, style);
     Fixture f(floating);
+    f.setStyle(WindowButtonStyle(style));
     f.show();
-    QVERIFY(f.manager.moveToolbar(f.id, "caption-controls", ToolbarArea::Top, 1, 0));
     if (maximized) { f.view->showMaximized(); QTRY_VERIFY(f.maximized()); }
-    QPointer<quick::CommandStripItem> controls = stripItem(f.view, "caption-controls");
-    QVERIFY(controls);
-    const int natural = authored(controls);
-    const auto sideBySide = [&](const QStringList& roles) {
-        int x = sceneRect(controls).left();
-        for (const auto& role : roles) {
-            const auto* button = f.button(role);
-            const auto rect = sceneRect(button);
-            if (!button->isVisible() || rect.left() != x || rect.top() != sceneRect(f.button(roles.first())).top()) return false;
-            x = rect.right() + 1;
-        }
-        return x == sceneRect(controls).right() + 1;
-    };
-    QVERIFY(sideBySide({"minimize", "maximize", "close"}));
-    const struct { CaptionButtonOrder order; QStringList roles; } orders[] = {
-        {CaptionButtonOrder::Reversed, {"close", "maximize", "minimize"}},
-        {CaptionButtonOrder::MacOS, {"close", "minimize", "maximize"}},
-        {CaptionButtonOrder::Windows, {"minimize", "maximize", "close"}}};
-    for (const auto& expected : orders) {
-        auto behavior = f.manager.behavior(); behavior.captionButtonOrder = expected.order; f.manager.setBehavior(behavior);
-        QTRY_VERIFY2(sideBySide(expected.roles), qPrintable(expected.roles.join(',')));
-        QCOMPARE(authored(controls), natural);
-    }
     auto* maximize = f.button("maximize");
     if (maximized) {
         f.click(maximize); QTRY_VERIFY(!f.maximized());
@@ -278,6 +247,25 @@ void CaptionStripTest::captionButtonsFollowTheOrderAndAct()
     f.click(f.button("close"));
     QTRY_VERIFY(!f.manager.model().window(f.id));
     QVERIFY(!f.manager.model().tab(f.tab));
+}
+
+// The other buttons take the place of the ones before at once, know whether
+// the window is maximized, and act.
+void CaptionStripTest::theStyleChangesInAnOpenWindow()
+{
+    Fixture f(false);
+    f.show();
+    f.view->showMaximized(); QTRY_VERIFY(f.maximized());
+    f.setStyle(WindowButtonStyle::MacOS);
+    QTRY_VERIFY(f.buttons()->leading());
+    QCOMPARE(f.view->contentItem()->findChildren<quick::CaptionButtons*>().size(), 1);
+    QCOMPARE(QAccessible::queryAccessibleInterface(f.button("maximize"))->text(QAccessible::Name), QStringLiteral("Restore"));
+    f.click(f.button("maximize"));
+    QTRY_VERIFY(!f.maximized());
+    f.setStyle(WindowButtonStyle::Windows);
+    QTRY_VERIFY(!f.buttons()->leading());
+    f.click(f.button("maximize"));
+    QTRY_VERIFY(f.maximized());
 }
 
 // Double-clicking the title maximizes and restores the window with its
@@ -339,26 +327,23 @@ void CaptionStripTest::titleKeepsItsMinimumFullNameAndDoubleClick()
 #ifdef Q_OS_WIN
 void CaptionStripTest::maximizeIsTheOnlyNativeCaptionHit_data()
 {
-    QTest::addColumn<bool>("floating"); QTest::addColumn<QString>("placement");
-    QTest::addColumn<int>("order");
-    QTest::newRow("workbench-restored-windows") << false << QStringLiteral("restored") << int(CaptionButtonOrder::Windows);
-    QTest::newRow("workbench-maximized-reversed") << false << QStringLiteral("maximized") << int(CaptionButtonOrder::Reversed);
-    QTest::newRow("workbench-second-row") << false << QStringLiteral("second-row") << int(CaptionButtonOrder::Windows);
-    QTest::newRow("floating-maximized-macos") << true << QStringLiteral("maximized") << int(CaptionButtonOrder::MacOS);
+    QTest::addColumn<bool>("floating"); QTest::addColumn<bool>("maximized");
+    QTest::addColumn<int>("style");
+    QTest::newRow("workbench-windows") << false << false << int(WindowButtonStyle::Windows);
+    QTest::newRow("workbench-maximized-windows") << false << true << int(WindowButtonStyle::Windows);
+    QTest::newRow("workbench-macos") << false << false << int(WindowButtonStyle::MacOS);
+    QTest::newRow("floating-maximized-macos") << true << true << int(WindowButtonStyle::MacOS);
 }
 
-// Wherever the order and the row put it, the whole maximize (restore) button
-// is the native maximize hit, so Windows 11 offers its Snap flyout; hovering
+// In both styles the whole maximize (restore) button is the native maximize hit, so Windows 11 offers its Snap flyout; hovering
 // lights the button and pressing it maximizes or restores the window. The
 // other buttons are Qt hits, so Windows shows no caption tooltip for them.
 void CaptionStripTest::maximizeIsTheOnlyNativeCaptionHit()
 {
-    QFETCH(bool, floating); QFETCH(QString, placement); QFETCH(int, order);
+    QFETCH(bool, floating); QFETCH(bool, maximized); QFETCH(int, style);
     Fixture f(floating);
-    auto behavior = f.manager.behavior(); behavior.captionButtonOrder = CaptionButtonOrder(order); f.manager.setBehavior(behavior);
+    f.setStyle(WindowButtonStyle(style));
     f.show();
-    if (placement == "second-row") QVERIFY(f.manager.moveToolbar(f.id, "caption-controls", ToolbarArea::Top, 1, 0));
-    const bool maximized = placement == "maximized";
     if (maximized) { f.view->showMaximized(); QTRY_VERIFY(f.maximized()); }
     auto* button = f.button("maximize"); QVERIFY(button && button->isVisible() && button->isEnabled());
     const auto handle = nativeHandle(f.view);
@@ -371,11 +356,11 @@ void CaptionStripTest::maximizeIsTheOnlyNativeCaptionHit()
         QCOMPARE(hitTest(f.view, nativePoint(other, other->boundingRect().center())), LRESULT(HTCLIENT));
     }
     const auto geometry = f.view->geometry();
-    SendMessageW(handle, WM_NCMOUSELEAVE, 0, 0); QVERIFY(!button->hovered());
+    SendMessageW(handle, WM_NCMOUSELEAVE, 0, 0); QVERIFY(!hovered(button));
     SendMessageW(handle, WM_NCMOUSEMOVE, HTMAXBUTTON, location());
-    QVERIFY(button->hovered());
+    QVERIFY(hovered(button));
     SendMessageW(handle, WM_NCMOUSELEAVE, 0, 0);
-    QVERIFY(!button->hovered());
+    QVERIFY(!hovered(button));
     QCOMPARE(f.view->geometry(), geometry); QCOMPARE(f.maximized(), maximized);
     SendMessageW(handle, WM_NCLBUTTONDOWN, HTMAXBUTTON, location());
     QCOMPARE(GetCapture(), handle);
@@ -384,10 +369,9 @@ void CaptionStripTest::maximizeIsTheOnlyNativeCaptionHit()
     QTRY_COMPARE(f.maximized(), !maximized);
 }
 
-// A disabled or hidden maximize button, and any button in full screen, is
-// no native hit and takes no native hover; the rim does not resize in full
+// In full screen no button is a native hit and takes no native hover; the rim does not resize in full
 // screen. Back to normal the button is the native hit again.
-void CaptionStripTest::unavailableCaptionButtonsLeaveTheNativeHit()
+void CaptionStripTest::fullScreenHasNoNativeCaptionHit()
 {
     Fixture f(false);
     f.show();
@@ -395,19 +379,11 @@ void CaptionStripTest::unavailableCaptionButtonsLeaveTheNativeHit()
     const auto handle = nativeHandle(f.view);
     const auto location = [button] { return nativePoint(button, button->boundingRect().center()); };
     QTRY_COMPARE(hitTest(f.view, location()), LRESULT(HTMAXBUTTON));
-    button->setEnabled(false);
-    QCOMPARE(hitTest(f.view, location()), LRESULT(HTCLIENT));
-    SendMessageW(handle, WM_NCMOUSEMOVE, HTMAXBUTTON, location()); QVERIFY(!button->hovered());
-    button->setEnabled(true);
-    button->setVisible(false);
-    QVERIFY(hitTest(f.view, location()) != HTMAXBUTTON);
-    SendMessageW(handle, WM_NCMOUSEMOVE, HTMAXBUTTON, location()); QVERIFY(!button->hovered());
-    button->setVisible(true);
     QVERIFY(f.manager.setViewMode(f.id, ViewMode::WindowFullscreen));
     QTRY_VERIFY(f.view->windowStates() & Qt::WindowFullScreen);
     QVERIFY(button->isVisible());
     QTRY_COMPARE(hitTest(f.view, location()), LRESULT(HTCLIENT));
-    SendMessageW(handle, WM_NCMOUSEMOVE, HTMAXBUTTON, location()); QVERIFY(!button->hovered());
+    SendMessageW(handle, WM_NCMOUSEMOVE, HTMAXBUTTON, location()); QVERIFY(!hovered(button));
     RECT bounds{}; QVERIFY(GetWindowRect(handle, &bounds));
     for (const auto& hit : resizeHits(bounds)) QCOMPARE(hitTest(f.view, hit.first), LRESULT(HTCLIENT));
     QVERIFY(f.manager.setViewMode(f.id, ViewMode::Normal));
@@ -505,13 +481,13 @@ void CaptionStripTest::maximizedControlsOwnTheTopEdge()
     QCOMPARE(sceneRect(close).right() + 1, f.view->width());
     const LPARAM position = MAKELPARAM(edge.x, edge.y);
     int clicks = 0;
-    connect(button, &quick::ButtonItem::clicked, f.view, [&clicks] { ++clicks; });
+    connect(static_cast<quick::ButtonItem*>(button), &quick::ButtonItem::clicked, f.view, [&clicks] { ++clicks; });
     if (role == "maximize") {
         QCOMPARE(hitTest(f.view, position), LRESULT(HTMAXBUTTON));
         SendMessageW(handle, WM_NCMOUSEMOVE, WPARAM(HTMAXBUTTON), position);
-        QVERIFY(button->hovered());
+        QVERIFY(hovered(button));
         SendMessageW(handle, WM_NCMOUSELEAVE, 0, 0);
-        QVERIFY(!button->hovered());
+        QVERIFY(!hovered(button));
         SendMessageW(handle, WM_NCLBUTTONDOWN, WPARAM(HTMAXBUTTON), position);
         QCOMPARE(GetCapture(), handle);
         SendMessageW(handle, WM_NCLBUTTONUP, WPARAM(HTMAXBUTTON), position);
@@ -528,37 +504,20 @@ void CaptionStripTest::maximizedControlsOwnTheTopEdge()
     QVERIFY(f.manager.model().validate().ok);
 }
 
-void CaptionStripTest::expandedCloseReachesEveryScreenCorner_data()
+void CaptionStripTest::expandedCloseReachesTheScreenCorner_data()
 {
-    QTest::addColumn<bool>("floating"); QTest::addColumn<bool>("left");
-    QTest::addColumn<bool>("bottom"); QTest::addColumn<bool>("fullscreen");
-    QTest::newRow("workbench-maximized-top-right") << false << false << false << false;
-    QTest::newRow("floating-maximized-bottom-left") << true << true << true << false;
-    QTest::newRow("workbench-fullscreen-top-left") << false << true << false << true;
-    QTest::newRow("floating-fullscreen-bottom-right") << true << false << true << true;
+    QTest::addColumn<bool>("floating"); QTest::addColumn<bool>("fullscreen");
+    QTest::newRow("floating-maximized") << true << false;
+    QTest::newRow("workbench-fullscreen") << false << true;
 }
 
-// Maximized or full screen, with the controls in any corner, the corner's
-// last physical pixel is in the close button, and clicking it asks the close
-// guard.
-void CaptionStripTest::expandedCloseReachesEveryScreenCorner()
+// Maximized or full screen, the last physical pixel of the upper right
+// corner is in the close button, and clicking it asks the close guard.
+void CaptionStripTest::expandedCloseReachesTheScreenCorner()
 {
-    QFETCH(bool, floating); QFETCH(bool, left); QFETCH(bool, bottom); QFETCH(bool, fullscreen);
+    QFETCH(bool, floating); QFETCH(bool, fullscreen);
     Fixture f(floating);
-    // Close is the outermost button in every corner: the left corners use
-    // both close-first orders.
-    auto behavior = f.manager.behavior();
-    behavior.captionButtonOrder = !left ? CaptionButtonOrder::Windows
-        : floating ? CaptionButtonOrder::MacOS : CaptionButtonOrder::Reversed;
-    f.manager.setBehavior(behavior);
     f.show();
-    const auto area = bottom ? ToolbarArea::Bottom : ToolbarArea::Top;
-    QVERIFY(f.manager.moveToolbar(f.id, "caption-controls", area, 0, left ? 0 : -1));
-    // Alone in a new bottom row the strip starts at the leading edge. Put the
-    // elastic title before it, as a user would, so it reaches the right corner.
-    if (bottom && !left) QVERIFY(f.manager.moveToolbar(f.id, "title", ToolbarArea::Bottom, 0, 0));
-    // The status bar lies below the bottom toolbars.
-    if (bottom && !floating) QVERIFY(f.manager.setStatusBarVisible(f.id, false));
     if (fullscreen) {
         QVERIFY(f.manager.setViewMode(f.id, ViewMode::WindowFullscreen));
         QTRY_VERIFY(f.view->windowStates() & Qt::WindowFullScreen);
@@ -569,21 +528,16 @@ void CaptionStripTest::expandedCloseReachesEveryScreenCorner()
     QVERIFY(GetMonitorInfoW(MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST), &monitor));
     const RECT target = fullscreen ? monitor.rcMonitor : monitor.rcWork;
     QTRY_VERIFY(clientFills(handle, target));
-    const POINT corner{left ? target.left : target.right - 1, bottom ? target.bottom - 1 : target.top};
-    QTRY_VERIFY2(containsScreenPixel(close, corner), qPrintable(QStringLiteral("corner=(%1,%2) close=%3,%4 %5x%6 window=%7x%8")
-        .arg(corner.x).arg(corner.y).arg(sceneRect(close).x()).arg(sceneRect(close).y()).arg(sceneRect(close).width())
-        .arg(sceneRect(close).height()).arg(f.view->width()).arg(f.view->height())));
+    const POINT corner{target.right - 1, target.top};
+    QTRY_VERIFY(containsScreenPixel(close, corner));
     QVector<TabId> closeRequests;
     f.manager.setCloseGuard([&closeRequests](const QVector<TabId>& tabs) { closeRequests = tabs; return false; });
-    int clicks = 0;
-    connect(close, &quick::ButtonItem::clicked, f.view, [&clicks] { ++clicks; });
     // Close is a Qt client hit. Deliver the client messages Windows sends for
     // the corner pixel, so Qt converts it itself.
     if (!fullscreen) QCOMPARE(hitTest(f.view, MAKELPARAM(corner.x, corner.y)), LRESULT(HTCLIENT));
     POINT client = corner; QVERIFY(ScreenToClient(handle, &client));
     sendClientClick(handle, client);
-    QTRY_COMPARE(clicks, 1);
-    QVERIFY(closeRequests.contains(f.tab));
+    QTRY_VERIFY(closeRequests.contains(f.tab));
     QVERIFY(f.view->isVisible());
     QVERIFY(f.manager.model().validate().ok);
 }

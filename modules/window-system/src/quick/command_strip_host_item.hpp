@@ -13,6 +13,7 @@
 #include <optional>
 
 namespace window_system::quick {
+class CaptionButtons;
 class CommandStripItem;
 class PathItem;
 class PictureItem;
@@ -36,6 +37,10 @@ public:
     // strips in its row stay beside. It may show more of them than it asks
     // room for.
     void setLineHeight(const QString& id, int height);
+    // They stay at their end of the first row at the top, beside its strips,
+    // and have a row of their own where there is none. Replaces and deletes
+    // the ones before.
+    void setCaptionButtons(CaptionButtons* buttons);
     QQuickItem* bottomArea() const { return bottom_; }
     int minimumWidth() const { return minimumWidth_; }
     [[nodiscard]] QStringList excludedItems(const QString& id) const { return layout_.strips.value(id).excluded; }
@@ -81,6 +86,10 @@ private:
     void commit();
     [[nodiscard]] int storedWidth(const QString& id, int pixels) const;
     [[nodiscard]] QQuickItem* areaItem(ToolbarArea area) const;
+    // The first row at the top that shows, beside the caption buttons.
+    [[nodiscard]] int captionRow() const;
+    // Where the strips of a row begin and end.
+    [[nodiscard]] std::pair<int, int> stripRoom(int row) const;
     // Dragging a handle previews the layout live; Esc or a lost grab cancels.
     void beginDrag(const QString& id, QPoint global, QPoint offset);
     [[nodiscard]] std::optional<std::pair<ToolbarArea, int>> dragTarget(QPoint global) const;
@@ -124,6 +133,7 @@ private:
     QVector<ToolbarArea> defaultAreas_;
     QJsonObject committed_;
     QQuickItem* bottom_;
+    CaptionButtons* captionButtons_ = nullptr;
     int minimumWidth_ = 0;
     bool arranging_ = false;
 };

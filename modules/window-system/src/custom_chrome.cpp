@@ -28,8 +28,7 @@ bool validId(const QString &id) {
 
 bool builtinToolbar(const QString &id) {
     return id == QStringLiteral("menu") || id == QStringLiteral("floating-menu") ||
-           id == QStringLiteral("workspace") || id == QStringLiteral("title") ||
-           id == QStringLiteral("caption-controls");
+           id == QStringLiteral("workspace") || id == QStringLiteral("title");
 }
 
 bool validToolbar(const CommandToolbar &toolbar, const CommandRegistry &commands) {
