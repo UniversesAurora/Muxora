@@ -149,8 +149,7 @@ FilesSetup::FilesSetup(WindowManager& windows, QuickWorkspace& workspace, SshSet
                         {{leftPlace, left.placeId()}, {leftFolder, left.folder().encoded()}, {rightPlace, right.placeId()}, {rightFolder, right.folder().encoded()}}});
                 }}
 {
-    if (!engine_.imageProvider(u"file-icons"_s))
-        engine_.addImageProvider(u"file-icons"_s, new FileIconProvider);
+    FileIconProvider::addTo(engine_);
     windows_.setContentSymbol(FilesPage::contentType, u"folder"_s);
     windows_.setContentSymbol(ComparePage::contentType, u"compare"_s);
     windows_.setContentSymbol(TransfersPage::contentType, u"transfers"_s);

@@ -2,6 +2,8 @@
 
 #include "common/json_file.hpp"
 
+#include <jsonc/jsonc.hpp>
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -16,6 +18,7 @@ namespace muxora {
 namespace {
 
 const auto windowsTerminalPrefix = u"windows-terminal:"_s;
+const auto ownPrefix = u"own:"_s;
 
 QString expanded(const QString& text)
 {
@@ -62,6 +65,9 @@ QList<TerminalProfile> fromWindowsTerminal(const QJsonValue& settings)
         profile.source = TerminalProfile::Source::WindowsTerminal;
         readCommon(defaults, profile);
         readCommon(entry, profile);
+        const QString wtIcon = expanded(entry.value("icon"_L1).toString(defaults.value("icon"_L1).toString()));
+        if (!wtIcon.isEmpty() && !wtIcon.startsWith("\\\\"_L1) && !wtIcon.startsWith("//"_L1) && QDir::isAbsolutePath(wtIcon))
+            profile.defaultIcon = wtIcon;
         profiles << profile;
     }
     return profiles;
@@ -177,16 +183,19 @@ void ProfileCatalog::read()
             if (command.isEmpty())
                 continue;
             const QString id = QFileInfo(name).completeBaseName();
-            TerminalProfile profile{u"own:"_s + id, entry.value("name"_L1).toString(id), expanded(command)};
+            TerminalProfile profile{ownPrefix + id, entry.value("name"_L1).toString(id), expanded(command)};
             profile.source = TerminalProfile::Source::Own;
             readCommon(entry, profile);
             profile.settings = entry["settings"_L1].toObject();
+            profile.icon = entry.value("icon"_L1).toString();
             all_ << profile;
         }
     }
     for (TerminalProfile& profile : all_) {
         const QJsonObject change = overrides_.of(profile.id);
         profile.name = change["name"_L1].toString(profile.name);
+        if (const QString icon = change["icon"_L1].toString(); !icon.isEmpty())
+            profile.icon = icon;
         const QJsonObject settings = change["settings"_L1].toObject();
         for (auto it = settings.begin(); it != settings.end(); ++it)
             profile.settings.insert(it.key(), *it);
@@ -199,6 +208,8 @@ void ProfileCatalog::read()
             profiles_ << profile;
         } else {
             const auto source = same->source;
+            if (profile.defaultIcon.isEmpty())
+                profile.defaultIcon = same->defaultIcon;
             *same = profile;
             same->source = source;
         }
@@ -247,8 +258,27 @@ bool ProfileCatalog::add(const TerminalProfile& profile, QString* error)
         entry.insert(u"environment"_s, environment);
     if (!profile.settings.isEmpty())
         entry.insert(u"settings"_s, profile.settings);
+    if (!profile.icon.isEmpty())
+        entry.insert(u"icon"_s, profile.icon);
     if (!JsonFile::write(path, QJsonDocument(entry).toJson(), error))
         return false;
+    read();
+    return true;
+}
+
+bool ProfileCatalog::setIcon(const QString& id, const QString& icon, QString* error)
+{
+    if (id.startsWith(ownPrefix)) { // In its own file.
+        const QString path = ownDirectory() + u'/' + id.sliced(ownPrefix.size()) + u".json"_s;
+        JsonFile file;
+        if (!file.read(path, error))
+            return false;
+        const auto text = icon.isEmpty() ? jsonc::remove(file.text, {u"icon"_s}) : jsonc::setValue(file.text, {u"icon"_s}, icon);
+        if (text && !JsonFile::write(path, text->toUtf8(), error)) // Else there was none.
+            return false;
+    } else if (!overrides_.read(error) || !overrides_.set(id, u"icon"_s, icon.isEmpty() ? QJsonValue(QJsonValue::Undefined) : QJsonValue(icon), error)) {
+        return false;
+    }
     read();
     return true;
 }

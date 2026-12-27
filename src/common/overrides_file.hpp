@@ -20,6 +20,9 @@ public:
     // new thing of the same ID. The rest of the text stays.
     [[nodiscard]] bool forget(const std::function<bool(const QString& id)>& gone, QString* error);
 
+    // Undefined takes the field out. The rest of the text stays.
+    [[nodiscard]] bool set(const QString& id, const QString& field, const QJsonValue& value, QString* error);
+
     // Replaces what there may be by the new ID.
     [[nodiscard]] bool rename(const QString& from, const QString& to, QString* error);
 

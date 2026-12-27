@@ -91,6 +91,27 @@ QString SessionCatalog::referenceTo(const QString& text) const
     return ssh && hosts_.names().contains(ssh->host) ? hostReference(ssh->text()) : session_target::text(*target);
 }
 
+bool SessionCatalog::keepsIcon(const QString& reference)
+{
+    return reference.startsWith(prefix) || reference.startsWith(hostPrefix);
+}
+
+bool SessionCatalog::setIcon(const QString& reference, const QString& icon, QString* error)
+{
+    Q_ASSERT(keepsIcon(reference));
+    const QString id = sessionId(reference);
+    if (id.isEmpty()) {
+        const auto target = SshTarget::parse(reference.mid(hostPrefix.size()));
+        return target && hostSettings_.setIcon(target->host, icon, error);
+    }
+    const auto session = sessions_.sessions().constFind(id);
+    if (session == sessions_.sessions().constEnd())
+        return true; // Deleted meanwhile.
+    AppSessionStore::Session after = *session;
+    after.icon = icon;
+    return sessions_.update(*session, after, error);
+}
+
 std::optional<SessionCatalog::Server> SessionCatalog::find(const QString& reference) const
 {
     Server server;
@@ -98,7 +119,7 @@ std::optional<SessionCatalog::Server> SessionCatalog::find(const QString& refere
         const auto session = sessions_.sessions().constFind(id);
         if (session == sessions_.sessions().constEnd())
             return {};
-        server = {session->name, session->target, session->settings};
+        server = {session->name, session->target, session->settings, session->icon};
         if (auto* ssh = std::get_if<SshTarget>(&server.target))
             ssh->options = session_options::lines(session->options);
     } else if (const auto device = session_target::parse(reference); device && !std::holds_alternative<SshTarget>(*device)) {
@@ -109,7 +130,7 @@ std::optional<SessionCatalog::Server> SessionCatalog::find(const QString& refere
         // It may be in a file that cannot be read now.
         if (!target || (isHost && !hosts_.names().contains(target->host) && hosts_.unreadable().isEmpty()))
             return {};
-        server = {target->text(), *target, hostSettings_.of(target->host)};
+        server = {target->text(), *target, hostSettings_.of(target->host), hostSettings_.icon(target->host)};
     }
     if (auto* ssh = std::get_if<SshTarget>(&server.target)) {
         ssh->directory = ownSshDirectory_;

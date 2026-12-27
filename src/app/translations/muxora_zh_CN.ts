@@ -1347,6 +1347,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>重命名主机…</translation>
     </message>
     <message>
+        <source>Icon…</source>
+        <translation>图标…</translation>
+    </message>
+    <message>
         <source>Copy as a new session…</source>
         <translation>复制为应用会话…</translation>
     </message>
@@ -4149,6 +4153,118 @@ They are kept in %2</source>
     <message>
         <source>“%1” cannot be understood.</source>
         <translation>看不懂“%1”。</translation>
+    </message>
+    <message>
+        <source>Choose an icon</source>
+        <translation>选择图标</translation>
+    </message>
+    <message>
+        <source>Search for a system or an icon…</source>
+        <translation>搜索系统或图标…</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>自动</translation>
+    </message>
+    <message>
+        <source>Use the detected or usual icon</source>
+        <translation>使用自动识别或默认图标</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>系统</translation>
+    </message>
+    <message>
+        <source>Icon</source>
+        <translation>图标</translation>
+    </message>
+    <message>
+        <source>Choose a picture…</source>
+        <translation>选择图片…</translation>
+    </message>
+    <message>
+        <source>Use a picture file from this computer</source>
+        <translation>使用这台电脑上的图片文件</translation>
+    </message>
+    <message>
+        <source>Choose an icon picture</source>
+        <translation>选择图标图片</translation>
+    </message>
+    <message>
+        <source>Serial / Connect</source>
+        <translation>串口／连接</translation>
+    </message>
+    <message>
+        <source>Cloud</source>
+        <translation>云</translation>
+    </message>
+    <message>
+        <source>Database</source>
+        <translation>数据库</translation>
+    </message>
+    <message>
+        <source>Drive</source>
+        <translation>磁盘</translation>
+    </message>
+    <message>
+        <source>Network</source>
+        <translation>网络</translation>
+    </message>
+    <message>
+        <source>Globe</source>
+        <translation>地球</translation>
+    </message>
+    <message>
+        <source>Tunnel</source>
+        <translation>隧道</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>代码</translation>
+    </message>
+    <message>
+        <source>Git</source>
+        <translation>Git</translation>
+    </message>
+    <message>
+        <source>Processor</source>
+        <translation>处理器</translation>
+    </message>
+    <message>
+        <source>Container</source>
+        <translation>容器</translation>
+    </message>
+    <message>
+        <source>Shield</source>
+        <translation>盾牌</translation>
+    </message>
+    <message>
+        <source>Rocket</source>
+        <translation>火箭</translation>
+    </message>
+    <message>
+        <source>Tools</source>
+        <translation>工具</translation>
+    </message>
+    <message>
+        <source>Key</source>
+        <translation>密钥</translation>
+    </message>
+    <message>
+        <source>Lock</source>
+        <translation>锁</translation>
+    </message>
+    <message>
+        <source>Star</source>
+        <translation>星标</translation>
+    </message>
+    <message>
+        <source>Bookmark</source>
+        <translation>书签</translation>
+    </message>
+    <message>
+        <source>The file is not a JSON object.</source>
+        <translation>文件的内容不是 JSON 对象。</translation>
     </message>
 </context>
 <context>

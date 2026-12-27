@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <qt_windows.h>
+#include <winioctl.h>
 
 namespace muxora {
 namespace {
@@ -29,6 +30,29 @@ bool SystemProbe::fileExists(const QString& path) const
     // Also true for the aliases of Store applications, which cannot be opened.
     const DWORD attributes = GetFileAttributesW(wide(QDir::toNativeSeparators(path)));
     return attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+QString SystemProbe::executionAliasTarget(const QString& path) const
+{
+    const HANDLE file = CreateFileW(wide(QDir::toNativeSeparators(path)), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                                    OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (file == INVALID_HANDLE_VALUE)
+        return {};
+    // Not documented, but what everybody reads, in version 3: tag, length and
+    // version, then the package, the application and the program, each ending with 0.
+    struct Alias {
+        ULONG tag;
+        USHORT length;
+        USHORT reserved;
+        ULONG version;
+        char16_t names[(MAXIMUM_REPARSE_DATA_BUFFER_SIZE - 12) / 2];
+    } alias{};
+    DWORD size = 0;
+    const bool read = DeviceIoControl(file, FSCTL_GET_REPARSE_POINT, nullptr, 0, &alias, sizeof alias, &size, nullptr);
+    CloseHandle(file);
+    if (!read || alias.tag != IO_REPARSE_TAG_APPEXECLINK || alias.version != 3 || size <= offsetof(Alias, names))
+        return {};
+    return QStringView(alias.names, qsizetype(size - offsetof(Alias, names)) / 2).split(u'\0').value(2).toString();
 }
 
 QStringList SystemProbe::directories(const QString& path) const

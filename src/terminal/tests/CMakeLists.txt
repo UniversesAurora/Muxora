@@ -13,6 +13,7 @@ function(muxora_add_terminal_test name)
 endfunction()
 
 muxora_add_terminal_test(color-scheme)
+muxora_add_terminal_test(connection-icons)
 muxora_add_terminal_test(output-rules)
 muxora_add_terminal_test(terminal-activity)
 muxora_add_terminal_test(terminal-session)

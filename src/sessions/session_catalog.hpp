@@ -19,6 +19,7 @@ public:
         QString name;
         SessionTarget target;
         QJsonObject settings; // Those that its terminals have for themselves, by ID.
+        QString icon = {}; // What the user chose; empty for automatic.
     };
 
     // `sshDirectory` is that of the OpenSSH configuration; empty for the user's.
@@ -46,6 +47,11 @@ public:
     // To be told before the hosts are read again: what Muxora keeps for one
     // goes along to its new name.
     bool renameHost(const QString& from, const QString& to, QString* error) { return hostSettings_.rename(from, to, error); }
+    [[nodiscard]] QString hostIcon(const QString& host) const { return hostSettings_.icon(host); }
+    // Only sessions and hosts keep one, not an address.
+    [[nodiscard]] static bool keepsIcon(const QString& reference);
+    // Empty for the usual one.
+    bool setIcon(const QString& reference, const QString& icon, QString* error);
     // Of what the user typed, the name of a session or an address. Empty when
     // it is neither.
     [[nodiscard]] QString referenceTo(const QString& text) const;

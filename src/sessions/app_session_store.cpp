@@ -56,6 +56,8 @@ QJsonObject toJson(const AppSessionStore::Session& session)
         object["syncSnapshot"_L1] = session.syncSnapshot;
     if (!session.syncConflict.isEmpty())
         object["syncConflict"_L1] = session.syncConflict;
+    if (!session.icon.isEmpty())
+        object["icon"_L1] = session.icon;
     return object;
 }
 
@@ -156,7 +158,8 @@ std::optional<AppSessionStore::Session> AppSessionStore::readSession(const QStri
                    .options = value["options"_L1].toObject(),
                    .settings = value["settings"_L1].toObject(),
                    .syncSnapshot = value["syncSnapshot"_L1].toObject(),
-                   .syncConflict = value["syncConflict"_L1].toObject()};
+                   .syncConflict = value["syncConflict"_L1].toObject(),
+                   .icon = value["icon"_L1].toString()};
 }
 
 QStringList AppSessionStore::read()

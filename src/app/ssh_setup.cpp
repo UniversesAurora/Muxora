@@ -154,6 +154,10 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
         forgetSystems();
         emit terminals_.viewSettingsChanged();
     });
+    connect(this, &SshSetup::systemChanged, this, [this] { // The icons of what is open and of the menu.
+        offerRecent();
+        emit terminals_.viewSettingsChanged();
+    });
     connect(&configEditor_, &ConfigEditor::renamed, this, &SshSetup::hostRenamed);
     connect(&windows_.settings(), &SettingsRegistry::changed, this, [this](const QStringList& ids) {
         if (ids.contains(sftpCommand))
@@ -201,6 +205,15 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
                                  return !windows_.addTab(context.window, {QCoreApplication::translate("Muxora", "Private keys"), keysType, {}}, context.group).isNull();
                              },
                              {u"file"_s, u"newTab"_s}, 9, {}, {}, {}, {}, false, u"key"_s, QCoreApplication::translate("Muxora", "Keys")});
+    const auto serverAt = [this](const CommandContext& context) { return serverOf(windows_.paneOptions(context.pane)); };
+    windows_.commands().add({.id = u"ssh.icon"_s, .title = QCoreApplication::translate("Muxora", "Icon…"), .category = u"ssh"_s,
+                             .enabled = [serverAt](const CommandContext& context) { return SessionCatalog::keepsIcon(serverAt(context)); },
+                             .execute = [this, serverAt](const CommandContext& context) {
+                                 const QString reference = serverAt(context);
+                                 SessionsPage::chooseIcon(windows_, workspace_, catalog_, reference, systemOf(reference));
+                                 return true;
+                             },
+                             .contextMenus = {{ContextMenuTarget::Tab, {}, terminalType, 5}, {ContextMenuTarget::Pane, {}, terminalType, 25}}});
     connect(devices_, &DeviceConnections::baudRateChanged, this, [this](PaneId pane, const SerialTarget& now) {
         QVariantMap state = windows_.paneOptions(pane).state;
         if (!SessionCatalog::sessionId(state.value(targetKey).toString()).isEmpty())
@@ -221,7 +234,8 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
     if (options.contentType == listType) {
         auto* page = new SessionsPage(windows_, workspace_, catalog_, configEditor_, [this](const QString& reference, bool window) {
             openIn(window ? windows_.createWindow() : windows_.context().window, reference);
-        });
+        }, [this](const QString& reference) { return systemOf(reference); });
+        connect(this, &SshSetup::systemChanged, page, &SessionsPage::read);
         QQuickItem* item = createPage(engine_, u"SessionsPage"_s, {{u"sessions"_s, QVariant::fromValue<QObject*>(page)}});
         page->setParent(item);
         return item;
@@ -308,7 +322,7 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
             else
                 return target.host;
         }, server->target);
-        return {server->name, host, server->settings, true};
+        return {server->name, host, server->settings, true, symbolOf(reference(), *server)};
     });
     connect(item, &QObject::destroyed, devices_, [devices = devices_, pane] { devices->forget(pane); });
     connect(&item->session(), &TerminalSession::opened, this, [this, reference, connectionOf] {
@@ -438,6 +452,11 @@ QStringList SshSetup::recentServers() const
     return servers;
 }
 
+QString SshSetup::symbolOf(const QString& reference, const SessionCatalog::Server& server) const
+{
+    return SessionsPage::symbol(server.target, server.icon, systemOf(reference));
+}
+
 QStringList SshSetup::creationMenu() const
 {
     return recentCommands_;
@@ -454,15 +473,18 @@ void SshSetup::offerRecent()
     while (recentCommands_.size() > servers.size())
         commands.remove(recentCommands_.takeLast());
     for (qsizetype i = 0; i < servers.size(); ++i) {
-        const QString title = QCoreApplication::translate("Muxora", "Connect to %1").arg(catalog_.find(servers.at(i))->name);
+        const auto server = *catalog_.find(servers.at(i));
+        const QString title = QCoreApplication::translate("Muxora", "Connect to %1").arg(server.name);
+        const QString symbol = symbolOf(servers.at(i), server);
         if (i < recentCommands_.size()) {
             commands.setTitle(recentCommands_.at(i), title);
+            commands.setIcon(recentCommands_.at(i), symbol);
             continue;
         }
         const QString id = u"ssh.openRecent.%1"_s.arg(i + 1);
-        commands.add({id, title, u"file"_s, {}, {}, [this, i](const CommandContext& context) {
-                          return openIn(context.window, recentServers().value(i));
-                      }});
+        commands.add({.id = id, .title = title, .category = u"file"_s,
+                      .execute = [this, i](const CommandContext& context) { return openIn(context.window, recentServers().value(i)); },
+                      .icon = symbol});
         recentCommands_ << id;
     }
     emit creationCommandsChanged();
@@ -527,7 +549,7 @@ void SshSetup::connectQuickly(WindowId window)
         const auto server = catalog_.find(reference);
         // Others have themselves for an address, or what OpenSSH makes of them.
         const QString address = SessionCatalog::sessionId(reference).isEmpty() ? QString() : session_target::text(server->target);
-        request.items.append({reference, server->name, address, SessionsPage::symbol(server->target)});
+        request.items.append({reference, server->name, address, symbolOf(reference, *server)});
     };
     for (const QString& reference : recentServers())
         offer(reference);

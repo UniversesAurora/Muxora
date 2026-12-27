@@ -5,6 +5,7 @@
 
 #include <QImage>
 #include <QMetaObject>
+#include <QQmlEngine>
 #include <QThread>
 #include <algorithm>
 #include <atomic>
@@ -52,6 +53,13 @@ private:
 };
 
 } // namespace
+
+void FileIconProvider::addTo(QQmlEngine& engine)
+{
+    const auto name = QStringLiteral("file-icons");
+    if (!engine.imageProvider(name))
+        engine.addImageProvider(name, new FileIconProvider);
+}
 
 FileIconProvider::FileIconProvider()
 {

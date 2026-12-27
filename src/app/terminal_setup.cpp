@@ -1,9 +1,12 @@
 #include "terminal_setup.hpp"
 
 #include "file_chooser.hpp"
+#include "file_icon_provider.hpp"
+#include "icon_picker.hpp"
 #include "platform/windows/conpty_transport.hpp"
 #include "platform/windows/system_probe.hpp"
 #include "terminal/color_scheme.hpp"
+#include "terminal/connection_icons.hpp"
 #include "terminal/output_rules.hpp"
 #include "terminal/profiles/shell_paths.hpp"
 #include "terminal/shell_integration/shell_integration.hpp"
@@ -74,6 +77,11 @@ QVector<SettingDefinition::Choice> schemeChoices(const QList<ColorScheme>& own)
 
 const auto contentType = u"terminal.local"_s;
 const auto profileKey = u"profile"_s;
+
+QString profileSymbol(const TerminalProfile& profile)
+{
+    return connection_icons::resolveSymbol(profile.effectiveIcon(), u"terminal"_s);
+}
 
 // Of the file itself, zero when there is none. Qt would follow a shortcut, which
 // can lead to any server, and Windows would log in there.
@@ -382,6 +390,7 @@ TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, 
                  setting("profileOrder"_L1).toVariant().toStringList()})
 {
     windows_.setContentSymbol(contentType, u"terminal"_s);
+    FileIconProvider::addTo(QuickWorkspace::engine());
     connect(&windows_.settings(), &SettingsRegistry::changed, this, &TerminalSetup::useSettings);
     terminal_core::setImageDecoder(terminal_view::decodeImage);
     offerColorSchemes();
@@ -439,6 +448,7 @@ void TerminalSetup::useSettings(const QStringList& changed)
     profiles_.setPreferred(setting("defaultProfile"_L1).toString());
     profiles_.setOrder(setting("profileOrder"_L1).toVariant().toStringList());
     profiles_.useWindowsTerminal(setting("windowsTerminalProfiles.enabled"_L1).toBool());
+    windows_.commands().setIcon(u"terminal.new"_s, profiles_.preferred() ? profileSymbol(*profiles_.preferred()) : u"terminal"_s);
     if (std::ranges::any_of(changed, [](const QString& id) { return id.startsWith("terminal."_L1); }))
         emit viewSettingsChanged();
 }
@@ -473,7 +483,8 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
     terminal.resizeRevealsHistory = false; // The pseudo console redraws its own screen.
     TerminalPane* item = createPane(terminal, connectTo, pane, [this, id, title = options.title]() -> Description {
         const TerminalProfile* profile = profiles_.find(id);
-        return profile ? Description{.name = profile->name, .settings = profile->settings} : Description{.name = title};
+        return profile ? Description{.name = profile->name, .settings = profile->settings, .symbol = profileSymbol(*profile)}
+                       : Description{.name = title};
     });
     connect(&item->session(), &TerminalSession::directoryReported, this, [this, pane, paths](const QString& location) {
         const QString directory = *paths ? (*paths)->toWindows(location) : QString();
@@ -601,6 +612,9 @@ TerminalPane* TerminalSetup::createPane(terminal_core::Options options, Terminal
     const auto showTitle = [this, pane, description, reported] {
         windows_.setPaneTitle(pane, tabTitle(*description, *reported, windows_.paneOptions(pane).state.value(directoryKey).toString()));
     };
+    const auto showSymbol = [this, pane, description] {
+        windows_.setPaneSymbol(pane, description->symbol);
+    };
     connect(&item->session(), &TerminalSession::titleReported, item, [reported, showTitle](const QString& title) {
         *reported = title;
         showTitle();
@@ -611,12 +625,16 @@ TerminalPane* TerminalSetup::createPane(terminal_core::Options options, Terminal
         showTitle();
         useTextOptions();
     });
-    connect(this, &TerminalSetup::viewSettingsChanged, item, [description, describe, useViewSettings, showTitle] {
+    connect(this, &TerminalSetup::viewSettingsChanged, item, [description, describe, useViewSettings, showTitle, showSymbol] {
         *description = describe();
         useViewSettings();
         showTitle();
+        showSymbol();
     });
-    QMetaObject::invokeMethod(item, showTitle, Qt::QueuedConnection); // The workspace is going through its tabs now.
+    QMetaObject::invokeMethod(item, [showTitle, showSymbol] {
+        showTitle();
+        showSymbol();
+    }, Qt::QueuedConnection); // The workspace is going through its tabs now.
     // Later: closing destroys the terminal that says so.
     connect(item, &TerminalPane::closeRequested, this,
             [this, pane] { windows_.closePane(windows_.model().tabForPane(pane), pane); }, Qt::QueuedConnection);
@@ -692,12 +710,22 @@ void TerminalSetup::chooseProfile(const CommandContext& context)
     request.title = QCoreApplication::translate("Muxora", "New terminal");
     request.placeholder = QCoreApplication::translate("Muxora", "Search for a name or a command…");
     for (const TerminalProfile& profile : profiles_.profiles())
-        request.items.append({profile.id, profile.name, profile.commandLine, u"terminal"_s});
+        request.items.append({profile.id, profile.name, profile.commandLine, profileSymbol(profile)});
     request.picked = [self = QPointer(this), context](const QString& id) {
         if (self)
             self->open(context, id);
     };
     workspace_.pick(context.window, std::move(request));
+}
+
+void TerminalSetup::chooseProfileIcon(WindowId window, const TerminalProfile& profile)
+{
+    const QString automatic = connection_icons::resolveSymbol(profile.defaultIcon, u"terminal"_s);
+    pickConnectionIcon(workspace_, window, this, automatic, [this, window, id = profile.id](const QString& icon) {
+        QString error;
+        if (!profiles_.setIcon(id, icon, &error))
+            windows_.setStatus(window, error);
+    });
 }
 
 void TerminalSetup::offerProfiles()
@@ -708,18 +736,21 @@ void TerminalSetup::offerProfiles()
         commands.remove(creationCommands_.takeLast());
     for (int i = 0; i < profiles.size(); ++i) {
         const QString title = QCoreApplication::translate("Muxora", "New terminal: %1").arg(profiles.at(i).name);
+        const QString icon = profileSymbol(profiles.at(i));
         if (i < creationCommands_.size()) {
             commands.setTitle(creationCommands_.at(i), title); // Keeps the keys that the user chose.
+            commands.setIcon(creationCommands_.at(i), icon);
             continue;
         }
         const QString id = u"terminal.openProfile.%1"_s.arg(i + 1);
         // As in Windows Terminal, the first nine have keys.
         const auto keys = i < 9 ? QKeySequence(u"Ctrl+Shift+%1"_s.arg(i + 1)) : QKeySequence();
-        commands.add({id, title, u"file"_s, keys, {},
-                      [this, i](const CommandContext& context) { return open(context, profiles_.profiles().at(i).id); },
-                      {u"file"_s, u"newTab"_s}, 2 + std::min(i, 7)});
+        commands.add({.id = id, .title = title, .category = u"file"_s, .shortcut = keys,
+                      .execute = [this, i](const CommandContext& context) { return open(context, profiles_.profiles().at(i).id); },
+                      .menuPath = {u"file"_s, u"newTab"_s}, .menuOrder = 2 + std::min(i, 7), .icon = icon});
         creationCommands_ << id;
     }
+    commands.setIcon(u"terminal.new"_s, profiles_.preferred() ? profileSymbol(*profiles_.preferred()) : u"terminal"_s);
     windows_.addCommandsToSkipContent(creationCommands_);
     QVector<SettingDefinition::Choice> choices{{QCoreApplication::translate("Muxora", "The first one"), QString()}};
     for (const TerminalProfile& profile : profiles)
@@ -793,6 +824,16 @@ void TerminalSetup::registerCommands()
                       addProfile(*profileAt(context));
                       return true;
                   }});
+    commands.add({.id = u"terminal.profileIcon"_s,
+                  .title = QCoreApplication::translate("Muxora", "Icon…"),
+                  .category = u"terminal"_s,
+                  .enabled = [profileAt](const CommandContext& context) { return profileAt(context) != nullptr; },
+                  .execute = [this, profileAt](const CommandContext& context) {
+                      chooseProfileIcon(context.window, *profileAt(context));
+                      return true;
+                  },
+                  .contextMenus = {{ContextMenuTarget::Tab, {}, contentType, 5},
+                                   {ContextMenuTarget::Pane, {}, contentType, 25}}});
     windows_.addCommandsToSkipContent({u"terminal.new"_s});
 }
 

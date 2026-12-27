@@ -66,6 +66,7 @@
 | Lua 类型声明 | `User/types/muxora.d.lua` | 有 `init.lua` 时由程序按接口目录生成并随版本更新，外部编辑器打开 `User/` 就有补全 |
 | Lua 脚本持久化键值存储 | `User/lua-storage/<脚本名>.json` | 按脚本分开保存 JSON 对象（单脚本上限 10 MiB），重载或卸载脚本后仍保留 |
 | 自建 SSH 会话、文件夹、顺序和最近删除 | [`sessions/`](#应用自建会话) | 单个文件损坏时，其余会话仍可使用 |
+| 本地终端配置，以及检测到的配置和 SSH config 主机的附加设置与自选图标 | `User/terminals/<名字>.json`、`User/terminal-profile-overrides.json`、`User/ssh-alias-overrides.json` | 用户自建的写在自身文件，外部来源不写回原文件、附加设置和 `icon` 存在对应覆盖文件 |
 | [隧道](v0-design.md#67-隧道) | `tunnels/`，每条一个 JSONC 文件；代理的密码在系统凭据库 | 同上 |
 | SSH 私钥 | `~/.ssh` 或 `User/keys/`（系统账户加密），由 `ssh.keys.storage` 决定 | 机密，按 [SSH 私钥存放设计](ssh-key-storage-design.md) |
 | 每把私钥最近一次被外部程序使用的时间和程序 | `User/key-uses.json`，只由代理写 | 丢了不影响使用；代理和主程序不写同一个文件 |
@@ -74,7 +75,7 @@
 | 执行过的终端命令（补全历史） | `command-history/`，每台主机一个文件 | 丢了不影响使用；按主机分文件，用时才读 |
 | 没传完的文件：会话、路径和进度 | `transfers.json` | 丢了只是要重新传 |
 | 正在编辑的服务器文件 | 机器状态目录下的 `edits/`，每个文件一个目录 | 传回后删掉；没传上去的留给用户 |
-| 窗口、标签组、分割、标签、置顶和侧栏收纳、单个标签选的颜色 | `window-layout.json` | 工作区状态 |
+| 窗口、标签组、分割、标签、置顶和侧栏收纳、单个标签选的颜色 | `window-layout.json` | 工作区状态；标签运行中由内容报出的图标不保存，恢复后由内容重新给出 |
 | 每种窗口新开时各栏的默认显隐，以及每个窗口自己的显隐 | `window-layout.json` | 随窗口形态变化，属于布局，见 [设置与命令](settings-and-commands-design.md) |
 | 工具条排布：有哪些工具条、在哪一行、宽度、锁定、隐藏的菜单项和状态项 | `window-layout.json` | 由拖动和右键菜单产生，结构复杂且和窗口形态绑定；和 VS Code 的视图位置一样存为状态 |
 
@@ -90,11 +91,12 @@
   "port": 2222,
   "jumps": ["dev@bastion.example.com"],
   "options": {"IdentityFile": ["~/.ssh/build"], "ForwardAgent": ["yes"]},
-  "settings": {"terminal.fontSize": 16}
+  "settings": {"terminal.fontSize": 16},
+  "icon": "os/ubuntu"
 }
 ```
 
-`name` 和 `host` 必填。用 `user`、`port` 单独指定用户和端口，两者可省略，空用户和端口 0 表示采用 SSH 配置或默认值。省略 `jumps` 会沿用 SSH 配置，显式填写 `[]` 会直接连接。`proxy` 是连第一台服务器用的代理，写成 `socks5://用户@地址:端口`，也可以是 `socks4` 或 `http`；有用户时连接前问密码。省略时按 SSH 配置里的 `ProxyCommand`。`options` 是其他 OpenSSH 选项，每个关键字对应一组值，写法和配置文件里一样，优先于 SSH 配置；能写哪些见 [可编辑的参数](ssh-config-sync-design.md#34-可编辑的参数)。`settings` 是这个会话的终端[单独的设置](local-terminal-design.md#单独的设置)。会话文件没有保存密码或口令的字段，主机、跳板和代理地址也不能带密码。保存时局部修改已知字段，保留其余字段和注释。
+`name` 和 `host` 必填。用 `user`、`port` 单独指定用户和端口，两者可省略，空用户和端口 0 表示采用 SSH 配置或默认值。省略 `jumps` 会沿用 SSH 配置，显式填写 `[]` 会直接连接。`proxy` 是连第一台服务器用的代理，写成 `socks5://用户@地址:端口`，也可以是 `socks4` 或 `http`；有用户时连接前问密码。省略时按 SSH 配置里的 `ProxyCommand`。`options` 是其他 OpenSSH 选项，每个关键字对应一组值，写法和配置文件里一样，优先于 SSH 配置；能写哪些见 [可编辑的参数](ssh-config-sync-design.md#34-可编辑的参数)。`settings` 是这个会话的终端[单独的设置](local-terminal-design.md#单独的设置)。`icon` 是用户为这个会话选择的图标（内置符号名、`os/<系统 ID>` 或本机图片路径），省略时按协议或已识别的服务器系统自动显示。会话文件没有保存密码或口令的字段，主机、跳板和代理地址也不能带密码。保存时局部修改已知字段，保留其余字段和注释。
 
 不用 SSH 的会话写明 `kind`，没有上面那些只给 SSH 用的字段，也不参与 [SSH 配置同步](ssh-config-sync-design.md#4-同步应用会话syncappsessions)：
 

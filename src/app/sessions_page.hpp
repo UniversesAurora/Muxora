@@ -26,16 +26,25 @@ class SessionsPage final : public glass_ui::ListModel {
 public:
     enum class Kind { Group, Folder, Session, Host };
     using Open = std::function<void(const QString& reference, bool window)>;
+    using SystemOf = std::function<QString(const QString& reference)>; // Empty when it is not known.
 
     SessionsPage(window_system::WindowManager& windows, window_system::QuickWorkspace& workspace, SessionCatalog& catalog,
-                 ConfigEditor& hosts, Open open, QObject* parent = nullptr);
+                 ConfigEditor& hosts, Open open, SystemOf systemOf, QObject* parent = nullptr);
+
+    // Also to be called when the system of a server is another one.
+    void read();
 
     // `at` finds the page that a command is about.
     static void addCommands(window_system::WindowManager& windows, SessionCatalog& catalog, ConfigEditor& hosts, const QString& contentType,
                             const std::function<SessionsPage*(const window_system::CommandContext&)>& at);
 
-    // For what is there, in lists.
+    // For what is there, in lists and tabs.
     [[nodiscard]] static QString symbol(const SessionTarget& target);
+    // With the icon that the user chose, or else that of its system.
+    [[nodiscard]] static QString symbol(const SessionTarget& target, const QString& icon, const QString& system);
+    // Asks for the icon of a session or host.
+    static void chooseIcon(window_system::WindowManager& windows, window_system::QuickWorkspace& workspace, SessionCatalog& catalog,
+                           const QString& reference, const QString& system);
 
     [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override;
     [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override;
@@ -54,6 +63,7 @@ public:
     void openInWindow();
     Q_INVOKABLE void create();
     void edit();
+    void chooseIcon();
     void copy();
     void addFolder();
     void rename();
@@ -79,7 +89,6 @@ private:
         bool open = true;
     };
 
-    void read();
     void addRows(QList<Row>& rows, const QList<session_tree::Node>& nodes, const session_tree::Path& path);
     [[nodiscard]] const Row* row() const { return current_ < 0 ? nullptr : &rows_[current_]; }
     [[nodiscard]] bool is(std::initializer_list<Kind> kinds) const;
@@ -97,6 +106,7 @@ private:
     SessionCatalog& catalog_;
     ConfigEditor& hosts_; // Changes those of the OpenSSH configuration.
     Open open_;
+    SystemOf systemOf_;
     QList<Row> rows_;
     int current_ = -1;
     QString filter_;

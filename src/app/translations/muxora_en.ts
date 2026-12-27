@@ -1350,6 +1350,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Rename the host…</translation>
     </message>
     <message>
+        <source>Icon…</source>
+        <translation>Icon…</translation>
+    </message>
+    <message>
         <source>Copy as a new session…</source>
         <translation>Copy as a new session…</translation>
     </message>
@@ -4156,6 +4160,118 @@ They are kept in %2</translation>
     <message>
         <source>“%1” cannot be understood.</source>
         <translation>“%1” cannot be understood.</translation>
+    </message>
+    <message>
+        <source>Choose an icon</source>
+        <translation>Choose an icon</translation>
+    </message>
+    <message>
+        <source>Search for a system or an icon…</source>
+        <translation>Search for a system or an icon…</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>Automatic</translation>
+    </message>
+    <message>
+        <source>Use the detected or usual icon</source>
+        <translation>Use the detected or usual icon</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>System</translation>
+    </message>
+    <message>
+        <source>Icon</source>
+        <translation>Icon</translation>
+    </message>
+    <message>
+        <source>Choose a picture…</source>
+        <translation>Choose a picture…</translation>
+    </message>
+    <message>
+        <source>Use a picture file from this computer</source>
+        <translation>Use a picture file from this computer</translation>
+    </message>
+    <message>
+        <source>Choose an icon picture</source>
+        <translation>Choose an icon picture</translation>
+    </message>
+    <message>
+        <source>Serial / Connect</source>
+        <translation>Serial / Connect</translation>
+    </message>
+    <message>
+        <source>Cloud</source>
+        <translation>Cloud</translation>
+    </message>
+    <message>
+        <source>Database</source>
+        <translation>Database</translation>
+    </message>
+    <message>
+        <source>Drive</source>
+        <translation>Drive</translation>
+    </message>
+    <message>
+        <source>Network</source>
+        <translation>Network</translation>
+    </message>
+    <message>
+        <source>Globe</source>
+        <translation>Globe</translation>
+    </message>
+    <message>
+        <source>Tunnel</source>
+        <translation>Tunnel</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>Code</translation>
+    </message>
+    <message>
+        <source>Git</source>
+        <translation>Git</translation>
+    </message>
+    <message>
+        <source>Processor</source>
+        <translation>Processor</translation>
+    </message>
+    <message>
+        <source>Container</source>
+        <translation>Container</translation>
+    </message>
+    <message>
+        <source>Shield</source>
+        <translation>Shield</translation>
+    </message>
+    <message>
+        <source>Rocket</source>
+        <translation>Rocket</translation>
+    </message>
+    <message>
+        <source>Tools</source>
+        <translation>Tools</translation>
+    </message>
+    <message>
+        <source>Key</source>
+        <translation>Key</translation>
+    </message>
+    <message>
+        <source>Lock</source>
+        <translation>Lock</translation>
+    </message>
+    <message>
+        <source>Star</source>
+        <translation>Star</translation>
+    </message>
+    <message>
+        <source>Bookmark</source>
+        <translation>Bookmark</translation>
+    </message>
+    <message>
+        <source>The file is not a JSON object.</source>
+        <translation>The file is not a JSON object.</translation>
     </message>
 </context>
 <context>

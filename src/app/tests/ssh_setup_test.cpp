@@ -761,6 +761,7 @@ private slots:
         QTRY_COMPARE(ssh_->systemOf(ref), u"ubuntu"_s);
         QCOMPARE(systemSpy.count(), 1);
         QCOMPARE(systemSpy.first().first().toString(), ref);
+        QCOMPARE(manager_->tabSymbol(manager_->context().tab), u"os/ubuntu"_s);
         QCOMPARE(execCount.load(), 1);
 
         QFile cache(directory_->filePath(u"state/remote-systems.json"_s));

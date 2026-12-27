@@ -129,17 +129,17 @@ Page {
                     }
                 }
                 Symbol {
-                    id: icon
+                    id: glyph
                     visible: !row.heading
                     x: 16 * root.unit
                     anchors.verticalCenter: parent.verticalCenter
                     name: row.model.symbol
                     shaded: true
-                    color: row.accented ? GlassTheme.accentLabel : GlassTheme.accent
+                    color: row.accented ? GlassTheme.accentLabel : glyph.isLogo ? glyph.ownColor : GlassTheme.accent
                 }
                 Label {
                     id: name
-                    x: row.heading ? 0 : icon.x + icon.width + 7 * root.unit
+                    x: row.heading ? 0 : glyph.x + glyph.width + 7 * root.unit
                     width: Math.min(implicitWidth, parent.width - x)
                     height: parent.height
                     verticalAlignment: Text.AlignVCenter

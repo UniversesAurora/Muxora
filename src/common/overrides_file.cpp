@@ -4,6 +4,10 @@
 
 #include <jsonc/jsonc.hpp>
 
+#include <QCoreApplication>
+
+using namespace Qt::StringLiterals;
+
 namespace muxora {
 
 bool OverridesFile::read(QString* error)
@@ -29,6 +33,34 @@ bool OverridesFile::forget(const std::function<bool(const QString&)>& gone, QStr
         return true;
     text_ = text;
     return JsonFile::write(path_, text.toUtf8(), error);
+}
+
+bool OverridesFile::set(const QString& id, const QString& field, const QJsonValue& value, QString* error)
+{
+    QJsonObject entry = of(id);
+    if (value.isUndefined())
+        entry.remove(field);
+    else
+        entry[field] = value;
+    if (entry == of(id))
+        return true;
+    const QString before = text_.trimmed().isEmpty() ? u"{}\n"_s : text_;
+    const auto text = entry.isEmpty() ? jsonc::remove(before, {id})
+        : !all_[id].isObject()        ? jsonc::setValue(before, {id}, entry)
+        : value.isUndefined()         ? jsonc::remove(before, {id, field})
+                                      : jsonc::setValue(before, {id, field}, value);
+    if (!text) {
+        *error = QCoreApplication::translate("Muxora", "The file is not a JSON object.");
+        return false;
+    }
+    if (!JsonFile::write(path_, text->toUtf8(), error))
+        return false;
+    text_ = *text;
+    if (entry.isEmpty())
+        all_.remove(id);
+    else
+        all_[id] = entry;
+    return true;
 }
 
 bool OverridesFile::rename(const QString& from, const QString& to, QString* error)

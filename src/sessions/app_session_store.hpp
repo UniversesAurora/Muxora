@@ -32,6 +32,7 @@ public:
         // disagree on.
         QJsonObject syncSnapshot = {};
         QJsonObject syncConflict = {};
+        QString icon = {}; // What the user chose: built-in name, "os/...", or local picture path.
 
         bool operator==(const Session&) const = default;
     };

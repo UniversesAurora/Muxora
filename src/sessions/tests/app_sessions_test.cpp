@@ -159,6 +159,26 @@ private slots:
         QCOMPARE(QDir(path(u"items"_s)).entryList(QDir::Files).size(), 2);
     }
 
+    void savesAndClearsIconWhileKeepingComments()
+    {
+        QVERIFY(write(u"items/a.json"_s, "{\n  // Mine.\n  \"name\": \"A\",\n  \"host\": \"a.example\"\n}\n"));
+        QTRY_VERIFY(store_->sessions()[u"a"_s].bytes.contains("Mine."));
+        auto after = store_->sessions()[u"a"_s];
+        after.icon = u"os/debian"_s;
+        QVERIFY2(store_->update(store_->sessions()[u"a"_s], after, &error_), qPrintable(error_));
+        QCOMPARE(store_->sessions()[u"a"_s].icon, u"os/debian"_s);
+        QCOMPARE(AppSessionStore(directory_->path()).sessions()[u"a"_s].icon, u"os/debian"_s);
+        QVERIFY(read(u"items/a.json"_s).contains("// Mine."));
+
+        auto cleared = store_->sessions()[u"a"_s];
+        cleared.icon.clear();
+        QVERIFY2(store_->update(store_->sessions()[u"a"_s], cleared, &error_), qPrintable(error_));
+        QCOMPARE(store_->sessions()[u"a"_s].icon, QString());
+        const QByteArray now = read(u"items/a.json"_s);
+        QVERIFY(now.contains("// Mine."));
+        QVERIFY(!now.contains("\"icon\""));
+    }
+
 private:
     QString path(const QString& name) const { return directory_->filePath(u"sessions/"_s + name); }
     bool write(const QString& name, const QByteArray& bytes) const

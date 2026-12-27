@@ -20,9 +20,12 @@ public:
 
     // By the ID of the setting.
     [[nodiscard]] QJsonObject of(const QString& host) const;
+    // What the user chose for this host; empty for automatic.
+    [[nodiscard]] QString icon(const QString& host) const;
     // Why the file cannot be used, for the user to read. What it had stays.
     [[nodiscard]] const QString& problem() const { return problem_; }
 
+    bool setIcon(const QString& host, const QString& icon, QString* error);
     bool rename(const QString& from, const QString& to, QString* error);
 
 signals:

@@ -21,6 +21,10 @@ struct TerminalProfile {
     QMap<QString, QString> environment = {}; // On top of the usual; empty takes away.
     Source source = Source::Detected;
     QJsonObject settings = {}; // Those that it has for itself, by ID.
+    QString icon = {};         // What the user chose: built-in name, "os/...", or local picture path.
+    QString defaultIcon = {};  // Automatic icon from detection: "program/..." or "os/...".
+
+    [[nodiscard]] QString effectiveIcon() const { return !icon.isEmpty() ? icon : defaultIcon; }
 
     friend bool operator==(const TerminalProfile&, const TerminalProfile&) = default;
 };

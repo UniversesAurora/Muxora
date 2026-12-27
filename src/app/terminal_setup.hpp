@@ -37,6 +37,7 @@ public:
         QString host = {}; // Of a server.
         QJsonObject settings = {};
         bool remote = false; // Its text can have another form than that of this computer.
+        QString symbol = {}; // Empty for that of the content type.
     };
     // Where the shell is, in the state of a pane.
     static inline const QString directoryKey = QStringLiteral("directory");
@@ -74,6 +75,7 @@ private:
     void registerCommands();
     void offerProfiles();
     void chooseProfile(const window_system::CommandContext& context);
+    void chooseProfileIcon(window_system::WindowId window, const TerminalProfile& profile);
     bool open(const window_system::CommandContext& context, const QString& profile);
     // Asks for its parts, which start as those of the original.
     void addProfile(const TerminalProfile& original);

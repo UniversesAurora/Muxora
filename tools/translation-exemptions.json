@@ -130,5 +130,6 @@
   {"file": "src/app/script_services/terminal_api.cpp", "text": "{ row, col, rows, cols }", "count": 1, "reason": "Names of Lua arguments."},
   {"file": "src/app/script_services/terminal_api.cpp", "text": "text, { regex, case, from }", "count": 1, "reason": "Names of Lua arguments."},
   {"file": "src/app/script_services/terminal_api.cpp", "text": "pattern, timeout_ms", "count": 1, "reason": "Names of Lua arguments."},
-  {"file": "src/app/script_services/terminal_api.cpp", "text": "fn, { pattern }", "count": 1, "reason": "Names of Lua arguments."}
+  {"file": "src/app/script_services/terminal_api.cpp", "text": "fn, { pattern }", "count": 1, "reason": "Names of Lua arguments."},
+  {"file": "src/terminal/connection_icons.cpp", "text": "*", "reason": "Names of systems; the names of other icons go through translate()."}
 ]

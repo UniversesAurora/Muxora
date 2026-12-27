@@ -66,6 +66,31 @@ private slots:
         QCOMPARE(read(settings_), before);
     }
 
+    void savesRenamesAndClearsIcon()
+    {
+        const SshHosts hosts(path(u"config"_s));
+        HostSettings settings(directory_->path(), hosts);
+        QString error;
+        QVERIFY2(settings.setIcon(u"a"_s, u"os/ubuntu"_s, &error), qPrintable(error));
+        QCOMPARE(settings.icon(u"a"_s), u"os/ubuntu"_s);
+        QCOMPARE(settings.of(u"a"_s), (QJsonObject{{u"x"_s, 1}}));
+        QVERIFY(read(settings_).contains("// Mine"));
+        QCOMPARE(HostSettings(directory_->path(), hosts).icon(u"a"_s), u"os/ubuntu"_s);
+
+        QVERIFY2(settings.rename(u"a"_s, u"c"_s, &error), qPrintable(error));
+        QCOMPARE(settings.icon(u"a"_s), QString());
+        QCOMPARE(settings.icon(u"c"_s), u"os/ubuntu"_s);
+
+        QVERIFY2(settings.setIcon(u"c"_s, {}, &error), qPrintable(error));
+        QCOMPARE(settings.icon(u"c"_s), QString());
+        QCOMPARE(settings.of(u"c"_s), (QJsonObject{{u"x"_s, 1}}));
+        QVERIFY(!read(settings_).contains("'icon'"));
+
+        QVERIFY2(settings.setIcon(u"b"_s, u"rocket"_s, &error), qPrintable(error));
+        write(u"config"_s, "Host a\n");
+        QTRY_COMPARE(settings.icon(u"b"_s), QString());
+    }
+
 private:
     QString path(const QString& name) const { return directory_->filePath(name); }
     // Quotes are ' in the text, which moc can read, and " in the file.

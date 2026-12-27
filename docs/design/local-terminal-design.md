@@ -35,11 +35,13 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 
 | 来源 | 内容 | 可编辑性 |
 | --- | --- | --- |
-| 应用自建 | 用户在 Muxora 中新建的配置，或照任意一个配置复制得到 | 全部可编辑，保存在 `User/terminals/<稳定 ID>.json`（与自建 SSH 会话一会话一文件的做法相同），字段是 `name`、`commandLine`、`startingDirectory`、`environment` 和 [`settings`](#单独的设置)；`startingDirectory`、`environment` 的写法与 Windows Terminal 相同 |
-| 自动检测 | §2 中检测到的 shell | 命令行、起始目录由检测决定，不可编辑；可以按配置 ID 附加界面设置：隐藏（`hidden`）、显示名（`name`）、分组、图标、标签颜色和 [`settings`](#单独的设置)。附加设置保存在 `User/terminal-profile-overrides.json`，身份为“生成器 ID + 稳定键”（例如 `wsl` + 发行版 GUID） |
-| Windows Terminal 设置 | `%LOCALAPPDATA%\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json`（以及预览版、非商店安装的对应路径）中的 profile | 与 SSH config 相同：动态读取、监听变化、只读；不写回 Windows Terminal 的文件；按 profile 的 `guid` 附加界面设置。隐藏的、没写命令行的（Windows Terminal 自己检测出来的，Muxora 也会检测）和要以管理员身份运行的不取。默认关闭，设置项 `terminal.windowsTerminalProfiles.enabled` 开启 |
+| 应用自建 | 用户在 Muxora 中新建的配置，或照任意一个配置复制得到 | 全部可编辑，保存在 `User/terminals/<稳定 ID>.json`（与自建 SSH 会话一会话一文件的做法相同），字段是 `name`、`commandLine`、`startingDirectory`、`environment`、`icon` 和 [`settings`](#单独的设置)；`startingDirectory`、`environment` 的写法与 Windows Terminal 相同 |
+| 自动检测 | §2 中检测到的 shell | 命令行、起始目录由检测决定，不可编辑；可以按配置 ID 附加界面设置：隐藏（`hidden`）、显示名（`name`）、分组、图标（`icon`）、标签颜色和 [`settings`](#单独的设置)。附加设置保存在 `User/terminal-profile-overrides.json`，身份为“生成器 ID + 稳定键”（例如 `wsl` + 发行版 GUID） |
+| Windows Terminal 设置 | `%LOCALAPPDATA%\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json`（以及预览版、非商店安装的对应路径）中的 profile | 与 SSH config 相同：动态读取、监听变化、只读；不写回 Windows Terminal 的文件；按 profile 的 `guid` 附加界面设置。其中的本机绝对路径 `icon` 用作默认图标。隐藏的、没写命令行的（Windows Terminal 自己检测出来的，Muxora 也会检测）和要以管理员身份运行的不取。默认关闭，设置项 `terminal.windowsTerminalProfiles.enabled` 开启 |
 
-命令行、起始目录和环境变量都相同的配置只显示一个，比较命令行时不管引号和 `-NoLogo`，程序路径还不管大小写和斜杠方向；参数里的大小写和斜杠有意义，照原样比。应用自建的优先，其次是 Windows Terminal 的，位置仍是原来那个的。
+命令行、起始目录和环境变量都相同的配置只显示一个，比较命令行时不管引号和 `-NoLogo`，程序路径还不管大小写和斜杠方向；参数里的大小写和斜杠有意义，照原样比。应用自建的优先，其次是 Windows Terminal 的，位置仍是原来那个的；外部配置没有自带图标时保留自动检测到的默认图标。
+
+**配置图标**：本地程序（PowerShell、Windows PowerShell、cmd、Git Bash）默认取系统里的程序图标（商店版 PowerShell 先解析应用执行别名指向的实际程序；Git Bash 取 `git-for-windows.ico`，没有时取 `git-bash.exe`）；WSL 按发行版名称对应系统徽标，认不出的用 Linux 徽标；其余回退到通用终端符号。用户可通过标签或窗格右键菜单和命令面板里的“图标…”（`terminal.profileIcon`）改选为“自动”、任一内置系统徽标、常用符号或本机图片文件；用户自选图标存在 `icon` 字段（内置符号名、`os/<系统 ID>` 或本机图片路径），优先于自动图标。
 
 文件变化后自动重新读取。写坏的文件保留它上次有效的内容，并在状态栏说明。
 
@@ -82,9 +84,9 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 
 ## 6. 界面入口
 
-- 标签栏“+”按钮旁的下拉菜单列出全部本地配置和最近使用的 SSH 会话，按检测到的、自建的、Windows Terminal 的、SSH 分组，中间有分隔线；“+”本身打开默认配置。
+- 标签栏“+”按钮旁的下拉菜单列出全部本地配置和最近使用的 SSH 会话，每项带对应图标，按检测到的、自建的、Windows Terminal 的、SSH 分组，中间有分隔线；“+”本身打开默认配置。
 - 顺序可以由用户排：设置 `terminal.profileOrder` 按配置 ID 列出，没列到的按上面的默认顺序跟在后面。菜单、选择列表和 `Ctrl+Shift+1` … `9` 用同一个顺序，看着菜单就知道按哪个数字。
-- 命令：`terminal.new`（打开默认配置；它是窗口系统“新建标签”的默认命令，所以也绑着 `Ctrl+T` 和 `Ctrl+Shift+T`；焦点在终端里时 `Ctrl+T` 归终端里的程序，只有 `Ctrl+Shift+T` 有效）、`terminal.newWithProfile`（快速输入选择配置）、`terminal.addProfile`（填名称、命令行和起始目录，新建一个配置）、`terminal.duplicateProfile`（同上，先填好当前终端的内容）、`terminal.openProfile.1`、`.2`……（按新建菜单中的顺序，每个配置一个；前九个默认绑 `Ctrl+Shift+1` … `9`）。
+- 命令：`terminal.new`（打开默认配置；它是窗口系统“新建标签”的默认命令，所以也绑着 `Ctrl+T` 和 `Ctrl+Shift+T`；焦点在终端里时 `Ctrl+T` 归终端里的程序，只有 `Ctrl+Shift+T` 有效）、`terminal.newWithProfile`（快速输入选择配置）、`terminal.addProfile`（填名称、命令行和起始目录，新建一个配置）、`terminal.duplicateProfile`（同上，先填好当前终端的内容）、`terminal.profileIcon`（为当前终端的配置选择图标）、`terminal.openProfile.1`、`.2`……（按新建菜单中的顺序，每个配置一个；前九个默认绑 `Ctrl+Shift+1` … `9`）。
 - 会话树中有“本地”分组，按来源和类型排列；右键：在新标签／新窗口中打开、设为默认、复制为新配置、隐藏、在资源管理器中打开起始目录。
 - 设置：`terminal.defaultProfile`、`terminal.windowsTerminalProfiles.enabled`，以及每个配置的设置页（应用自建配置可编辑全部字段；其他来源只显示只读的命令行，可编辑附加的界面设置）。
 

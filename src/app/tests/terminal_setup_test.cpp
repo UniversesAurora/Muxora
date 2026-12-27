@@ -560,6 +560,31 @@ private slots:
         QCOMPARE(opened.last(), u"catcher:x"_s);
     }
 
+    void profileIconsUpdateTabAndCreationMenu()
+    {
+        const QString creationCommand = terminals_->creationMenu().first();
+        QTRY_COMPARE(manager_->tabSymbol(tab_), u"terminal"_s);
+        QCOMPARE(manager_->commands().find(creationCommand)->icon, u"terminal"_s);
+
+        QVERIFY(manager_->execute(u"terminal.profileIcon"_s));
+        QTRY_VERIFY(picker(u"IconPicker"_s));
+        auto* pick = picker(u"IconPicker"_s);
+        muxora::type(pick, u"Debian"_s);
+        QTest::keyClick(pick, Qt::Key_Return);
+        QTRY_COMPARE(manager_->tabSymbol(tab_), u"os/debian"_s);
+        QCOMPARE(manager_->commands().find(creationCommand)->icon, u"os/debian"_s);
+        QVERIFY(QFile::exists(directory_->filePath(u"terminal-profile-overrides.json"_s)));
+
+        // Choosing Automatic restores the default icon.
+        QVERIFY(manager_->execute(u"terminal.profileIcon"_s));
+        QTRY_VERIFY(picker(u"IconPicker"_s));
+        pick = picker(u"IconPicker"_s);
+        muxora::type(pick, u"Automatic"_s);
+        QTest::keyClick(pick, Qt::Key_Return);
+        QTRY_COMPARE(manager_->tabSymbol(tab_), u"terminal"_s);
+        QCOMPARE(manager_->commands().find(creationCommand)->icon, u"terminal"_s);
+    }
+
 private:
     void begin()
     {

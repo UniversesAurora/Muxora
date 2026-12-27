@@ -1,9 +1,11 @@
 #include "sessions_page.hpp"
 
 #include "config_editor.hpp"
+#include "icon_picker.hpp"
 #include "session_dialog.hpp"
 #include "sessions/session_options.hpp"
 #include "ssh/ssh_config.hpp"
+#include "terminal/connection_icons.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -23,8 +25,8 @@ const auto nameField = u"name"_s;
 
 } // namespace
 
-SessionsPage::SessionsPage(WindowManager& windows, QuickWorkspace& workspace, SessionCatalog& catalog, ConfigEditor& hosts, Open open, QObject* parent)
-    : ListModel(parent), windows_(windows), workspace_(workspace), catalog_(catalog), hosts_(hosts), open_(std::move(open))
+SessionsPage::SessionsPage(WindowManager& windows, QuickWorkspace& workspace, SessionCatalog& catalog, ConfigEditor& hosts, Open open, SystemOf systemOf, QObject* parent)
+    : ListModel(parent), windows_(windows), workspace_(workspace), catalog_(catalog), hosts_(hosts), open_(std::move(open)), systemOf_(std::move(systemOf))
 {
     connect(&catalog_, &SessionCatalog::changed, this, &SessionsPage::read);
     connect(&catalog_, &SessionCatalog::changed, this, &SessionsPage::problemChanged);
@@ -45,8 +47,11 @@ void SessionsPage::read()
     group(QCoreApplication::translate("Muxora", "Sessions of Muxora"), [&] { addRows(rows, catalog_.sessions().tree(), {}); });
     group(u"SSH config"_s, [&] {
         for (const QString& host : catalog_.hosts().names()) {
-            if (host.contains(filter_, Qt::CaseInsensitive))
-                rows.append({.kind = Kind::Host, .name = host, .reference = SessionCatalog::hostReference(host), .symbol = symbol(SshTarget()), .key = host});
+            if (host.contains(filter_, Qt::CaseInsensitive)) {
+                const QString reference = SessionCatalog::hostReference(host);
+                rows.append({.kind = Kind::Host, .name = host, .reference = reference,
+                             .symbol = symbol(SshTarget(), catalog_.hostIcon(host), systemOf_(reference)), .key = host});
+            }
         }
     });
     current_ = -1;
@@ -75,7 +80,8 @@ void SessionsPage::addRows(QList<Row>& rows, const QList<session_tree::Node>& no
         const QString address = session_target::text(session.target);
         const QString reference = SessionCatalog::reference(session.id);
         if (session.name.contains(filter_, Qt::CaseInsensitive) || address.contains(filter_, Qt::CaseInsensitive))
-            rows.append({.kind = Kind::Session, .name = session.name, .reference = reference, .address = address, .symbol = symbol(session.target), .path = here, .key = reference});
+            rows.append({.kind = Kind::Session, .name = session.name, .reference = reference, .address = address,
+                         .symbol = symbol(session.target, session.icon, systemOf_(reference)), .path = here, .key = reference});
     }
 }
 
@@ -109,6 +115,12 @@ QVariant SessionsPage::data(const QModelIndex& index, int role) const
 QString SessionsPage::symbol(const SessionTarget& target)
 {
     return std::holds_alternative<SerialTarget>(target) ? u"connect"_s : u"server"_s;
+}
+
+QString SessionsPage::symbol(const SessionTarget& target, const QString& icon, const QString& system)
+{
+    const QString usual = symbol(target);
+    return icon.isEmpty() ? connection_icons::osSymbol(system, usual) : connection_icons::resolveSymbol(icon, usual);
 }
 
 void SessionsPage::setCurrent(int row)
@@ -201,13 +213,29 @@ void SessionsPage::edit()
     editSession(windows_, catalog_, catalog_.sessions().sessions()[SessionCatalog::sessionId(row()->reference)]);
 }
 
+void SessionsPage::chooseIcon()
+{
+    chooseIcon(windows_, workspace_, catalog_, row()->reference, systemOf_(row()->reference));
+}
+
+void SessionsPage::chooseIcon(WindowManager& windows, QuickWorkspace& workspace, SessionCatalog& catalog, const QString& reference, const QString& system)
+{
+    const auto server = catalog.find(reference);
+    if (!server)
+        return;
+    pickConnectionIcon(workspace, windows.context().window, &catalog, symbol(server->target, {}, system), [&windows, &catalog, reference](const QString& icon) {
+        if (QString error; !catalog.setIcon(reference, icon, &error))
+            tell(windows, error);
+    });
+}
+
 // Of a host, what its configuration says now. That may run commands, so it
 // takes a while.
 void SessionsPage::copy()
 {
     if (is({Kind::Session})) {
         Session session = catalog_.sessions().sessions()[SessionCatalog::sessionId(row()->reference)];
-        session = {.name = session.name, .target = session.target, .options = session.options, .settings = session.settings};
+        session = {.name = session.name, .target = session.target, .options = session.options, .settings = session.settings, .icon = session.icon};
         editSession(windows_, catalog_, session, folder());
         return;
     }
@@ -216,6 +244,7 @@ void SessionsPage::copy()
         Session session = session_options::copyOf(SshConfig::resolve(std::get<SshTarget>(server.target), stop));
         session.name = server.name;
         session.settings = server.settings;
+        session.icon = server.icon;
         QMetaObject::invokeMethod(qApp, [self, session] {
             if (self)
                 editSession(self->windows_, self->catalog_, session);
@@ -301,7 +330,7 @@ void SessionsPage::restore()
     for (int i = 0; i < deleted.size(); ++i)
         request.items.append({QString::number(i), deleted[i].session.name,
                               u"%1 · %2"_s.arg(session_target::text(deleted[i].session.target), QLocale().toString(deleted[i].at.toLocalTime(), QLocale::ShortFormat)),
-                              symbol(deleted[i].session.target)});
+                              symbol(deleted[i].session.target, deleted[i].session.icon, {})});
     request.picked = [self = QPointer(this), deleted](const QString& id) {
         QString error;
         if (self && !self->catalog_.sessions().restore(deleted[id.toInt()], &error))
@@ -401,6 +430,7 @@ void SessionsPage::addCommands(WindowManager& windows, SessionCatalog& catalog, 
     add(u"sessions.openAll"_s, QCoreApplication::translate("Muxora", "Open all sessions in the folder"), {Kind::Folder}, &SessionsPage::openAll);
     add(u"sessions.edit"_s, QCoreApplication::translate("Muxora", "Edit the session…"), {Kind::Session, Kind::Host}, &SessionsPage::edit, false);
     add(u"sessions.renameHost"_s, QCoreApplication::translate("Muxora", "Rename the host…"), {Kind::Host}, &SessionsPage::renameHost, false);
+    add(u"sessions.icon"_s, QCoreApplication::translate("Muxora", "Icon…"), {Kind::Session, Kind::Host}, &SessionsPage::chooseIcon);
     add(u"sessions.copy"_s, QCoreApplication::translate("Muxora", "Copy as a new session…"), {Kind::Session, Kind::Host}, &SessionsPage::copy);
     add(u"sessions.move"_s, QCoreApplication::translate("Muxora", "Move to a folder…"), {Kind::Session, Kind::Folder}, &SessionsPage::move);
     add(u"sessions.delete"_s, QCoreApplication::translate("Muxora", "Delete the session"), {Kind::Session, Kind::Host}, &SessionsPage::remove, false);
@@ -417,14 +447,14 @@ void SessionsPage::addCommands(WindowManager& windows, SessionCatalog& catalog, 
                                     editSession(windows, catalog, {});
                                 return true;
                             },
-                            .contextMenus = {{ContextMenuTarget::Pane, {}, contentType, 9}}});
+                            .contextMenus = {{ContextMenuTarget::Pane, {}, contentType, 10}}});
     windows.commands().add({.id = u"sessions.newHost"_s, .title = QCoreApplication::translate("Muxora", "New host in the OpenSSH configuration…"), .category = u"ssh"_s,
                             .enabled = [&settings = windows.settings()](const CommandContext&) { return ConfigEditor::allowed(settings); },
                             .execute = [&hosts](const CommandContext&) {
                                 hosts.create();
                                 return true;
                             },
-                            .contextMenus = {{ContextMenuTarget::Pane, {}, contentType, 9}}});
+                            .contextMenus = {{ContextMenuTarget::Pane, {}, contentType, 10}}});
     windows.commands().add({.id = u"ssh.config.undoLastWrite"_s, .title = QCoreApplication::translate("Muxora", "Undo the last change to the OpenSSH configuration…"), .category = u"ssh"_s,
                             .enabled = [&settings = windows.settings()](const CommandContext&) { return ConfigEditor::allowed(settings); },
                             .execute = [&hosts](const CommandContext&) {

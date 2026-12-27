@@ -206,6 +206,54 @@ private slots:
         QCOMPARE(ids(catalog), (QStringList{u"cmd"_s, u"pwsh"_s, u"own:mine"_s, u"windows-terminal:{1}"_s}));
     }
 
+    void userIconOverridesAutomaticAndCanBeCleared()
+    {
+        TerminalProfile detectedCmd = shell;
+        detectedCmd.defaultIcon = u"program/C%3A%5CWindows%5CSystem32%5Ccmd.exe"_s;
+        TerminalProfile detectedWsl{u"wsl:{1}"_s, u"Ubuntu-24.04"_s, u"wsl.exe -d Ubuntu-24.04"_s};
+        detectedWsl.defaultIcon = u"os/ubuntu"_s;
+        write(u"wt.json"_s, "{\n"
+              "'profiles': {'list': [\n"
+              "  {'guid': '{same}', 'name': 'Cmd WT', 'commandline': 'C:\\\\Windows\\\\System32\\\\cmd.exe'},\n"
+              "  {'guid': '{wt}', 'name': 'Custom WT', 'commandline': 'x.exe', 'icon': 'C:\\\\icons\\\\wt.png'},\n"
+              "  {'guid': '{unc}', 'name': 'Unc WT', 'commandline': 'y.exe', 'icon': '\\\\\\\\server\\\\share\\\\x.png'}\n"
+              "]}\n"
+              "}\n");
+        write(u"terminals/mine.json"_s, "{\n  // Keep my comment.\n  'commandLine': 'mine.exe'\n}\n");
+        write(u"terminal-profile-overrides.json"_s, "{\n  // Keep override comment.\n  'wsl:{1}': {'name': 'Work Linux'}\n}\n");
+
+        ProfileCatalog catalog({{detectedCmd, detectedWsl}, {path(u"wt.json"_s)}, directory_->path(), {}});
+        QCOMPARE(catalog.find(u"windows-terminal:{same}"_s)->effectiveIcon(), detectedCmd.defaultIcon);
+        QCOMPARE(catalog.find(u"windows-terminal:{wt}"_s)->effectiveIcon(), u"C:\\icons\\wt.png"_s);
+        QCOMPARE(catalog.find(u"windows-terminal:{unc}"_s)->effectiveIcon(), QString());
+        QCOMPARE(catalog.find(u"wsl:{1}"_s)->effectiveIcon(), u"os/ubuntu"_s);
+        QCOMPARE(catalog.find(u"own:mine"_s)->effectiveIcon(), QString());
+
+        QString error;
+        QVERIFY2(catalog.setIcon(u"wsl:{1}"_s, u"os/debian"_s, &error), qPrintable(error));
+        QVERIFY2(catalog.setIcon(u"own:mine"_s, u"rocket"_s, &error), qPrintable(error));
+        QCOMPARE(catalog.find(u"wsl:{1}"_s)->effectiveIcon(), u"os/debian"_s);
+        QCOMPARE(catalog.find(u"own:mine"_s)->effectiveIcon(), u"rocket"_s);
+
+        const auto readText = [this](const QString& name) {
+            QFile file(path(name));
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        QVERIFY(readText(u"terminal-profile-overrides.json"_s).contains("// Keep override comment."));
+        QVERIFY(readText(u"terminals/mine.json"_s).contains("// Keep my comment."));
+
+        const ProfileCatalog reopened({{detectedCmd, detectedWsl}, {path(u"wt.json"_s)}, directory_->path(), {}});
+        QCOMPARE(reopened.find(u"wsl:{1}"_s)->effectiveIcon(), u"os/debian"_s);
+        QCOMPARE(reopened.find(u"own:mine"_s)->effectiveIcon(), u"rocket"_s);
+
+        QVERIFY2(catalog.setIcon(u"wsl:{1}"_s, {}, &error), qPrintable(error));
+        QVERIFY2(catalog.setIcon(u"own:mine"_s, {}, &error), qPrintable(error));
+        QCOMPARE(catalog.find(u"wsl:{1}"_s)->effectiveIcon(), u"os/ubuntu"_s);
+        QCOMPARE(catalog.find(u"own:mine"_s)->effectiveIcon(), QString());
+        QVERIFY(!readText(u"terminal-profile-overrides.json"_s).contains("\"icon\""));
+        QVERIFY(!readText(u"terminals/mine.json"_s).contains("\"icon\""));
+    }
+
 private:
     QString path(const QString& name) const { return directory_->filePath(name); }
     // Quotes are ' in the text, which moc can read, and " in the file.

@@ -6,6 +6,7 @@
 
 #include <QDir>
 #include <QJsonArray>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -187,6 +188,17 @@ private slots:
         QCOMPARE(tree, (QList<Node>{folder(u"three"_s, {folder(u"new"_s, {})}), folder(u"two"_s, {b, a})}));
         session_tree::dissolve(tree, {1});
         QCOMPARE(tree, (QList<Node>{folder(u"three"_s, {folder(u"new"_s, {})}), b, a}));
+    }
+
+    void keepsIconsOfSessionsAndHosts()
+    {
+        QVERIFY2(catalog_->sessions().insert({{.id = u"one"_s, .name = u"Mine"_s, .target = SshTarget{.host = u"mine.example"_s}}}, &error_), qPrintable(error_));
+        for (const QString& reference : {SessionCatalog::reference(u"one"_s), SessionCatalog::hostReference(u"box"_s)}) {
+            QSignalSpy changed(catalog_.get(), &SessionCatalog::changed);
+            QVERIFY2(catalog_->setIcon(reference, u"os/debian"_s, &error_), qPrintable(error_));
+            QCOMPARE(catalog_->find(reference)->icon, u"os/debian"_s);
+            QVERIFY(!changed.isEmpty());
+        }
     }
 
 private:

@@ -24,6 +24,25 @@ QJsonObject HostSettings::of(const QString& host) const
     return file_.of(host)["settings"_L1].toObject();
 }
 
+QString HostSettings::icon(const QString& host) const
+{
+    return file_.of(host)["icon"_L1].toString();
+}
+
+bool HostSettings::setIcon(const QString& host, const QString& icon, QString* error)
+{
+    read(); // Another program may have just changed it.
+    if (!problem_.isEmpty()) {
+        *error = problem_;
+        return false;
+    }
+    const QJsonValue value = icon.isEmpty() ? QJsonValue(QJsonValue::Undefined) : QJsonValue(icon);
+    if (!file_.set(host, u"icon"_s, value, error))
+        return false;
+    emit changed();
+    return true;
+}
+
 bool HostSettings::rename(const QString& from, const QString& to, QString* error)
 {
     read(); // Another program may have just changed it.

@@ -47,6 +47,9 @@ public:
 
     // Adds a profile of the user's own; its id is chosen here.
     bool add(const TerminalProfile& profile, QString* error);
+    // Saves the user's chosen icon (empty for automatic): in the profile's own
+    // file for own profiles, or in terminal-profile-overrides.json for others.
+    bool setIcon(const QString& id, const QString& icon, QString* error);
 
 signals:
     void changed();
