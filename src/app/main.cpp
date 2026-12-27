@@ -1,6 +1,7 @@
 #include "agent_control.hpp"
 #include "app_commands.hpp"
 #include "common/user_directory.hpp"
+#include "compose_strip.hpp"
 #include "config_sync.hpp"
 #include "dropdown_terminal.hpp"
 #include "files_setup.hpp"
@@ -101,6 +102,7 @@ int main(int argc, char* argv[])
     QObject::connect(&terminals, &muxora::TerminalSetup::terminalCreated, &qml,
                      [&](muxora::TerminalPane* terminal) { muxora::addScrolling(*terminal, qml); });
     muxora::SshSetup ssh(windows, workspace, terminals, qml, userDirectory, stateRoot);
+    const muxora::ComposeStrip compose(windows, workspace, qml, [&ssh](const window_system::TabOptions& terminal) { return ssh.hasFiles(muxora::SshSetup::serverOf(terminal)); });
     const muxora::AgentControl agent(windows, QCoreApplication::applicationDirPath() + "/muxora-agent.exe",
         explicitStateDirectory.isEmpty() ? QStringList() : QStringList{"--user-directory", userDirectory}, // Else it finds it by itself.
         muxora::agentPipeName(userDirectory));

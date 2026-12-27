@@ -15,7 +15,7 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS Network Qml Quick)
 find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
 # The application and its localization checks use the same compiled pages.
 set(muxora_pages)
-foreach(page IN ITEMS ComparePage FilesPage FilesView KeysPage NotesPage SessionsPage TerminalFindBar TerminalGlass TerminalMarkSign TerminalScrollBar TransfersPage TunnelsPage WelcomePage)
+foreach(page IN ITEMS ComparePage ComposeBar FilesPage FilesView KeysPage NotesPage SessionsPage TerminalFindBar TerminalGlass TerminalMarkSign TerminalScrollBar TransfersPage TunnelsPage WelcomePage)
     set_source_files_properties(../workspace_host/qml/${page}.qml PROPERTIES QT_RESOURCE_ALIAS ${page}.qml)
     list(APPEND muxora_pages ../workspace_host/qml/${page}.qml)
 endforeach()
@@ -31,7 +31,7 @@ target_compile_features(MuxoraWorkspaceHost PRIVATE cxx_std_20)
 
 # What the workspace holds: terminals, sessions, tunnels and files.
 qt_add_library(MuxoraWorkspaceContent STATIC
-    agent_control.cpp agent_control.hpp beep.cpp beep.hpp compare_page.cpp compare_page.hpp config_editor.cpp config_editor.hpp config_sync.cpp config_sync.hpp device_connections.cpp device_connections.hpp dropdown_terminal.cpp dropdown_terminal.hpp dropdown_window.hpp file_chooser.cpp file_chooser.hpp files_page.cpp files_page.hpp files_setup.cpp files_setup.hpp keys_page.cpp keys_page.hpp session_dialog.cpp session_dialog.hpp session_restore.cpp session_restore.hpp sessions_page.cpp sessions_page.hpp
+    agent_control.cpp agent_control.hpp beep.cpp beep.hpp compare_page.cpp compare_page.hpp compose_bar.cpp compose_bar.hpp compose_strip.cpp compose_strip.hpp config_editor.cpp config_editor.hpp config_sync.cpp config_sync.hpp device_connections.cpp device_connections.hpp dropdown_terminal.cpp dropdown_terminal.hpp dropdown_window.hpp file_chooser.cpp file_chooser.hpp files_page.cpp files_page.hpp files_setup.cpp files_setup.hpp keys_page.cpp keys_page.hpp session_dialog.cpp session_dialog.hpp session_restore.cpp session_restore.hpp sessions_page.cpp sessions_page.hpp
     ssh_setup.cpp ssh_setup.hpp startup_options.cpp startup_options.hpp startup_requests.cpp startup_requests.hpp terminal_attention.cpp terminal_attention.hpp terminal_backgrounds.cpp terminal_backgrounds.hpp terminal_commands.cpp terminal_commands.hpp
     terminal_find.cpp terminal_find.hpp terminal_histories.cpp terminal_histories.hpp terminal_marks.cpp terminal_marks.hpp terminal_scroll_bar.cpp terminal_scroll_bar.hpp terminal_setup.cpp terminal_setup.hpp terminal_text.cpp terminal_text.hpp text_editor.hpp
     transfers_page.cpp transfers_page.hpp tunnels_page.cpp tunnels_page.hpp)
@@ -162,6 +162,15 @@ if(BUILD_TESTING)
     add_test(NAME muxora.terminal-marks COMMAND muxora-terminal-marks-test
         -o ${CMAKE_CURRENT_BINARY_DIR}/terminal-marks-results.txt,txt)
     set_tests_properties(muxora.terminal-marks PROPERTIES LABELS widget
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=null")
+
+    qt_add_executable(muxora-compose-bar-test tests/compose_bar_test.cpp)
+    target_link_libraries(muxora-compose-bar-test PRIVATE MuxoraWorkspaceContent Qt6::Test WindowSystemTestEnvironment)
+    set_target_properties(muxora-compose-bar-test PROPERTIES AUTOMOC ON)
+    muxora_deploy_terminal(muxora-compose-bar-test)
+    add_test(NAME muxora.compose-bar COMMAND muxora-compose-bar-test
+        -o ${CMAKE_CURRENT_BINARY_DIR}/compose-bar-results.txt,txt)
+    set_tests_properties(muxora.compose-bar PROPERTIES LABELS widget
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=null")
 
     qt_add_executable(muxora-agent-control-test tests/agent_control_test.cpp user_preferences.cpp)

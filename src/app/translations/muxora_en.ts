@@ -4085,6 +4085,50 @@ They are kept in %2</translation>
         <source>%1 needs other arguments: %2</source>
         <translation>%1 needs other arguments: %2</translation>
     </message>
+    <message>
+        <source>Current terminal</source>
+        <translation>Current terminal</translation>
+    </message>
+    <message>
+        <source>Terminals in this group</source>
+        <translation>Terminals in this group</translation>
+    </message>
+    <message>
+        <source>All SSH terminals</source>
+        <translation>All SSH terminals</translation>
+    </message>
+    <message>
+        <source>All terminals</source>
+        <translation>All terminals</translation>
+    </message>
+    <message>
+        <source>Where the text is sent</source>
+        <translation>Where the text is sent</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>Write, then send with Enter</source>
+        <translation>Write, then send with Enter</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Send</translation>
+    </message>
+    <message>
+        <source>Compose bar</source>
+        <translation>Compose bar</translation>
+    </message>
+    <message>
+        <source>Go to the compose bar</source>
+        <translation>Go to the compose bar</translation>
+    </message>
+    <message>
+        <source>Nothing was sent: no terminal there can receive it now</source>
+        <translation>Nothing was sent: no terminal there can receive it now</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

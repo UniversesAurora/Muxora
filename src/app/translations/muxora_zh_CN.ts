@@ -4078,6 +4078,50 @@ They are kept in %2</source>
         <source>%1 needs other arguments: %2</source>
         <translation>%1 的参数不对，应为：%2</translation>
     </message>
+    <message>
+        <source>Current terminal</source>
+        <translation>当前终端</translation>
+    </message>
+    <message>
+        <source>Terminals in this group</source>
+        <translation>这个标签组的终端</translation>
+    </message>
+    <message>
+        <source>All SSH terminals</source>
+        <translation>所有 SSH 终端</translation>
+    </message>
+    <message>
+        <source>All terminals</source>
+        <translation>所有终端</translation>
+    </message>
+    <message>
+        <source>Where the text is sent</source>
+        <translation>内容发到哪里</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1（%2）</translation>
+    </message>
+    <message>
+        <source>Write, then send with Enter</source>
+        <translation>写好后按 Enter 发送</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>发送</translation>
+    </message>
+    <message>
+        <source>Compose bar</source>
+        <translation>撰写栏</translation>
+    </message>
+    <message>
+        <source>Go to the compose bar</source>
+        <translation>到撰写栏里输入</translation>
+    </message>
+    <message>
+        <source>Nothing was sent: no terminal there can receive it now</source>
+        <translation>没有发送：那里现在没有能接收的终端</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

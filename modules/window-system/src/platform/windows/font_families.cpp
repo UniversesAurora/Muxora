@@ -157,6 +157,9 @@ void prefillFontFallbacks(const QStringList& families, QFont::StyleHint hint)
     QHash<QString, QStringList> tryFonts;
     QList<QFont::StyleHint> hints{QFont::AnyStyle};
     if (hint != QFont::AnyStyle) hints.append(hint);
+    // What QFontEngineMulti asks with for a request that names only one family
+    // of fixed pitch.
+    if (hint == QFont::Monospace) hints.append(QFont::TypeWriter);
     QList<std::pair<QtFontFallbacksCacheKey, QStringList>> entries;
     for (int script = 0; script < scriptCount; ++script) {
         const auto& mapped = system->at(script);

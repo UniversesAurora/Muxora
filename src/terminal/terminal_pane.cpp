@@ -196,6 +196,16 @@ void TerminalPane::setCompanions(const QList<TerminalPane*>& panes)
     togetherFrame_->setVisible(!companions_.isEmpty());
 }
 
+QList<TerminalPane*> TerminalPane::companions() const
+{
+    QList<TerminalPane*> panes;
+    for (const auto& pane : companions_) {
+        if (pane)
+            panes << pane;
+    }
+    return panes;
+}
+
 bool TerminalPane::eventFilter(QObject* watched, QEvent* event)
 {
     if (watched == view_ && started_ && !view_->marking() && event->type() == QEvent::KeyPress

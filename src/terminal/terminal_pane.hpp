@@ -72,6 +72,7 @@ public:
     void pasteConfirmed(const QString& text);
     // Others that get what is typed and pasted here too.
     void setCompanions(const QList<TerminalPane*>& panes);
+    [[nodiscard]] QList<TerminalPane*> companions() const;
 
 signals:
     // The program ended and the pane has no more use.

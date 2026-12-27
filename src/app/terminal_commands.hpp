@@ -16,6 +16,14 @@ class TerminalPane;
 bool askToEnd(window_system::WindowManager& windows, QStringList programs, const QString& title, const QString& acceptText,
               const std::function<void()>& accepted);
 
+[[nodiscard]] TerminalPane* terminalAt(const window_system::QuickWorkspace& workspace, window_system::PaneId pane);
+[[nodiscard]] QVector<window_system::TabId> allTabs(const window_system::LayoutModel& model);
+// Every terminal in `tabs`, in their order and at most once.
+[[nodiscard]] QList<TerminalPane*> terminalsOf(const window_system::WindowManager& windows,
+                                               const window_system::QuickWorkspace& workspace,
+                                               const QVector<window_system::TabId>& tabs,
+                                               const std::function<bool(const window_system::TabOptions&)>& filter = {});
+
 // What the user can do with an open terminal, whatever is at its other end.
 class TerminalCommands final : public QObject {
 public:

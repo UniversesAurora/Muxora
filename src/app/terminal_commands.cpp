@@ -38,6 +38,35 @@ bool askToEnd(WindowManager& windows, QStringList programs, const QString& title
     return windows.openDialog(windows.context().window, std::move(question)) != 0;
 }
 
+TerminalPane* terminalAt(const QuickWorkspace& workspace, PaneId pane)
+{
+    return qobject_cast<TerminalPane*>(workspace.content(pane));
+}
+
+QVector<TabId> allTabs(const LayoutModel& model)
+{
+    QVector<TabId> tabs;
+    for (const WindowId window : model.windowOrder())
+        tabs += model.orderedTabs(window);
+    return tabs;
+}
+
+QList<TerminalPane*> terminalsOf(const WindowManager& windows, const QuickWorkspace& workspace,
+                                 const QVector<TabId>& tabs, const std::function<bool(const TabOptions&)>& filter)
+{
+    QList<TerminalPane*> panes;
+    const LayoutModel& model = windows.model();
+    for (const TabId tab : tabs) {
+        for (const PaneId pane : model.panes(tab)) {
+            if (filter && !filter(windows.paneOptions(pane)))
+                continue;
+            if (auto* terminal = terminalAt(workspace, pane); terminal && !panes.contains(terminal))
+                panes << terminal;
+        }
+    }
+    return panes;
+}
+
 TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& workspace, QObject* parent)
     : QObject(parent)
     , windows_(windows)
@@ -121,13 +150,9 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
     commands.add({u"terminal.disconnectAll"_s, QCoreApplication::translate("Muxora", "Disconnect from all servers"), u"terminal"_s, {}, {},
                   [this, hangUp](const CommandContext&) {
                       int count = 0;
-                      const LayoutModel& model = windows_.model();
-                      for (const TabId tab : model.tabs().keys()) {
-                          for (const PaneId pane : model.panes(tab)) {
-                              if (auto* terminal = qobject_cast<TerminalPane*>(workspace_.content(pane)))
-                                  count += hangUp(terminal, windows_.paneOptions(pane).contentType);
-                          }
-                      }
+                      for (TerminalPane* terminal : terminalsOf(windows_, workspace_, allTabs(windows_.model()),
+                                                                [](const TabOptions& pane) { return pane.contentType == u"terminal.ssh"; }))
+                          count += hangUp(terminal, u"terminal.ssh"_s);
                       return count > 0;
                   }});
 
@@ -176,28 +201,14 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
             toggleTogether({pane});
             return true;
         }, -1, u"keyboard"_s, QCoreApplication::translate("Muxora", "Type together"));
-    const auto terminalsOf = [this](const CommandContext& context, bool wholeWindow) {
-        QList<TerminalPane*> panes;
-        const LayoutModel& model = windows_.model();
-        for (auto tab = model.tabs().begin(); tab != model.tabs().end(); ++tab) {
-            const auto* group = model.group(model.groupForTab(tab.key()));
-            if (wholeWindow ? !group || group->windowId != context.window : tab.key() != context.tab)
-                continue;
-            for (const PaneId pane : model.panes(tab.key())) {
-                if (auto* terminal = qobject_cast<TerminalPane*>(workspace_.content(pane)))
-                    panes << terminal;
-            }
-        }
-        return panes;
-    };
     add(u"terminal.together.tab"_s, QCoreApplication::translate("Muxora", "Type together: all terminals of the tab"),
-        [this, terminalsOf](TerminalPane*, const CommandContext& context) {
-            toggleTogether(terminalsOf(context, false));
+        [this](TerminalPane*, const CommandContext& context) {
+            toggleTogether(terminalsOf(windows_, workspace_, {context.tab}));
             return true;
         });
     add(u"terminal.together.window"_s, QCoreApplication::translate("Muxora", "Type together: all terminals of the window"),
-        [this, terminalsOf](TerminalPane*, const CommandContext& context) {
-            toggleTogether(terminalsOf(context, true));
+        [this](TerminalPane*, const CommandContext& context) {
+            toggleTogether(terminalsOf(windows_, workspace_, windows_.model().orderedTabs(context.window)));
             return true;
         });
     commands.add({u"terminal.together.stop"_s, QCoreApplication::translate("Muxora", "Stop typing together"), u"terminal"_s, {},
@@ -272,7 +283,7 @@ bool TerminalCommands::chooseEncoding(const CommandContext& context)
 
 TerminalPane* TerminalCommands::terminalAt(const CommandContext& context) const
 {
-    return qobject_cast<TerminalPane*>(workspace_.content(context.pane));
+    return muxora::terminalAt(workspace_, context.pane);
 }
 
 void TerminalCommands::toggleTogether(const QList<TerminalPane*>& panes)
