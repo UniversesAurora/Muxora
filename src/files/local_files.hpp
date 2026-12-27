@@ -11,6 +11,15 @@ public:
     [[nodiscard]] static FilePath path(const QString& name);
     [[nodiscard]] static QString native(const FilePath& path);
 
+    // Whether "/" is above the drives, as with a server on Windows.
+#ifdef Q_OS_WIN
+    static constexpr bool hasDrives = true;
+#else
+    static constexpr bool hasDrives = false;
+#endif
+    // The drive or the shared folder with it in it, otherwise "/".
+    [[nodiscard]] static FilePath root(const FilePath& path);
+
     [[nodiscard]] QByteArray nameFor(const QByteArray& name) const override;
     [[nodiscard]] QByteArray nameKey(const QByteArray& name) const override;
 

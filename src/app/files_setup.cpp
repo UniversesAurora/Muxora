@@ -41,6 +41,7 @@ const auto downloadLimit = u"files.downloadLimit"_s;
 const auto whenExists = u"files.whenExists"_s;
 const auto keepTimes = u"files.keepTimes"_s;
 const auto editor = u"files.editor"_s;
+const auto sizeFormat = u"files.sizeFormat"_s;
 const auto progressItem = u"files.progress"_s;
 const auto whatField = u"what"_s;
 // Of a comparison.
@@ -52,6 +53,7 @@ const auto allField = u"all"_s;
 const auto filesStateKey = u"files"_s;
 const auto viewStateKey = u"view"_s;
 const auto columnsStateKey = u"columns"_s;
+const auto masksStateKey = u"masks"_s;
 
 QJsonObject runtimeContents(const QString& path)
 {
@@ -129,6 +131,12 @@ void FilesSetup::declareSettings(SettingsRegistry& settings)
                   .description = QCoreApplication::translate("Muxora", "The command that opens a file to edit; the file comes after it. Files of servers are sent back each time you save."),
                   .kind = SettingDefinition::Kind::Text, .defaultValue = QString(),
                   .placeholder = QCoreApplication::translate("Muxora", "The one for text files")});
+    settings.add({.category = category, .id = sizeFormat,
+                  .title = QCoreApplication::translate("Muxora", "File sizes"),
+                  .kind = SettingDefinition::Kind::Choice, .defaultValue = u"auto"_s,
+                  .choices = {{QCoreApplication::translate("Muxora", "Automatic"), u"auto"_s},
+                              {QCoreApplication::translate("Muxora", "Bytes"), u"bytes"_s},
+                              {QCoreApplication::translate("Muxora", "Kilobytes"), u"kb"_s}}});
     settings.add({.category = category, .id = u"files.bookmarks"_s,
                   .title = QCoreApplication::translate("Muxora", "Bookmarks"),
                   .description = QCoreApplication::translate("Muxora", "Folders that you go to often. Easier to change on the page of the files."),
@@ -165,7 +173,9 @@ FilesSetup::FilesSetup(WindowManager& windows, QuickWorkspace& workspace, SshSet
                 [this] { return lastView_; },
                 [this](const QString& mode) { rememberView(mode); },
                 [this] { return columns_; },
-                [this](const QVariantList& columns) { setColumns(columns); }}
+                [this](const QVariantList& columns) { setColumns(columns); },
+                [this] { return recentMasks_; },
+                [this](const QString& mask) { rememberMask(mask); }}
 {
     FileIconProvider::addTo(engine_);
     loadViewState();
@@ -363,6 +373,11 @@ void FilesSetup::loadViewState()
             parsed.append(item.toObject().toVariantMap());
     }
     columns_ = FilesPage::normalizeColumns(parsed);
+    recentMasks_.clear();
+    for (const QJsonValue& item : section.value(masksStateKey).toArray()) {
+        if (const QString text = item.toString().trimmed(); !text.isEmpty() && !recentMasks_.contains(text))
+            recentMasks_.append(text);
+    }
 }
 
 void FilesSetup::saveViewState() const
@@ -371,10 +386,25 @@ void FilesSetup::saveViewState() const
     QJsonArray columnsArray;
     for (const QVariant& item : columns_)
         columnsArray.append(QJsonObject::fromVariantMap(item.toMap()));
-    all.insert(filesStateKey, QJsonObject{{viewStateKey, lastView_}, {columnsStateKey, columnsArray}});
+    QJsonArray masksArray;
+    for (const QString& mask : recentMasks_)
+        masksArray.append(mask);
+    all.insert(filesStateKey, QJsonObject{{viewStateKey, lastView_}, {columnsStateKey, columnsArray}, {masksStateKey, masksArray}});
     QString error;
     if (!JsonFile::write(runtimeFile_, QJsonDocument(all).toJson(), &error))
         qWarning().noquote() << error;
+}
+
+void FilesSetup::rememberMask(const QString& mask)
+{
+    const QString trimmed = mask.trimmed();
+    if (trimmed.isEmpty() || (!recentMasks_.isEmpty() && recentMasks_.first() == trimmed))
+        return;
+    recentMasks_.removeAll(trimmed);
+    recentMasks_.prepend(trimmed);
+    if (recentMasks_.size() > 20)
+        recentMasks_.resize(20);
+    saveViewState();
 }
 
 void FilesSetup::rememberView(const QString& mode)

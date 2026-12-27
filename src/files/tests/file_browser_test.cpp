@@ -62,6 +62,8 @@ struct MemoryState {
     std::mutex mutex;
     FilePath homePath{"/root"};
     QHash<FilePath, QList<FileInfo>> folders;
+    QHash<FilePath, FilePath> linkTargets;
+    std::atomic_int linkTargetCalls = 0;
 };
 
 struct MemoryFiles : LocalFiles {
@@ -81,6 +83,20 @@ struct MemoryFiles : LocalFiles {
         }
         take(std::move(items));
         return true;
+    }
+    std::optional<FileInfo> stat(const FilePath&, bool, FileError* error) override
+    {
+        *error = {FileError::Kind::NotFound, {}};
+        return {};
+    }
+    std::optional<FilePath> linkTarget(const FilePath& link, FileError* error) override
+    {
+        state->linkTargetCalls.fetch_add(1);
+        std::scoped_lock lock(state->mutex);
+        if (const auto it = state->linkTargets.constFind(link); it != state->linkTargets.cend())
+            return *it;
+        *error = {FileError::Kind::NotFound, {}};
+        return {};
     }
 };
 
@@ -498,6 +514,8 @@ private slots:
         QTest::newRow("Owner") << int(FileBrowser::Owner) << false;
         QTest::newRow("Extension") << int(FileBrowser::Extension) << false;
         QTest::newRow("Group") << int(FileBrowser::Group) << false;
+        QTest::newRow("Type") << int(FileBrowser::Type) << false;
+        QTest::newRow("LinkTarget") << int(FileBrowser::LinkTarget) << false;
     }
 
     void firstSortDirectionDependsOnColumn()
@@ -732,6 +750,76 @@ private slots:
             if (expectedCurrent != initialCurrent)
                 QCOMPARE(browser.selectedCount(), 0); // Fallback moves focus without selecting an unselected item.
         }
+    }
+
+    // Prevents Type and LinkTarget columns from failing to classify/sort entries or fetching link targets while hidden.
+    void exposesTypeAndLazilyLoadsLinkTargetColumns()
+    {
+        auto memory = std::make_shared<MemoryPlace>();
+        FileInfo linkA{.name = "linkA", .kind = FileInfo::Kind::Link};
+        FileInfo linkB{.name = "linkB", .kind = FileInfo::Kind::Link};
+        memory->setEntries(FilePath{"/root"}, {
+            makeFolder("docs"),
+            makeFile("notes.txt", 10),
+            makeFile("photo.png", 20),
+            makeFile("custom.qxz9", 30),
+            linkA,
+            linkB,
+        });
+        {
+            std::scoped_lock lock(memory->state->mutex);
+            memory->state->linkTargets.insert(FilePath{"/root/linkA"}, FilePath{"/z/target"});
+            memory->state->linkTargets.insert(FilePath{"/root/linkB"}, FilePath{"/a/target"});
+        }
+
+        FileBrowser browser(memory, {});
+        QTRY_COMPARE(browser.rowCount(), 6);
+        QTRY_VERIFY(!browser.busy());
+
+        // Hidden LinkTarget column must not issue linkTarget() calls.
+        QCOMPARE(memory->state->linkTargetCalls.load(), 0);
+        QCOMPARE(browser.data(browser.index(rowOf(browser, u"linkA"_s)), FileBrowser::LinkTargetRole).toString(), QString());
+
+        const auto typeOf = [&](const QString& name) {
+            return browser.data(browser.index(rowOf(browser, name)), FileBrowser::TypeRole).toString();
+        };
+        QVERIFY(!typeOf(u"docs"_s).isEmpty());
+        QVERIFY(!typeOf(u"notes.txt"_s).isEmpty());
+        QVERIFY(!typeOf(u"photo.png"_s).isEmpty());
+        QVERIFY(typeOf(u"custom.qxz9"_s).contains(u"QXZ9"_s));
+        QVERIFY(typeOf(u"docs"_s) != typeOf(u"notes.txt"_s));
+        QVERIFY(typeOf(u"linkA"_s) != typeOf(u"docs"_s));
+        QVERIFY(typeOf(u"notes.txt"_s) != typeOf(u"photo.png"_s));
+
+        // Enabling link targets loads them asynchronously and allows sorting by target.
+        browser.setWantsLinkTargets(true);
+        QTRY_COMPARE(browser.data(browser.index(rowOf(browser, u"linkA"_s)), FileBrowser::LinkTargetRole).toString(), u"/z/target"_s);
+        QCOMPARE(browser.data(browser.index(rowOf(browser, u"linkB"_s)), FileBrowser::LinkTargetRole).toString(), u"/a/target"_s);
+
+        browser.sortBy(FileBrowser::LinkTarget);
+        QVERIFY(!browser.descending());
+        QVERIFY(rowOf(browser, u"linkB"_s) < rowOf(browser, u"linkA"_s));
+    }
+
+    // Prevents selectNames() from selecting hidden/filtered files or losing saved selection for restoreSelection().
+    void selectNamesFiltersToShownAndPreservesRestore()
+    {
+        auto memory = std::make_shared<MemoryPlace>();
+        memory->setEntries(FilePath{"/root"}, {
+            makeFile("a.txt", 10),
+            makeFile("b.txt", 20),
+            makeFile(".secret", 30),
+        });
+        FileBrowser browser(memory, {});
+        QTRY_COMPARE(browser.rowCount(), 2);
+
+        browser.selectAll();
+        QCOMPARE(selected(browser), u"a.txt b.txt"_s);
+        browser.selectNames({"a.txt", ".secret", "missing"});
+        QCOMPARE(selected(browser), u"a.txt"_s);
+        QVERIFY(browser.canRestoreSelection());
+        browser.restoreSelection();
+        QCOMPARE(selected(browser), u"a.txt b.txt"_s);
     }
 
 private:

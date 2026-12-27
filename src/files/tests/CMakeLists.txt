@@ -12,6 +12,8 @@ function(muxora_add_files_test name)
 endfunction()
 
 muxora_add_files_test(directory-compare)
+muxora_add_files_test(directory-tree)
+muxora_add_files_test(file-bookmarks)
 muxora_add_files_test(file-browser)
 muxora_add_files_test(file-masks)
 muxora_add_files_test(file-operations)

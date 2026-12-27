@@ -11,18 +11,42 @@
 
 #include <window_system/window_manager.hpp>
 
+#include <QDesktopServices>
 #include <QDir>
 #include <QFile>
+#include <QMimeData>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSaveFile>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QUrl>
 
 using namespace Qt::StringLiterals;
 using namespace muxora;
 using namespace window_system;
+
+// Intercepts QDesktopServices::openUrl("file://...") so Explorer never opens during tests.
+class FileUrlCatcher final : public QObject {
+    Q_OBJECT
+
+public:
+    explicit FileUrlCatcher(QList<QUrl>& opened) : opened_(opened)
+    {
+        QDesktopServices::setUrlHandler(u"file"_s, this, "take");
+    }
+    ~FileUrlCatcher() override
+    {
+        QDesktopServices::unsetUrlHandler(u"file"_s);
+    }
+
+public slots:
+    void take(const QUrl& url) { opened_ << url; }
+
+private:
+    QList<QUrl>& opened_;
+};
 
 class FilesSetupTest : public QObject {
     Q_OBJECT
@@ -500,6 +524,363 @@ private slots:
         QTRY_VERIFY(comparison->keeping());
         put(u"here/later.txt"_s, "later");
         QTRY_COMPARE(read(u"server/later.txt"_s), "later");
+    }
+
+    // Prevents selection commands, mask validation/history, and keypad-only shortcuts from breaking or clashing with typing.
+    void selectionCommandsValidateMasksRememberHistoryAndUseKeypadKeys()
+    {
+        put(u"here/app.log"_s, "1111");
+        put(u"here/err.log"_s, "2222");
+        put(u"here/notes.txt"_s, "3333");
+        const TabId tab = show(LocalPlace::localId, u"here"_s);
+        QTRY_COMPARE(rows(tab), 4);
+
+        // Main-keyboard '+' must not trigger the keypad-only select-matching dialog.
+        QKeyEvent mainPlus(QEvent::KeyPress, Qt::Key_Plus, Qt::ShiftModifier, u"+"_s);
+        QCoreApplication::sendEvent(window(), &mainPlus);
+        QVERIFY(!dialog(u"SelectMaskDialog"_s));
+
+        // Keypad '+' opens SelectMaskDialog; an invalid mask explains the error and blocks accepting.
+        QKeyEvent numPlus(QEvent::KeyPress, Qt::Key_Plus, Qt::KeypadModifier, u"+"_s);
+        QCoreApplication::sendEvent(window(), &numPlus);
+        QQuickWindow* maskDialog = nullptr;
+        QTRY_VERIFY((maskDialog = dialog(u"SelectMaskDialog"_s)) && maskDialog->activeFocusItem());
+        QTest::keyClick(maskDialog, Qt::Key_A, Qt::ControlModifier);
+        type(maskDialog, u">bad"_s);
+        QTRY_VERIFY(!itemNamed(maskDialog->contentItem(), u"DialogProblem"_s)->property("text").toString().isEmpty());
+        QVERIFY(!itemNamed(maskDialog->contentItem(), u"DialogAccept"_s)->isEnabled());
+
+        // Fixing the mask selects matching files and remembers the mask across restarts.
+        QTest::keyClick(maskDialog, Qt::Key_A, Qt::ControlModifier);
+        type(maskDialog, u"*.log"_s);
+        QTRY_VERIFY(itemNamed(maskDialog->contentItem(), u"DialogAccept"_s)->isEnabled());
+        QTest::keyClick(maskDialog, Qt::Key_Return);
+        QTRY_VERIFY(!dialog(u"SelectMaskDialog"_s));
+        QCOMPARE(page(tab)->left()->selectedCount(), 2);
+        QVERIFY(QTest::qWaitForWindowActive(window()));
+
+        // Keypad '*' inverts selection; Ctrl+Shift+S restores the previous selection.
+        QKeyEvent numStar(QEvent::KeyPress, Qt::Key_Asterisk, Qt::KeypadModifier, u"*"_s);
+        QCoreApplication::sendEvent(window(), &numStar);
+        QTRY_COMPARE(page(tab)->left()->selectedCount(), 2); // b.txt + notes.txt
+        QVERIFY(manager_->execute(u"files.selectNone"_s));
+        QCOMPARE(page(tab)->left()->selectedCount(), 0);
+        QTest::keyClick(window(), Qt::Key_S, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_COMPARE(page(tab)->left()->selectedCount(), 2);
+
+        // Alt+Num+ selects all files with the same extension as the current item.
+        page(tab)->left()->select(row(tab, u"app.log"_s), FileBrowser::Only);
+        QKeyEvent altNumPlus(QEvent::KeyPress, Qt::Key_Plus, Qt::AltModifier | Qt::KeypadModifier, u"+"_s);
+        QCoreApplication::sendEvent(window(), &altNumPlus);
+        QTRY_COMPARE(page(tab)->left()->selectedCount(), 2);
+
+        // Ins toggles the current row and advances focus to the next row.
+        page(tab)->left()->selectNone();
+        page(tab)->left()->select(0, FileBrowser::Only);
+        QTest::keyClick(window(), Qt::Key_Insert);
+        QTRY_COMPARE(page(tab)->left()->current(), 1);
+        QCOMPARE(page(tab)->left()->selectedCount(), 0);
+        QTest::keyClick(window(), Qt::Key_Insert);
+        QTRY_COMPARE(page(tab)->left()->current(), 2);
+        QCOMPARE(page(tab)->left()->selectedCount(), 1);
+
+        // Recent mask persists after restart.
+        end();
+        start();
+        const TabId again = show(LocalPlace::localId, u"here"_s);
+        QTRY_COMPARE(rows(again), 4);
+        QVERIFY(manager_->execute(u"files.selectMatching"_s));
+        QTRY_VERIFY((maskDialog = dialog(u"SelectMaskDialog"_s)) && maskDialog->activeFocusItem());
+        QCOMPARE(itemNamed(maskDialog->contentItem(), u"mask"_s)->property("text").toString(), u"*.log"_s);
+        QTest::keyClick(maskDialog, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog(u"SelectMaskDialog"_s));
+    }
+
+    // Prevents the four new columns from showing by default or files.sizeFormat from failing to update sizes live.
+    void detailsColumnsToggleAndSizeFormatUpdatesLive()
+    {
+        put(u"here/big.bin"_s, QByteArray(1536, 'a'));
+        const TabId tab = show(LocalPlace::localId, u"here"_s);
+        QTRY_VERIFY(file(tab, u"big.bin"_s));
+
+        // New columns are off by default.
+        QVERIFY(!itemNamed(content(tab), u"TableHeading/type"_s));
+        QVERIFY(!itemNamed(content(tab), u"TableHeading/extension"_s));
+        QVERIFY(!itemNamed(content(tab), u"TableHeading/group"_s));
+        QVERIFY(!itemNamed(content(tab), u"TableHeading/linkTarget"_s));
+
+        // Enabling Type and Extension displays their headers and lets them sort.
+        page(tab)->setColumns({
+            QVariantMap{{u"role"_s, u"name"_s}, {u"shown"_s, true}, {u"width"_s, 200}},
+            QVariantMap{{u"role"_s, u"size"_s}, {u"shown"_s, true}, {u"width"_s, 80}},
+            QVariantMap{{u"role"_s, u"type"_s}, {u"shown"_s, true}, {u"width"_s, 130}},
+            QVariantMap{{u"role"_s, u"extension"_s}, {u"shown"_s, true}, {u"width"_s, 80}},
+        });
+        QTRY_VERIFY(itemNamed(content(tab), u"TableHeading/type"_s));
+        QTRY_VERIFY(itemNamed(content(tab), u"TableHeading/extension"_s));
+        page(tab)->sortByRole(0, u"extension"_s);
+        QCOMPARE(page(tab)->left()->sortedBy(), int(FileBrowser::Extension));
+
+        // Switching files.sizeFormat updates sizeText() and toolbar subtitle live.
+        QSignalSpy formatSpy(page(tab), &FilesPage::sizeFormatChanged);
+        QVERIFY(manager_->settings().setValue(u"files.sizeFormat"_s, u"kb"_s));
+        QTRY_VERIFY(formatSpy.size() >= 1);
+        QCOMPARE(page(tab)->sizeText(0), u"0 KB"_s);
+        QCOMPARE(page(tab)->sizeText(1), u"1 KB"_s);
+        QCOMPARE(page(tab)->sizeText(1024), u"1 KB"_s);
+        QCOMPARE(page(tab)->sizeText(1536), u"2 KB"_s);
+        QQuickItem* toolbar = itemNamed(content(tab), u"FilesToolbar"_s);
+        QVERIFY(toolbar);
+        QTRY_VERIFY(toolbar->property("subtitle").toString().contains(u"2 KB"_s));
+
+        // Selecting a file switches the subtitle to the selected count and size; filtering appends hidden count.
+        page(tab)->left()->select(row(tab, u"b.txt"_s), FileBrowser::Only);
+        QTRY_VERIFY(toolbar->property("subtitle").toString().contains(u"1 selected"_s));
+        page(tab)->left()->selectNone();
+        page(tab)->left()->setFilter(u"big"_s);
+        QTRY_VERIFY(toolbar->property("subtitle").toString().contains(u"1 hidden"_s));
+        page(tab)->left()->setFilter({});
+
+        QVERIFY(manager_->settings().setValue(u"files.sizeFormat"_s, u"bytes"_s));
+        QVERIFY(page(tab)->sizeText(0).startsWith(u"0 "));
+        QVERIFY(page(tab)->sizeText(1536).endsWith(u" B"_s));
+    }
+
+    // Prevents two-pane divider dragging, clamping, reset, state persistence, sync browsing and inline diff from regressing.
+    void twoPanesDividerDragsResetsAndCommandsWork()
+    {
+        QVERIFY(QDir(directory_->path()).mkpath(u"left/shared"_s));
+        QVERIFY(QDir(directory_->path()).mkpath(u"left/onlyLeftDir"_s));
+        QVERIFY(QDir(directory_->path()).mkpath(u"right/shared"_s));
+        put(u"left/same.txt"_s, "same");
+        put(u"right/same.txt"_s, "same");
+        put(u"left/diff.txt"_s, "a");
+        put(u"right/diff.txt"_s, "abcd");
+        put(u"left/only-left.txt"_s, "left");
+        put(u"right/only-right.txt"_s, "right");
+        put(u"left/shared/sub-only.txt"_s, "inside");
+
+        const TabId tab = show(LocalPlace::localId, u"left"_s);
+        QTRY_VERIFY(file(tab, u"same.txt"_s));
+
+        // Two-pane commands are disabled in single-pane mode.
+        QVERIFY(!manager_->execute(u"files.swapSides"_s));
+        QVERIFY(!manager_->execute(u"files.selectDifferent"_s));
+
+        // Open second pane and point it at "right".
+        QVERIFY(manager_->execute(u"files.toggleOther"_s));
+        QTRY_VERIFY(itemNamed(content(tab), u"FilesRight"_s));
+        page(tab)->right()->open(LocalFiles::path(directory_->filePath(u"right"_s)));
+        QTRY_VERIFY(page(tab)->right()->rowCount() == 4 && !page(tab)->right()->busy());
+
+        // Dragging the divider updates splitRatio, clamps to usable width, persists, and double-click resets to 0.5.
+        QQuickItem* divider = nullptr;
+        QTRY_VERIFY((divider = itemNamed(content(tab), u"FilesDivider"_s)) && divider->isVisible());
+        QVERIFY(QTest::qWaitForWindowActive(window()) && QQuickTest::qWaitForPolish(window()));
+        const QPoint startPos = divider->mapToScene(divider->boundingRect().center()).toPoint();
+        const QPoint draggedPos(startPos.x() - 120, startPos.y());
+        QTest::mousePress(window(), Qt::LeftButton, {}, startPos);
+        QTest::mouseMove(window(), (startPos + draggedPos) / 2);
+        QTest::mouseMove(window(), draggedPos);
+        QTest::mouseRelease(window(), Qt::LeftButton, {}, draggedPos);
+        QTRY_VERIFY(page(tab)->splitRatio() < 0.45);
+        QVERIFY(itemNamed(content(tab), u"FilesLeft"_s)->width() >= 199);
+        QVERIFY(itemNamed(content(tab), u"FilesRight"_s)->width() >= 199);
+        const QVariantMap savedState = manager_->paneOptions(manager_->model().panes(tab).first()).state;
+        QVERIFY(savedState.value(u"splitRatio"_s).toDouble() < 0.45);
+
+        QVERIFY(QQuickTest::qWaitForPolish(window()));
+        const QPoint resetPos = divider->mapToScene(divider->boundingRect().center()).toPoint();
+        QTest::mouseDClick(window(), Qt::LeftButton, {}, resetPos);
+        QTRY_COMPARE(page(tab)->splitRatio(), 0.5);
+
+        // Select different files selects unique and conflicting items on both sides without opening ComparePage or entering subdirs.
+        const int tabsBefore = int(manager_->model().tabs().size());
+        QVERIFY(manager_->execute(u"files.selectDifferent"_s));
+        QTRY_COMPARE(page(tab)->left()->selectedCount(), 3); // diff.txt + only-left.txt + onlyLeftDir
+        QTRY_COMPARE(page(tab)->right()->selectedCount(), 2); // diff.txt + only-right.txt
+        QCOMPARE(int(manager_->model().tabs().size()), tabsBefore);
+
+        // Synchronized browsing follows matching folders; a missing folder on the other side shows an error without turning sync off, and going back recovers.
+        QVERIFY(manager_->execute(u"files.syncBrowsing"_s));
+        QVERIFY(page(tab)->syncBrowsing());
+        page(tab)->left()->open(LocalFiles::path(directory_->filePath(u"left/shared"_s)));
+        QTRY_COMPARE(page(tab)->right()->folder(), LocalFiles::path(directory_->filePath(u"right/shared"_s)));
+        page(tab)->left()->up();
+        QTRY_COMPARE(page(tab)->right()->folder(), LocalFiles::path(directory_->filePath(u"right"_s)));
+        page(tab)->left()->open(LocalFiles::path(directory_->filePath(u"left/onlyLeftDir"_s)));
+        QTRY_COMPARE(page(tab)->right()->folder(), LocalFiles::path(directory_->filePath(u"right/onlyLeftDir"_s)));
+        QTRY_VERIFY(!page(tab)->right()->problem().isEmpty());
+        QVERIFY(page(tab)->syncBrowsing());
+        page(tab)->left()->up();
+        QTRY_COMPARE(page(tab)->right()->folder(), LocalFiles::path(directory_->filePath(u"right"_s)));
+        QTRY_VERIFY(page(tab)->right()->problem().isEmpty() && !page(tab)->right()->busy());
+        QVERIFY(page(tab)->syncBrowsing());
+
+        // Verify openInOther, swapSides and openOtherFolder.
+        QTRY_VERIFY(!page(tab)->left()->busy() && file(tab, u"shared"_s));
+        page(tab)->setActive(0);
+        page(tab)->left()->select(row(tab, u"shared"_s), FileBrowser::Only);
+        QVERIFY(manager_->execute(u"files.openInOther"_s));
+        QTRY_COMPARE(page(tab)->right()->folder(), LocalFiles::path(directory_->filePath(u"left/shared"_s)));
+        QVERIFY(!page(tab)->syncBrowsing());
+
+        const FilePath beforeLeft = page(tab)->left()->folder();
+        const FilePath beforeRight = page(tab)->right()->folder();
+        QVERIFY(manager_->execute(u"files.swapSides"_s));
+        QCOMPARE(page(tab)->left()->folder(), beforeRight);
+        QCOMPARE(page(tab)->right()->folder(), beforeLeft);
+
+        QVERIFY(manager_->execute(u"files.openOtherFolder"_s));
+        QTRY_COMPARE(page(tab)->left()->folder(), beforeLeft);
+    }
+
+    // Prevents home/root/Explorer navigation, smart path pasting, and grouped/paired bookmarks from regressing.
+    void navigationPastePathAndGroupedPairedBookmarks()
+    {
+        QList<QUrl> opened;
+        FileUrlCatcher catcher(opened);
+
+        const TabId tab = show(LocalPlace::localId, u"here"_s);
+        QTRY_VERIFY(file(tab, u"b.txt"_s));
+
+        // Open in File Explorer opens the local folder via QDesktopServices without spawning Explorer.
+        QVERIFY(manager_->execute(u"files.openInExplorer"_s));
+        QCOMPARE(opened.size(), 1);
+        QCOMPARE(LocalFiles::path(opened.first().toLocalFile()), LocalFiles::path(directory_->filePath(u"here"_s)));
+
+        // Smart paste: single-line path jumps (and selects a file); multi-line, plain words, URLs and relative paths are ignored.
+        QMimeData folderMime;
+        folderMime.setText(QDir::toNativeSeparators(directory_->filePath(u"server"_s)));
+        page(tab)->pasteMime(&folderMime);
+        QTRY_VERIFY(file(tab, u"a.txt"_s));
+
+        QMimeData fileMime;
+        fileMime.setText(u"\""_s + QDir::toNativeSeparators(directory_->filePath(u"here/b.txt"_s)) + u"\""_s);
+        page(tab)->pasteMime(&fileMime);
+        QTRY_COMPARE(page(tab)->left()->folder(), LocalFiles::path(directory_->filePath(u"here"_s)));
+        QTRY_COMPARE(page(tab)->left()->selectedCount(), 1);
+        QCOMPARE(page(tab)->left()->selected().first().name, QByteArray("b.txt"));
+
+        for (const QString& ignored : {directory_->filePath(u"server"_s) + u"\nsecond line"_s, u"hello world"_s, u"https://example.com/a"_s, u"server/a.txt"_s}) {
+            QMimeData data;
+            data.setText(ignored);
+            page(tab)->pasteMime(&data);
+            QCOMPARE(page(tab)->left()->folder(), LocalFiles::path(directory_->filePath(u"here"_s)));
+        }
+
+        // Root navigation goes to drive root (on Windows, then to "/") or "/".
+        QVERIFY(manager_->execute(u"files.goRoot"_s));
+        QTRY_VERIFY(page(tab)->left()->folder() != LocalFiles::path(directory_->filePath(u"here"_s)));
+#ifdef Q_OS_WIN
+        QVERIFY(manager_->execute(u"files.goRoot"_s));
+        QTRY_COMPARE(page(tab)->left()->folder(), FilePath{"/"});
+#endif
+
+        // Home navigation goes to the user's home folder.
+        QVERIFY(manager_->execute(u"files.goHome"_s));
+        QTRY_COMPARE(page(tab)->left()->folder(), LocalFiles::path(QDir::homePath()));
+
+        // Paired bookmark: in dual-pane mode, AddBookmarkDialog asks single vs both, opening restores dual-pane, and repeating Ctrl+D removes it.
+        page(tab)->left()->open(LocalFiles::path(directory_->filePath(u"here"_s)));
+        QVERIFY(manager_->execute(u"files.toggleOther"_s));
+        QTRY_VERIFY(page(tab)->right());
+        page(tab)->right()->open(LocalFiles::path(directory_->filePath(u"server"_s)));
+        QTRY_VERIFY(!page(tab)->left()->busy() && !page(tab)->right()->busy());
+
+        QVERIFY(manager_->execute(u"files.bookmark"_s));
+        QQuickWindow* addDialog = nullptr;
+        QTRY_VERIFY((addDialog = dialog(u"AddBookmarkDialog"_s)) && addDialog->activeFocusItem());
+        QTest::keyClick(addDialog, Qt::Key_A, Qt::ControlModifier);
+        type(addDialog, u"Work/Pair"_s);
+        // Pick "Both folders" via the dialog's ComboBox.
+        QQuickItem* scopeBox = itemNamed(addDialog->contentItem(), u"scope"_s);
+        QVERIFY(scopeBox);
+        QVERIFY(QMetaObject::invokeMethod(scopeBox, "activated", Q_ARG(int, 1)));
+        QTest::keyClick(addDialog, Qt::Key_Return);
+        QTRY_VERIFY(!dialog(u"AddBookmarkDialog"_s));
+
+        // Open a fresh single-pane tab and restore the paired bookmark from BookmarkPicker.
+        const TabId fresh = show(LocalPlace::localId, u"server"_s);
+        QVERIFY(!page(fresh)->right());
+        QVERIFY(manager_->execute(u"files.bookmarks"_s));
+        QQuickWindow* list = nullptr;
+        QTRY_VERIFY((list = picker(u"BookmarkPicker"_s)));
+        QTest::keyClick(list, Qt::Key_Return);
+        QTRY_VERIFY(page(fresh)->right());
+        QTRY_COMPARE(page(fresh)->left()->folder(), LocalFiles::path(directory_->filePath(u"here"_s)));
+        QTRY_COMPARE(page(fresh)->right()->folder(), LocalFiles::path(directory_->filePath(u"server"_s)));
+
+        // Triggering files.bookmark again on the bookmarked pair removes it directly without opening a dialog.
+        QVERIFY(manager_->execute(u"files.bookmark"_s));
+        QVERIFY(!dialog(u"AddBookmarkDialog"_s));
+        QVERIFY(manager_->settings().value(u"files.bookmarks"_s).toArray().isEmpty());
+
+        // Open in File Explorer is unavailable on a remote server.
+        const TabId remote = showServer();
+        QVERIFY(!manager_->execute(u"files.openInExplorer"_s));
+    }
+
+    // Prevents the folder tree from starting open, failing to persist/collapse when narrow, or breaking click/key/drop navigation.
+    void directoryTreeFollowsNavigatesCollapsesWhenNarrowAndTakesDrops()
+    {
+        QVERIFY(QDir(directory_->path()).mkpath(u"a_other/nested"_s));
+        put(u"a_other/other.txt"_s, "in other");
+        const TabId tab = show(LocalPlace::localId, u"here"_s);
+        QTRY_VERIFY(file(tab, u"b.txt"_s));
+
+        // Off by default.
+        QVERIFY(!page(tab)->treeVisible());
+        QVERIFY(!itemNamed(content(tab), u"FilesTree"_s));
+
+        // Toggling shows the tree, saves it in pane state, and selects the current folder.
+        QVERIFY(manager_->execute(u"files.toggleTree"_s));
+        QVERIFY(page(tab)->treeVisible());
+        QTRY_VERIFY(itemNamed(content(tab), u"FilesTree"_s));
+        QTRY_VERIFY(page(tab)->tree()->current() >= 0);
+        QCOMPARE(page(tab)->tree()->pathAt(page(tab)->tree()->current()), LocalFiles::path(directory_->filePath(u"here"_s)));
+        QVERIFY(manager_->paneOptions(manager_->model().panes(tab).first()).state.value(u"tree"_s).toBool());
+
+        // It gets as wide as it is pulled.
+        QVERIFY(QTest::qWaitForWindowActive(window()) && QQuickTest::qWaitForPolish(window()));
+        const double width = itemNamed(content(tab), u"FilesTree"_s)->width();
+        const QPointF line = itemNamed(content(tab), u"FilesTreeDivider"_s)->mapToScene({0, 100});
+        QTest::mousePress(window(), Qt::LeftButton, {}, line.toPoint());
+        QTest::mouseMove(window(), (line + QPointF(60, 0)).toPoint());
+        QTest::mouseRelease(window(), Qt::LeftButton, {}, (line + QPointF(60, 0)).toPoint());
+        QTRY_VERIFY(itemNamed(content(tab), u"FilesTree"_s)->width() > width + 30);
+        QVERIFY(manager_->paneOptions(manager_->model().panes(tab).first()).state.value(u"treeWidth"_s).toDouble() > 200);
+
+        // Clicking an adjacent sibling folder row (immediately above "here") navigates the active pane.
+        QQuickItem* otherRow = nullptr;
+        QTRY_VERIFY((otherRow = itemNamed(content(tab), u"FilesTreeRow/a_other"_s)));
+        clickItem(otherRow);
+        QTRY_VERIFY(file(tab, u"other.txt"_s));
+
+        // Right/Left arrow keys on the focused tree expand and collapse the current folder.
+        QTRY_VERIFY(itemNamed(content(tab), u"FilesTree"_s)->hasActiveFocus());
+        QTest::keyClick(window(), Qt::Key_Right);
+        QTRY_VERIFY(itemNamed(content(tab), u"FilesTreeRow/nested"_s));
+        QTest::keyClick(window(), Qt::Key_Left);
+        QTRY_VERIFY(!itemNamed(content(tab), u"FilesTreeRow/nested"_s));
+
+        // Dropping a file onto a folder row in the tree copies it into that folder.
+        const auto* tree = page(tab)->tree();
+        int hereRow = -1;
+        for (int i = 0; i < tree->rowCount(); ++i) {
+            if (tree->pathAt(i) == LocalFiles::path(directory_->filePath(u"here"_s)))
+                hereRow = i;
+        }
+        QVERIFY(hereRow >= 0);
+        page(tab)->dropOnTree(hereRow, {QUrl::fromLocalFile(directory_->filePath(u"server/a.txt"_s))}, {});
+        QTRY_COMPARE(read(u"here/a.txt"_s), "from the server");
+
+        // Auto-collapses when the window becomes narrow, and returns when widened.
+        manager_->resizeWindow(window_, QSize(420, 600));
+        QTRY_VERIFY(!itemNamed(content(tab), u"FilesTree"_s));
+        QVERIFY(page(tab)->treeVisible()); // Preference stays on.
+        manager_->resizeWindow(window_, QSize(900, 600));
+        QTRY_VERIFY(itemNamed(content(tab), u"FilesTree"_s));
     }
 
 private:

@@ -5,6 +5,7 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QElapsedTimer>
+#include <QMimeDatabase>
 #include <QPointer>
 #include <algorithm>
 
@@ -72,7 +73,8 @@ int FileBrowser::rowCount(const QModelIndex& parent) const
 QHash<int, QByteArray> FileBrowser::roleNames() const
 {
     return {{NameRole, "name"}, {KindRole, "kind"}, {IsFolderRole, "isFolder"}, {LocalPathRole, "localPath"}, {SizeRole, "size"}, {ModifiedRole, "modified"},
-            {PermissionsRole, "permissions"}, {OwnerRole, "owner"}, {SelectedRole, "selected"}, {ExtensionRole, "extension"}, {GroupRole, "group"}};
+            {PermissionsRole, "permissions"}, {OwnerRole, "owner"}, {SelectedRole, "selected"}, {ExtensionRole, "extension"}, {GroupRole, "group"},
+            {TypeRole, "type"}, {LinkTargetRole, "linkTarget"}};
 }
 
 QVariant FileBrowser::data(const QModelIndex& index, int role) const
@@ -93,6 +95,8 @@ QVariant FileBrowser::data(const QModelIndex& index, int role) const
     case SelectedRole: return selected_.contains(info.name);
     case ExtensionRole: return extensionOf(entry).toString();
     case GroupRole: return nameOrId(info.groupName, info.group);
+    case TypeRole: return typeOf(entry);
+    case LinkTargetRole: return entry.linkTarget;
     }
     return {};
 }
@@ -307,6 +311,7 @@ void FileBrowser::list(const FilePath& folder, bool keepsOld)
     if (listing_)
         listing_->stop.request_stop();
     const auto listing = listing_ = std::make_shared<Listing>();
+    linkTargetsLoaded_ = false;
     problem_.clear();
     if (!keepsOld)
         take({}, true);
@@ -348,7 +353,7 @@ void FileBrowser::list(const FilePath& folder, bool keepsOld)
             listed = files->list(where, [&](const QList<FileInfo>& infos) {
                 for (const FileInfo& info : infos) {
                     const QString name = QString::fromUtf8(info.name);
-                    part.push_back({info, name, order.sortKey(name)});
+                    part.push_back({info, name, order.sortKey(name), {}});
                     if (info.kind == FileInfo::Kind::Link)
                         links << info.name;
                 }
@@ -396,6 +401,7 @@ void FileBrowser::list(const FilePath& folder, bool keepsOld)
                 browser.rearrange();
             }
             emit browser.stateChanged();
+            browser.fetchLinkTargets();
         });
     });
 }
@@ -460,6 +466,14 @@ void FileBrowser::arrange()
             if (const int order = extensionOf(a).compare(extensionOf(b), Qt::CaseInsensitive))
                 return by(order, 0);
             break;
+        case Type:
+            if (const QString one = typeOf(a), other = typeOf(b); one != other)
+                return by(collator.compare(one, other), 0);
+            break;
+        case LinkTarget:
+            if (a.linkTarget != b.linkTarget)
+                return by(collator.compare(a.linkTarget, b.linkTarget), 0);
+            break;
         case Name: return by(a.key, b.key);
         }
         return a.key < b.key;
@@ -471,7 +485,8 @@ void FileBrowser::arrange()
     hiddenCount_ = 0;
     const QDateTime now = QDateTime::currentDateTime();
     for (size_t i = 0; i < entries_.size(); ++i) {
-        const auto& [info, name, key] = entries_[i];
+        const FileInfo& info = entries_[i].info;
+        const QString& name = entries_[i].name;
         if (!showsHidden_ && info.hidden) {
             ++hiddenCount_;
             continue;
@@ -525,11 +540,21 @@ void FileBrowser::setShowsHidden(bool shows)
     rearrange();
 }
 
+void FileBrowser::setWantsLinkTargets(bool wants)
+{
+    if (wantsLinkTargets_ == wants)
+        return;
+    wantsLinkTargets_ = wants;
+    emit viewChanged();
+    fetchLinkTargets();
+}
+
 void FileBrowser::sortBy(int column)
 {
     descending_ = column == column_ ? !descending_ : column == Size || column == Modified;
     column_ = Column(column);
     rearrange();
+    fetchLinkTargets();
 }
 
 int FileBrowser::rowOf(const QByteArray& name) const
@@ -546,6 +571,72 @@ QStringView FileBrowser::extensionOf(const Entry& entry) const
 {
     const qsizetype dot = entry.name.lastIndexOf(u'.');
     return dot > 0 && !isFolder(entry.info) ? QStringView(entry.name).sliced(dot + 1) : QStringView();
+}
+
+QString FileBrowser::typeOf(const Entry& entry) const
+{
+    switch (entry.info.kind) {
+    case FileInfo::Kind::Directory:
+        return QCoreApplication::translate("Muxora", "Folder");
+    case FileInfo::Kind::Link:
+        return QCoreApplication::translate("Muxora", "Symbolic link");
+    case FileInfo::Kind::Other:
+        return QCoreApplication::translate("Muxora", "File");
+    case FileInfo::Kind::File:
+        break;
+    }
+    const QStringView ext = extensionOf(entry);
+    const QString key = ext.isEmpty() ? entry.name.toLower() : u"."_s + ext.toString().toLower();
+    if (const auto cached = typeCache_.constFind(key); cached != typeCache_.cend())
+        return *cached;
+    const QMimeType mime = QMimeDatabase().mimeTypeForFile(entry.name, QMimeDatabase::MatchExtension);
+    QString text;
+    if (!mime.isDefault() && !mime.comment().isEmpty())
+        text = mime.comment();
+    else if (!ext.isEmpty())
+        text = QCoreApplication::translate("Muxora", "%1 file").arg(ext.toString().toUpper());
+    else
+        text = QCoreApplication::translate("Muxora", "File");
+    if (typeCache_.size() < 512)
+        typeCache_.insert(key, text);
+    return text;
+}
+
+// Takes a question to the server for each, so only when somebody looks at them.
+void FileBrowser::fetchLinkTargets()
+{
+    if (listing_ || linkTargetsLoaded_ || !(wantsLinkTargets_ || column_ == LinkTarget))
+        return;
+    QList<QByteArray> links;
+    for (const Entry& entry : entries_) {
+        if (entry.info.kind == FileInfo::Kind::Link)
+            links << entry.info.name;
+    }
+    linkTargetsLoaded_ = true;
+    if (links.isEmpty())
+        return;
+    jobs_.add([self = QPointer(this), place = place_, folder = folder_, links](const std::stop_token& stop) {
+        FileError error;
+        const std::shared_ptr<FileSystem> files = place->open(stop, &error);
+        QHash<QByteArray, QString> targets;
+        for (const QByteArray& link : links) {
+            if (!files || stop.stop_requested())
+                break;
+            if (const auto target = files->linkTarget(folder.child(link), &error))
+                targets.insert(link, place->text(*target));
+        }
+        if (stop.stop_requested() || targets.isEmpty())
+            return;
+        QMetaObject::invokeMethod(qApp, [self, place, folder, targets = std::move(targets)] {
+            if (!self || self->place_ != place || self->folder_ != folder || self->listing_)
+                return;
+            for (Entry& entry : self->entries_) {
+                if (const auto it = targets.constFind(entry.info.name); it != targets.cend())
+                    entry.linkTarget = *it;
+            }
+            self->rearrange();
+        });
+    });
 }
 
 int FileBrowser::current() const
@@ -620,6 +711,16 @@ void FileBrowser::selectAll()
 void FileBrowser::selectNone()
 {
     setSelected({});
+}
+
+void FileBrowser::selectNames(const QSet<QByteArray>& names)
+{
+    QSet<QByteArray> shown;
+    for (const QByteArray& name : names) {
+        if (rowOf(name) >= 0)
+            shown.insert(name);
+    }
+    setSelected(std::move(shown));
 }
 
 QString FileBrowser::selectMatching(const QString& mask, bool select)

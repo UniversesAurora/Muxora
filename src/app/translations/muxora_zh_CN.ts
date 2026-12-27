@@ -515,6 +515,22 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>显示隐藏文件</translation>
     </message>
     <message>
+        <source>Show or hide the folder tree</source>
+        <translation>显示或隐藏目录树</translation>
+    </message>
+    <message>
+        <source>Extension</source>
+        <translation>扩展名</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>所属组</translation>
+    </message>
+    <message>
+        <source>Link target</source>
+        <translation>链接目标</translation>
+    </message>
+    <message>
         <source>The folder cannot be shown</source>
         <translation>无法显示这个文件夹</translation>
     </message>
@@ -551,10 +567,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>所有者</translation>
     </message>
     <message>
-        <source>%1 items</source>
-        <translation>%1 项</translation>
-    </message>
-    <message>
         <source>Large icons</source>
         <translation>大图标</translation>
     </message>
@@ -573,10 +585,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>Thumbnails</source>
         <translation>缩略图</translation>
-    </message>
-    <message>
-        <source>%1 items, %2 selected</source>
-        <translation>%1 项，已选 %2 项</translation>
     </message>
     <message>
         <source>Working…</source>
@@ -688,9 +696,149 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <source>Bookmark added</source>
         <translation>已添加书签</translation>
     </message>
+    <message numerus="yes">
+        <source>%n selected</source>
+        <translation>
+            <numerusform>已选 %n 项</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1, %2</source>
+        <translation>%1，%2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n hidden</source>
+        <translation>
+            <numerusform>隐藏 %n 项</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Select matching</source>
+        <translation>按掩码选中</translation>
+    </message>
+    <message>
+        <source>Unselect matching</source>
+        <translation>按掩码取消选中</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>选择</translation>
+    </message>
+    <message>
+        <source>Unselect</source>
+        <translation>取消选中</translation>
+    </message>
+    <message>
+        <source>Mask</source>
+        <translation>掩码</translation>
+    </message>
+    <message>
+        <source>Synchronized browsing turned on</source>
+        <translation>已开启同步浏览</translation>
+    </message>
+    <message>
+        <source>Synchronized browsing turned off</source>
+        <translation>已关闭同步浏览</translation>
+    </message>
+    <message>
+        <source>Synchronized browsing stopped: no matching folder in the other pane.</source>
+        <translation>已关闭同步浏览：另一栏没有对应的目录。</translation>
+    </message>
+    <message>
+        <source>The two folders have the same files</source>
+        <translation>两栏里的文件相同</translation>
+    </message>
+    <message>
+        <source>The folder could not be opened: %1</source>
+        <translation>打不开这个目录：%1</translation>
+    </message>
+    <message>
+        <source>Add bookmark</source>
+        <translation>添加书签</translation>
+    </message>
+    <message>
+        <source>Use / in the name to put bookmarks in a group, such as Work/Logs.</source>
+        <translation>名字里写 / 可以分组，例如“工作/日志”。</translation>
+    </message>
+    <message>
+        <source>This folder</source>
+        <translation>这一栏</translation>
+    </message>
+    <message>
+        <source>Both folders</source>
+        <translation>两栏</translation>
+    </message>
     <message>
         <source>Bookmarks</source>
         <translation>书签</translation>
+    </message>
+    <message>
+        <source>Select matching…</source>
+        <translation>按掩码选中…</translation>
+    </message>
+    <message>
+        <source>Unselect matching…</source>
+        <translation>按掩码取消选中…</translation>
+    </message>
+    <message>
+        <source>Invert selection</source>
+        <translation>反选</translation>
+    </message>
+    <message>
+        <source>Restore selection</source>
+        <translation>恢复上次的选择</translation>
+    </message>
+    <message>
+        <source>Select same extension</source>
+        <translation>选中同扩展名</translation>
+    </message>
+    <message>
+        <source>Unselect same extension</source>
+        <translation>取消选中同扩展名</translation>
+    </message>
+    <message>
+        <source>Toggle selection and move down</source>
+        <translation>逐个选过去</translation>
+    </message>
+    <message>
+        <source>Clear selection</source>
+        <translation>取消选择</translation>
+    </message>
+    <message>
+        <source>Swap the two folders</source>
+        <translation>交换两栏</translation>
+    </message>
+    <message>
+        <source>Two panes</source>
+        <translation>两栏</translation>
+    </message>
+    <message>
+        <source>Open the other folder here</source>
+        <translation>打开另一栏的目录</translation>
+    </message>
+    <message>
+        <source>Open folder in the other pane</source>
+        <translation>在另一栏打开选中的目录</translation>
+    </message>
+    <message>
+        <source>Synchronized browsing</source>
+        <translation>同步浏览</translation>
+    </message>
+    <message>
+        <source>Select different files</source>
+        <translation>选出不同的文件</translation>
+    </message>
+    <message>
+        <source>Go to the home folder</source>
+        <translation>主目录</translation>
+    </message>
+    <message>
+        <source>Go to the root folder</source>
+        <translation>根目录</translation>
+    </message>
+    <message>
+        <source>Open in File Explorer</source>
+        <translation>在资源管理器里打开</translation>
     </message>
     <message>
         <source>Open the file or folder</source>
@@ -3283,6 +3431,18 @@ It is remembered, and you are warned should it ever change.</source>
         <translation>系统打开文本文件的程序</translation>
     </message>
     <message>
+        <source>File sizes</source>
+        <translation>文件大小显示方式</translation>
+    </message>
+    <message>
+        <source>Bytes</source>
+        <translation>字节</translation>
+    </message>
+    <message>
+        <source>Kilobytes</source>
+        <translation>KB</translation>
+    </message>
+    <message>
         <source>Folders that you go to often. Easier to change on the page of the files.</source>
         <translation>常用的目录。在文件页面里添加更方便。</translation>
     </message>
@@ -4337,6 +4497,14 @@ They are kept in %2</source>
     <message>
         <source>The file is not a JSON object.</source>
         <translation>文件的内容不是 JSON 对象。</translation>
+    </message>
+    <message>
+        <source>Symbolic link</source>
+        <translation>符号链接</translation>
+    </message>
+    <message>
+        <source>%1 file</source>
+        <translation>%1 文件</translation>
     </message>
 </context>
 <context>

@@ -8,37 +8,83 @@ Page {
     id: root
     required property QtObject files
     readonly property real unit: GlassTheme.unit
+    readonly property real minSideWidth: 200 * unit
+    readonly property real minTreeWidth: 120 * unit
+    readonly property bool treeShown: root.files.treeVisible && root.width >= (right.active ? 640 : 480) * unit
+    readonly property string activePlaceName: {
+        const current = root.files.active === 1 && root.files.right ? root.files.right : root.files.left
+        return root.files.places.find(place => place.value === current.place)?.text ?? ""
+    }
 
-    FilesView {
-        id: left
-        objectName: "FilesLeft"
-        page: root.files
-        browser: root.files.left
-        side: 0
-        focus: root.files.active === 0
-        width: right.active ? Math.floor((parent.width - 1) / 2) : parent.width
-        height: parent.height
-    }
-    Rectangle {
-        visible: right.active
-        x: left.width
-        width: 1
-        height: parent.height
-        color: GlassTheme.separator
-    }
+    Component.onCompleted: root.files.setTreeShown(treeShown)
+    onTreeShownChanged: root.files.setTreeShown(treeShown)
+
     Loader {
-        id: right
-        active: root.files.right !== null
-        focus: root.files.active === 1
-        x: left.width + 1
+        id: tree
+        active: root.treeShown
+        width: Math.max(root.minTreeWidth, Math.min(root.files.treeWidth * root.unit, root.width - (right.active ? 2 : 1) * root.minSideWidth))
+        height: parent.height
+        sourceComponent: FilesTree {
+            page: root
+            files: root.files
+            placeName: root.activePlaceName
+        }
+    }
+
+    FilesDivider {
+        objectName: "FilesTreeDivider"
+        visible: tree.active
+        x: tree.width
+        height: parent.height
+        onMoved: position => root.files.treeWidth = position / root.unit
+        onReset: root.files.treeWidth = 200
+        onFinished: root.files.save()
+    }
+
+    Item {
+        id: panes
+        x: tree.active ? tree.width + 1 : 0
         width: parent.width - x
         height: parent.height
-        sourceComponent: FilesView {
-            objectName: "FilesRight"
+        readonly property real available: Math.max(0, width - 1)
+        readonly property real clampedMin: Math.min(root.minSideWidth, Math.floor(available / 2))
+        readonly property real leftWidth: right.active
+            ? Math.round(Math.max(clampedMin, Math.min(available - clampedMin, available * root.files.splitRatio)))
+            : width
+
+        FilesView {
+            id: left
+            objectName: "FilesLeft"
             page: root.files
-            browser: root.files.right
-            side: 1
-            focus: true
+            browser: root.files.left
+            side: 0
+            focus: root.files.active === 0
+            width: panes.leftWidth
+            height: parent.height
+        }
+        FilesDivider {
+            objectName: "FilesDivider"
+            visible: right.active
+            x: left.width
+            height: parent.height
+            onMoved: position => root.files.splitRatio = Math.max(panes.clampedMin, Math.min(panes.available - panes.clampedMin, position)) / panes.available
+            onReset: root.files.splitRatio = 0.5
+            onFinished: root.files.save()
+        }
+        Loader {
+            id: right
+            active: root.files.right !== null
+            focus: root.files.active === 1
+            x: left.width + 1
+            width: parent.width - x
+            height: parent.height
+            sourceComponent: FilesView {
+                objectName: "FilesRight"
+                page: root.files
+                browser: root.files.right
+                side: 1
+                focus: true
+            }
         }
     }
 

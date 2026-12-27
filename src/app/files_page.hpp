@@ -1,5 +1,6 @@
 #pragma once
 
+#include "files/directory_tree.hpp"
 #include "files/file_browser.hpp"
 #include "files/offered_files.hpp"
 #include "files/transfer_queue.hpp"
@@ -10,6 +11,9 @@
 #include <QUrl>
 #include <QVariantMap>
 #include <array>
+#include <optional>
+
+class QMimeData;
 
 namespace muxora {
 
@@ -30,6 +34,8 @@ struct FileServices {
     std::function<void(const QString& mode)> rememberView;
     std::function<QVariantList()> columns;
     std::function<void(const QVariantList& columns)> saveColumns;
+    std::function<QStringList()> recentMasks;
+    std::function<void(const QString& mask)> rememberMask;
 };
 
 // One or two folders as a page in the workspace shows them, and what the user
@@ -43,6 +49,12 @@ class FilesPage final : public QObject {
     Q_PROPERTY(QString leftView READ leftView NOTIFY viewsChanged)
     Q_PROPERTY(QString rightView READ rightView NOTIFY viewsChanged)
     Q_PROPERTY(QVariantList columns READ columns NOTIFY columnsChanged)
+    Q_PROPERTY(QString sizeFormat READ sizeFormat NOTIFY sizeFormatChanged)
+    Q_PROPERTY(double splitRatio MEMBER splitRatio_ NOTIFY splitRatioChanged)
+    Q_PROPERTY(double treeWidth MEMBER treeWidth_ NOTIFY treeWidthChanged)
+    Q_PROPERTY(bool syncBrowsing READ syncBrowsing NOTIFY syncBrowsingChanged)
+    Q_PROPERTY(bool treeVisible READ treeVisible NOTIFY treeChanged)
+    Q_PROPERTY(QObject* tree READ tree CONSTANT)
 
 public:
     static inline const QString contentType = QStringLiteral("files");
@@ -84,6 +96,17 @@ public:
     Q_INVOKABLE void setPlace(int side, const QString& id) { setPlace(side, id, {}); }
     void setPlace(int side, const QString& id, const FilePath& folder);
     [[nodiscard]] Q_INVOKABLE QString sizeText(qint64 bytes) const;
+    [[nodiscard]] QString sizeFormat() const;
+    [[nodiscard]] double splitRatio() const { return splitRatio_; }
+    Q_INVOKABLE void save();
+    [[nodiscard]] bool syncBrowsing() const { return synced_.has_value(); }
+    [[nodiscard]] bool treeVisible() const { return treeVisible_; }
+    [[nodiscard]] DirectoryTreeModel* tree() { return &tree_; }
+    Q_INVOKABLE void setTreeShown(bool shown);
+    Q_INVOKABLE void toggleTree();
+    Q_INVOKABLE void openFromTree(int row);
+    Q_INVOKABLE void dropOnTree(int row, const QList<QUrl>& urls, const QByteArray& ours);
+    void pasteMime(const QMimeData* data);
     [[nodiscard]] Q_INVOKABLE QString timeText(qint64 seconds) const;
     [[nodiscard]] Q_INVOKABLE QString permissionsText(quint32 permissions) const;
 
@@ -108,6 +131,11 @@ signals:
     void activeChanged();
     void viewsChanged();
     void columnsChanged();
+    void sizeFormatChanged();
+    void splitRatioChanged();
+    void treeWidthChanged();
+    void syncBrowsingChanged();
+    void treeChanged();
     void filesWanted();  // The page asks which to upload,
     void folderWanted(); // and into which one to download,
     void addressWanted(); // and for the path of a folder in the active view,
@@ -126,11 +154,11 @@ private:
     [[nodiscard]] FileBrowser& browser() const { return *sides_[size_t(active_)]; }
     [[nodiscard]] QVariantMap state() const;
     void addSide(int side, const QString& place, const FilePath& folder);
-    void save();
     void follow(const window_system::PaneId& changed);
     void tell(const QString& text) const;
     [[nodiscard]] window_system::WindowId window() const;
     [[nodiscard]] Files filesFrom(const QList<QUrl>& urls, const QByteArray& ours) const;
+    void dropIntoFolder(int side, const FilePath& folder, const QList<QUrl>& urls, const QByteArray& ours);
     void put(const Files& files, FileBrowser& target, const FilePath& folder);
     void copy(const Files& files, const std::shared_ptr<FilePlace>& target, const FilePath& folder);
     [[nodiscard]] OfferedFiles offered(int side) const;
@@ -177,6 +205,28 @@ private:
     void viewDetails();
     void viewThumbnails();
     void nextView();
+    // Defined in files_panes.cpp.
+    void show(int side, const QString& place, const FilePath& folder);
+    void stopSync();
+    void syncTree();
+    void onFolderChanged(int side);
+    void askMask(bool select);
+    void selectMatching() { askMask(true); }
+    void unselectMatching() { askMask(false); }
+    void invertSelection() { browser().invertSelection(); }
+    void restoreSelection() { browser().restoreSelection(); }
+    void selectSameExtension() { browser().selectSameExtension(true); }
+    void unselectSameExtension() { browser().selectSameExtension(false); }
+    void toggleCurrentAndAdvance() { browser().toggleCurrentAndAdvance(); }
+    void selectNone() { browser().selectNone(); }
+    void swapSides();
+    void openOtherFolder();
+    void openInOther();
+    void toggleSyncBrowsing();
+    void selectDifferent();
+    void goHome();
+    void goRoot();
+    void openInExplorer();
 
     const FileServices services_;
     const window_system::PaneId pane_;
@@ -186,6 +236,12 @@ private:
     int active_ = 0;
     window_system::PaneId follows_; // A terminal.
     bool following_ = false;
+    double splitRatio_ = 0.5;
+    double treeWidth_ = 200;
+    std::optional<std::array<FilePath, 2>> synced_;
+    bool treeVisible_ = false;
+    DirectoryTreeModel tree_;
+    BackgroundJobs compareJobs_;
 };
 
 } // namespace muxora

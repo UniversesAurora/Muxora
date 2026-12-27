@@ -31,8 +31,13 @@ FocusScope {
         {id: "thumbnails", title: qsTranslate("Muxora", "Thumbnails"), symbol: "picture"}
     ]
     readonly property string viewSymbol: viewModes.find(item => item.id === mode).symbol
+    readonly property string sizeFormat: page.sizeFormat
     property bool syncingColumns: false
     property int renameRevision: 0
+
+    function formatSize(bytes: double, _format: string): string {
+        return page.sizeText(bytes)
+    }
 
     onActiveFocusChanged: if (activeFocus) page.active = side
     onBrowserChanged: {
@@ -112,14 +117,28 @@ FocusScope {
 
     Toolbar {
         id: bar
+        objectName: "FilesToolbar"
         width: parent.width
         title: view.searching ? "" : view.browser.names[view.browser.names.length - 1] ?? ""
         subtitle: {
             if (view.searching) return ""
-            const items = view.activeView.count
-            const amount = view.browser.busy ? qsTranslate("Muxora", "Working…")
-                : view.browser.selectedCount > 0 ? qsTranslate("Muxora", "%1 items, %2 selected").arg(items).arg(view.browser.selectedCount)
-                : qsTranslate("Muxora", "%1 items").arg(items)
+            let amount
+            if (view.browser.busy) {
+                amount = qsTranslate("Muxora", "Working…")
+            } else if (view.browser.selectedCount > 0) {
+                amount = qsTranslate("Muxora", "%1, %2")
+                    .arg(qsTranslate("Muxora", "%n selected", "", view.browser.selectedCount))
+                    .arg(view.formatSize(view.browser.selectedSize, view.sizeFormat))
+            } else {
+                const items = view.activeView.count
+                const count = qsTranslate("Muxora", "%n items", "", items)
+                amount = items > 0
+                    ? qsTranslate("Muxora", "%1, %2").arg(count).arg(view.formatSize(view.browser.shownSize, view.sizeFormat))
+                    : count
+                const hidden = view.browser.hiddenCount + view.browser.filteredCount
+                if (hidden > 0)
+                    amount = qsTranslate("Muxora", "%1, %2").arg(amount).arg(qsTranslate("Muxora", "%n hidden", "", hidden))
+            }
             return view.placeName ? view.placeName + " — " + amount : amount
         }
         leading: ToolGroup {
@@ -274,6 +293,15 @@ FocusScope {
                 }
             }
             ToolButton {
+                objectName: "FilesTreeToggle"
+                visible: view.side === 0 && !view.narrow
+                separated: true
+                icon.name: "sidebar"
+                checked: view.page.treeVisible
+                tip: qsTranslate("Muxora", "Show or hide the folder tree")
+                onClicked: view.page.toggleTree()
+            }
+            ToolButton {
                 objectName: "FilesOther"
                 visible: !view.narrow
                 separated: true
@@ -418,7 +446,7 @@ FocusScope {
                     secondary: true
                     alignRight: true
                     shown: view.hasRoomFor(size)
-                    cell: TableCell { text: entry?.size === undefined ? "--" : view.page.sizeText(entry.size) }
+                    cell: TableCell { text: entry?.size === undefined ? "--" : view.formatSize(entry.size, view.sizeFormat) }
                 },
                 TableColumn {
                     id: modified
@@ -447,8 +475,51 @@ FocusScope {
                     secondary: true
                     available: view.browser.place !== "local"
                     shown: view.hasRoomFor(owner)
+                },
+                TableColumn {
+                    id: type
+                    title: qsTranslate("Muxora", "Type")
+                    role: "type"
+                    width: 130
+                    secondary: true
+                    wanted: false
+                    shown: view.hasRoomFor(type)
+                },
+                TableColumn {
+                    id: extension
+                    title: qsTranslate("Muxora", "Extension")
+                    role: "extension"
+                    width: 80
+                    secondary: true
+                    wanted: false
+                    shown: view.hasRoomFor(extension)
+                },
+                TableColumn {
+                    id: group
+                    title: qsTranslate("Muxora", "Group")
+                    role: "group"
+                    width: 80
+                    secondary: true
+                    available: view.browser.place !== "local"
+                    wanted: false
+                    shown: view.hasRoomFor(group)
+                },
+                TableColumn {
+                    id: linkTarget
+                    title: qsTranslate("Muxora", "Link target")
+                    role: "linkTarget"
+                    width: 160
+                    secondary: true
+                    wanted: false
+                    shown: view.hasRoomFor(linkTarget)
                 }
             ]
+            Binding {
+                target: view.browser
+                property: "wantsLinkTargets"
+                value: view.isDetails && linkTarget.shown
+                restoreMode: Binding.RestoreNone
+            }
         }
 
         Component {

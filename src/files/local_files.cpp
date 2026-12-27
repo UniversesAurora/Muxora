@@ -116,16 +116,6 @@ FileInfo describe(const fs::directory_entry& entry, bool follow, std::error_code
     return info;
 }
 
-// Above the drives of Windows, which all have a place below "/", as with a server on Windows.
-bool atDrives([[maybe_unused]] const FilePath& path)
-{
-#ifdef Q_OS_WIN
-    return path.bytes == "/";
-#else
-    return false;
-#endif
-}
-
 class Reader final : public FileReader {
 public:
     QFile file;
@@ -197,6 +187,16 @@ QString LocalFiles::native(const FilePath& path)
     return QDir::toNativeSeparators(name);
 }
 
+FilePath LocalFiles::root(const FilePath& path)
+{
+    if (!hasDrives || path.bytes == "/")
+        return {"/"};
+    qsizetype end = path.bytes.indexOf('/', path.bytes.startsWith("//") ? 2 : 1);
+    if (end > 0 && path.bytes.startsWith("//")) // The computer, then the folder.
+        end = path.bytes.indexOf('/', end + 1);
+    return {end < 0 ? path.bytes : path.bytes.first(end)};
+}
+
 QByteArray LocalFiles::nameFor(const QByteArray& name) const
 {
 #ifdef Q_OS_WIN
@@ -227,7 +227,7 @@ std::optional<FilePath> LocalFiles::home(FileError*)
 
 std::optional<FilePath> LocalFiles::resolve(const FilePath& file, FileError* error)
 {
-    if (atDrives(file))
+    if (hasDrives && file.bytes == "/")
         return file;
     const auto canonical = QFileInfo(native(file)).canonicalFilePath();
     if (!canonical.isEmpty())
@@ -241,7 +241,7 @@ std::optional<FilePath> LocalFiles::resolve(const FilePath& file, FileError* err
 bool LocalFiles::list(const FilePath& directory, const std::function<bool(QList<FileInfo>)>& take, FileError* error)
 {
     QList<FileInfo> batch;
-    if (atDrives(directory)) {
+    if (hasDrives && directory.bytes == "/") {
         for (const auto& drive : QDir::drives())
             batch.append(FileInfo{path(drive.path()).name(), Kind::Directory});
         take(std::move(batch));
@@ -268,7 +268,7 @@ bool LocalFiles::list(const FilePath& directory, const std::function<bool(QList<
 
 std::optional<FileInfo> LocalFiles::stat(const FilePath& file, bool follow, FileError* error)
 {
-    if (atDrives(file))
+    if (hasDrives && file.bytes == "/")
         return FileInfo{{}, Kind::Directory};
     std::error_code code;
     const fs::directory_entry entry(disk(file), code);

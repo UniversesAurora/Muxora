@@ -516,6 +516,22 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Show hidden files</translation>
     </message>
     <message>
+        <source>Show or hide the folder tree</source>
+        <translation>Show or hide the folder tree</translation>
+    </message>
+    <message>
+        <source>Extension</source>
+        <translation>Extension</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>Group</translation>
+    </message>
+    <message>
+        <source>Link target</source>
+        <translation>Link target</translation>
+    </message>
+    <message>
         <source>The folder cannot be shown</source>
         <translation>The folder cannot be shown</translation>
     </message>
@@ -552,10 +568,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Owner</translation>
     </message>
     <message>
-        <source>%1 items</source>
-        <translation>%1 items</translation>
-    </message>
-    <message>
         <source>Large icons</source>
         <translation>Large icons</translation>
     </message>
@@ -574,10 +586,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>Thumbnails</source>
         <translation>Thumbnails</translation>
-    </message>
-    <message>
-        <source>%1 items, %2 selected</source>
-        <translation>%1 items, %2 selected</translation>
     </message>
     <message>
         <source>Working…</source>
@@ -690,9 +698,151 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <source>Bookmark added</source>
         <translation>Bookmark added</translation>
     </message>
+    <message numerus="yes">
+        <source>%n selected</source>
+        <translation>
+            <numerusform>%n selected</numerusform>
+            <numerusform>%n selected</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1, %2</source>
+        <translation>%1, %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n hidden</source>
+        <translation>
+            <numerusform>%n hidden</numerusform>
+            <numerusform>%n hidden</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Select matching</source>
+        <translation>Select matching</translation>
+    </message>
+    <message>
+        <source>Unselect matching</source>
+        <translation>Unselect matching</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>Select</translation>
+    </message>
+    <message>
+        <source>Unselect</source>
+        <translation>Unselect</translation>
+    </message>
+    <message>
+        <source>Mask</source>
+        <translation>Mask</translation>
+    </message>
+    <message>
+        <source>Synchronized browsing turned on</source>
+        <translation>Synchronized browsing turned on</translation>
+    </message>
+    <message>
+        <source>Synchronized browsing turned off</source>
+        <translation>Synchronized browsing turned off</translation>
+    </message>
+    <message>
+        <source>Synchronized browsing stopped: no matching folder in the other pane.</source>
+        <translation>Synchronized browsing stopped: no matching folder in the other pane.</translation>
+    </message>
+    <message>
+        <source>The two folders have the same files</source>
+        <translation>The two folders have the same files</translation>
+    </message>
+    <message>
+        <source>The folder could not be opened: %1</source>
+        <translation>The folder could not be opened: %1</translation>
+    </message>
+    <message>
+        <source>Add bookmark</source>
+        <translation>Add bookmark</translation>
+    </message>
+    <message>
+        <source>Use / in the name to put bookmarks in a group, such as Work/Logs.</source>
+        <translation>Use / in the name to put bookmarks in a group, such as Work/Logs.</translation>
+    </message>
+    <message>
+        <source>This folder</source>
+        <translation>This folder</translation>
+    </message>
+    <message>
+        <source>Both folders</source>
+        <translation>Both folders</translation>
+    </message>
     <message>
         <source>Bookmarks</source>
         <translation>Bookmarks</translation>
+    </message>
+    <message>
+        <source>Select matching…</source>
+        <translation>Select matching…</translation>
+    </message>
+    <message>
+        <source>Unselect matching…</source>
+        <translation>Unselect matching…</translation>
+    </message>
+    <message>
+        <source>Invert selection</source>
+        <translation>Invert selection</translation>
+    </message>
+    <message>
+        <source>Restore selection</source>
+        <translation>Restore selection</translation>
+    </message>
+    <message>
+        <source>Select same extension</source>
+        <translation>Select same extension</translation>
+    </message>
+    <message>
+        <source>Unselect same extension</source>
+        <translation>Unselect same extension</translation>
+    </message>
+    <message>
+        <source>Toggle selection and move down</source>
+        <translation>Toggle selection and move down</translation>
+    </message>
+    <message>
+        <source>Clear selection</source>
+        <translation>Clear selection</translation>
+    </message>
+    <message>
+        <source>Swap the two folders</source>
+        <translation>Swap the two folders</translation>
+    </message>
+    <message>
+        <source>Two panes</source>
+        <translation>Two panes</translation>
+    </message>
+    <message>
+        <source>Open the other folder here</source>
+        <translation>Open the other folder here</translation>
+    </message>
+    <message>
+        <source>Open folder in the other pane</source>
+        <translation>Open folder in the other pane</translation>
+    </message>
+    <message>
+        <source>Synchronized browsing</source>
+        <translation>Synchronized browsing</translation>
+    </message>
+    <message>
+        <source>Select different files</source>
+        <translation>Select different files</translation>
+    </message>
+    <message>
+        <source>Go to the home folder</source>
+        <translation>Go to the home folder</translation>
+    </message>
+    <message>
+        <source>Go to the root folder</source>
+        <translation>Go to the root folder</translation>
+    </message>
+    <message>
+        <source>Open in File Explorer</source>
+        <translation>Open in File Explorer</translation>
     </message>
     <message>
         <source>Open the file or folder</source>
@@ -3289,6 +3439,18 @@ It is remembered, and you are warned should it ever change.</translation>
         <translation>The one for text files</translation>
     </message>
     <message>
+        <source>File sizes</source>
+        <translation>File sizes</translation>
+    </message>
+    <message>
+        <source>Bytes</source>
+        <translation>Bytes</translation>
+    </message>
+    <message>
+        <source>Kilobytes</source>
+        <translation>Kilobytes</translation>
+    </message>
+    <message>
         <source>Folders that you go to often. Easier to change on the page of the files.</source>
         <translation>Folders that you go to often. Easier to change on the page of the files.</translation>
     </message>
@@ -4344,6 +4506,14 @@ They are kept in %2</translation>
     <message>
         <source>The file is not a JSON object.</source>
         <translation>The file is not a JSON object.</translation>
+    </message>
+    <message>
+        <source>Symbolic link</source>
+        <translation>Symbolic link</translation>
+    </message>
+    <message>
+        <source>%1 file</source>
+        <translation>%1 file</translation>
     </message>
 </context>
 <context>

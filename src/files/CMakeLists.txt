@@ -1,7 +1,7 @@
 # Files of this computer and of servers, and the way between them.
 add_library(MuxoraFiles STATIC
-    directory_compare.cpp directory_compare.hpp
-    folder_sync.cpp folder_sync.hpp file_browser.cpp file_browser.hpp file_copy.cpp file_copy.hpp file_masks.cpp file_masks.hpp file_operations.cpp file_operations.hpp file_place.hpp file_search.cpp file_search.hpp
+    directory_compare.cpp directory_compare.hpp directory_tree.cpp directory_tree.hpp
+    folder_sync.cpp folder_sync.hpp file_bookmarks.cpp file_bookmarks.hpp file_browser.cpp file_browser.hpp file_copy.cpp file_copy.hpp file_masks.cpp file_masks.hpp file_operations.cpp file_operations.hpp file_place.hpp file_search.cpp file_search.hpp
     file_system.cpp file_system.hpp local_files.cpp local_files.hpp offered_files.hpp
     remote_edits.cpp remote_edits.hpp speed_limit.hpp transfer_queue.cpp transfer_queue.hpp watched_tree.hpp)
 if(WIN32)

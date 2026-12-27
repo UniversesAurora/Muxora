@@ -36,14 +36,15 @@ class FileBrowser final : public QAbstractListModel {
     Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY viewChanged)
     Q_PROPERTY(QString filterProblem READ filterProblem NOTIFY viewChanged) // Why it is not one, when it looks like masks.
     Q_PROPERTY(bool showsHidden READ showsHidden WRITE setShowsHidden NOTIFY viewChanged)
+    Q_PROPERTY(bool wantsLinkTargets READ wantsLinkTargets WRITE setWantsLinkTargets NOTIFY viewChanged)
     Q_PROPERTY(int sortedBy READ sortedBy NOTIFY viewChanged)
     Q_PROPERTY(bool descending READ descending NOTIFY viewChanged)
 
 public:
-    enum Column { Name, Size, Modified, Permissions, Owner, Extension, Group };
+    enum Column { Name, Size, Modified, Permissions, Owner, Extension, Group, Type, LinkTarget };
     Q_ENUM(Column)
     enum Role { NameRole = Qt::UserRole, FileNameRole, KindRole, IsFolderRole, LocalPathRole, SizeRole, ModifiedRole, PermissionsRole, OwnerRole, SelectedRole,
-                ExtensionRole, GroupRole };
+                ExtensionRole, GroupRole, TypeRole, LinkTargetRole };
     enum Select { Only, Toggle, Range };
     Q_ENUM(Select)
 
@@ -86,6 +87,8 @@ public:
     [[nodiscard]] const QString& filterProblem() const { return filterProblem_; }
     [[nodiscard]] bool showsHidden() const { return showsHidden_; }
     void setShowsHidden(bool shows);
+    [[nodiscard]] bool wantsLinkTargets() const { return wantsLinkTargets_; }
+    void setWantsLinkTargets(bool wants);
     [[nodiscard]] int sortedBy() const { return column_; }
     [[nodiscard]] bool descending() const { return descending_; }
     // The other way round when it is that one already. The largest and the newest come first.
@@ -106,6 +109,7 @@ public:
     Q_INVOKABLE void selectBand(const QList<int>& rows, int modifiers, bool start);
     Q_INVOKABLE void selectAll();
     Q_INVOKABLE void selectNone();
+    void selectNames(const QSet<QByteArray>& names);
     // By masks for files, folders or both. Returns what is wrong with them.
     Q_INVOKABLE QString selectMatching(const QString& mask, bool select = true);
     Q_INVOKABLE void selectSameExtension(bool select = true); // As the current one.
@@ -137,6 +141,7 @@ private:
         FileInfo info;
         QString name;
         QCollatorSortKey key;
+        QString linkTarget;
     };
     struct Listing;
 
@@ -155,6 +160,8 @@ private:
     [[nodiscard]] int rowOf(const QByteArray& name) const;
     [[nodiscard]] const QByteArray& nameAt(int row) const;
     [[nodiscard]] QStringView extensionOf(const Entry& entry) const;
+    [[nodiscard]] QString typeOf(const Entry& entry) const;
+    void fetchLinkTargets();
     void inBackground(std::function<void(FileSystem* files, const std::stop_token& stop, FileError error)> work);
 
     std::shared_ptr<FilePlace> place_;
@@ -176,6 +183,9 @@ private:
     std::optional<FileMasks> masks_; // When it is some.
     QString filterProblem_;
     bool showsHidden_ = false;
+    bool wantsLinkTargets_ = false;
+    bool linkTargetsLoaded_ = false;
+    mutable QHash<QString, QString> typeCache_;
     Column column_ = Name;
     bool descending_ = false;
 
