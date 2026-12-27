@@ -1,12 +1,16 @@
 #pragma once
 
 #include "common/background_jobs.hpp"
+#include "file_masks.hpp"
 #include "file_place.hpp"
 
 #include <QAbstractListModel>
 #include <QCollator>
+#include <QHash>
 #include <QSet>
 #include <QTimer>
+#include <optional>
+#include <vector>
 
 namespace muxora {
 
@@ -24,15 +28,22 @@ class FileBrowser final : public QAbstractListModel {
     Q_PROPERTY(QString problem READ problem NOTIFY stateChanged) // Why there is no list.
     Q_PROPERTY(int current READ current NOTIFY selectionChanged)
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
+    Q_PROPERTY(quint64 selectedSize READ selectedSize NOTIFY selectionChanged)
+    Q_PROPERTY(bool canRestoreSelection READ canRestoreSelection NOTIFY selectionChanged)
+    Q_PROPERTY(quint64 shownSize READ shownSize NOTIFY viewChanged)
+    Q_PROPERTY(int filteredCount READ filteredCount NOTIFY viewChanged)
+    Q_PROPERTY(int hiddenCount READ hiddenCount NOTIFY viewChanged)
     Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY viewChanged)
+    Q_PROPERTY(QString filterProblem READ filterProblem NOTIFY viewChanged) // Why it is not one, when it looks like masks.
     Q_PROPERTY(bool showsHidden READ showsHidden WRITE setShowsHidden NOTIFY viewChanged)
     Q_PROPERTY(int sortedBy READ sortedBy NOTIFY viewChanged)
     Q_PROPERTY(bool descending READ descending NOTIFY viewChanged)
 
 public:
-    enum Column { Name, Size, Modified, Permissions, Owner };
+    enum Column { Name, Size, Modified, Permissions, Owner, Extension, Group };
     Q_ENUM(Column)
-    enum Role { NameRole = Qt::UserRole, FileNameRole, KindRole, IsFolderRole, LocalPathRole, SizeRole, ModifiedRole, PermissionsRole, OwnerRole, SelectedRole };
+    enum Role { NameRole = Qt::UserRole, FileNameRole, KindRole, IsFolderRole, LocalPathRole, SizeRole, ModifiedRole, PermissionsRole, OwnerRole, SelectedRole,
+                ExtensionRole, GroupRole };
     enum Select { Only, Toggle, Range };
     Q_ENUM(Select)
 
@@ -72,19 +83,34 @@ public:
 
     [[nodiscard]] const QString& filter() const { return filter_; }
     void setFilter(const QString& filter);
+    [[nodiscard]] const QString& filterProblem() const { return filterProblem_; }
     [[nodiscard]] bool showsHidden() const { return showsHidden_; }
     void setShowsHidden(bool shows);
     [[nodiscard]] int sortedBy() const { return column_; }
     [[nodiscard]] bool descending() const { return descending_; }
-    Q_INVOKABLE void sortBy(int column); // The other way round when it is that one already.
+    // The other way round when it is that one already. The largest and the newest come first.
+    Q_INVOKABLE void sortBy(int column);
 
     [[nodiscard]] int current() const; // -1: none.
     [[nodiscard]] int selectedCount() const { return int(selected_.size()); }
+    [[nodiscard]] quint64 selectedSize() const;
+    [[nodiscard]] quint64 shownSize() const { return shownSize_; }
+    [[nodiscard]] int filteredCount() const { return int(entries_.size() - shown_.size()) - hiddenCount_; }
+    [[nodiscard]] int hiddenCount() const { return hiddenCount_; }
+    [[nodiscard]] bool canRestoreSelection() const { return !savedSelection_.isEmpty(); }
     [[nodiscard]] QList<FileInfo> selected() const; // In the order shown.
     [[nodiscard]] QList<FilePath> selectedPaths() const;
     Q_INVOKABLE void select(int row, int how);
     Q_INVOKABLE void selectAll();
     Q_INVOKABLE void selectNone();
+    // By masks for files, folders or both. Returns what is wrong with them.
+    Q_INVOKABLE QString selectMatching(const QString& mask, bool select = true);
+    Q_INVOKABLE void selectSameExtension(bool select = true); // As the current one.
+    Q_INVOKABLE void invertSelection();
+    // As it was before something was taken out of it, in the same folder.
+    Q_INVOKABLE void restoreSelection();
+    // To go through a list with one key.
+    Q_INVOKABLE void toggleCurrentAndAdvance();
     // The first after the current one that starts with this.
     Q_INVOKABLE void find(const QString& start);
 
@@ -119,9 +145,13 @@ private:
     void arrange();
     void rearrange(); // For what is shown and in which order; the files are the same.
     void keepShownSelected();
+    void selectWhere(const std::function<bool(const Entry&)>& meant, bool select);
+    void setSelected(QSet<QByteArray> names);
     void tellSelection();
     [[nodiscard]] bool isFolder(const FileInfo& info) const;
     [[nodiscard]] int rowOf(const QByteArray& name) const;
+    [[nodiscard]] const QByteArray& nameAt(int row) const;
+    [[nodiscard]] QStringView extensionOf(const Entry& entry) const;
     void inBackground(std::function<void(FileSystem* files, const std::stop_token& stop, FileError error)> work);
 
     std::shared_ptr<FilePlace> place_;
@@ -132,16 +162,22 @@ private:
 
     std::vector<Entry> entries_; // Sorted.
     std::vector<int> shown_;     // Of those.
+    QHash<QByteArray, int> rows_; // Of those shown.
+    quint64 shownSize_ = 0;
+    int hiddenCount_ = 0;
     std::shared_ptr<Listing> listing_; // While there is one.
     int changes_ = 0; // Under way.
     QString problem_;
 
     QString filter_;
+    std::optional<FileMasks> masks_; // When it is some.
+    QString filterProblem_;
     bool showsHidden_ = false;
     Column column_ = Name;
     bool descending_ = false;
 
     QSet<QByteArray> selected_;
+    QSet<QByteArray> savedSelection_;
     QByteArray current_;
     QByteArray anchor_; // Where a range starts.
     QByteArray selectNext_; // Once the list is there.

@@ -1,11 +1,17 @@
 #include "files/file_browser.hpp"
 #include "files/local_files.hpp"
 
+#include <QDate>
+#include <QDateTime>
 #include <QDir>
+#include <QHash>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTime>
+#include <QTimeZone>
 #include <atomic>
+#include <mutex>
 
 using namespace muxora;
 using namespace Qt::StringLiterals;
@@ -46,6 +52,86 @@ struct Place : FilePlace {
     }
 };
 
+// In-memory directory listing so tests can fix metadata (group, modified, size)
+// without depending on host filesystem support or clock.
+struct MemoryState {
+    std::mutex mutex;
+    FilePath homePath{"/root"};
+    QHash<FilePath, QList<FileInfo>> folders;
+};
+
+struct MemoryFiles : LocalFiles {
+    std::shared_ptr<MemoryState> state;
+
+    std::optional<FilePath> home(FileError*) override
+    {
+        std::scoped_lock lock(state->mutex);
+        return state->homePath;
+    }
+    bool list(const FilePath& directory, const std::function<bool(QList<FileInfo>)>& take, FileError*) override
+    {
+        QList<FileInfo> items;
+        {
+            std::scoped_lock lock(state->mutex);
+            items = state->folders.value(directory);
+        }
+        take(std::move(items));
+        return true;
+    }
+};
+
+struct MemoryPlace : FilePlace {
+    std::shared_ptr<MemoryState> state = std::make_shared<MemoryState>();
+
+    void setEntries(const FilePath& folder, QList<FileInfo> entries)
+    {
+        std::scoped_lock lock(state->mutex);
+        state->folders.insert(folder, std::move(entries));
+    }
+
+    QString id() const override { return u"memory"_s; }
+    bool isServer() const override { return true; }
+    QString text(const FilePath& path) const override { return path.text(); }
+    FilePath path(const QString& text) const override { return {text.toUtf8()}; }
+    std::shared_ptr<FileSystem> open(const std::stop_token&, FileError*) override
+    {
+        auto files = std::make_shared<MemoryFiles>();
+        files->state = state;
+        return files;
+    }
+};
+
+qint64 localDate(int year, int month, int day)
+{
+    return QDateTime(QDate(year, month, day), QTime(0, 0, 0), QTimeZone::LocalTime).toSecsSinceEpoch();
+}
+
+FileInfo makeFile(QByteArray name, quint64 size = 0, std::optional<qint64> modified = {},
+                  std::optional<quint32> permissions = {}, QString userName = {}, std::optional<quint32> user = {},
+                  QString groupName = {}, std::optional<quint32> group = {})
+{
+    return FileInfo{
+        .name = std::move(name),
+        .kind = FileInfo::Kind::File,
+        .size = size,
+        .modified = modified,
+        .permissions = permissions,
+        .user = user,
+        .group = group,
+        .userName = std::move(userName),
+        .groupName = std::move(groupName),
+    };
+}
+
+FileInfo makeFolder(QByteArray name, std::optional<qint64> modified = {})
+{
+    return FileInfo{
+        .name = std::move(name),
+        .kind = FileInfo::Kind::Directory,
+        .modified = modified,
+    };
+}
+
 } // namespace
 
 class FileBrowserTest : public QObject {
@@ -74,12 +160,12 @@ private slots:
         QCOMPARE(browser.folder(), place_->start);
         browser.sortBy(FileBrowser::Name);
         QCOMPARE(names(browser), u"docs Album file10 File9 b"_s);
-        browser.sortBy(FileBrowser::Size);
-        QCOMPARE(names(browser), u"Album docs file10 b File9"_s);
+        browser.sortBy(FileBrowser::Size); // Size starts largest first.
+        QCOMPARE(names(browser), u"Album docs File9 b file10"_s);
         browser.setShowsHidden(true);
-        QCOMPARE(names(browser), u"Album docs file10 b File9 .hidden"_s);
+        QCOMPARE(names(browser), u"Album docs .hidden File9 b file10"_s);
         browser.setFilter(u"FILE"_s);
-        QCOMPARE(names(browser), u"file10 File9"_s);
+        QCOMPARE(names(browser), u"File9 file10"_s);
     }
 
     // What is current and selected is told again, as the rows are others.
@@ -254,6 +340,365 @@ private slots:
         browser.refresh();
         QTRY_COMPARE(browser.rowCount(), 5);
         QVERIFY(browser.problem().isEmpty());
+    }
+
+    void filtersByPlainTextOrMask_data()
+    {
+        QTest::addColumn<QString>("filter");
+        QTest::addColumn<QString>("expected");
+        QTest::addColumn<bool>("expectProblem");
+
+        QTest::newRow("plain substring") << u"log"_s << u"app.log debug.log"_s << false;
+        QTest::newRow("comma stays plain substring") << u"note,1"_s << u"note,1.txt"_s << false;
+        QTest::newRow("brackets stay plain substring") << u"[tag]"_s << u"z[tag].txt"_s << false;
+        QTest::newRow("wildcard star keeps folders") << u"*.log"_s << u"build docs app.log debug.log"_s << false;
+        QTest::newRow("wildcard question mark") << u"???.log"_s << u"build docs app.log"_s << false;
+        QTest::newRow("semicolon list with escaped comma") << u"app.log; note,,1.txt"_s << u"build docs app.log note,1.txt"_s << false;
+        QTest::newRow("exclude file and folder") << u"*.log | debug*; build/"_s << u"docs app.log"_s << false;
+        QTest::newRow("size mask leaves folders visible") << u">1K"_s << u"build docs app.log"_s << false;
+        QTest::newRow("time mask leaves folders visible") << u">=2026-01-01"_s << u"build docs app.log"_s << false;
+        QTest::newRow("invalid mask reports problem without hiding") << u">bad"_s << u"build docs app.log debug.log note,1.txt z[tag].txt"_s << true;
+    }
+
+    void filtersByPlainTextOrMask()
+    {
+        QFETCH(QString, filter);
+        QFETCH(QString, expected);
+        QFETCH(bool, expectProblem);
+
+        auto memory = std::make_shared<MemoryPlace>();
+        memory->setEntries(FilePath{"/root"}, {
+            makeFolder("build", localDate(2020, 1, 1)),
+            makeFolder("docs", localDate(2020, 1, 1)),
+            makeFile("app.log", 2'048, localDate(2026, 6, 1)),
+            makeFile("debug.log", 100, localDate(2024, 1, 1)),
+            makeFile("note,1.txt", 200, localDate(2024, 1, 1)),
+            makeFile("z[tag].txt", 300, localDate(2024, 1, 1)),
+        });
+        FileBrowser browser(memory, {});
+        QTRY_COMPARE(browser.rowCount(), 6);
+
+        browser.setFilter(filter);
+        QCOMPARE(names(browser), expected);
+        QCOMPARE(!browser.filterProblem().isEmpty(), expectProblem);
+        if (expectProblem) {
+            browser.setFilter({});
+            QVERIFY(browser.filterProblem().isEmpty());
+        }
+    }
+
+    void exposesAndSortsExtensionAndGroupColumns()
+    {
+        auto memory = std::make_shared<MemoryPlace>();
+        memory->setEntries(FilePath{"/root"}, {
+            makeFolder("dir.ext"),
+            makeFile("Makefile", 10, {}, {}, {}, {}, u"wheel"_s, 10),
+            makeFile(".bashrc", 10, {}, {}, {}, {}, u"staff"_s, 20),
+            makeFile(".config.json", 10, {}, {}, {}, {}, u"admin"_s, 5),
+            makeFile("archive.tar.gz", 10, {}, {}, {}, {}, {}, 100),
+            makeFile("notes.TXT", 10, {}, {}, {}, {}, {}, 20),
+            makeFile("trailing.", 10, {}, {}, {}, {}, {}, {}),
+        });
+        FileBrowser browser(memory, {});
+        browser.setShowsHidden(true);
+        QTRY_COMPARE(browser.rowCount(), 7);
+
+        const auto extOf = [&](const QString& name) {
+            return browser.data(browser.index(rowOf(browser, name)), FileBrowser::ExtensionRole).toString();
+        };
+        const auto groupOf = [&](const QString& name) {
+            return browser.data(browser.index(rowOf(browser, name)), FileBrowser::GroupRole).toString();
+        };
+        QCOMPARE(extOf(u"dir.ext"_s), u""_s);
+        QCOMPARE(extOf(u"Makefile"_s), u""_s);
+        QCOMPARE(extOf(u".bashrc"_s), u""_s);
+        QCOMPARE(extOf(u".config.json"_s), u"json"_s);
+        QCOMPARE(extOf(u"archive.tar.gz"_s), u"gz"_s);
+        QCOMPARE(extOf(u"notes.TXT"_s), u"TXT"_s);
+        QCOMPARE(extOf(u"trailing."_s), u""_s);
+
+        QCOMPARE(groupOf(u"Makefile"_s), u"wheel"_s);
+        QCOMPARE(groupOf(u"archive.tar.gz"_s), u"100"_s);
+        QCOMPARE(groupOf(u"trailing."_s), u""_s);
+
+        browser.sortBy(FileBrowser::Extension);
+        QVERIFY(!browser.descending());
+        QCOMPARE(names(browser), u"dir.ext .bashrc Makefile trailing. archive.tar.gz .config.json notes.TXT"_s);
+        browser.sortBy(FileBrowser::Extension);
+        QVERIFY(browser.descending());
+        QCOMPARE(names(browser), u"dir.ext notes.TXT .config.json archive.tar.gz .bashrc Makefile trailing."_s);
+
+        // Named groups sort alphabetically; numeric-only groups sort numerically.
+        memory->setEntries(FilePath{"/root"}, {
+            makeFile("fWheel", 1, {}, {}, {}, {}, u"wheel"_s, 10),
+            makeFile("fAdmin", 1, {}, {}, {}, {}, u"admin"_s, 20),
+            makeFile("fStaff", 1, {}, {}, {}, {}, u"staff"_s, 5),
+        });
+        browser.refresh();
+        QTRY_COMPARE(browser.rowCount(), 3);
+        QTRY_VERIFY(!browser.busy());
+        browser.sortBy(FileBrowser::Group);
+        QVERIFY(!browser.descending());
+        QCOMPARE(names(browser), u"fAdmin fStaff fWheel"_s);
+
+        memory->setEntries(FilePath{"/root"}, {
+            makeFile("g100", 1, {}, {}, {}, {}, {}, 100),
+            makeFile("g20", 1, {}, {}, {}, {}, {}, 20),
+            makeFile("gNone", 1),
+        });
+        browser.refresh();
+        QTRY_COMPARE(names(browser), u"gNone g20 g100"_s);
+        QTRY_VERIFY(!browser.busy());
+        browser.sortBy(FileBrowser::Group);
+        QCOMPARE(names(browser), u"g100 g20 gNone"_s);
+    }
+
+    void firstSortDirectionDependsOnColumn_data()
+    {
+        QTest::addColumn<int>("column");
+        QTest::addColumn<bool>("firstDescending");
+
+        QTest::newRow("Size") << int(FileBrowser::Size) << true;
+        QTest::newRow("Modified") << int(FileBrowser::Modified) << true;
+        QTest::newRow("Name") << int(FileBrowser::Name) << false;
+        QTest::newRow("Permissions") << int(FileBrowser::Permissions) << false;
+        QTest::newRow("Owner") << int(FileBrowser::Owner) << false;
+        QTest::newRow("Extension") << int(FileBrowser::Extension) << false;
+        QTest::newRow("Group") << int(FileBrowser::Group) << false;
+    }
+
+    void firstSortDirectionDependsOnColumn()
+    {
+        QFETCH(int, column);
+        QFETCH(bool, firstDescending);
+
+        FileBrowser browser(place_, {});
+        QTRY_COMPARE(browser.rowCount(), 5);
+        // Move off the target column first so the tested call is always a first click.
+        if (column == FileBrowser::Name)
+            browser.sortBy(FileBrowser::Size);
+        browser.sortBy(column);
+        QCOMPARE(browser.sortedBy(), column);
+        QCOMPARE(browser.descending(), firstDescending);
+        browser.sortBy(column);
+        QCOMPARE(browser.descending(), !firstDescending);
+    }
+
+    void selectsByMaskInvertsAndMatchesExtension()
+    {
+        auto memory = std::make_shared<MemoryPlace>();
+        memory->setEntries(FilePath{"/root"}, {
+            makeFolder("docs"),
+            makeFolder("logs.log"),
+            makeFile("app.log", 10),
+            makeFile("debug.LOG", 20),
+            makeFile("Makefile", 30),
+            makeFile("README", 40),
+        });
+        FileBrowser browser(memory, {});
+        QTRY_COMPARE(browser.rowCount(), 6);
+
+        // Mask selection: file mask selects only files, folder mask adds folders.
+        QCOMPARE(browser.selectMatching(u"*.log"_s, true), QString());
+        QCOMPARE(selected(browser), u"app.log debug.LOG"_s);
+        QCOMPARE(browser.selectMatching(u"docs/"_s, true), QString());
+        QCOMPARE(selected(browser), u"docs app.log debug.LOG"_s);
+        QCOMPARE(browser.selectMatching(u"debug*"_s, false), QString());
+        QCOMPARE(selected(browser), u"docs app.log"_s);
+
+        // Invalid mask returns a reason and leaves selection unchanged.
+        const QString reason = browser.selectMatching(u"*.log | a | b"_s, true);
+        QVERIFY(!reason.isEmpty());
+        QCOMPARE(selected(browser), u"docs app.log"_s);
+
+        // Invert selection flips every shown item.
+        browser.invertSelection();
+        QCOMPARE(selected(browser), u"logs.log debug.LOG Makefile README"_s);
+
+        // Same extension: case-insensitive, skips folders, works for extensionless files.
+        browser.selectNone();
+        browser.select(rowOf(browser, u"logs.log"_s), FileBrowser::Only);
+        browser.selectSameExtension(true); // Current is a folder: no-op.
+        QCOMPARE(selected(browser), u"logs.log"_s);
+
+        browser.select(rowOf(browser, u"app.log"_s), FileBrowser::Only);
+        browser.selectSameExtension(true);
+        QCOMPARE(selected(browser), u"app.log debug.LOG"_s);
+        browser.selectSameExtension(false);
+        QCOMPARE(selected(browser), u""_s);
+
+        browser.select(rowOf(browser, u"Makefile"_s), FileBrowser::Only);
+        browser.selectSameExtension(true);
+        QCOMPARE(selected(browser), u"Makefile README"_s);
+
+        // Toggle current and advance: starts at row 0 when none, advances to next, stops at end.
+        browser.selectNone();
+        FileBrowser fresh(memory, {});
+        QTRY_COMPARE(fresh.rowCount(), 6);
+        QCOMPARE(fresh.current(), -1);
+        fresh.toggleCurrentAndAdvance();
+        QCOMPARE(selected(fresh), u"docs"_s);
+        QCOMPARE(fresh.current(), 1);
+        fresh.toggleCurrentAndAdvance();
+        QCOMPARE(selected(fresh), u"docs logs.log"_s);
+        QCOMPARE(fresh.current(), 2);
+        fresh.select(5, FileBrowser::Only);
+        fresh.toggleCurrentAndAdvance(); // Already selected at last row: unselects and stays at last row.
+        QCOMPARE(selected(fresh), u""_s);
+        QCOMPARE(fresh.current(), 5);
+    }
+
+    void restoresSelectionInSameFolderOnly()
+    {
+        FileBrowser browser(place_, {});
+        QTRY_COMPARE(browser.rowCount(), 5);
+
+        browser.select(rowOf(browser, u"b"_s), FileBrowser::Only);
+        browser.select(rowOf(browser, u"File9"_s), FileBrowser::Toggle);
+
+        // After clearing selection.
+        browser.selectNone();
+        QVERIFY(browser.canRestoreSelection());
+        QCOMPARE(browser.selectedCount(), 0);
+        browser.restoreSelection();
+        QCOMPARE(selected(browser), u"b File9"_s);
+
+        // After a file operation replaces selection and one of the saved files is gone.
+        QVERIFY(QFile::remove(directory_->filePath(u"b"_s)));
+        browser.change([path = place_->start.child("created")](FileSystem& files, const std::stop_token&, FileError* error) {
+            return files.makeDirectory(path, error);
+        }, "created");
+        QTRY_COMPARE(selected(browser), u"created"_s);
+        browser.restoreSelection(); // Only surviving names are restored.
+        QCOMPARE(selected(browser), u"File9"_s);
+
+        // After refresh removes the whole selection and the file later returns.
+        QVERIFY(QFile::remove(directory_->filePath(u"File9"_s)));
+        browser.refresh();
+        QTRY_COMPARE(browser.rowCount(), 4);
+        QTRY_VERIFY(!browser.busy());
+        QCOMPARE(browser.selectedCount(), 0);
+        put(u"File9"_s, 3);
+        browser.refresh();
+        QTRY_COMPARE(browser.rowCount(), 5);
+        QTRY_VERIFY(!browser.busy());
+        browser.restoreSelection();
+        QCOMPARE(selected(browser), u"File9"_s);
+
+        // Leaving the folder clears the saved selection.
+        browser.activate(rowOf(browser, u"docs"_s));
+        QTRY_COMPARE(names(browser), u"deep"_s);
+        QVERIFY(!browser.canRestoreSelection());
+        browser.restoreSelection();
+        QCOMPARE(browser.selectedCount(), 0);
+    }
+
+    void tracksCountsAndSizesAcrossFilterHideAndSelection()
+    {
+        auto memory = std::make_shared<MemoryPlace>();
+        memory->setEntries(FilePath{"/root"}, {
+            makeFolder("docs"),
+            makeFile("a.txt", 100),
+            makeFile("b.txt", 250),
+            makeFile("c.log", 400),
+            makeFile(".secret", 500),
+            makeFile(".env", 50),
+        });
+        FileBrowser browser(memory, {});
+        QTRY_COMPARE(browser.rowCount(), 4);
+
+        QCOMPARE(browser.hiddenCount(), 2);
+        QCOMPARE(browser.filteredCount(), 0);
+        QCOMPARE(browser.shownSize(), quint64(750));
+        QCOMPARE(browser.selectedSize(), quint64(0));
+
+        // Selection operations keep selectedSize accurate incrementally.
+        browser.select(rowOf(browser, u"docs"_s), FileBrowser::Only);
+        QCOMPARE(browser.selectedSize(), quint64(0)); // Folders do not add to file size.
+        browser.select(rowOf(browser, u"a.txt"_s), FileBrowser::Toggle);
+        QCOMPARE(browser.selectedSize(), quint64(100));
+        browser.select(rowOf(browser, u"c.log"_s), FileBrowser::Range);
+        QCOMPARE(browser.selectedSize(), quint64(750));
+        browser.toggleCurrentAndAdvance();
+        QCOMPARE(browser.selectedSize(), quint64(350));
+        browser.invertSelection();
+        QCOMPARE(browser.selectedSize(), quint64(400));
+        browser.selectAll();
+        QCOMPARE(browser.selectedSize(), browser.shownSize());
+
+        // Filter hides c.log and updates filteredCount, shownSize, selectedSize.
+        browser.setFilter(u"*.txt"_s);
+        QCOMPARE(browser.hiddenCount(), 2);
+        QCOMPARE(browser.filteredCount(), 1);
+        QCOMPARE(browser.shownSize(), quint64(350));
+        QCOMPARE(browser.selectedSize(), quint64(350));
+
+        // Showing hidden files moves them out of hiddenCount (and into filteredCount if filtered).
+        browser.setShowsHidden(true);
+        QCOMPARE(browser.hiddenCount(), 0);
+        QCOMPARE(browser.filteredCount(), 3);
+        browser.setFilter({});
+        QCOMPARE(browser.filteredCount(), 0);
+        QCOMPARE(browser.shownSize(), quint64(1'300));
+
+        // Refreshing when a selected file grows updates both shownSize and selectedSize.
+        browser.select(rowOf(browser, u"a.txt"_s), FileBrowser::Only);
+        QCOMPARE(browser.selectedSize(), quint64(100));
+        memory->setEntries(FilePath{"/root"}, {
+            makeFolder("docs"),
+            makeFile("a.txt", 900),
+            makeFile("b.txt", 250),
+        });
+        browser.refresh();
+        QTRY_COMPARE(browser.rowCount(), 3);
+        QTRY_VERIFY(!browser.busy());
+        QCOMPARE(browser.shownSize(), quint64(1'150));
+        QCOMPARE(browser.selectedSize(), quint64(900));
+    }
+
+    void fallsBackToClosestSurvivingItemAfterRefresh_data()
+    {
+        QTest::addColumn<QString>("initialCurrent");
+        QTest::addColumn<QStringList>("remaining");
+        QTest::addColumn<QString>("expectedCurrent");
+
+        QTest::newRow("surviving current stays") << u"c"_s << QStringList{u"a"_s, u"b"_s, u"c"_s, u"d"_s, u"e"_s} << u"c"_s;
+        QTest::newRow("middle removed prefers next") << u"c"_s << QStringList{u"a"_s, u"b"_s, u"d"_s, u"e"_s} << u"d"_s;
+        QTest::newRow("block around current removed prefers next at equal distance") << u"c"_s << QStringList{u"a"_s, u"e"_s} << u"e"_s;
+        QTest::newRow("tail removed falls back to previous") << u"c"_s << QStringList{u"a"_s, u"b"_s} << u"b"_s;
+        QTest::newRow("last item removed falls back to previous") << u"e"_s << QStringList{u"a"_s, u"b"_s, u"c"_s, u"d"_s} << u"d"_s;
+        QTest::newRow("all removed leaves no current") << u"c"_s << QStringList{} << u""_s;
+    }
+
+    void fallsBackToClosestSurvivingItemAfterRefresh()
+    {
+        QFETCH(QString, initialCurrent);
+        QFETCH(QStringList, remaining);
+        QFETCH(QString, expectedCurrent);
+
+        auto memory = std::make_shared<MemoryPlace>();
+        memory->setEntries(FilePath{"/root"}, {
+            makeFile("a"), makeFile("b"), makeFile("c"), makeFile("d"), makeFile("e"),
+        });
+        FileBrowser browser(memory, {});
+        QTRY_COMPARE(browser.rowCount(), 5);
+        browser.select(rowOf(browser, initialCurrent), FileBrowser::Only);
+
+        QList<FileInfo> next;
+        for (const QString& name : remaining)
+            next << makeFile(name.toUtf8());
+        memory->setEntries(FilePath{"/root"}, next);
+        browser.refresh();
+        QTRY_COMPARE(browser.rowCount(), int(remaining.size()));
+        QTRY_VERIFY(!browser.busy());
+
+        if (expectedCurrent.isEmpty()) {
+            QCOMPARE(browser.current(), -1);
+        } else {
+            QCOMPARE(browser.current(), rowOf(browser, expectedCurrent));
+            if (expectedCurrent != initialCurrent)
+                QCOMPARE(browser.selectedCount(), 0); // Fallback moves focus without selecting an unselected item.
+        }
     }
 
 private:

@@ -4137,6 +4137,22 @@ They are kept in %2</translation>
         <source>Nothing was sent: no terminal there can receive it now</source>
         <translation>Nothing was sent: no terminal there can receive it now</translation>
     </message>
+    <message>
+        <source>There can be only one “|”, before what is left out.</source>
+        <translation>There can be only one “|”, before what is left out.</translation>
+    </message>
+    <message>
+        <source>“%1” is not a size as 10M, an age as 2D or a date as 2026-01-31.</source>
+        <translation>“%1” is not a size as 10M, an age as 2D or a date as 2026-01-31.</translation>
+    </message>
+    <message>
+        <source>Only files have a size and an age, not folders.</source>
+        <translation>Only files have a size and an age, not folders.</translation>
+    </message>
+    <message>
+        <source>“%1” cannot be understood.</source>
+        <translation>“%1” cannot be understood.</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

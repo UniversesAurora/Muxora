@@ -13,6 +13,7 @@ endfunction()
 
 muxora_add_files_test(directory-compare)
 muxora_add_files_test(file-browser)
+muxora_add_files_test(file-masks)
 muxora_add_files_test(file-operations)
 muxora_add_files_test(folder-sync)
 muxora_add_files_test(local-files)

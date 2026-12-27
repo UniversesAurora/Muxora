@@ -4130,6 +4130,22 @@ They are kept in %2</source>
         <source>Nothing was sent: no terminal there can receive it now</source>
         <translation>没有发送：那里现在没有能接收的终端</translation>
     </message>
+    <message>
+        <source>There can be only one “|”, before what is left out.</source>
+        <translation>只能有一个“|”，后面是要排除的。</translation>
+    </message>
+    <message>
+        <source>“%1” is not a size as 10M, an age as 2D or a date as 2026-01-31.</source>
+        <translation>“%1”不是大小（如 10M）、多久以前（如 2D）或日期（如 2026-01-31）。</translation>
+    </message>
+    <message>
+        <source>Only files have a size and an age, not folders.</source>
+        <translation>大小和时间条件只能用于文件，不能用于文件夹。</translation>
+    </message>
+    <message>
+        <source>“%1” cannot be understood.</source>
+        <translation>看不懂“%1”。</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

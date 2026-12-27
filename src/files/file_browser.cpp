@@ -3,6 +3,7 @@
 #include "local_files.hpp"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QPointer>
 #include <algorithm>
@@ -20,6 +21,23 @@ QCollator nameOrder()
     order.setNumericMode(true);
     order.setCaseSensitivity(Qt::CaseInsensitive);
     return order;
+}
+
+quint64 sizeOf(const FileInfo& info)
+{
+    return info.kind == FileInfo::Kind::File ? info.size : 0;
+}
+
+QString nameOrId(const QString& name, std::optional<quint32> id)
+{
+    return name.isEmpty() && id ? QString::number(*id) : name;
+}
+
+// Otherwise it is a part of the name.
+bool isMask(const QString& filter)
+{
+    static const QRegularExpression signs(u"^\\s*[<>]|[*?;|]"_s);
+    return signs.match(filter).hasMatch();
 }
 
 } // namespace
@@ -54,7 +72,7 @@ int FileBrowser::rowCount(const QModelIndex& parent) const
 QHash<int, QByteArray> FileBrowser::roleNames() const
 {
     return {{NameRole, "name"}, {KindRole, "kind"}, {IsFolderRole, "isFolder"}, {LocalPathRole, "localPath"}, {SizeRole, "size"}, {ModifiedRole, "modified"},
-            {PermissionsRole, "permissions"}, {OwnerRole, "owner"}, {SelectedRole, "selected"}};
+            {PermissionsRole, "permissions"}, {OwnerRole, "owner"}, {SelectedRole, "selected"}, {ExtensionRole, "extension"}, {GroupRole, "group"}};
 }
 
 QVariant FileBrowser::data(const QModelIndex& index, int role) const
@@ -71,8 +89,10 @@ QVariant FileBrowser::data(const QModelIndex& index, int role) const
     case SizeRole: return info.kind == FileInfo::Kind::File ? QVariant(info.size) : QVariant();
     case ModifiedRole: return info.modified ? QVariant(*info.modified) : QVariant();
     case PermissionsRole: return info.permissions ? QVariant(*info.permissions) : QVariant();
-    case OwnerRole: return !info.userName.isEmpty() ? QVariant(info.userName) : info.user ? QVariant(QString::number(*info.user)) : QVariant();
+    case OwnerRole: return nameOrId(info.userName, info.user);
     case SelectedRole: return selected_.contains(info.name);
+    case ExtensionRole: return extensionOf(entry).toString();
+    case GroupRole: return nameOrId(info.groupName, info.group);
     }
     return {};
 }
@@ -201,10 +221,15 @@ void FileBrowser::go(const FilePath& folder, const QByteArray& select)
 {
     folder_ = folder;
     selected_.clear();
+    savedSelection_.clear();
     current_ = anchor_ = {};
     selectNext_ = select;
-    if (std::exchange(filter_, {}) != filter_)
+    if (!filter_.isEmpty()) {
+        filter_.clear();
+        masks_.reset();
+        filterProblem_.clear();
         emit viewChanged();
+    }
     list(folder, false);
     emit folderChanged();
     emit selectionChanged();
@@ -344,6 +369,8 @@ void FileBrowser::list(const FilePath& folder, bool keepsOld)
                 browser.listing_.reset();
                 browser.problem_ = text;
                 browser.take({}, true);
+                browser.keepShownSelected();
+                browser.tellSelection();
                 emit browser.stateChanged();
             });
             return;
@@ -375,13 +402,26 @@ void FileBrowser::list(const FilePath& folder, bool keepsOld)
 
 void FileBrowser::take(std::vector<Entry> entries, bool replaces)
 {
+    // Where the current one goes when it is gone: what came after it, or before.
+    QByteArrayList near;
+    if (const int row = current(); replaces && row >= 0) {
+        for (int i = row; i < rowCount(); ++i)
+            near << nameAt(i);
+        for (int i = row - 1; i >= 0; --i)
+            near << nameAt(i);
+    }
     beginResetModel();
     if (replaces)
         entries_ = std::move(entries);
     else
         std::ranges::move(entries, std::back_inserter(entries_));
     arrange();
+    if (!near.isEmpty() && current() < 0) {
+        const auto left = std::ranges::find_if(near, [this](const QByteArray& name) { return rowOf(name) >= 0; });
+        current_ = anchor_ = left == near.end() ? QByteArray() : *left;
+    }
     endResetModel();
+    emit viewChanged();
 }
 
 // The list is there, of what was meant by `folder`.
@@ -400,7 +440,8 @@ void FileBrowser::found(const FilePath& folder)
 
 void FileBrowser::arrange()
 {
-    const auto less = [this](const Entry& a, const Entry& b) {
+    const QCollator collator = nameOrder();
+    const auto less = [&, this](const Entry& a, const Entry& b) {
         if (isFolder(a.info) != isFolder(b.info))
             return isFolder(a.info);
         const auto by = [&](const auto& left, const auto& right) { return descending_ ? right < left : left < right; };
@@ -408,16 +449,40 @@ void FileBrowser::arrange()
         case Size: if (a.info.size != b.info.size) return by(a.info.size, b.info.size); break;
         case Modified: if (a.info.modified != b.info.modified) return by(a.info.modified, b.info.modified); break;
         case Permissions: if (a.info.permissions != b.info.permissions) return by(a.info.permissions, b.info.permissions); break;
-        case Owner: if (a.info.userName != b.info.userName) return by(a.info.userName, b.info.userName); break;
+        case Owner:
+        case Group: {
+            const auto text = [this](const FileInfo& info) { return column_ == Owner ? nameOrId(info.userName, info.user) : nameOrId(info.groupName, info.group); };
+            if (const QString one = text(a.info), other = text(b.info); one != other)
+                return by(collator.compare(one, other), 0);
+            break;
+        }
+        case Extension:
+            if (const int order = extensionOf(a).compare(extensionOf(b), Qt::CaseInsensitive))
+                return by(order, 0);
+            break;
         case Name: return by(a.key, b.key);
         }
         return a.key < b.key;
     };
     std::ranges::stable_sort(entries_, less);
     shown_.clear();
+    rows_.clear();
+    shownSize_ = 0;
+    hiddenCount_ = 0;
+    const QDateTime now = QDateTime::currentDateTime();
     for (size_t i = 0; i < entries_.size(); ++i) {
-        if ((showsHidden_ || !entries_[i].info.name.startsWith('.')) && entries_[i].name.contains(filter_, Qt::CaseInsensitive))
-            shown_.push_back(int(i));
+        const auto& [info, name, key] = entries_[i];
+        if (!showsHidden_ && info.name.startsWith('.')) {
+            ++hiddenCount_;
+            continue;
+        }
+        // One that cannot be understood is still being typed.
+        if (masks_ ? !masks_->matches({.name = name, .isFolder = isFolder(info), .size = sizeOf(info), .modified = info.modified}, now)
+                   : filterProblem_.isEmpty() && !name.contains(filter_, Qt::CaseInsensitive))
+            continue;
+        rows_.insert(info.name, int(shown_.size()));
+        shown_.push_back(int(i));
+        shownSize_ += sizeOf(info);
     }
 }
 
@@ -434,12 +499,10 @@ void FileBrowser::rearrange()
 // Nothing may happen to files that the user does not see.
 void FileBrowser::keepShownSelected()
 {
-    QSet<QByteArray> kept;
-    for (const int entry : shown_) {
-        if (const QByteArray& name = entries_[size_t(entry)].info.name; selected_.contains(name))
-            kept << name;
-    }
-    selected_ = std::move(kept);
+    QSet<QByteArray> kept = selected_;
+    kept.removeIf([this](const QByteArray& name) { return rowOf(name) < 0; });
+    if (kept.size() < selected_.size())
+        savedSelection_ = std::exchange(selected_, kept);
 }
 
 void FileBrowser::setFilter(const QString& filter)
@@ -447,6 +510,10 @@ void FileBrowser::setFilter(const QString& filter)
     if (filter_ == filter)
         return;
     filter_ = filter;
+    masks_.reset();
+    filterProblem_.clear();
+    if (isMask(filter_))
+        masks_ = FileMasks::parse(filter_, &filterProblem_);
     rearrange();
 }
 
@@ -460,17 +527,25 @@ void FileBrowser::setShowsHidden(bool shows)
 
 void FileBrowser::sortBy(int column)
 {
-    descending_ = column == column_ && !descending_;
+    descending_ = column == column_ ? !descending_ : column == Size || column == Modified;
     column_ = Column(column);
     rearrange();
 }
 
 int FileBrowser::rowOf(const QByteArray& name) const
 {
-    if (name.isEmpty())
-        return -1;
-    const auto row = std::ranges::find_if(shown_, [&](int entry) { return entries_[size_t(entry)].info.name == name; });
-    return row == shown_.end() ? -1 : int(row - shown_.begin());
+    return rows_.value(name, -1);
+}
+
+const QByteArray& FileBrowser::nameAt(int row) const
+{
+    return entries_[size_t(shown_[size_t(row)])].info.name;
+}
+
+QStringView FileBrowser::extensionOf(const Entry& entry) const
+{
+    const qsizetype dot = entry.name.lastIndexOf(u'.');
+    return dot > 0 && !isFolder(entry.info) ? QStringView(entry.name).sliced(dot + 1) : QStringView();
 }
 
 int FileBrowser::current() const
@@ -498,43 +573,116 @@ QList<FilePath> FileBrowser::selectedPaths() const
 
 void FileBrowser::select(int row, int how)
 {
-    const auto nameAt = [this](int at) { return entries_[size_t(shown_[size_t(at)])].info.name; };
     const int from = how == Range ? rowOf(anchor_) : -1;
     current_ = nameAt(row);
+    QSet<QByteArray> names;
     if (from >= 0) {
-        selected_.clear();
         for (int i = std::min(from, row); i <= std::max(from, row); ++i)
-            selected_ << nameAt(i);
+            names << nameAt(i);
     } else {
         anchor_ = current_;
-        if (how == Toggle && selected_.contains(current_)) {
-            selected_.remove(current_);
-        } else {
-            if (how != Toggle)
-                selected_.clear();
-            selected_ << current_;
-        }
+        if (how == Toggle)
+            names = selected_;
+        if (!names.remove(current_))
+            names << current_;
     }
-    tellSelection();
+    setSelected(std::move(names));
 }
 
 void FileBrowser::selectAll()
 {
-    for (const int entry : shown_)
-        selected_ << entries_[size_t(entry)].info.name;
-    tellSelection();
+    selectWhere([](const Entry&) { return true; }, true);
 }
 
 void FileBrowser::selectNone()
 {
-    selected_.clear();
+    setSelected({});
+}
+
+QString FileBrowser::selectMatching(const QString& mask, bool select)
+{
+    QString error;
+    if (const auto masks = FileMasks::parse(mask, &error)) {
+        const QDateTime now = QDateTime::currentDateTime();
+        selectWhere([&](const Entry& entry) {
+            const bool folder = isFolder(entry.info);
+            return masks->namesAny(folder) && masks->matches({.name = entry.name, .isFolder = folder, .size = sizeOf(entry.info), .modified = entry.info.modified}, now);
+        }, select);
+    }
+    return error;
+}
+
+void FileBrowser::selectSameExtension(bool select)
+{
+    const int row = current();
+    if (row < 0 || isFolderAt(row))
+        return;
+    const QStringView extension = extensionOf(entries_[size_t(shown_[size_t(row)])]);
+    selectWhere([&](const Entry& entry) { return !isFolder(entry.info) && extensionOf(entry).compare(extension, Qt::CaseInsensitive) == 0; }, select);
+}
+
+void FileBrowser::invertSelection()
+{
+    QSet<QByteArray> names;
+    for (int row = 0; row < rowCount(); ++row) {
+        if (!selected_.contains(nameAt(row)))
+            names << nameAt(row);
+    }
+    setSelected(std::move(names));
+}
+
+void FileBrowser::restoreSelection()
+{
+    QSet<QByteArray> names = savedSelection_;
+    names.removeIf([this](const QByteArray& name) { return rowOf(name) < 0; });
+    setSelected(std::move(names));
+}
+
+void FileBrowser::toggleCurrentAndAdvance()
+{
+    const int row = std::max(0, current());
+    if (row >= rowCount())
+        return;
+    select(row, Toggle);
+    current_ = anchor_ = nameAt(std::min(row + 1, rowCount() - 1));
+    emit selectionChanged();
+}
+
+quint64 FileBrowser::selectedSize() const
+{
+    quint64 size = 0;
+    for (const QByteArray& name : selected_)
+        size += sizeOf(entries_[size_t(shown_[size_t(rowOf(name))])].info);
+    return size;
+}
+
+void FileBrowser::selectWhere(const std::function<bool(const Entry&)>& meant, bool select)
+{
+    QSet<QByteArray> names = selected_;
+    for (const int entry : shown_) {
+        const Entry& one = entries_[size_t(entry)];
+        if (!meant(one))
+            continue;
+        if (select)
+            names << one.info.name;
+        else
+            names.remove(one.info.name);
+    }
+    setSelected(std::move(names));
+}
+
+void FileBrowser::setSelected(QSet<QByteArray> names)
+{
+    if (names.size() < selected_.size())
+        savedSelection_ = selected_;
+    selected_ = std::move(names);
     tellSelection();
 }
 
 void FileBrowser::tellSelection()
 {
     if (!shown_.empty())
-        emit dataChanged(index(0), index(int(shown_.size()) - 1), {SelectedRole});
+        emit dataChanged(index(0), index(rowCount() - 1), {SelectedRole});
     emit selectionChanged();
 }
 
@@ -554,6 +702,8 @@ void FileBrowser::find(const QString& start)
 
 void FileBrowser::change(Change change, const QByteArray& select)
 {
+    if (!selected_.isEmpty())
+        savedSelection_ = selected_; // Of which some may be gone afterwards.
     ++changes_;
     emit stateChanged();
     inBackground([self = QPointer(this), change = std::move(change), select, folder = folder_](FileSystem* files, const std::stop_token& stop,
