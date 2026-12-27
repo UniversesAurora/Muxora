@@ -12,7 +12,6 @@ namespace window_system {
 /// All dimensions are device-independent pixels; Qt supplies the screen scale.
 struct ThemeMetrics {
     int headerHeight = 32;
-    int statusHeight = 22; // Minimum; larger fonts still expand the global status bar.
     int splitterWidth = 1;
     int cornerRadius = 2;
     int padding = 6;
@@ -39,8 +38,6 @@ struct Theme {
     QColor accentSoft = QColor(QStringLiteral("#d9eaff"));
     QColor buttonHover = QColor(QStringLiteral("#e4e4e7"));
     QColor activeTab = QColor(QStringLiteral("#e0e0e3"));
-    QColor statusBackground = QColor(QStringLiteral("#ececee"));
-    QColor statusText = QColor(QStringLiteral("#4a4a4d"));
     QColor selection = QColor(QStringLiteral("#cfe3ff"));
     QColor selectionText = QColor(QStringLiteral("#1d1d1f"));
     QColor focus = QColor(QStringLiteral("#0a7aff"));

@@ -30,8 +30,6 @@ constexpr std::array themeColors{std::pair{"background", &Theme::background},
                                  std::pair{"accentSoft", &Theme::accentSoft},
                                  std::pair{"buttonHover", &Theme::buttonHover},
                                  std::pair{"activeTab", &Theme::activeTab},
-                                 std::pair{"statusBackground", &Theme::statusBackground},
-                                 std::pair{"statusText", &Theme::statusText},
                                  std::pair{"selection", &Theme::selection},
                                  std::pair{"selectionText", &Theme::selectionText},
                                  std::pair{"focus", &Theme::focus},
@@ -43,7 +41,6 @@ struct Metric {
     int maximum;
 };
 constexpr std::array metrics{Metric{"header_height", &ThemeMetrics::headerHeight, 8, 256},
-                             Metric{"status_height", &ThemeMetrics::statusHeight, 8, 256},
                              Metric{"splitter_width", &ThemeMetrics::splitterWidth, 1, 16},
                              Metric{"group_splitter_width", &ThemeMetrics::groupSplitterWidth, 1, 16},
                              Metric{"corner_radius", &ThemeMetrics::cornerRadius, 0, 32},

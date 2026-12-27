@@ -28,7 +28,8 @@ bool validId(const QString &id) {
 
 bool builtinToolbar(const QString &id) {
     return id == QStringLiteral("menu") || id == QStringLiteral("floating-menu") ||
-           id == QStringLiteral("title") || id == QStringLiteral("tabs") || isBlankStrip(id) || isPanelStrip(id);
+           id == QStringLiteral("title") || id == QStringLiteral("tabs") || id == QStringLiteral("status") ||
+           isBlankStrip(id) || isPanelStrip(id);
 }
 
 bool validToolbar(const CommandToolbar &toolbar, const CommandRegistry &commands) {

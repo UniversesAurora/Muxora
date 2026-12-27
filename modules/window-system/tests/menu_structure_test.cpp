@@ -7,7 +7,6 @@
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
 #include "quick/popup_menu.hpp"
-#include "quick/status_bar_item.hpp"
 #include "quick_tabs.hpp"
 #include "quick_toolbar_test_support.hpp"
 #include <window_system/quick_workspace.hpp>
@@ -184,8 +183,7 @@ void MenuStructureTest::floatingChromeHasOnlyItsLocalStrips()
     manager.addTab(floating, {QStringLiteral("Second")});
     QTRY_VERIFY(stripItem(view, "tabs")->shown() && !stripItem(view, "title")->shown());
     QCOMPARE(stripItem(view, "tabs")->place().top(), stripItem(view, "floating-menu")->place().top());
-    auto* status = view->contentItem()->findChild<quick::StatusBarItem*>();
-    QVERIFY(!status || !status->isVisible());
+    QVERIFY(!stripItem(view, "status"));
     QVERIFY(manager.setToolbarVisible(floating, "test.bar", true));
     QTRY_VERIFY(stripItem(view, "test.bar")->shown());
 }

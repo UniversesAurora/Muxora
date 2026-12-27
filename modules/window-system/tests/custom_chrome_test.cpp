@@ -3,7 +3,6 @@
 #include <window_system/quick_workspace.hpp>
 #include "quick_toolbar_test_support.hpp"
 
-#include <QContextMenuEvent>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -27,9 +26,10 @@ struct QuickFixture {
     QuickFixture() { workspace->setContentFactory([](const TabOptions &, PaneId) { return new QQuickItem; }); }
     ~QuickFixture() { workspace.reset(); }
 };
-QQuickItem *statusItem(QuickWorkspace &workspace, WindowId window) {
-    auto *view = workspace.window(window);
-    return view ? view->contentItem()->findChild<QQuickItem *>(QStringLiteral("CustomStatusItem")) : nullptr;
+QQuickItem *statusItem(QuickWorkspace &workspace, WindowId window,
+                       const QString &id = QStringLiteral("custom.state")) {
+    auto *strip = stripItem(workspace.window(window), QStringLiteral("status"));
+    return strip ? namedItem(strip, QStringLiteral("StatusPart/") + id) : nullptr;
 }
 void addCommand(WindowManager &manager, const QString &id, std::function<bool(const CommandContext &)> run) {
     QVERIFY(manager.commands().add({id,
@@ -146,6 +146,7 @@ void CustomChromeTest::dynamicDefinitionsRejectInvalidAndReservedIds() {
     QTRY_VERIFY(workspace.window(window));
     const auto before = manager.saveLayout();
     QVERIFY(!manager.registerToolbar({"title", "Reserved", {"custom.execute"}}));
+    QVERIFY(!manager.registerToolbar({"status", "Reserved", {"custom.execute"}}));
     QVERIFY(!manager.registerToolbar({"bad id", "Invalid", {"custom.execute"}}));
     QVERIFY(!manager.registerToolbar({"missing", "Missing", {"not.registered"}}));
     QVERIFY(!manager.registerToolbar({"duplicates", "Duplicates", {"custom.execute", "custom.execute"}}));
@@ -170,55 +171,55 @@ void CustomChromeTest::statusItemsUpdateInPlaceAndParticipateInVisibilityAndRest
     const QPointer<QQuickItem> label(statusItem(*f.workspace, first));
     const QPointer<QQuickItem> otherLabel(statusItem(*f.workspace, second));
     QCOMPARE(label->property("text").toString(), QStringLiteral("Initial"));
-    QCOMPARE(label->property("toolTip").toString(), QStringLiteral("Description"));
+    QCOMPARE(label->property("tip").toString(), QStringLiteral("Description"));
     QVERIFY(manager.execute("window.statusItem.setText",
                             {{"item", "custom.state"}, {"text", "Updated"}, {"tooltip", "New tooltip"}},
                             first));
     QTRY_COMPARE(label->property("text").toString(), QStringLiteral("Updated"));
     QCOMPARE(statusItem(*f.workspace, first), label.data());
-    QCOMPARE(label->property("toolTip").toString(), QStringLiteral("New tooltip"));
+    QCOMPARE(label->property("tip").toString(), QStringLiteral("New tooltip"));
     QTRY_COMPARE(otherLabel->property("text").toString(), QStringLiteral("Updated"));
     QVERIFY(manager.execute("window.statusItem.setVisible", {{"item", "custom.state"}, {"visible", false}},
                             first));
-    QTRY_VERIFY(!label->isVisible());
+    QTRY_VERIFY(!statusItem(*f.workspace, first));
     QVERIFY(manager.statusItemVisible(second, "custom.state"));
-    QVERIFY(otherLabel->isVisible());
-    // The bar's menu lists the item, unchecked.
+    QVERIFY(otherLabel && otherLabel->isVisible());
+    // The strip's "Items shown" submenu lists the item, unchecked.
     auto *view = f.workspace->window(first);
     view->requestActivate(); QVERIFY(QTest::qWaitForWindowActive(view));
-    auto *bar = view->contentItem()->findChild<QQuickItem *>(QStringLiteral("StatusBar")); QVERIFY(bar);
-    const auto point = bar->mapToScene(QPointF(4, bar->height() / 2)).toPoint();
-    QContextMenuEvent event(QContextMenuEvent::Mouse, point, view->mapToGlobal(point));
-    QCoreApplication::sendEvent(view, &event);
-    QTRY_VERIFY(popup(view));
-    auto *menu = popup(view); QVERIFY(QTest::qWaitForWindowExposed(menu));
+    QTRY_VERIFY(stripItem(view, QStringLiteral("status")));
+    QVERIFY(comesToRest(stripItem(view, QStringLiteral("status"))));
+    askForMenu(view, middleOf(stripItem(view, QStringLiteral("status"))));
+    choose(view, QStringLiteral("StatusItemsMenu"));
     QQuickItem *toggle = nullptr;
-    QTRY_VERIFY((toggle = namedItem(menu->contentItem(), QStringLiteral("StatusItemToggle/custom.state"))));
+    QTRY_VERIFY((toggle = dropRow(view, QStringLiteral("StatusItemToggle/custom.state"))));
     QVERIFY(!toggle->property("checked").toBool());
-    QTest::keyClick(menu, Qt::Key_Escape);
-    QTRY_VERIFY(!popup(view));
+    QTest::keyClick(view, Qt::Key_Escape);
+    QTest::keyClick(view, Qt::Key_Escape);
+    QTRY_VERIFY(!dropRow(view, QStringLiteral("StatusItemsMenu")));
     const auto snapshot = manager.saveLayout();
     {
         QuickFixture withoutProvider;
         QVERIFY(withoutProvider.manager->restoreLayout(snapshot));
-        QTRY_VERIFY(withoutProvider.workspace->window(first));
+        QTRY_VERIFY(withoutProvider.workspace->window(first) && withoutProvider.workspace->window(second));
         QCoreApplication::processEvents();
         QVERIFY(!statusItem(*withoutProvider.workspace, first));
+        QVERIFY(!statusItem(*withoutProvider.workspace, second));
         QVERIFY(withoutProvider.manager->registerStatusItem({"custom.state", "Late provider", {}}));
-        QTRY_VERIFY(statusItem(*withoutProvider.workspace, first));
-        QVERIFY(!statusItem(*withoutProvider.workspace, first)->isVisible());
+        QTRY_VERIFY(statusItem(*withoutProvider.workspace, second));
+        QVERIFY(!statusItem(*withoutProvider.workspace, first));
     }
     {
         QuickFixture restored;
         QVERIFY(restored.manager->registerStatusItem({"custom.state", "Restored", {}}));
         QVERIFY(restored.manager->restoreLayout(snapshot));
         QVERIFY(!restored.manager->statusItemVisible(first, "custom.state"));
-        QTRY_VERIFY(statusItem(*restored.workspace, first));
-        QVERIFY(!statusItem(*restored.workspace, first)->isVisible());
+        QTRY_VERIFY(statusItem(*restored.workspace, second));
+        QVERIFY(!statusItem(*restored.workspace, first));
     }
     QVERIFY(manager.removeStatusItem("custom.state"));
-    QTRY_VERIFY(label.isNull() && otherLabel.isNull());
-    QVERIFY(!statusItem(*f.workspace, second));
+    QTRY_VERIFY(!statusItem(*f.workspace, second));
+    QTRY_VERIFY(otherLabel.isNull());
     QVERIFY(!manager.statusItemIds().contains("custom.state"));
 }
 

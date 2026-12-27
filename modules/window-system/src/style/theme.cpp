@@ -23,7 +23,7 @@ Theme scaledInterfaceTheme(const Theme& theme)
 {
     auto resolved = theme;
     auto& m = resolved.metrics;
-    for (auto* value : {&m.headerHeight, &m.statusHeight,
+    for (auto* value : {&m.headerHeight,
          &m.splitterWidth, &m.cornerRadius,
          &m.padding, &m.spacing, &m.iconSize, &m.groupSplitterWidth}) *value = uiPixels(*value);
     return resolved;

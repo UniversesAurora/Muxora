@@ -16,7 +16,7 @@
 #include "chrome/strip_layout.hpp"
 #include "caption_buttons.hpp"
 #include "strip_host_item.hpp"
-#include "status_bar_item.hpp"
+#include "status_strip_model.hpp"
 #include "command_panel.hpp"
 #include "settings_page_model.hpp"
 #include "path_item.hpp"
@@ -100,8 +100,7 @@ public:
         setProperty("windowId", id);
         setColor(theme.headerBackground);
         resize(options.size);
-        status_ = new quick::StatusBarItem(contentItem());
-        status_->setTheme(theme);
+        status_ = new quick::StatusStripModel(this);
         dock = new quick::DockSurfaceItem(manager, host, bars, id, contentItem());
         dock->setTabDrag(&drag);
         frameLine_ = new quick::PathItem(contentItem());
@@ -138,15 +137,7 @@ public:
         }, contentItem());
         connect(toolbars_, &quick::StripHostItem::insetsChanged, layout, &QQuickItem::polish);
         connect(toolbars_, &quick::StripHostItem::tabsFitChanged, this, [this] { syncDock(); }, Qt::QueuedConnection);
-        connect(status_, &QQuickItem::implicitHeightChanged, layout, &QQuickItem::polish);
-        status_->triggered = [owner = QPointer<WindowManager>(&manager), id](const QString& item, const QString& command) {
-            if (!owner || !owner->model().window(id)) return;
-            // Only an item still defined with that command acts.
-            const auto items = owner->statusItems();
-            if (std::any_of(items.cbegin(), items.cend(), [&](const auto& entry) { return entry.id == item && entry.command == command; }))
-                owner->execute(command, {}, id);
-        };
-        status_->menuRequested = [this](QPoint global) { dock->showMenu(statusMenu(), manager_.context(id_), global); };
+        toolbars_->statusItems = [this] { return statusMenu(); };
         createMenu(menuItems);
         updateCaption();
         toolbars_->windowItems = [this] { return describeContextMenu(CommandMenuSurface::Window, &manager_, manager_.context(id_)); };
@@ -212,10 +203,21 @@ public:
         toolbarKind_ = manager_.model().window(id_)->kind;
         const auto menuId = nameMenu();
         if (buttonStyle_ != manager_.behavior().windowButtonStyle) createCaptionButtons();
+        // Floating windows keep their compact chrome, without a status bar.
+        toolbars_->setStatus(toolbarKind_ == WindowKind::Workbench ? status_ : nullptr);
+        auto hosted = strips_;
+        for (auto& strip : hosted) strip.shown = toolbarKind_ == WindowKind::Workbench;
+        toolbars_->setHosted(hosted);
         toolbars_->sync(descriptions, layout);
+        showStatus();
         menu_->setExcluded(toolbars_->excludedItems(menuId));
         layoutChildren();
     }
+    void showStatus()
+    {
+        toolbars_->showStatus(toolbarKind_ == WindowKind::Workbench && manager_.windowViewState(id_).effective.statusBar);
+    }
+    void setStrips(const QVector<quick::StripHostItem::HostedStrip>& strips) { strips_ = strips; }
     // Each window kind has its own toolbar layout; promoting or demoting the
     // window leaves the synced one stale until the next sync.
     [[nodiscard]] bool toolbarKindChanged() const
@@ -264,14 +266,12 @@ public:
         return windowStates() & Qt::WindowFullScreen ? bool(normalStates_ & Qt::WindowMaximized)
             : windowStates() & Qt::WindowMinimized ? maximizedBeforeMinimized_ : bool(windowStates() & Qt::WindowMaximized);
     }
-    // The window is never smaller than its content, toolbars and status bar
-    // need, nor than a minimum the host set, and grows when they need more.
+    // The window is never smaller than its content and toolbars need, nor than a minimum the host set, and grows when they need more.
     void applyMinimum()
     {
         const auto body = dock->minimumSize();
         const int tools = toolbars_->isVisible() ? toolbars_->topInset() + toolbars_->bottomInset() : 0;
-        const int status = status_->isVisible() ? qCeil(status_->implicitHeight()) : 0;
-        const auto minimum = QSize(std::max(body.width(), toolbars_->isVisible() ? toolbars_->minimumWidth() : 0), body.height() + tools + status)
+        const auto minimum = QSize(std::max(body.width(), toolbars_->isVisible() ? toolbars_->minimumWidth() : 0), body.height() + tools)
             .expandedTo(hostMinimum_);
         appliedMinimum_ = minimum;
         setMinimumSize(minimum);
@@ -326,13 +326,8 @@ public:
     void applyViewState()
     {
         const auto state = manager_.windowViewState(id_);
-        // Floating windows keep their compact chrome, without a status bar.
-        const auto* record = manager_.model().window(id_);
-        const bool status = state.effective.statusBar && record && record->kind == WindowKind::Workbench;
-        const bool changed = status_->isVisible() != status;
         toolbars_->showOnlyPanels(!state.effective.toolbars);
-        status_->setVisible(status);
-        if (changed) layoutChildren();
+        showStatus();
         const bool fullscreen = state.mode != ViewMode::Normal;
         // Once: when it has left full screen some other way, its view mode ends
         // a moment later, and a sync before that must not bring it back.
@@ -384,12 +379,6 @@ protected:
         if (event->type() == QEvent::DeferredDelete) return QQuickWindow::event(event);
         ++delivering_;
         const auto delivered = qScopeGuard([this] { --delivering_; });
-        // Qt posts font and DPR changes to QWindows. Invalidate header and
-        // status bar metrics at that boundary, without filtering every
-        // application input event.
-        if (event->type() == QEvent::ApplicationFontChange || event->type() == QEvent::DevicePixelRatioChange) {
-            QCoreApplication::sendEvent(status_, event);
-        }
         // Quitting closes every top-level window, also one whose window the
         // model already removed before the next sync deletes it.
         if (event->type() == QEvent::Close && manager_.model().window(id_)) {
@@ -518,8 +507,7 @@ private:
         return id;
     }
 
-    // The strips lie around the dock, and the status bar along the bottom edge
-    // of the window.
+    // The strips lie around the dock.
     void layoutChildren()
     {
         placeChildren();
@@ -540,17 +528,14 @@ private:
             line.addRect(QRectF(0, 0, width(), inset));
             frameLine_->setPath(line);
         }
-        const int status = status_->isVisible() ? qCeil(status_->implicitHeight()) : 0;
         toolbars_->setPosition({0, qreal(inset)});
-        toolbars_->setSize({qreal(width()), std::max(0.0, qreal(height() - inset - status))});
+        toolbars_->setSize({qreal(width()), std::max(0.0, qreal(height() - inset))});
         const int top = toolbars_->topInset(), bottom = toolbars_->bottomInset();
-        status_->setPosition({0, qreal(height() - status)});
-        status_->setSize({qreal(width()), qreal(status)});
         dock->setPosition(QPointF(0, inset + top));
-        dock->setSize(QSizeF(width(), std::max(0, height() - inset - top - bottom - status)));
+        dock->setSize(QSizeF(width(), std::max(0, height() - inset - top - bottom)));
     }
 
-    // Each status entry with whether it shows.
+    // The status items in a submenu, each with whether it shows.
     QVector<MenuItemDescription> statusMenu() const
     {
         QVector<QPair<QString, QString>> entries{
@@ -574,7 +559,12 @@ private:
             entry.arguments = {{"item", id}, {"visible", !visible}};
             result.append(std::move(entry));
         }
-        return result;
+        MenuItemDescription items;
+        items.kind = MenuItemDescription::Kind::Submenu;
+        items.id = QStringLiteral("StatusItemsMenu");
+        items.action.title = QCoreApplication::translate("WindowSystem", "Items shown");
+        items.children = std::move(result);
+        return {items};
     }
     void applyTheme(const Theme& theme)
     {
@@ -583,7 +573,6 @@ private:
         if (!self) return;
         toolbars_->setGround(theme.headerBackground);
         captionButtons_->setTheme(theme);
-        status_->setTheme(theme);
         dock->setTheme(theme);
         frameLine_->setFill(theme.border);
         layoutChildren();
@@ -597,7 +586,8 @@ private:
     WindowButtonStyle buttonStyle_;
     quick::StripHostItem* toolbars_;
     WindowKind toolbarKind_ = WindowKind::Workbench;
-    quick::StatusBarItem* status_;
+    QVector<quick::StripHostItem::HostedStrip> strips_;
+    quick::StatusStripModel* status_;
     quick::PathItem* frameLine_ = nullptr;
     // The minimum the host set, and the one applyMinimum() last set.
     QSize hostMinimum_, appliedMinimum_;
@@ -630,6 +620,7 @@ struct QuickWorkspace::Private final : WindowPresenter {
     WindowManager& manager;
     quick::ContentHost host;
     quick::ContentBars bars;
+    QVector<StripRequest> strips;
     QHash<WindowId, QPointer<WorkspaceQuickWindow>> windows;
     QPointer<quick::CommandPanel> showPanel(WindowId id, const FloatingPanelOptions& options, quick::CommandPanel::Setup setup)
     {
@@ -872,7 +863,7 @@ QuickWorkspace::QuickWorkspace(WindowManager& manager, QObject* parent)
     connect(&manager, &WindowManager::statusChanged, this, [this](WindowId changed) {
         for (auto it = d->windows.cbegin(); it != d->windows.cend(); ++it)
             if (it.value() && (changed.isNull() || it.key() == changed))
-                it.value()->syncStatus(d->manager.d->statusMessages.value(it.key(), QCoreApplication::translate("WindowSystem", "Ready")),
+                it.value()->syncStatus(d->manager.d->statusMessages.value(it.key()),
                                        d->manager.d->transientStatus.value(it.key()));
     });
     d->dialogs = std::make_unique<quick::QuickDialogs>(this, [this](WindowId window) -> QWindow* { return d->windows.value(window); });
@@ -983,6 +974,12 @@ void QuickWorkspace::setContentFactory(ContentFactory factory)
         if (isInternalSettingsContentType(options.contentType)) return quick::createSettingsContent(d->manager, options, pane);
         return factory ? factory(options, pane) : nullptr;
     });
+}
+
+void QuickWorkspace::addStrip(StripRequest strip)
+{
+    Q_ASSERT(d->windows.isEmpty());
+    d->strips.append(std::move(strip));
 }
 
 bool QuickWorkspace::setTabBar(TabId tab, QQuickItem* bar, bool top)
@@ -1108,9 +1105,12 @@ void QuickWorkspace::sync()
             window->setToolbarCommit([this, id](const QJsonObject& before, const QJsonObject& after) {
                 d->manager.commitToolbarLayout(id, before, after);
             });
+            QVector<quick::StripHostItem::HostedStrip> strips;
+            for (const auto& strip : std::as_const(d->strips)) strips.append({strip.id, strip.title, strip.area, [create = strip.create, id] { return create(id); }});
+            window->setStrips(strips);
             window->syncToolbars(toolbars, d->manager.toolbarLayout(id));
             if (!self) return;
-            window->syncStatus(d->manager.d->statusMessages.value(id, QCoreApplication::translate("WindowSystem", "Ready")),
+            window->syncStatus(d->manager.d->statusMessages.value(id),
                                d->manager.d->transientStatus.value(id));
             if (!model.window(id)) continue;
         }

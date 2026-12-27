@@ -280,7 +280,7 @@ muxora.toolbars.register({
 })
 ```
 
-`toolbars.state(window_id, toolbar_id)` 查询窗口内的布局；`move`、`width`、`visible` 和 `item_visible` 修改布局与按钮，`add_blank`、`remove_blank` 在工具条之间加减空白。自定义状态项显示在完整窗口的全局状态栏，轻量浮窗沿用其无全局状态栏的设计。
+`toolbars.state(window_id, toolbar_id)` 查询窗口内的布局；`move`、`width`、`visible` 和 `item_visible` 修改布局与按钮，`add_blank`、`remove_blank` 在工具条之间加减空白。完整窗口的状态栏本身也是一条工具条（ID 为 `'status'`），可以用这套接口查询、移动和改宽度，它的显隐与窗口的 `status` 栏偏好同步。自定义状态项排在状态消息和工作区摘要前面，空间不够时优先保留，点开状态胶囊能看到全部状态项的完整文字和说明；轻量浮窗没有状态栏。
 
 `after(ms, fn)` 运行一次，`every(ms, fn)` 按固定间隔运行；最短 10 ms。回调未完成时不会为同一个计时器排队积压。它不懂日历：按月／年、时区和夏令时的规则要脚本自己处理，不应把一天固定毫秒数当作日历重复。
 

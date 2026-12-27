@@ -14,8 +14,9 @@ StripItem {
     most: content.item?.most ?? 0
     steps: content.item?.steps ?? []
     keep: content.item?.keep ?? 1
-    stretch: kind === StripItem.Tabs ? StripItem.StretchAll : kind === StripItem.Title ? StripItem.StretchFirst : StripItem.StretchNone
-    implicitHeight: kind === StripItem.Tabs ? tabs.childrenRect.height : 28 * unit
+    stretch: kind === StripItem.Tabs ? StripItem.StretchAll : kind === StripItem.Title || kind === StripItem.Hosted ? StripItem.StretchFirst : StripItem.StretchNone
+    implicitHeight: kind === StripItem.Tabs ? tabs.childrenRect.height
+        : kind === StripItem.Hosted ? Math.max(28 * unit, content.item?.implicitHeight ?? 0) : 28 * unit
     tabPlace: tabs
 
     x: held ? heldAt.x : slideX.value
@@ -76,7 +77,7 @@ StripItem {
     // Dragged, it lies over the others.
     Loader {
         id: beneath
-        active: root.capsule !== null && (root.held || lifted.value > 0.01)
+        active: (root.capsule !== null || root.kind === StripItem.Hosted) && (root.held || lifted.value > 0.01)
         sourceComponent: WindowContents {
             readonly property real reach: 60 * root.unit
             user: root
@@ -92,14 +93,16 @@ StripItem {
         id: content
         anchors.fill: parent
         sourceComponent: root.kind === StripItem.Menu ? menuContent : root.kind === StripItem.Title ? titleContent
-            : root.kind === StripItem.Tools ? toolContent : root.kind === StripItem.Panels ? panelContent : null
+            : root.kind === StripItem.Tools ? toolContent : root.kind === StripItem.Panels ? panelContent
+            : root.kind === StripItem.Status ? statusContent : root.kind === StripItem.Hosted ? hostedContent : null
     }
     readonly property BackdropItem backdrop: beneath.item as BackdropItem ?? plain
     Component { id: menuContent; StripMenu { strip: root; backdrop: root.backdrop; onOpensHeld: root.leads = true } }
     Component { id: titleContent; StripTitle { strip: root; backdrop: root.backdrop } }
     Component { id: toolContent; StripTools { strip: root; backdrop: root.backdrop; onMenuWanted: at => root.openMenu(at); onOpensHeld: root.leads = true } }
-
     Component { id: panelContent; StripPanels { strip: root; backdrop: root.backdrop } }
+    Component { id: statusContent; StripStatus { strip: root; backdrop: root.backdrop } }
+    Component { id: hostedContent; StripHosted { strip: root; backdrop: root.backdrop } }
 
     // The press opened a menu and goes on into that.
     property bool leads: false

@@ -139,7 +139,7 @@ add_library(WindowSystemQuick STATIC
     src/quick/window_drag_area_item.cpp
     src/quick/text_edit_menu.cpp
     src/quick/tool_tip.cpp
-    src/quick/status_bar_item.cpp src/quick/text_bar_item.cpp
+    src/quick/status_strip_model.cpp src/quick/text_bar_item.cpp
     src/quick/floating_window.cpp src/quick/command_panel.cpp
       src/quick/settings_page_model.cpp src/quick/shortcuts_page_model.cpp src/quick/key_sequence_capture.cpp
       src/quick/accessibility.cpp
@@ -153,7 +153,7 @@ target_compile_features(WindowSystemQuick PUBLIC cxx_std_20)
 # Its public header is in Core's include directory.
 target_include_directories(WindowSystemQuick PRIVATE src src/quick)
 foreach(menu_file IN ITEMS MenuSessionLink OtherTitle PopupMenuNode PopupMenuRow PopupMenuSeparator DropMenuNode DropSubmenuNode DropMenuRow DropTilesRow
-        StripView StripMenu StripTitle StripTools StripPanels HoverToolTip CommandPanelView CommandPanelDrop PanelField PanelRows
+        StripView StripMenu StripTitle StripTools StripPanels StripStatus StatusDetail StripHosted HoverToolTip CommandPanelView CommandPanelDrop PanelField PanelRows
         SettingsPageView SettingRow KeyField DialogView DialogField DialogForm DialogShade ShortcutsPageView AccessibleMetadata
         TabGroupView TabStrip NewTabButton GroupButton TabAnswers EdgeCapsule PeekView DockGuides CaptionLights)
     set_source_files_properties(src/quick/${menu_file}.qml PROPERTIES QT_RESOURCE_ALIAS ${menu_file}.qml)
@@ -165,7 +165,7 @@ qt_add_qml_module(WindowSystemQuick URI WindowSystem.Internal VERSION 1.0 NO_PLU
     RESOURCE_PREFIX /qt/qml
     OUTPUT_TARGETS window_system_quick_objects
     QML_FILES src/quick/MenuSessionLink.qml src/quick/OtherTitle.qml src/quick/PopupMenuNode.qml src/quick/PopupMenuRow.qml src/quick/PopupMenuSeparator.qml src/quick/DropMenuNode.qml src/quick/DropSubmenuNode.qml src/quick/DropMenuRow.qml src/quick/DropTilesRow.qml
-        src/quick/StripView.qml src/quick/StripMenu.qml src/quick/StripTitle.qml src/quick/StripTools.qml src/quick/StripPanels.qml
+        src/quick/StripView.qml src/quick/StripMenu.qml src/quick/StripTitle.qml src/quick/StripTools.qml src/quick/StripPanels.qml src/quick/StripStatus.qml src/quick/StatusDetail.qml src/quick/StripHosted.qml
         src/quick/HoverToolTip.qml src/quick/CommandPanelView.qml src/quick/CommandPanelDrop.qml
         src/quick/PanelField.qml src/quick/PanelRows.qml
         src/quick/PageSidebar.qml src/quick/SettingsPageView.qml src/quick/SettingRow.qml src/quick/KeyField.qml

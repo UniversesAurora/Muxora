@@ -19,14 +19,14 @@ namespace window_system::quick {
 class CaptionButtons;
 class EdgeBarItem;
 class PopupMenu;
+class StatusStripModel;
 class ToolStripModel;
 class WindowDragAreaItem;
 class MainMenu;
 
 // Everything around the content of a window: rows of strips above and below
 // it, which the user arranges, and the window buttons, which stay in their
-// corner. It covers the window except for what lies below the bottom rows; the
-// content goes between the insets.
+// corner. It covers the window; the content goes between the insets.
 class StripHostItem final : public QQuickItem, public ToolbarEditor {
     Q_OBJECT
 public:
@@ -48,6 +48,18 @@ public:
     // are not to be seen. Before the first sync().
     void setPanels(ToolbarArea side, EdgeBarItem& panels);
     void showOnlyPanels(bool only);
+    // What the next sync() has a status strip for; null for none. It is shown
+    // apart from the others.
+    void setStatus(StatusStripModel* status) { status_ = status; }
+    void showStatus(bool shown);
+    // What the application adds, for the next sync() too.
+    struct HostedStrip {
+        QString id, title;
+        ToolbarArea area;
+        std::function<QQuickItem*()> create;
+        bool shown = true; // until the user decides
+    };
+    void setHosted(const QVector<HostedStrip>& strips) { hosted_ = strips; }
     // Replaces and deletes the ones before.
     void setCaptionButtons(CaptionButtons* buttons);
 
@@ -64,6 +76,8 @@ public:
     std::function<bool()> carriesTabs;
     std::function<void(QPoint pressGlobal)> carryRequested;
     std::function<void(QPoint)> menuRequested;
+    // The status items, with whether they show.
+    std::function<QVector<MenuItemDescription>()> statusItems;
     // What a blank that the window is moved by has in its menu besides.
     std::function<QVector<MenuItemDescription>()> windowItems;
 
@@ -109,6 +123,7 @@ private:
     void restoreLayout(const QJsonObject& saved);
     void syncStrips();
     StripItem* createStrip(const QString& id);
+    [[nodiscard]] const HostedStrip* hosted(const QString& id) const;
     [[nodiscard]] StripItem::Kind kindOf(const QString& id) const;
     [[nodiscard]] bool isShown(const QString& id) const;
     // A row without any strip but blanks takes no room.
@@ -144,6 +159,9 @@ private:
     QString title_;
     QColor ground_;
     std::array<QPointer<EdgeBarItem>, 2> panels_;
+    QVector<HostedStrip> hosted_;
+    StatusStripModel* status_ = nullptr;
+    bool statusShown_ = false;
     bool onlyPanels_ = false;
     bool tabsShown_ = false, tabsFit_ = true;
     ToolbarArea tabsArea_ = ToolbarArea::Top;
@@ -158,6 +176,7 @@ private:
     QVector<ShownRow> shownRows_;
     std::optional<Drag> drag_;
     QPointer<PopupMenu> popup_;
+    QString popupStrip_;
     QString asking_; // the strip that runs a command right now
     int topInset_ = 0, bottomInset_ = 0, minimumWidth_ = 0;
     bool arranging_ = false;

@@ -62,7 +62,7 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 `runCommands` 接受 `args.commands` 数组，元素为命令 ID 或 `{command, args}` 对象，依次执行并在失败时停止。窗口管理器为后续步骤解析原窗口的当前活动内容；独立使用注册表时默认保留原上下文，可通过 `setCompositeContextResolver` 注入自己的解析策略。组合有界且禁止递归调用，不运行脚本文本。
 
-快捷键页“按键查询”录入最多四段按键，按完整序列或前缀筛选绑定，查询不执行命令。`runCommands` 使用普通命令的绑定与参数编辑，没有独立的组合快捷键类型。状态栏把续键等待提示与普通消息分开；命中、失败、取消和其他等待结束路径恢复最新的普通消息，不覆盖宿主在等待期间更新的状态。
+快捷键页“按键查询”录入最多四段按键，按完整序列或前缀筛选绑定，查询不执行命令。`runCommands` 使用普通命令的绑定与参数编辑，没有独立的组合快捷键类型。状态栏把续键等待提示与普通消息分开；命中、失败、取消和其他等待结束路径恢复最新的普通消息，没有消息时不显示占位文字，也不覆盖宿主在等待期间更新的状态。
 
 组件批量修改绑定时可使用 `setBindingsBatch()`：先校验整批绑定，再提交并通知一次，观察者不会看到部分更新。动态添加和移除命令同样通知 `commandsChanged`，菜单回收已移除命令及不再使用的动态分类。
 
@@ -82,11 +82,13 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 对应命令为 `pane.moveToTab`、`pane.moveToGroup.left/right/up/down`、`pane.moveToWindow`、`pane.swap.left/right/up/down` 及 `workspace.moveTabToGroup.left/right/up/down`、`workspace.moveTabToWindow`。标签和窗口选择命令支持 ID 参数或键盘选择菜单，`.previous` / `.next` 提供循环移动。窗格前后标签移动默认 `Alt+PgUp` / `Alt+PgDown`；标签重排继续使用 `Ctrl+Shift+PgUp` / `Ctrl+Shift+PgDown`。全部命令可从快捷键编辑器绑定。
 
-窗口四周的工具条怎么排列、拖动和伸缩见 [交互细则](../../docs/design/window-interaction-design.md#工具条与标题)。`moveToolbar()`、`setToolbarWidth()`、`resetToolbarWidth()`、`setToolbarVisible()`、`setToolbarItemVisible()`、`addToolbarBlank()`、`removeToolbarBlank()` 改一个窗口的排列，`toolbarState()` 和 `toolbarsLocked()` 查询；每个都有对应的 `window.toolbar.*` 命令。目标不存在或位置越界时返回 `false`，什么都不改。
+窗口四周的工具条怎么排列、拖动和伸缩见 [交互细则](../../docs/design/window-interaction-design.md#工具条与标题)。完整窗口的状态栏也是其中一条（ID 为 `status`），默认在底部第一行最左侧。`moveToolbar()`、`setToolbarWidth()`、`resetToolbarWidth()`、`setToolbarVisible()`、`setToolbarItemVisible()`、`addToolbarBlank()`、`removeToolbarBlank()` 改一个窗口的排列，`toolbarState()` 和 `toolbarsLocked()` 查询；每个都有对应的 `window.toolbar.*` 命令。目标不存在或位置越界时返回 `false`，什么都不改。
 
-宿主用 [CommandToolbar / StatusItem](include/window_system/custom_chrome.hpp) 值描述扩展工具区：`registerToolbar()` 接受稳定 ID、标题、命令 ID 序列、默认区域／行和默认藏起的按钮，图标和短名称取自命令的 `icon` 与 `label`；`updateToolbar()` 更新相同 ID 的定义并保留各窗口及窗口形态的排列。`registerStatusItem()` / `setStatusItemText()` / `removeStatusItem()` 管理全局状态项，各窗口独立保存显隐。移除贡献时清理该 ID 的布局元数据，提供者仍负责注销自己的命令。
+宿主用 [CommandToolbar / StatusItem](include/window_system/custom_chrome.hpp) 值描述扩展工具区：`registerToolbar()` 接受稳定 ID、标题、命令 ID 序列、默认区域／行和默认藏起的按钮，图标和短名称取自命令的 `icon` 与 `label`；`updateToolbar()` 更新相同 ID 的定义并保留各窗口及窗口形态的排列。`registerStatusItem()` / `setStatusItemText()` / `removeStatusItem()` 管理全局状态项，排在状态消息和工作区信息前面，各窗口独立保存显隐。移除贡献时清理该 ID 的布局元数据，提供者仍负责注销自己的命令。
 
-`StatusItem::command` 可选地指定点击或键盘激活时执行的已注册命令。命令使用该状态项所在窗口的上下文；留空仍是普通文本项。命令项的文本为空时暂时隐藏，定义与用户显隐偏好保留，恢复文本后遵循原偏好。移除状态项或销毁窗口后，尚未执行的点击不再派发。
+命令按钮和状态项放不下的东西（例如一条输入栏）用 `QuickWorkspace::addStrip()`：宿主按窗口创建一个 Quick 对象，它和别的工具条一样排列、移动、拉宽和隐藏。`implicitWidth` 是最小宽度，同一行剩下的地方都给它；`implicitHeight` 变高时这一行跟着变高。完整窗口默认显示，轻量窗口默认不显示，第一次显示时才创建。要在第一个窗口之前调用。
+
+`StatusItem::command` 可选地指定点击或键盘激活时执行的已注册命令。命令使用该状态项所在窗口的上下文；留空时点击它或胶囊其他位置会展开状态详情面板，列出所有显示项的完整文字和 `tooltip` 说明。状态项的文本为空时暂时不在胶囊中显示，定义与用户显隐偏好保留，恢复文本后遵循原偏好。
 
 这些公开接口不引入 Lua 依赖。可选的 [WindowSystemLua](../window-system-lua/README.md) 在外部把值和稳定 ID 映射为本模块 API，其他宿主也可以直接用 C++ 注册组件。
 
@@ -100,7 +102,7 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 `setSideBarsVisible(window, visible)` / `sideBarsVisible(window)` 独立控制四边收纳条，隐藏时关闭当前临时面板，保留固定分区。`WindowOptions.sideBarsVisible` 默认为 `true`；命令 `window.sideBars.toggle` 默认绑定 `Ctrl+Alt+B`，状态随窗口布局保存。隐藏后仍可通过明确的标签激活操作打开临时面板。省略该可选字段时默认显示侧栏；非法字段拒绝恢复，不修改现有布局。
 
-`setToolbarsVisible(window, visible)` 控制顶部与底部工具区，`setStatusBarVisible(window, visible)` 控制完整窗口的全局状态栏；对应 `WindowOptions.toolbarsVisible` / `statusBarVisible` 默认均为 `true`。命令 `window.toolbars.toggle` / `window.statusBar.toggle` 默认使用 `Ctrl+Alt+H` / `Ctrl+Alt+S`。这四项显隐偏好按窗口保存，与是否全屏无关，其他窗口保持自己的设置。
+`setToolbarsVisible(window, visible)` 控制上下两处的菜单、标题和命令工具条（隐藏时状态栏和上下收纳条仍按各自偏好显示），`setStatusBarVisible(window, visible)` 控制完整窗口的状态栏（`setToolbarVisible(window, "status", visible)` 同样走这一开关）；对应 `WindowOptions.toolbarsVisible` / `statusBarVisible` 默认均为 `true`。命令 `window.toolbars.toggle` / `window.statusBar.toggle` 默认使用 `Ctrl+Alt+H` / `Ctrl+Alt+S`。这四项显隐偏好按窗口保存，与是否全屏无关，其他窗口保持自己的设置。
 
 `setViewMode(window, ViewMode::Normal/WindowFullscreen/GroupFullscreen/PaneFullscreen)` 选择全屏范围。窗口范围保留整个工作区；组与窗格范围投影当前目标的原控件，不复制内容、不改布局树。组范围仍可切换本组标签，窗格范围按 Pane ID 跟随同窗口移动；激活范围外内容会退回窗口全屏，目标关闭或跨窗口移走后安全退出。退出恢复原分割尺寸和进入前的正常位置／最大化状态。中央标签栏开关在这些模式中继续只影响中央组，固定／收纳标题保持原规则。
 
@@ -178,7 +180,7 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 `FloatingPanelOptions.dismissOnOutsidePress` 与 `modal` 分别控制临时面板的外点关闭和模态，默认自动关闭、非模态。命令面板和窗口选择器采用这一默认值，宿主也可通过 `showCommandPalette` / `showWindowSelector` 的选项参数修改；两者立即返回。宿主用 `QuickWorkspace::pick(window, PickRequest)` 打开同样的面板，从自己的列表里选一项；`PickRequest::typed` 让输入的文字本身也能成为一项。非模态外点关闭不会吞掉或合成原点击，面板画出来的部分以外都算外面；面板内打开的菜单仍视为其内部。
 
-窗口菜单末尾按完整窗口与其轻量浮窗列出窗口，可通过 `activateWindow(window)` 或 `window.activate`（`targetWindow`）切换。状态栏右键独立切换 `message`、`workspace` 控件；`setStatusItemVisible` / `statusItemVisible` 和 `window.statusItem.setVisible`（`item`、`visible`）共用偏好。单个控件显隐与整个状态栏显隐独立，保存在各窗口的 `hiddenStatusItems`，不互相覆盖。
+窗口菜单末尾按完整窗口与其轻量浮窗列出窗口，可通过 `activateWindow(window)` 或 `window.activate`（`targetWindow`）切换。状态栏右键菜单的“显示哪些内容”子菜单独立切换 `message`、`workspace` 和自定义状态项；`setStatusItemVisible` / `statusItemVisible` 和 `window.statusItem.setVisible`（`item`、`visible`）共用偏好。单项显隐与整条状态栏显隐独立，保存在各窗口的 `hiddenStatusItems`，不互相覆盖。
 
 窗格上下栏分别使用 `PaneBarSharing::Shared` / `PerPane`，默认共享。创建标签时设置 `TabOptions.topBarSharing` / `bottomBarSharing`，运行中可调用 `setTabTopBarSharing` / `setTabBottomBarSharing`。各 Pane 栏继续由 `QuickWorkspace::setPaneBar` 接入；显式 Tab 栏不会因逐窗格模式而复制。对应统一命令为 `tab.topBar.setSharing` / `tab.bottomBar.setSharing`，接受 `sharing: "shared"` 或 `"perPane"`，无参数时切换当前策略。
 

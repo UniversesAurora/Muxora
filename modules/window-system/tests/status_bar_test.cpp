@@ -1,145 +1,167 @@
 // SPDX-License-Identifier: MIT
-// The workbench status bar on a Quick workbench: its menu listing each
-// entry with its state, entries hidden apart from the whole bar and across
-// window kinds, the message and current tab it shows, host code deleting
-// the manager while an entry hides or a menu is open, its height, command
-// items acting in their own window from the mouse and the keyboard, queued
-// clicks of removed items, and items without text.
+// The status capsule strip on a Quick workbench: its menu listing each item
+// with its visibility state, per-item preferences outliving bar visibility and
+// window-kind changes, the strip remaining visible while toolbars hide, moved
+// to the top and restored from a layout, command items acting in their own
+// window from mouse and keyboard, non-command clicks opening the detail sheet
+// with every item (including overflowed ones), items removed while the sheet
+// is open, and host code deleting the manager when a menu opens or an item
+// hides. Content ordering, transient messages and plural forms are in
+// status-strip-model.
+#include "quick_toolbar_test_support.hpp"
+#include "support/test_main.hpp"
 #include "translation_checks.hpp"
-#include "quick_menu_test_support.hpp"
-#include "quick/status_bar_item.hpp"
+
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 
-#include <QContextMenuEvent>
-#include <QFontMetrics>
-#include <QMouseEvent>
 #include <QGuiApplication>
 #include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
-#include <QScopeGuard>
+#include <QRegularExpression>
 #include <QTest>
-#include "support/test_main.hpp"
 #include <memory>
 
 using namespace window_system;
-using namespace quick_menu_test;
+using namespace quick_toolbar_test;
 
 namespace {
-// A Quick workbench whose content items stay with their panes.
+
 struct Fixture {
     std::unique_ptr<WindowManager> manager = std::make_unique<WindowManager>();
     std::unique_ptr<QuickWorkspace> workspace = std::make_unique<QuickWorkspace>(*manager);
     Fixture() { workspace->setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; }); }
     ~Fixture() { workspace.reset(); }
     QQuickWindow* view(WindowId window) const { return workspace ? workspace->window(window) : nullptr; }
-    QQuickWindow* show(WindowId window) const
+    QQuickWindow* show(WindowId window, QSize size = {1000, 600}) const
     {
         QQuickWindow* shown = nullptr;
         if (!QTest::qWaitFor([&] { return (shown = view(window)); })) return nullptr;
+        shown->resize(size);
         shown->requestActivate();
-        return QTest::qWaitForWindowActive(shown) ? shown : nullptr;
+        if (!QTest::qWaitForWindowActive(shown)) return nullptr;
+        if (!QTest::qWaitFor([&] { return qRound(toolbarsOf(shown)->width()) == size.width(); })) return nullptr;
+        quick_settle::settle();
+        return shown;
     }
-    QQuickItem* entry(WindowId window, const QString& name) const
+    StripItem* bar(WindowId window) const { return stripItem(view(window), QStringLiteral("status")); }
+    QQuickItem* part(WindowId window, const QString& id) const
+    {
+        auto* strip = bar(window);
+        return strip ? namedItem(strip, QStringLiteral("StatusPart/") + id) : nullptr;
+    }
+    QQuickItem* detail(WindowId window, const QString& id) const
     {
         auto* shown = view(window);
-        return shown ? shown->contentItem()->findChild<QQuickItem*>(name) : nullptr;
-    }
-    // Opens the bar's menu as a right click does.
-    QQuickWindow* openMenu(WindowId window) const
-    {
-        auto* shown = view(window);
-        auto* bar = entry(window, QStringLiteral("StatusBar"));
-        if (!shown || !bar || !QTest::qWaitFor([&] { return !popup(shown); })) return nullptr;
-        const auto point = bar->mapToScene(QPointF(4, bar->height() / 2)).toPoint();
-        QContextMenuEvent event(QContextMenuEvent::Mouse, point, shown->mapToGlobal(point));
-        QCoreApplication::sendEvent(shown, &event);
-        QQuickWindow* menu = nullptr;
-        if (!QTest::qWaitFor([&] { return (menu = popup(shown)); })) return nullptr;
-        return QTest::qWaitForWindowExposed(menu) ? menu : nullptr;
+        auto* item = shown ? namedItem(shown->contentItem(), QStringLiteral("StatusDetail/") + id) : nullptr;
+        return item && item->isVisible() ? item : nullptr;
     }
 };
-QPoint centre(const QQuickItem* item) { return item->mapToScene(item->boundingRect().center()).toPoint(); }
-// The menu's entry toggles, in order.
-QStringList toggles(QQuickItem* item)
+
+// The secondary description text inside a StatusDetail row, when shown.
+QString detailDescription(const QQuickItem* row)
 {
-    QStringList result;
-    if (item->objectName().startsWith(QStringLiteral("StatusItemToggle/"))) result.append(item->objectName().mid(17));
-    for (auto* child : item->childItems()) result += toggles(child);
-    return result;
+    const auto* content = row ? row->property("contentItem").value<QQuickItem*>() : nullptr;
+    if (!content) return {};
+    const auto children = content->childItems();
+    return children.size() > 1 && children.at(1)->isVisible() ? children.at(1)->property("text").toString() : QString{};
 }
-// The first text a menu row shows.
-QString rowText(QQuickItem* row)
+
+void closeDropMenus(QQuickWindow* view)
 {
-    QList<QQuickItem*> items{row};
-    while (!items.isEmpty()) {
-        auto* item = items.takeFirst();
-        if (const auto text = item->property("text"); text.isValid() && !text.toString().isEmpty()) return text.toString();
-        items += item->childItems();
-    }
-    return {};
+    for (int step = 0; step < 3 && dropRow(view, QStringLiteral("StatusItemsMenu")); ++step)
+        QTest::keyClick(view, Qt::Key_Escape);
 }
-// A click whose command is still queued: QTest's clicks process events.
-void clickWithoutProcessing(QQuickWindow* view, const QQuickItem* item)
-{
-    const QPointF local = item->mapToScene(item->boundingRect().center()), global = view->mapToGlobal(local);
-    QMouseEvent press(QEvent::MouseButtonPress, local, global, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
-    QMouseEvent release(QEvent::MouseButtonRelease, local, global, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
-    QCoreApplication::sendEvent(view, &press); QCoreApplication::sendEvent(view, &release);
-}
-bool clickRow(QQuickWindow* menu, const QString& id)
-{
-    auto* row = namedItem(menu->contentItem(), QStringLiteral("StatusItemToggle/") + id);
-    if (!row) return false;
-    QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, centre(row));
-    return true;
-}
+
 } // namespace
 
 class StatusBarTest final : public QObject {
     Q_OBJECT
     translation_test::ChineseUiCatalog chineseUi_;
 private slots:
-    void initTestCase() { QVERIFY(chineseUi_.install()); qApp->setQuitOnLastWindowClosed(false); }
+    void initTestCase()
+    {
+        QVERIFY(chineseUi_.install());
+        qApp->setQuitOnLastWindowClosed(false);
+    }
+    void init()
+    {
+        QTest::failOnWarning(QRegularExpression(QStringLiteral(".*(Unable to assign|TypeError|ReferenceError|Binding loop).*")));
+    }
     void cleanup() { QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); }
-    void theMenuListsEachEntryWithItsState();
+
+    void theMenuListsEachEntryWithItsStateAndInToolbarList();
     void entriesKeepTheirPreferenceWhileTheBarHides();
+    void hidingToolbarsLeavesTheStatusStrip();
     void optionsAndWindowKindChangesKeepTheSamePreference();
     void statusContentReflectsMessagesAndCurrentTabs();
-    void tabsAreCountedInEachLanguage_data();
-    void tabsAreCountedInEachLanguage();
     void anOpenMenuGoesWithTheManager();
     void entryVisibilityMayDeferManagerDestruction();
-    void heightFollowsTheThemeAndTheFont();
     void commandItemsUseTheirOwnWindowAndSupportKeyboard();
-    void removedCommandItemsCancelQueuedClicks();
+    void detailListsEveryItemIncludingOverflowAndRunsCommands();
+    void removingAnItemWhileDetailIsOpenUpdatesTheSheet();
+    void statusStripMovesToTopRowAndRestoresFromLayout();
     void emptyCommandItemsPreserveVisibilityPreferences();
 };
 
-// The menu lists both built-in entries, checked while shown; a row toggles
-// its entry, and the menu opened again shows the new state.
-void StatusBarTest::theMenuListsEachEntryWithItsState()
+// The strip's context menu offers "显示哪些内容" with each status item checked
+// while shown, toggles them, hides the strip through StripHideAction, and the
+// toolbar area menu brings the status strip back.
+void StatusBarTest::theMenuListsEachEntryWithItsStateAndInToolbarList()
 {
     Fixture f;
     auto& manager = *f.manager;
     const auto window = manager.createWindow();
     manager.addTab(window, {QStringLiteral("First")});
-    QVERIFY(f.show(window));
+    manager.setStatus(window, QStringLiteral("Saved"));
+    auto* view = f.show(window);
+    QVERIFY(view);
     const auto id = QStringLiteral("workspace");
-    auto* content = f.entry(window, QStringLiteral("StatusWorkspace"));
-    QVERIFY(content); QTRY_VERIFY(content->isVisible());
-    auto* menu = f.openMenu(window); QVERIFY(menu);
-    QCOMPARE(toggles(menu->contentItem()), (QStringList{QStringLiteral("message"), QStringLiteral("workspace")}));
-    QVERIFY(namedItem(menu->contentItem(), QStringLiteral("StatusItemToggle/") + id)->property("checked").toBool());
-    QVERIFY(clickRow(menu, id));
+    QTRY_VERIFY(f.part(window, QStringLiteral("message")) && f.part(window, id));
+
+    const auto openItems = [&] {
+        QVERIFY(comesToRest(f.bar(window)));
+        askForMenu(view, middleOf(f.bar(window)));
+        QTRY_VERIFY(dropRow(view, QStringLiteral("StatusItemsMenu")));
+        QCOMPARE(dropRow(view, QStringLiteral("StatusItemsMenu"))->property("text").toString(), QStringLiteral("显示哪些内容"));
+        choose(view, QStringLiteral("StatusItemsMenu"));
+        QTRY_VERIFY(dropRow(view, QStringLiteral("StatusItemToggle/") + id));
+    };
+
+    openItems();
+    auto* messageRow = dropRow(view, QStringLiteral("StatusItemToggle/message"));
+    auto* workspaceRow = dropRow(view, QStringLiteral("StatusItemToggle/") + id);
+    QVERIFY(messageRow && workspaceRow && messageRow->y() < workspaceRow->y());
+    QVERIFY(workspaceRow->property("checked").toBool());
+    choose(view, QStringLiteral("StatusItemToggle/") + id);
     QTRY_VERIFY(!manager.statusItemVisible(window, id));
-    QTRY_VERIFY(!content->isVisible());
-    menu = f.openMenu(window); QVERIFY(menu);
-    QVERIFY(!namedItem(menu->contentItem(), QStringLiteral("StatusItemToggle/") + id)->property("checked").toBool());
-    QVERIFY(clickRow(menu, id));
+    QTRY_VERIFY(!f.part(window, id));
+    QTRY_VERIFY(!dropRow(view, QStringLiteral("StatusItemsMenu")));
+
+    openItems();
+    QVERIFY(!dropRow(view, QStringLiteral("StatusItemToggle/") + id)->property("checked").toBool());
+    choose(view, QStringLiteral("StatusItemToggle/") + id);
     QTRY_VERIFY(manager.statusItemVisible(window, id));
-    QTRY_VERIFY(content->isVisible());
+    QTRY_VERIFY(f.part(window, id) && f.part(window, id)->isVisible());
+    QTRY_VERIFY(!dropRow(view, QStringLiteral("StatusItemsMenu")));
+
+    // Its toolbar menu can hide the whole strip, and the ground menu lists it.
+    askForMenu(view, middleOf(f.bar(window)));
+    choose(view, QStringLiteral("StripHideAction"));
+    QTRY_VERIFY(!manager.statusBarVisible(window));
+    QTRY_VERIFY(!f.bar(window)->isVisible());
+
+    askForMenu(view, {view->width() / 2, 3});
+    QTRY_VERIFY(popup(view));
+    auto* areaMenu = popup(view);
+    QVERIFY(QTest::qWaitForWindowExposed(areaMenu));
+    QQuickItem* row = nullptr;
+    QTRY_VERIFY((row = namedItem(areaMenu->contentItem(), QStringLiteral("StripVisibility/status"))));
+    QVERIFY(!row->property("checked").toBool());
+    QTest::mouseClick(areaMenu, Qt::LeftButton, Qt::NoModifier, middleOf(row));
+    QTRY_VERIFY(manager.statusBarVisible(window));
+    QTRY_VERIFY(f.bar(window)->isVisible());
 }
 
 // Hiding and showing the whole bar keeps each entry's own preference.
@@ -149,43 +171,74 @@ void StatusBarTest::entriesKeepTheirPreferenceWhileTheBarHides()
     auto& manager = *f.manager;
     const auto window = manager.createWindow();
     manager.addTab(window, {QStringLiteral("First")});
+    manager.setStatus(window, QStringLiteral("Saved"));
     QVERIFY(f.show(window));
-    QVERIFY(manager.setStatusItemVisible(window, "message", false));
+    QTRY_VERIFY(f.part(window, QStringLiteral("message")) && f.part(window, QStringLiteral("workspace")));
+    QVERIFY(manager.setStatusItemVisible(window, QStringLiteral("message"), false));
     QVERIFY(manager.setStatusBarVisible(window, false));
-    QTRY_VERIFY(!f.entry(window, QStringLiteral("StatusBar"))->isVisible());
-    QVERIFY(!manager.statusItemVisible(window, "message")); QVERIFY(manager.statusItemVisible(window, "workspace"));
+    QTRY_VERIFY(!f.bar(window)->isVisible());
+    QVERIFY(!manager.statusItemVisible(window, QStringLiteral("message")));
+    QVERIFY(manager.statusItemVisible(window, QStringLiteral("workspace")));
     QVERIFY(manager.setStatusBarVisible(window, true));
-    QTRY_VERIFY(f.entry(window, QStringLiteral("StatusBar"))->isVisible());
-    QTRY_VERIFY(f.entry(window, QStringLiteral("StatusWorkspace"))->isVisible());
-    QVERIFY(!f.entry(window, QStringLiteral("StatusMessage"))->isVisible());
+    QTRY_VERIFY(f.bar(window)->isVisible());
+    QTRY_VERIFY(f.part(window, QStringLiteral("workspace")) && f.part(window, QStringLiteral("workspace"))->isVisible());
+    QVERIFY(!f.part(window, QStringLiteral("message")));
 }
 
-// A floating window has no bar; promoted, its bar follows the entries it
-// was created without and those hidden since, through every change.
+// Hiding the toolbars hides menu and command strips, while the status strip stays.
+void StatusBarTest::hidingToolbarsLeavesTheStatusStrip()
+{
+    Fixture f;
+    auto& manager = *f.manager;
+    QVERIFY(manager.registerToolbar({QStringLiteral("test.bar"), QStringLiteral("Test"), {QStringLiteral("window.settings")}}));
+    const auto window = manager.createWindow();
+    manager.addTab(window, {QStringLiteral("First")});
+    auto* view = f.show(window);
+    QVERIFY(view);
+    QTRY_VERIFY(stripItem(view, QStringLiteral("test.bar")) && stripItem(view, QStringLiteral("test.bar"))->shown());
+    QTRY_VERIFY(f.bar(window) && f.bar(window)->shown() && f.bar(window)->isVisible());
+
+    QVERIFY(manager.setToolbarsVisible(window, false));
+    QTRY_VERIFY(!stripItem(view, QStringLiteral("menu"))->shown());
+    QTRY_VERIFY(!stripItem(view, QStringLiteral("test.bar"))->shown());
+    QVERIFY(f.bar(window)->shown() && f.bar(window)->isVisible());
+    QVERIFY(f.part(window, QStringLiteral("workspace")) && f.part(window, QStringLiteral("workspace"))->isVisible());
+}
+
+// A floating window has no status strip; promoted, its strip follows the items
+// it was created without and those hidden since, through every change.
 void StatusBarTest::optionsAndWindowKindChangesKeepTheSamePreference()
 {
     Fixture f;
     auto& manager = *f.manager;
-    WindowOptions options; options.hiddenStatusItems = {"workspace"};
+    WindowOptions options;
+    options.hiddenStatusItems = {QStringLiteral("workspace")};
     const auto owner = manager.createWindow();
     manager.addTab(owner, {QStringLiteral("Owner")});
     const auto floating = manager.createWindow(WindowKind::Floating, options, owner);
     manager.addTab(floating, {QStringLiteral("Movable")});
-    QVERIFY(f.show(owner)); QVERIFY(f.show(floating));
-    const auto bar = [&] { return f.entry(floating, QStringLiteral("StatusBar")); };
-    const auto shown = [&](const QString& name) { auto* item = f.entry(floating, name); return item && item->isVisible(); };
-    QTRY_VERIFY(bar() && !bar()->isVisible()); QVERIFY(!manager.statusItemVisible(floating, "workspace"));
+    manager.setStatus(floating, QStringLiteral("Saved"));
+    QVERIFY(f.show(owner));
+    QVERIFY(f.show(floating));
+    QVERIFY(!f.bar(floating));
+    QVERIFY(!manager.statusItemVisible(floating, QStringLiteral("workspace")));
+
     QVERIFY(manager.promoteWindow(floating));
-    QTRY_VERIFY(bar() && bar()->isVisible());
-    QTRY_VERIFY(shown(QStringLiteral("StatusMessage"))); QVERIFY(!shown(QStringLiteral("StatusWorkspace")));
-    QVERIFY(manager.setStatusItemVisible(floating, "message", false));
+    QTRY_VERIFY(f.bar(floating) && f.bar(floating)->isVisible());
+    QTRY_VERIFY(f.part(floating, QStringLiteral("message")) && f.part(floating, QStringLiteral("message"))->isVisible());
+    QVERIFY(!f.part(floating, QStringLiteral("workspace")));
+
+    QVERIFY(manager.setStatusItemVisible(floating, QStringLiteral("message"), false));
     QVERIFY(manager.demoteWindow(floating, owner));
-    QTRY_VERIFY(bar() && !bar()->isVisible());
+    QTRY_VERIFY(!f.bar(floating) || !f.bar(floating)->shown());
     QVERIFY(manager.promoteWindow(floating));
-    QTRY_VERIFY(bar() && bar()->isVisible());
-    QVERIFY(!shown(QStringLiteral("StatusMessage"))); QVERIFY(!shown(QStringLiteral("StatusWorkspace")));
+    QTRY_VERIFY(f.bar(floating) && f.bar(floating)->isVisible());
+    QVERIFY(!f.part(floating, QStringLiteral("message")));
+    QVERIFY(!f.part(floating, QStringLiteral("workspace")));
 }
 
+// No message part exists before a message is set; setting and clearing messages
+// and switching tabs update the window's status parts.
 void StatusBarTest::statusContentReflectsMessagesAndCurrentTabs()
 {
     Fixture f;
@@ -194,49 +247,39 @@ void StatusBarTest::statusContentReflectsMessagesAndCurrentTabs()
     const auto first = manager.addTab(window, {QStringLiteral("First")});
     const auto second = manager.addTab(window, {QStringLiteral("Second")});
     QVERIFY(f.show(window));
-    const auto text = [&](const QString& name) { return f.entry(window, name)->property("text").toString(); };
+    QTRY_VERIFY(f.part(window, QStringLiteral("workspace")));
+    QVERIFY(!f.part(window, QStringLiteral("message")));
+
+    const auto text = [&](const QString& id) {
+        const auto* item = f.part(window, id);
+        return item ? item->property("text").toString() : QString{};
+    };
     manager.setStatus(window, QStringLiteral("Saved"));
-    QTRY_COMPARE(text(QStringLiteral("StatusMessage")), QStringLiteral("Saved"));
+    QTRY_COMPARE(text(QStringLiteral("message")), QStringLiteral("Saved"));
     QVERIFY(manager.activateTab(first));
-    QTRY_COMPARE(text(QStringLiteral("StatusWorkspace")), QStringLiteral("First  ·  2 个标签"));
+    QTRY_COMPARE(text(QStringLiteral("workspace")), QStringLiteral("First  ·  2 个标签"));
     QVERIFY(manager.activateTab(second));
-    QTRY_COMPARE(text(QStringLiteral("StatusWorkspace")), QStringLiteral("Second  ·  2 个标签"));
+    QTRY_COMPARE(text(QStringLiteral("workspace")), QStringLiteral("Second  ·  2 个标签"));
+    manager.setStatus(window, {});
+    QTRY_VERIFY(!f.part(window, QStringLiteral("message")));
 }
 
-void StatusBarTest::tabsAreCountedInEachLanguage_data()
-{
-    QTest::addColumn<bool>("chinese"); QTest::addColumn<int>("count");
-    for (const bool chinese : {false, true}) for (const int count : {0, 1, 2})
-        QTest::newRow(qPrintable(QStringLiteral("%1-%2").arg(chinese ? "zh" : "en").arg(count))) << chinese << count;
-}
-
-// The workspace entry uses each language's plural form, after the tab's own
-// title as its user wrote it, or alone without one.
-void StatusBarTest::tabsAreCountedInEachLanguage()
-{
-    QFETCH(bool, chinese); QFETCH(int, count);
-    TranslationManager translations;
-    QVERIFY(translations.installLanguage(chinese ? UiLanguage::SimplifiedChinese : UiLanguage::English));
-    quick::StatusBarItem status;
-    auto* workspace = status.findChild<QQuickItem*>(QStringLiteral("StatusWorkspace")); QVERIFY(workspace);
-    const auto tabs = chinese ? QStringLiteral("%1 个标签").arg(count)
-        : QStringLiteral("%1 %2").arg(count).arg(count == 1 ? "tab" : "tabs");
-    status.setWorkspace(QStringLiteral("User title"), count);
-    QCOMPARE(workspace->property("text").toString(), QStringLiteral("User title  ·  ") + tabs);
-    status.setWorkspace({}, count);
-    QCOMPARE(workspace->property("text").toString(), tabs);
-}
-
-// Deleting the workspace and manager closes an open status menu.
+// Deleting the workspace and manager closes an open status strip menu.
 void StatusBarTest::anOpenMenuGoesWithTheManager()
 {
     Fixture f;
     const auto window = f.manager->createWindow();
     f.manager->addTab(window, {QStringLiteral("First")});
-    QVERIFY(f.show(window));
-    QPointer<QQuickWindow> menu = f.openMenu(window); QVERIFY(menu);
-    f.workspace.reset(); f.manager.reset();
-    QTRY_VERIFY(!menu || !menu->isVisible());
+    auto* view = f.show(window);
+    QVERIFY(view);
+    QVERIFY(comesToRest(f.bar(window)));
+    askForMenu(view, middleOf(f.bar(window)));
+    QTRY_VERIFY(dropRow(view, QStringLiteral("StatusItemsMenu")));
+    const QPointer<QQuickWindow> shown(view);
+    f.workspace.reset();
+    f.manager.reset();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QTRY_VERIFY(!shown);
 }
 
 // Host code that deletes the manager later when an entry hides: the
@@ -246,8 +289,9 @@ void StatusBarTest::entryVisibilityMayDeferManagerDestruction()
     Fixture f;
     const auto window = f.manager->createWindow();
     f.manager->addTab(window, {QStringLiteral("First")});
+    f.manager->setStatus(window, QStringLiteral("Saved"));
     QVERIFY(f.show(window));
-    const QPointer<QQuickItem> message = f.entry(window, QStringLiteral("StatusMessage"));
+    const QPointer<QQuickItem> message = f.part(window, QStringLiteral("message"));
     QTRY_VERIFY(message && message->isVisible());
     const QPointer<WindowManager> retained(f.manager.get());
     const QPointer<QuickWorkspace> workspace(f.workspace.get());
@@ -257,50 +301,31 @@ void StatusBarTest::entryVisibilityMayDeferManagerDestruction()
     connect(retained, &QObject::destroyed, this, [&] { ++destroyed; });
     connect(message.data(), &QQuickItem::visibleChanged, this, [&] {
         if (!f.manager) return;
-        preferenceSet = !f.manager->statusItemVisible(window, "message") && f.manager->statusItemVisible(window, "workspace");
-        f.workspace.release()->deleteLater(); f.manager.release()->deleteLater();
+        preferenceSet = !f.manager->statusItemVisible(window, QStringLiteral("message"))
+            && f.manager->statusItemVisible(window, QStringLiteral("workspace"));
+        f.workspace.release()->deleteLater();
+        f.manager.release()->deleteLater();
     });
-    QVERIFY(retained->setStatusItemVisible(window, "message", false));
-    QVERIFY(!f.manager); QVERIFY(retained); QVERIFY(preferenceSet);
-    QVERIFY(message && !message->isVisible());
+    QVERIFY(retained->setStatusItemVisible(window, QStringLiteral("message"), false));
+    QVERIFY(!f.manager);
+    QVERIFY(retained);
+    QVERIFY(preferenceSet);
+    QVERIFY(!f.part(window, QStringLiteral("message")));
     QMetaObject::invokeMethod(retained, [&] { ++queued; }, Qt::QueuedConnection);
     QMetaObject::invokeMethod(workspace, [&] { ++queued; }, Qt::QueuedConnection);
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-    QVERIFY(!retained); QVERIFY(!workspace); QCOMPARE(destroyed, 1);
-    QTRY_VERIFY(!view); QVERIFY(!message);
-    QCoreApplication::processEvents(); QCOMPARE(queued, 0);
+    QVERIFY(!retained);
+    QVERIFY(!workspace);
+    QCOMPARE(destroyed, 1);
+    QTRY_VERIFY(!view);
+    QVERIFY(!message);
+    QCoreApplication::processEvents();
+    QCOMPARE(queued, 0);
 }
 
-// A theme sets the height, and a larger application font expands the bar
-// instead of clipping its text.
-void StatusBarTest::heightFollowsTheThemeAndTheFont()
-{
-    const auto font = QGuiApplication::font();
-    const auto restoreFont = qScopeGuard([font] { QGuiApplication::setFont(font); });
-    Fixture f;
-    auto& manager = *f.manager;
-    const auto window = manager.createWindow();
-    manager.addTab(window, {QStringLiteral("First")});
-    QVERIFY(f.show(window));
-    auto* bar = f.entry(window, QStringLiteral("StatusBar")); QVERIFY(bar);
-    QTRY_VERIFY(bar->height() > 0);
-    const qreal original = bar->height();
-    auto theme = manager.theme();
-    const int metric = theme.metrics.statusHeight;
-    theme.metrics.statusHeight = metric * 3; manager.setTheme(theme);
-    QTRY_VERIFY(bar->height() > original);
-    theme.metrics.statusHeight = metric; manager.setTheme(theme);
-    QTRY_COMPARE(bar->height(), original);
-    auto larger = font; larger.setPointSizeF(font.pointSizeF() * 4);
-    QGuiApplication::setFont(larger);
-    const int textHeight = QFontMetrics(larger).height();
-    QVERIFY(textHeight > original);
-    QTRY_VERIFY(bar->height() >= textHeight);
-}
-
-// A command item runs its command in the window it was clicked in, with
-// that window's tab, and takes Tab focus and Space like a button.
+// A command item runs its command in the window it was clicked in, with that
+// window's tab, without opening the detail sheet, and takes Tab focus and Space.
 void StatusBarTest::commandItemsUseTheirOwnWindowAndSupportKeyboard()
 {
     Fixture f;
@@ -309,82 +334,210 @@ void StatusBarTest::commandItemsUseTheirOwnWindowAndSupportKeyboard()
     const auto firstTab = manager.addTab(first, {QStringLiteral("First")});
     const auto secondTab = manager.addTab(second, {QStringLiteral("Second")});
     QVector<CommandContext> calls;
-    QVERIFY(manager.commands().add({"test.status", "Status", {}, {}, {},
+    QVERIFY(manager.commands().add({QStringLiteral("test.status"), QStringLiteral("Status"), {}, {}, {},
         [&](const CommandContext& context) { calls.append(context); return true; }}));
-    QVERIFY(!manager.registerStatusItem({"bad", "Bad", {}, " invalid "}));
-    QVERIFY(manager.registerStatusItem({"running", "Lua 脚本运行中", "停止正在运行的 Lua 脚本", "test.status"}));
+    QVERIFY(!manager.registerStatusItem({QStringLiteral("bad"), QStringLiteral("Bad"), {}, QStringLiteral(" invalid ")}));
+    QVERIFY(manager.registerStatusItem({QStringLiteral("running"), QStringLiteral("Lua 脚本运行中"),
+        QStringLiteral("停止正在运行的 Lua 脚本"), QStringLiteral("test.status")}));
     QVERIFY(f.show(second));
-    auto* view = f.show(first); QVERIFY(view);
-    auto* bar = f.entry(first, QStringLiteral("StatusBar"));
+    auto* view = f.show(first);
+    QVERIFY(view);
     QQuickItem* item = nullptr;
-    QTRY_VERIFY((item = f.entry(first, QStringLiteral("CustomStatusCommandItem"))) && item->isVisible());
+    QTRY_VERIFY((item = f.part(first, QStringLiteral("running"))) && item->isVisible());
+    QVERIFY(comesToRest(f.bar(first)));
     QVERIFY(item->activeFocusOnTab());
-    QVERIFY(QRectF(QPointF(), bar->size()).contains(item->mapRectToItem(bar, item->boundingRect())));
-    QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(item));
+    QVERIFY(!f.part(first, QStringLiteral("workspace"))->activeFocusOnTab());
+
+    click(view, item);
     QTRY_COMPARE(calls.size(), 1);
-    QCOMPARE(calls.first().window, first); QCOMPARE(calls.first().tab, firstTab);
-    item->forceActiveFocus(Qt::TabFocusReason); QVERIFY(item->hasActiveFocus());
+    QCOMPARE(calls.first().window, first);
+    QCOMPARE(calls.first().tab, firstTab);
+    QVERIFY(!f.detail(first, QStringLiteral("running")));
+
+    item->forceActiveFocus(Qt::TabFocusReason);
+    QVERIFY(item->hasActiveFocus());
     QTest::keyClick(view, Qt::Key_Space);
     QTRY_COMPARE(calls.size(), 2);
     QCOMPARE(calls.last().window, first);
-    auto* other = f.show(second); QVERIFY(other);
-    auto* secondItem = f.entry(second, QStringLiteral("CustomStatusCommandItem")); QVERIFY(secondItem);
-    QTest::mouseClick(other, Qt::LeftButton, Qt::NoModifier, centre(secondItem));
+
+    auto* other = f.show(second);
+    QVERIFY(other);
+    QTRY_VERIFY(f.part(second, QStringLiteral("running")) && f.part(second, QStringLiteral("running"))->isVisible());
+    QVERIFY(comesToRest(f.bar(second)));
+    click(other, f.part(second, QStringLiteral("running")));
     QTRY_COMPARE(calls.size(), 3);
-    QCOMPARE(calls.last().window, second); QCOMPARE(calls.last().tab, secondTab);
+    QCOMPARE(calls.last().window, second);
+    QCOMPARE(calls.last().tab, secondTab);
 }
 
-// A click still queued when its item is removed does not run, even after an
-// item with the same ID and command takes its place; nor after the manager
-// goes.
-void StatusBarTest::removedCommandItemsCancelQueuedClicks()
+// In a narrow window later items drop out from the right, while clicking a
+// non-command area opens the detail sheet with every item's full text and tip,
+// closes on Esc or an outside click, and runs a command item when clicked.
+void StatusBarTest::detailListsEveryItemIncludingOverflowAndRunsCommands()
 {
     Fixture f;
-    const auto window = f.manager->createWindow();
-    f.manager->addTab(window, {QStringLiteral("First")});
-    int calls = 0;
-    QVERIFY(f.manager->commands().add({"test.status", "Status", {}, {}, {},
-        [&](const CommandContext&) { ++calls; return true; }}));
-    QVERIFY(f.manager->registerStatusItem({"running", "Running", {}, "test.status"}));
-    auto* view = f.show(window); QVERIFY(view);
-    QQuickItem* item = nullptr;
-    QTRY_VERIFY((item = f.entry(window, QStringLiteral("CustomStatusCommandItem"))) && item->isVisible());
-    clickWithoutProcessing(view, item);
-    QVERIFY(f.manager->removeStatusItem("running"));
-    QVERIFY(f.manager->registerStatusItem({"running", "Replacement", {}, "test.status"}));
-    QCoreApplication::processEvents(); QCOMPARE(calls, 0);
-    QTRY_VERIFY((item = f.entry(window, QStringLiteral("CustomStatusCommandItem"))) && item->isVisible());
-    QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(item));
-    QTRY_COMPARE(calls, 1);
-    clickWithoutProcessing(view, item);
-    f.workspace.reset(); f.manager.reset();
-    QCoreApplication::processEvents(); QCOMPARE(calls, 1);
+    auto& manager = *f.manager;
+    const auto window = manager.createWindow();
+    const auto tab = manager.addTab(window, {QStringLiteral("Workspace tab with a descriptive title")});
+    QVector<CommandContext> calls;
+    QVERIFY(manager.commands().add({QStringLiteral("test.status"), QStringLiteral("Status"), {}, {}, {},
+        [&](const CommandContext& context) { calls.append(context); return true; }}));
+    const auto noteTitle = QStringLiteral("Primary host status summary that stays at the front");
+    const auto noteTip = QStringLiteral("Full explanation for the primary status item");
+    const auto actionTitle = QStringLiteral("Secondary runnable status action with extra text");
+    const auto actionTip = QStringLiteral("Click to run the status action");
+    const auto statusMessage = QStringLiteral("Background synchronization completed across sessions");
+    QVERIFY(manager.registerStatusItem({QStringLiteral("host.note"), noteTitle, noteTip}));
+    QVERIFY(manager.registerStatusItem({QStringLiteral("host.action"), actionTitle, actionTip, QStringLiteral("test.status")}));
+    manager.setStatus(window, statusMessage);
+
+    auto* view = f.show(window, {1400, 600});
+    QVERIFY(view);
+    for (const auto* id : {"host.note", "host.action", "message", "workspace"})
+        QTRY_VERIFY2(f.part(window, QString::fromLatin1(id)) && f.part(window, QString::fromLatin1(id))->isVisible(), id);
+
+    view->resize(view->minimumWidth(), 600);
+    QTRY_VERIFY(f.part(window, QStringLiteral("host.note")) && f.part(window, QStringLiteral("host.note"))->isVisible());
+    QTRY_VERIFY(f.part(window, QStringLiteral("workspace")) && !f.part(window, QStringLiteral("workspace"))->isVisible());
+    QVERIFY(f.part(window, QStringLiteral("host.action")) && !f.part(window, QStringLiteral("host.action"))->isVisible());
+    QVERIFY(comesToRest(f.bar(window)));
+
+    click(view, f.part(window, QStringLiteral("host.note")));
+    for (const auto* id : {"host.note", "host.action", "message", "workspace"})
+        QTRY_VERIFY2(f.detail(window, QString::fromLatin1(id)), id);
+    QCOMPARE(f.detail(window, QStringLiteral("host.note"))->property("text").toString(), noteTitle);
+    QCOMPARE(detailDescription(f.detail(window, QStringLiteral("host.note"))), noteTip);
+    QVERIFY(!f.detail(window, QStringLiteral("host.note"))->isEnabled());
+    QCOMPARE(f.detail(window, QStringLiteral("host.action"))->property("text").toString(), actionTitle);
+    QCOMPARE(detailDescription(f.detail(window, QStringLiteral("host.action"))), actionTip);
+    QVERIFY(f.detail(window, QStringLiteral("host.action"))->isEnabled());
+    QCOMPARE(f.detail(window, QStringLiteral("message"))->property("text").toString(), statusMessage);
+    QVERIFY(f.detail(window, QStringLiteral("workspace"))->property("text").toString().contains(QStringLiteral("Workspace tab")));
+
+    QTest::keyClick(view, Qt::Key_Escape);
+    QTRY_VERIFY(!f.detail(window, QStringLiteral("host.note")));
+
+    click(view, f.part(window, QStringLiteral("host.note")));
+    QTRY_VERIFY(f.detail(window, QStringLiteral("host.note")));
+    const int aboveSheet = qRound(f.detail(window, QStringLiteral("host.note"))->mapToScene(QPointF()).y()) / 2;
+    QVERIFY(aboveSheet > 10);
+    QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, {view->width() / 2, aboveSheet});
+    QTRY_VERIFY(!f.detail(window, QStringLiteral("host.note")));
+
+    click(view, f.part(window, QStringLiteral("host.note")));
+    QTRY_VERIFY(f.detail(window, QStringLiteral("host.action")));
+    QVERIFY(comesToRest(f.detail(window, QStringLiteral("host.action"))));
+    click(view, f.detail(window, QStringLiteral("host.action")));
+    QTRY_COMPARE(calls.size(), 1);
+    QCOMPARE(calls.first().window, window);
+    QCOMPARE(calls.first().tab, tab);
+    QTRY_VERIFY(!f.detail(window, QStringLiteral("host.action")));
 }
 
-// An item without text hides; the menu names it by its command. Clearing
-// and setting the text again keeps the item's own visibility preference.
+// Removing a status item while the detail sheet is open drops its row without
+// closing the sheet or disturbing the remaining items.
+void StatusBarTest::removingAnItemWhileDetailIsOpenUpdatesTheSheet()
+{
+    Fixture f;
+    auto& manager = *f.manager;
+    const auto window = manager.createWindow();
+    manager.addTab(window, {QStringLiteral("First")});
+    QVERIFY(manager.registerStatusItem({QStringLiteral("first.item"), QStringLiteral("First item"), QStringLiteral("First detail")}));
+    QVERIFY(manager.registerStatusItem({QStringLiteral("second.item"), QStringLiteral("Second item"), QStringLiteral("Second detail")}));
+    auto* view = f.show(window);
+    QVERIFY(view);
+    QTRY_VERIFY(f.part(window, QStringLiteral("workspace")) && f.part(window, QStringLiteral("workspace"))->isVisible());
+    QVERIFY(comesToRest(f.bar(window)));
+
+    click(view, f.part(window, QStringLiteral("workspace")));
+    QTRY_VERIFY(f.detail(window, QStringLiteral("first.item")));
+    QVERIFY(f.detail(window, QStringLiteral("second.item")));
+    QVERIFY(f.detail(window, QStringLiteral("workspace")));
+
+    QVERIFY(manager.removeStatusItem(QStringLiteral("first.item")));
+    QTRY_VERIFY(!f.detail(window, QStringLiteral("first.item")));
+    QVERIFY(!f.part(window, QStringLiteral("first.item")));
+    QVERIFY(f.detail(window, QStringLiteral("second.item")));
+    QVERIFY(f.detail(window, QStringLiteral("workspace")));
+
+    QTest::keyClick(view, Qt::Key_Escape);
+    QTRY_VERIFY(!f.detail(window, QStringLiteral("second.item")));
+}
+
+// Moving the status strip onto a top row places it above the content, writes it
+// into the saved layout, and restores it to that top row.
+void StatusBarTest::statusStripMovesToTopRowAndRestoresFromLayout()
+{
+    QJsonObject saved;
+    {
+        Fixture f;
+        auto& manager = *f.manager;
+        const auto window = manager.createWindow();
+        manager.addTab(window, {QStringLiteral("First")});
+        auto* view = f.show(window);
+        QVERIFY(view);
+        QTRY_VERIFY(f.bar(window) && f.bar(window)->shown());
+        QCOMPARE(manager.toolbarState(window, QStringLiteral("status"))->area, ToolbarArea::Bottom);
+        QCOMPARE(manager.toolbarState(window, QStringLiteral("status"))->index, 0);
+        QVERIFY(f.bar(window)->y() > view->height() / 2);
+
+        const int topRow = int(toolbarsOf(view)->toolbarRows(ToolbarArea::Top).size());
+        QVERIFY(manager.moveToolbar(window, QStringLiteral("status"), ToolbarArea::Top, topRow, 0));
+        QCOMPARE(manager.toolbarState(window, QStringLiteral("status"))->area, ToolbarArea::Top);
+        QVERIFY(comesToRest(f.bar(window)));
+        QVERIFY(f.bar(window)->y() < view->height() / 2);
+        saved = manager.saveLayout();
+    }
+
+    Fixture restored;
+    const auto result = restored.manager->restoreLayout(saved);
+    QVERIFY2(result, qPrintable(result.error));
+    const auto window = restored.manager->model().windowOrder().constFirst();
+    auto* view = restored.show(window);
+    QVERIFY(view);
+    QTRY_VERIFY(restored.bar(window) && restored.bar(window)->shown());
+    QCOMPARE(restored.manager->toolbarState(window, QStringLiteral("status"))->area, ToolbarArea::Top);
+    QVERIFY(comesToRest(restored.bar(window)));
+    QVERIFY(restored.bar(window)->y() < view->height() / 2);
+}
+
+// An item without text is omitted from the strip while the menu still names it
+// by its command; clearing and restoring the text preserves its own preference.
 void StatusBarTest::emptyCommandItemsPreserveVisibilityPreferences()
 {
     Fixture f;
     auto& manager = *f.manager;
     const auto window = manager.createWindow();
     manager.addTab(window, {QStringLiteral("First")});
-    QVERIFY(manager.commands().add({"test.status", "Status", {}, {}, {}, [](const CommandContext&) { return true; }}));
-    QVERIFY(manager.registerStatusItem({"running", {}, {}, "test.status"}));
-    QVERIFY(f.show(window));
-    QQuickItem* item = nullptr;
-    QTRY_VERIFY((item = f.entry(window, QStringLiteral("CustomStatusCommandItem"))));
-    QVERIFY(!item->isVisible());
-    auto* menu = f.openMenu(window); QVERIFY(menu);
-    auto* row = namedItem(menu->contentItem(), QStringLiteral("StatusItemToggle/running")); QVERIFY(row);
-    QCOMPARE(rowText(row), QStringLiteral("Status"));
-    QTest::keyClick(menu, Qt::Key_Escape);
-    QVERIFY(manager.setStatusItemText("running", "Running")); QTRY_VERIFY(item->isVisible());
-    QVERIFY(manager.setStatusItemVisible(window, "running", false)); QTRY_VERIFY(!item->isVisible());
-    QVERIFY(manager.setStatusItemText("running", {}));
-    QVERIFY(manager.setStatusItemText("running", "Running again")); QTest::qWait(20); QVERIFY(!item->isVisible());
-    QVERIFY(manager.setStatusItemVisible(window, "running", true)); QTRY_VERIFY(item->isVisible());
-    QVERIFY(manager.setStatusItemText("running", {})); QTRY_VERIFY(!item->isVisible());
+    QVERIFY(manager.commands().add({QStringLiteral("test.status"), QStringLiteral("Status"), {}, {}, {},
+        [](const CommandContext&) { return true; }}));
+    QVERIFY(manager.registerStatusItem({QStringLiteral("running"), {}, {}, QStringLiteral("test.status")}));
+    auto* view = f.show(window);
+    QVERIFY(view);
+    QTRY_VERIFY(f.part(window, QStringLiteral("workspace")));
+    QVERIFY(!f.part(window, QStringLiteral("running")));
+
+    QVERIFY(comesToRest(f.bar(window)));
+    askForMenu(view, middleOf(f.bar(window)));
+    choose(view, QStringLiteral("StatusItemsMenu"));
+    QQuickItem* row = nullptr;
+    QTRY_VERIFY((row = dropRow(view, QStringLiteral("StatusItemToggle/running"))));
+    QCOMPARE(row->property("text").toString(), QStringLiteral("Status"));
+    closeDropMenus(view);
+    QTRY_VERIFY(!dropRow(view, QStringLiteral("StatusItemsMenu")));
+
+    QVERIFY(manager.setStatusItemText(QStringLiteral("running"), QStringLiteral("Running")));
+    QTRY_VERIFY(f.part(window, QStringLiteral("running")) && f.part(window, QStringLiteral("running"))->isVisible());
+    QVERIFY(manager.setStatusItemVisible(window, QStringLiteral("running"), false));
+    QTRY_VERIFY(!f.part(window, QStringLiteral("running")));
+    QVERIFY(manager.setStatusItemText(QStringLiteral("running"), {}));
+    QVERIFY(manager.setStatusItemText(QStringLiteral("running"), QStringLiteral("Running again")));
+    QCoreApplication::processEvents();
+    QVERIFY(!f.part(window, QStringLiteral("running")));
+    QVERIFY(manager.setStatusItemVisible(window, QStringLiteral("running"), true));
+    QTRY_VERIFY(f.part(window, QStringLiteral("running")) && f.part(window, QStringLiteral("running"))->isVisible());
+    QVERIFY(manager.setStatusItemText(QStringLiteral("running"), {}));
+    QTRY_VERIFY(!f.part(window, QStringLiteral("running")));
 }
 
 WINDOW_SYSTEM_TEST_MAIN(StatusBarTest, "status-bar", Gui)

@@ -223,7 +223,7 @@ private:
     }
     QString message() const
     {
-        const auto* text = itemNamed(workspace_->window(window_)->contentItem(), u"StatusMessage"_s);
+        const auto* text = itemNamed(workspace_->window(window_)->contentItem(), u"StatusPart/message"_s);
         return text ? text->property("text").toString() : QString();
     }
     static QQuickWindow* dialog(const QString& name)

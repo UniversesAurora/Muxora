@@ -26,11 +26,7 @@
 
 ### 2.2 尺寸
 
-页面、对话框、菜单、面板里的控件和列表，尺寸、圆角、颜色都照 macOS，写在 [GlassUi](../../modules/glass-ui/README.md) 里，界面代码只用它的控件，不另外定。主窗口四周的工具条是 `ToolGroup`，和页面工具栏里的按钮组同一种。下表是还没换的，见 [8.27](../plan/phase-8-ui-quality.md#827-整体界面重做)。
-
-| 元素 | 高度 | 说明 |
-| --- | --- | --- |
-| 状态栏 | 22 | 与 VS Code 一致；字体更大时随字体撑高。见 `ThemeMetrics::statusHeight` |
+页面、对话框、菜单、面板里的控件和列表，尺寸、圆角、颜色都照 macOS，写在 [GlassUi](../../modules/glass-ui/README.md) 里，界面代码只用它的控件，不另外定。主窗口四周的工具条和状态栏都是 `ToolGroup`，和页面工具栏里的按钮组同一种。
 
 ### 2.3 圆角、边框与阴影
 
@@ -272,9 +268,8 @@ Windows 界面字体使用公开的 `QFont::PreferNoHinting`，让 DirectWrite �
 ## 5. 页面与窗口布局
 
 - 窗口外框：非最大化时可见边框 1 像素（`window.activeBorder`／`window.inactiveBorder`），没有额外留白；缩放命中区在窗口外侧（见窗口交互设计）。
-- 内容四周是一套工具条，没有单独的标题栏，见 [交互细则](window-interaction-design.md#工具条与标题)。
+- 内容四周是一套工具条，状态栏也是其中一条胶囊，没有单独的标题栏或底边栏，排布和展开方式见 [交互细则](window-interaction-design.md#工具条与标题)。
 - 内容区与收纳条、固定分区之间无额外留白，只有组间分割缝，宽度见 [窗口交互细则 · 标签组卡片与焦点](window-interaction-design.md#标签组卡片与焦点)。
-- 状态栏：左侧为当前上下文信息，右侧为全局状态与通知图标。
 
 标签页里的管理页面（会话、密钥、隧道、文件、传输、比较）用同一种布局：
 

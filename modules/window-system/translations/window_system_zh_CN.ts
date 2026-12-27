@@ -339,10 +339,6 @@
         <translation> · 浮动窗口</translation>
     </message>
     <message>
-        <source>Ready</source>
-        <translation>就绪</translation>
-    </message>
-    <message>
         <source>Status message</source>
         <translation>状态消息</translation>
     </message>
@@ -353,6 +349,10 @@
     <message>
         <source>Workspace information</source>
         <translation>工作区信息</translation>
+    </message>
+    <message>
+        <source>Items shown</source>
+        <translation>显示哪些内容</translation>
     </message>
     <message>
         <source>No matching commands</source>
@@ -1904,10 +1904,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>标签夹需要新的 ID 和至少一个标签。</translation>
     </message>
     <message>
-        <source>Put-away panels hold no tab folders.</source>
-        <translation>收起来的面板不能放标签夹。</translation>
-    </message>
-    <message>
         <source>A tab folder&apos;s tabs must be tabs of one tab group that are not sticky.</source>
         <translation>标签夹中的标签必须属于同一个标签组，且不是置顶标签。</translation>
     </message>
@@ -1938,10 +1934,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
     <message>
         <source>A tab group name has at most 256 characters.</source>
         <translation>标签组名称最多 256 个字符。</translation>
-    </message>
-    <message>
-        <source>Put-away panels cannot be sticky.</source>
-        <translation>收起来的面板不能置顶。</translation>
     </message>
     <message>
         <source>The source tab or target group no longer exists.</source>
@@ -2038,6 +2030,14 @@ The current window or content does not meet this command&apos;s conditions.</sou
     <message>
         <source>Whole-window edge movement needs two existing, different windows.</source>
         <translation>整窗移到侧边需要两个现存的不同窗口。</translation>
+    </message>
+    <message>
+        <source>Put-away panels cannot be sticky.</source>
+        <translation>收起来的面板不能置顶。</translation>
+    </message>
+    <message>
+        <source>Put-away panels hold no tab folders.</source>
+        <translation>收起来的面板不能放标签夹。</translation>
     </message>
     <message>
         <source>Pane splitting needs a valid pane and a direction.</source>
@@ -3572,6 +3572,10 @@ The current window or content does not meet this command&apos;s conditions.</sou
     <message>
         <source>This is a list of strings.</source>
         <translation>这里是一个字符串列表。</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>状态</translation>
     </message>
 </context>
 </TS>

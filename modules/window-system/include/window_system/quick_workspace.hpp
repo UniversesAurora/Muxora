@@ -2,6 +2,7 @@
 #pragma once
 
 #include <window_system/content_options.hpp>
+#include <window_system/toolbar_layout.hpp>
 
 #include <QObject>
 #include <QStringList>
@@ -39,6 +40,20 @@ struct PickRequest {
     std::function<std::optional<Typed>(const QString& text)> typed;
 };
 
+/// Something of the application among the toolbars, such as a text to write.
+/// The user arranges it as they do the others. Windows of the workbench show it
+/// from the start, floating ones once the user asks for it.
+struct StripRequest {
+    QString id;
+    QString title; ///< In the menus.
+    ToolbarArea area = ToolbarArea::Bottom;
+    /// Called when a window shows it for the first time. The item lies on a
+    /// sheet of glass with corners of half the height of a toolbar. It is never
+    /// narrower than its implicitWidth, takes what room there is, and is as
+    /// high as its implicitHeight, at least like a toolbar.
+    std::function<QQuickItem*(WindowId window)> create;
+};
+
 /// The Qt Quick presentation of a WindowManager. It builds a Quick window for every model window
 /// from layoutChanged and turns user input into calls on the manager.
 /// Pane content is created once per pane by the content factory and keeps
@@ -61,6 +76,8 @@ public:
     /// items remain caller-owned. Height follows the item's implicitHeight.
     bool setTabBar(TabId tab, QQuickItem* bar, bool top);
     bool setPaneBar(PaneId pane, QQuickItem* bar, bool top);
+    /// Before the first window is there.
+    void addStrip(StripRequest strip);
     /// Returns at once; false when there is no such window.
     bool pick(WindowId window, PickRequest request);
     [[nodiscard]] QQuickWindow* window(WindowId window) const;

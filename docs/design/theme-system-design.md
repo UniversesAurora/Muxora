@@ -118,7 +118,6 @@ Lua 的 `muxora.theme.update` 改为写入 `workbench.colorCustomizations` 的�
 | 级别 | 用途 | 对应的 `Theme` 字段 |
 | --- | --- | --- |
 | N0 | 窗口最外层背景 | `background` |
-| N1 | 状态栏 | `statusBackground` |
 | N2 | 内容区 | `surface` |
 | N3 | 标题行、工具条、标签栏背景 | `headerBackground` |
 | N4 | 悬停背景 | `buttonHover` |
@@ -146,7 +145,6 @@ Black 的内容区与最外层同为纯黑，层次只靠标题行、输入框�
 
 | 部位 | 深色主题做法 |
 | --- | --- |
-| 状态栏 | 与侧栏同色（N1），上边 1 像素边框；只有特殊状态项（远程连接、录制等）用强调色背景，与 VS Code Dark Modern 一致 |
 | 活动标签 | N2（与内容同色，标签“连”进内容），顶部 1–2 像素强调色线；非活动标签 N3、文字 N8 |
 | 标签颜色预设 | 背景为颜色与 N2 混合 18–28%，文字 N10，颜色本身用于指示线；保证每个预设与文字对比 ≥ 4.5 |
 | 拖拽投放指示 | 强调色 20% 透明填充 + 强调色边；说明标签 N4 背景 |
@@ -200,7 +198,6 @@ Black 的内容区与最外层同为纯黑，层次只靠标题行、输入框�
 | `accent` / `accentSoft` | `button.background` / `muxora.accentSoft` |
 | `buttonHover` | `toolbar.hoverBackground` |
 | `activeTab` | `tab.activeBackground` |
-| `statusBackground` / `statusText` | `statusBar.background` / `statusBar.foreground` |
 | `selection` / `selectionText` | `list.activeSelectionBackground` / `list.activeSelectionForeground` |
 | `focus` | `focusBorder` |
 | `danger` | `errorForeground` |

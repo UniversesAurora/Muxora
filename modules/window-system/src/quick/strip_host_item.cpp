@@ -7,6 +7,7 @@
 #include "main_menu.hpp"
 #include "popup_menu.hpp"
 #include "qml_scene_component.hpp"
+#include "status_strip_model.hpp"
 #include "tool_strip_model.hpp"
 #include "window_drag_area_item.hpp"
 
@@ -27,6 +28,7 @@ namespace {
 
 const QString titleStrip = QStringLiteral("title");
 const QString tabStrip = QStringLiteral("tabs");
+const QString statusStrip = QStringLiteral("status");
 constexpr int newBlankWidth = 40;
 // How far from a row the pointer still belongs to it, and how far beyond the
 // last one a strip gets a row of its own.
@@ -108,9 +110,18 @@ void StripHostItem::showOnlyPanels(bool only)
     relayout(false);
 }
 
+void StripHostItem::showStatus(bool shown)
+{
+    if (statusShown_ == shown) return;
+    endDrag(false);
+    statusShown_ = shown;
+    showItself();
+    if (rowOf(statusStrip) >= 0) relayout(false);
+}
+
 void StripHostItem::showItself()
 {
-    setVisible(!onlyPanels_ || std::ranges::any_of(panels_, [](const auto& panels) { return panels && panels->shown(); }));
+    setVisible(!onlyPanels_ || statusShown_ || std::ranges::any_of(panels_, [](const auto& panels) { return panels && panels->shown(); }));
     if (captionButtons_) captionButtons_->setVisible(!onlyPanels_);
 }
 
@@ -154,6 +165,11 @@ StripLayoutSnapshot StripHostItem::defaultLayout() const
         layout.strips[toolbar.id].visible = shown;
     }
     layout.rows[ensureStripRow(layout.rows, ToolbarArea::Top, 1)].strips.append(panelStrip(ToolbarArea::Top));
+    if (status_) layout.rows[ensureStripRow(layout.rows, ToolbarArea::Bottom, 0)].strips.append(statusStrip);
+    for (const auto& strip : hosted_) {
+        layout.rows[ensureStripRow(layout.rows, strip.area, 0)].strips.append(strip.id);
+        layout.strips[strip.id].visible = strip.shown;
+    }
     layout.rows[ensureStripRow(layout.rows, ToolbarArea::Bottom, 0)].strips.append(panelStrip(ToolbarArea::Bottom));
     return layout;
 }
@@ -180,7 +196,14 @@ void StripHostItem::restoreLayout(const QJsonObject& saved)
 StripItem::Kind StripHostItem::kindOf(const QString& id) const
 {
     return isBlankStrip(id) ? StripItem::Blank : id == menuId_ ? StripItem::Menu
-        : id == titleStrip ? StripItem::Title : id == tabStrip ? StripItem::Tabs : isPanelStrip(id) ? StripItem::Panels : StripItem::Tools;
+        : id == titleStrip ? StripItem::Title : id == tabStrip ? StripItem::Tabs : isPanelStrip(id) ? StripItem::Panels
+        : id == statusStrip ? StripItem::Status : hosted(id) ? StripItem::Hosted : StripItem::Tools;
+}
+
+const StripHostItem::HostedStrip* StripHostItem::hosted(const QString& id) const
+{
+    const auto found = std::ranges::find(hosted_, id, &HostedStrip::id);
+    return found == hosted_.end() ? nullptr : &*found;
 }
 
 StripItem* StripHostItem::createStrip(const QString& id)
@@ -190,6 +213,7 @@ StripItem* StripHostItem::createStrip(const QString& id)
     if (kind == StripItem::Menu) content = menu_;
     else if (kind == StripItem::Tools) content = new ToolStripModel;
     else if (kind == StripItem::Panels) content = panels_[id == panelStrip(ToolbarArea::Top) ? 0 : 1];
+    else if (kind == StripItem::Status) content = status_;
     auto* strip = qobject_cast<StripItem*>(createSceneItem(SceneComponent::Strip, *this,
         {{"kind", kind}, {"content", QVariant::fromValue(content)}}));
     if (kind == StripItem::Tools) content->setParent(strip);
@@ -241,6 +265,7 @@ bool StripHostItem::isShown(const QString& id) const
         const auto& panels = panels_[id == panelStrip(ToolbarArea::Top) ? 0 : 1];
         return panels && panels->shown();
     }
+    if (id == statusStrip) return statusShown_;
     if (onlyPanels_) return false;
     if (id == tabStrip) return tabsShown_ && tabsFit_;
     return layout_.strips.value(id).visible && (id != titleStrip || !tabsShown_ || !tabsFit_);
@@ -256,6 +281,13 @@ void StripHostItem::relayout(bool leaps)
     if (arranging_) return;
     leaps = leaps || !window() || !window()->isVisible(); // Nobody sees where it comes from.
     const QScopedValueRollback guard(arranging_, true);
+    for (const auto& strip : hosted_) {
+        const auto item = strips_.value(strip.id);
+        if (!item || item->content() || !isShown(strip.id)) continue;
+        auto* content = strip.create();
+        content->setParent(item);
+        item->setContent(content);
+    }
     const int gap = uiPixels(stripGap), line = uiPixels(stripLineHeight), end = qRound(width());
     shownRows_.clear();
     minimumWidth_ = 0;
@@ -284,7 +316,7 @@ void StripHostItem::relayout(bool leaps)
         QVector<StripWish> wishes;
         for (const auto& id : row.strips)
             if (id == tabStrip ? tabs : id == titleStrip ? !tabs && layout_.strips.value(id).visible
-                : isPanelStrip(id) ? isShown(id) : layout_.strips.value(id).visible)
+                : isPanelStrip(id) || id == statusStrip ? isShown(id) : layout_.strips.value(id).visible)
                 wishes.append(wish(id));
         return minimumRowWidth(wishes, gap);
     };
@@ -390,6 +422,8 @@ QString StripHostItem::toolbarTitle(const QString& id) const
     case StripItem::Panels:
         return id == panelStrip(ToolbarArea::Top) ? QCoreApplication::translate("WindowSystem", "Panels put away at the top")
                                                   : QCoreApplication::translate("WindowSystem", "Panels put away at the bottom");
+    case StripItem::Status: return QCoreApplication::translate("WindowSystem", "Status bar");
+    case StripItem::Hosted: return hosted(id)->title;
     case StripItem::Tools: break;
     }
     for (const auto& [toolbar, actions, shown] : toolbars_) if (toolbar.id == id) return toolbar.title;
@@ -415,7 +449,7 @@ std::optional<ToolbarState> StripHostItem::toolbarState(const QString& id) const
     state.index = int(row.strips.indexOf(id));
     state.width = preference.width;
     state.shownWidth = strip && strip->shown() ? qRound(strip->place().width() / uiPixelsF(1)) : 0;
-    state.visible = preference.visible;
+    state.visible = id == statusStrip ? statusShown_ : preference.visible;
     state.locked = layout_.locked;
     state.hiddenItems = preference.excluded;
     return state;
@@ -432,6 +466,10 @@ bool StripHostItem::setToolbarVisible(const QString& id, bool visible)
 {
     endDrag(false);
     if (rowOf(id) < 0 || id == tabStrip || isBlankStrip(id) || isPanelStrip(id)) return false;
+    if (id == statusStrip) { // The window keeps that with its other bars.
+        if (statusShown_ != visible) run(id, QStringLiteral("window.statusBar.toggle"));
+        return true;
+    }
     layout_.strips[id].visible = visible;
     commit();
     return true;
@@ -657,11 +695,15 @@ PanelOrigin StripHostItem::panelOrigin() const
 void StripHostItem::showMenu(StripItem& strip, QQuickItem* button, QQuickItem* face)
 {
     if (drag_) return;
+    // The one that is still on its way back into the same glass ends there.
+    if (popup_ && popupStrip_ == strip.id_) delete popup_;
     if (popup_) popup_->dismiss();
     auto* popup = new PopupMenu(this);
     popup_ = popup;
+    popupStrip_ = strip.id_;
     const auto describe = [this, id = strip.id_] {
         auto items = describeToolbarMenu(*this, id, itemsOf(id), kindOf(id) == StripItem::Tools);
+        if (id == statusStrip) items = statusItems() + items;
         if (isBlankStrip(id) && layout_.strips.value(id).width < 0 && windowItems) {
             if (const auto window = windowItems(); !window.isEmpty()) items += QVector{menuSeparator()} + window;
         }

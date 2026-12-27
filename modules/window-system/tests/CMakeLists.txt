@@ -50,6 +50,7 @@ window_system_add_suite(quick-path model LINK WindowSystemSurfaces
     SOURCES ../src/quick/path_geometry.cpp)
 
 window_system_add_suite(tab-model model LINK WindowSystemQuick)
+window_system_add_suite(status-strip-model model LINK WindowSystemQuick GlassUi::GlassUi)
 
 foreach(suite IN ITEMS edge-bars quick-drag-drops
         quick-workspace quick-workspace-content quick-workspace-lifecycle quick-toolbar

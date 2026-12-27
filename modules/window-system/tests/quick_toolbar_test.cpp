@@ -81,6 +81,36 @@ private slots:
         QTest::failOnWarning(QRegularExpression(QStringLiteral(".*(Unable to assign|TypeError|ReferenceError|Binding loop).*")));
     }
 
+    // What the application puts between the strips lies in each window with a
+    // whole workspace, has the room that is left, and is arranged as they are.
+    // A floating window only makes it once it is asked for.
+    void theApplicationCanAddAStrip()
+    {
+        Fixture f;
+        QHash<WindowId, QPointer<QQuickItem>> made;
+        f.workspace->addStrip({.id = QStringLiteral("test.own"), .title = QStringLiteral("Own"), .create = [&](WindowId window) {
+            auto* item = new QQuickItem;
+            item->setImplicitWidth(200);
+            item->setImplicitHeight(60);
+            made.insert(window, item);
+            return item;
+        }});
+        const auto floating = f.manager.createWindow(WindowKind::Floating, {}, f.id);
+        f.manager.addTab(floating, {QStringLiteral("Floating")});
+        f.show();
+        const QPointer<QQuickItem> own = made.value(f.id);
+        QVERIFY(own);
+        QTRY_VERIFY(own->isVisible() && own->width() > own->implicitWidth());
+        QVERIFY(own->height() >= own->implicitHeight());
+        QVERIFY(f.manager.moveToolbar(f.id, "test.own", ToolbarArea::Top, 0));
+        QTRY_VERIFY(own->mapToScene({}).y() < f.view->height() / 2.0);
+        QVERIFY(f.manager.setToolbarVisible(f.id, "test.own", false));
+        QTRY_VERIFY(!own->isVisible());
+        QVERIFY(!made.contains(floating));
+        QVERIFY(f.manager.setToolbarVisible(floating, "test.own", true));
+        QTRY_VERIFY(made.value(floating) && made.value(floating)->isVisible());
+    }
+
     // A button runs its command in its own window, only while that can run.
     // The strip keeps its buttons as commands change and goes with its definition.
     void buttonsRunTheirCommands()
@@ -243,7 +273,7 @@ private slots:
         // On a button, as there is little else to take it by.
         pointer.press(f.global(middleOf(f.button(0))));
         const int row = middleOf(strip).y();
-        const QPoint start(4, row), bottom(f.view->width() / 2, f.view->height() - 40);
+        const QPoint start(4, row), bottom(f.view->width() / 2, f.view->height() - toolbarsOf(f.view)->bottomInset() - 12);
         pointer.move(f.global(to == "bottom" ? bottom : start));
         QTRY_VERIFY(strip->held());
         QCOMPARE(f.manager.saveLayout().value("toolbarProfiles"), profiles);
@@ -387,6 +417,7 @@ private slots:
     void movesKeepTheStrip()
     {
         Fixture f;
+        QVERIFY(f.manager.setStatusBarVisible(f.id, false));
         f.show();
         const QPointer<StripItem> strip(f.bar());
         const auto* host = toolbarsOf(f.view);

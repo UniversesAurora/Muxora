@@ -6,7 +6,6 @@
 #include "chrome/strip_layout.hpp"
 #include "commands/menu_description.hpp"
 #include "quick/dock_surface_item.hpp"
-#include "quick/status_bar_item.hpp"
 #include "quick_toolbar_test_support.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
@@ -271,9 +270,9 @@ private slots:
         QCOMPARE(f.editor(f.first.pane)->text, QString());
     }
 
-    // The bottom strips, a toolbar and the panels put away there, sit between
-    // the dock and the status bar. Hiding the toolbars leaves the panels, and
-    // what is hidden gives its room to the dock.
+    // The bottom strips — a toolbar, the status bar and the panels put away
+    // there — share the bottom row. Hiding the toolbars leaves the status bar
+    // and panels, and what is hidden gives its room to the dock.
     void bottomToolbarAndHiddenChromeLeaveNoGaps()
     {
         Fixture f;
@@ -287,36 +286,37 @@ private slots:
         QVERIFY(f.focus(f.first));
         auto* view = f.view(window);
         QVERIFY(manager.registerToolbar({"test.bar", "Test", {"window.settings"}, ToolbarArea::Bottom}));
-        QTRY_VERIFY(stripItem(view, "test.bar"));
+        QTRY_VERIFY(stripItem(view, "test.bar") && stripItem(view, "status"));
         const auto* strips = toolbarsOf(view);
-        auto* status = view->contentItem()->findChild<quick::StatusBarItem*>();
         auto* dock = view->contentItem()->findChild<quick::DockSurfaceItem*>();
-        QVERIFY(status && dock);
+        QVERIFY(dock);
         const int gap = uiPixels(stripGap), row = gap + uiPixels(stripLineHeight);
-        QTRY_VERIFY(stripItem(view, "test.bar")->shown() && status->isVisible());
-        QTRY_COMPARE(edge(status, true), view->height());
+        QTRY_VERIFY(stripItem(view, "test.bar")->shown() && stripItem(view, "status")->shown());
         QTRY_COMPARE(strips->bottomInset(), row);
         QTRY_COMPARE(edge(dock, false), edge(strips, false) + strips->topInset());
-        QTRY_COMPARE(edge(dock, true), edge(status, false) - strips->bottomInset());
+        QTRY_COMPARE(edge(dock, true), view->height() - strips->bottomInset());
         QTRY_VERIFY(!dock->edgeBarRects().value(Edge::Bottom).isEmpty());
 
         QVERIFY(manager.setToolbarsVisible(window, false));
         QTRY_VERIFY(!stripItem(view, "test.bar") || !stripItem(view, "test.bar")->shown());
+        QVERIFY(stripItem(view, "status")->shown() && stripItem(view, "status")->isVisible());
         QTRY_VERIFY(!dock->edgeBarRects().value(Edge::Bottom).isEmpty());
-        QTRY_COMPARE(edge(dock, true), edge(status, false) - strips->bottomInset());
+        QTRY_COMPARE(edge(dock, true), view->height() - row);
         QVERIFY(manager.setSideBarsVisible(window, false));
-        QTRY_COMPARE(edge(dock, true), edge(status, false));
-        QVERIFY(edge(dock, false) < row);
+        QVERIFY(stripItem(view, "status")->shown());
+        QTRY_COMPARE(edge(dock, true), view->height() - row);
+        QTRY_VERIFY(edge(dock, false) < row);
         QVERIFY(manager.setStatusBarVisible(window, false));
-        QTRY_VERIFY(!status->isVisible());
+        QTRY_VERIFY(!stripItem(view, "status")->shown() && !stripItem(view, "status")->isVisible());
         QTRY_COMPARE(edge(dock, true), view->height());
         QVERIFY(manager.setStatusBarVisible(window, true));
-        QTRY_COMPARE(edge(dock, true), edge(status, false));
+        QTRY_VERIFY(stripItem(view, "status")->shown());
+        QTRY_COMPARE(edge(dock, true), view->height() - row);
         QVERIFY(manager.setSideBarsVisible(window, true));
         QVERIFY(manager.setToolbarsVisible(window, true));
         QTRY_VERIFY(strips->isVisible());
         QTRY_COMPARE(edge(dock, false), edge(strips, false) + strips->topInset());
-        QTRY_COMPARE(edge(dock, true), edge(status, false) - strips->bottomInset());
+        QTRY_COMPARE(edge(dock, true), view->height() - strips->bottomInset());
     }
 
     // Moving strips across areas and onto new rows keeps the strip, its
@@ -336,11 +336,11 @@ private slots:
             return manager.execute("window.toolbar.move", {{"strip", id}, {"area", area}, {"row", row}, {"index", 0}}, window);
         };
         QVERIFY(move("test.bar", "bottom", 0));
-        QCOMPARE(savedRows(manager, ToolbarArea::Bottom).value(0), (QStringList{"test.bar", "panels-bottom"}));
+        QCOMPARE(savedRows(manager, ToolbarArea::Bottom).value(0), (QStringList{"test.bar", "status", "panels-bottom"}));
         const auto settings = savedStrips(manager).value("strips").toObject().value("test.bar");
         QVERIFY(settings.isObject());
         QVERIFY(move("menu", "bottom", 0));
-        QCOMPARE(savedRows(manager, ToolbarArea::Bottom).value(0), (QStringList{"menu", "test.bar", "panels-bottom"}));
+        QCOMPARE(savedRows(manager, ToolbarArea::Bottom).value(0), (QStringList{"menu", "test.bar", "status", "panels-bottom"}));
         const int newTopRow = int(savedRows(manager, ToolbarArea::Top).size());
         QVERIFY(move("test.bar", "top", newTopRow));
         QVERIFY(move("menu", "top", newTopRow));
@@ -408,8 +408,8 @@ private slots:
         QTest::keyClick(rows, Qt::Key_Return);
         QTRY_COMPARE(manager.toolbarState(window, "test.bar")->area, ToolbarArea::Bottom);
         QCOMPARE(savedRows(manager, ToolbarArea::Bottom),
-            (row.endsWith(QStringLiteral("Row 1")) ? QVector<QStringList>{{"test.bottom", "panels-bottom", "test.bar"}}
-                                                   : QVector<QStringList>{{"test.bottom", "panels-bottom"}, {"test.bar"}}));
+            (row.endsWith(QStringLiteral("Row 1")) ? QVector<QStringList>{{"test.bottom", "status", "panels-bottom", "test.bar"}}
+                                                   : QVector<QStringList>{{"test.bottom", "status", "panels-bottom"}, {"test.bar"}}));
         QCOMPARE(stripItem(view, "test.bar"), strip.data());
         QCOMPARE(f.editor(f.first.pane), editor.data());
         QTRY_VERIFY(!anyPopup());

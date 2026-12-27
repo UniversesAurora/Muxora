@@ -11,6 +11,7 @@
 #include <QQuickWindow>
 #include <QShortcut>
 #include <QTest>
+#include "quick_menu_test_support.hpp"
 #include "support/test_main.hpp"
 #include <QTimer>
 #include <functional>
@@ -62,7 +63,7 @@ bool focusEditor(WindowManager& manager, const Editors& editors, const Fixture& 
 }
 QString statusMessage(QQuickWindow* window)
 {
-    const auto* message = window->contentItem()->findChild<QQuickItem*>(QStringLiteral("StatusMessage"));
+    const auto* message = quick_menu_test::namedItem(window->contentItem(), QStringLiteral("StatusPart/message"));
     return message ? message->property("text").toString() : QString();
 }
 QVariantMap batch(QVariantList commands) { return {{"commands", std::move(commands)}}; }

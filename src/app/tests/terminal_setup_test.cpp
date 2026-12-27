@@ -161,10 +161,11 @@ private slots:
         QTRY_VERIFY(terminal(second));
         QTRY_COMPARE(shown(second), shown(first));
 
-        const auto* status = terminal(first)->window()->contentItem()->findChild<QQuickItem*>(u"StatusMessage"_s);
-        QVERIFY(status);
         QVERIFY(manager_->settings().setValue(u"terminal.background.image"_s, directory_->filePath(u"missing.png"_s)));
-        QTRY_VERIFY(status->property("text").toString().contains(u"missing.png"_s));
+        QTRY_VERIFY([&] {
+            const auto* status = itemNamed(terminal(first)->window()->contentItem(), u"StatusPart/message"_s);
+            return status && status->property("text").toString().contains(u"missing.png"_s);
+        }());
         QVERIFY(!shown(first) && !shown(second));
     }
 

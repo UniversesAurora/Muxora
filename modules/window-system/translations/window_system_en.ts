@@ -339,10 +339,6 @@
         <translation> · Floating window</translation>
     </message>
     <message>
-        <source>Ready</source>
-        <translation>Ready</translation>
-    </message>
-    <message>
         <source>Status message</source>
         <translation>Status message</translation>
     </message>
@@ -353,6 +349,10 @@
     <message>
         <source>Workspace information</source>
         <translation>Workspace information</translation>
+    </message>
+    <message>
+        <source>Items shown</source>
+        <translation>Items shown</translation>
     </message>
     <message>
         <source>No matching commands</source>
@@ -1909,10 +1909,6 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>A tab folder needs new identity and at least one tab.</translation>
     </message>
     <message>
-        <source>Put-away panels hold no tab folders.</source>
-        <translation>Put-away panels hold no tab folders.</translation>
-    </message>
-    <message>
         <source>A tab folder&apos;s tabs must be tabs of one tab group that are not sticky.</source>
         <translation>A tab folder&apos;s tabs must be tabs of one tab group that are not sticky.</translation>
     </message>
@@ -1943,10 +1939,6 @@ The current window or content does not meet this command&apos;s conditions.</tra
     <message>
         <source>A tab group name has at most 256 characters.</source>
         <translation>A tab group name has at most 256 characters.</translation>
-    </message>
-    <message>
-        <source>Put-away panels cannot be sticky.</source>
-        <translation>Put-away panels cannot be sticky.</translation>
     </message>
     <message>
         <source>The source tab or target group no longer exists.</source>
@@ -2043,6 +2035,14 @@ The current window or content does not meet this command&apos;s conditions.</tra
     <message>
         <source>Whole-window edge movement needs two existing, different windows.</source>
         <translation>Whole-window edge movement needs two existing, different windows.</translation>
+    </message>
+    <message>
+        <source>Put-away panels cannot be sticky.</source>
+        <translation>Put-away panels cannot be sticky.</translation>
+    </message>
+    <message>
+        <source>Put-away panels hold no tab folders.</source>
+        <translation>Put-away panels hold no tab folders.</translation>
     </message>
     <message>
         <source>Pane splitting needs a valid pane and a direction.</source>
@@ -3578,6 +3578,10 @@ The current window or content does not meet this command&apos;s conditions.</tra
     <message>
         <source>This is a list of strings.</source>
         <translation>This is a list of strings.</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Status</translation>
     </message>
 </context>
 </TS>

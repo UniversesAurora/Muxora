@@ -208,7 +208,7 @@ private slots:
         Fixture f;
         QVERIFY(f.show());
         QVERIFY(f.manager->setToolbarsVisible(f.window, false));
-        QTRY_VERIFY(!toolbarsOf(f.view())->isVisible());
+        QTRY_VERIFY(!stripItem(f.view(), "menu")->shown());
         f.manager->showCommandPalette(f.window);
         QPointer<QQuickWindow> palette;
         QTRY_VERIFY(std::ranges::any_of(QGuiApplication::topLevelWindows(), [&](QWindow* window) {

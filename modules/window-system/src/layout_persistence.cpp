@@ -138,7 +138,7 @@ OperationResult validateToolbarKinds(const QJsonValue& value)
                 for (const auto& entry : row.toArray()) ids.insert(entry.toString());
         for (auto setting = settings.begin(); setting != settings.end(); ++setting) ids.insert(setting.key());
         const bool mixed = it.key() == "workbench" ? ids.contains("floating-menu")
-            : ids.contains("menu");
+            : ids.contains("menu") || ids.contains("status");
         if (mixed) return {false, QCoreApplication::translate("WindowSystem", "Toolbar layouts for different window types cannot be mixed")};
     }
     return {true, {}};

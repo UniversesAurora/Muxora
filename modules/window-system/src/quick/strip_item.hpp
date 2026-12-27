@@ -17,7 +17,8 @@ class StripItem : public QQuickItem {
     QML_ELEMENT
     Q_PROPERTY(Kind kind READ kind WRITE setKind NOTIFY kindChanged REQUIRED FINAL)
     Q_PROPERTY(QString stripId READ stripId NOTIFY stripIdChanged FINAL)
-    // What it shows: a MainMenu, a ToolStripModel or an EdgeBarItem.
+    // What it shows: a MainMenu, a ToolStripModel, an EdgeBarItem or a
+    // StatusStripModel, or the item of the host.
     Q_PROPERTY(QObject* content READ content WRITE setContent NOTIFY contentChanged FINAL)
     Q_PROPERTY(QString text READ text NOTIFY textChanged FINAL)
     Q_PROPERTY(QColor ground READ ground NOTIFY groundChanged FINAL) // What it lies on.
@@ -45,7 +46,7 @@ class StripItem : public QQuickItem {
     // Of the strip for the tabs: what they lie in.
     Q_PROPERTY(QQuickItem* tabPlace MEMBER tabPlace_ NOTIFY contentChanged FINAL)
 public:
-    enum Kind { Blank, Menu, Title, Tabs, Tools, Panels };
+    enum Kind { Blank, Menu, Title, Tabs, Tools, Panels, Status, Hosted };
     Q_ENUM(Kind)
     enum Stretch { StretchNone, StretchFirst, StretchAll };
     Q_ENUM(Stretch)
