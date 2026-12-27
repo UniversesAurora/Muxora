@@ -7,8 +7,7 @@ T.MenuItem {
     // Shown at the right, as the keys that do the same.
     property string shortcut: action?.shortcut ? shortcutText(action.shortcut) : ""
     property bool blinking: false
-    // An ampersand in the text stands before the key that chooses the item. It
-    // is underlined only on demand, as Windows does it; macOS has none.
+    // See MenuTitle.
     property bool showsAccessKey: false
     // Kept free at the end, for what an item of another kind has there.
     property real endRoom: 0
@@ -19,13 +18,6 @@ T.MenuItem {
 
     function widthFor(title: real, keys: real): real {
         return titleStart + title + 12 * GlassTheme.unit + (keys > 0 ? 28 * GlassTheme.unit + keys : 0) + (subMenu ? 24 * GlassTheme.unit : 0) + endRoom
-    }
-    // Translations add the key in brackets where their script has no such
-    // letter: 打开(&O).
-    function title(text: string): string {
-        if (!text.includes("&")) return text
-        if (!showsAccessKey) return text.replace(/\(&[^&]\)/, "").replace(/&(.)/g, "$1")
-        return text.replace(/</g, "&lt;").replace(/&(?!lt;)(.)/g, (match, key) => key === "&" ? "&amp;" : `<u>${key}</u>`)
     }
     function shortcutText(shortcut: var): string { return typeof shortcut === "string" ? shortcut : "" }
 
@@ -69,17 +61,15 @@ T.MenuItem {
             name: control.icon.name
             color: control.icon.color.a > 0 && !control.lit ? control.icon.color : title.color
         }
-        Text {
+        MenuTitle {
             id: title
             x: control.titleStart
             width: control.width - x - 12 * GlassTheme.unit - (keys.text ? 28 * GlassTheme.unit + keys.implicitWidth : 0) - (control.subMenu ? 24 * GlassTheme.unit : 0) - control.endRoom
             height: parent.height
-            text: control.title(control.text)
-            textFormat: control.showsAccessKey ? Text.StyledText : Text.PlainText
+            title: control.text
+            showsAccessKey: control.showsAccessKey
             font: control.font
             color: control.lit ? "white" : control.enabled ? GlassTheme.label : GlassTheme.disabledLabel
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
         }
         Text {
             id: keys

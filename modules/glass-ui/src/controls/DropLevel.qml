@@ -151,7 +151,7 @@ MenuBase {
             (row as DropMenuItem)?.aim(at)
             control.pointer.move(row, at)
         }
-        onUnpointed: if (open && !hold.held) control.pointer.leave()
+        onUnpointed: if (open && !control.held) control.pointer.leave()
         implicitWidth: control.widestItem
         model: control.contentModel
         currentIndex: -1 // see Menu

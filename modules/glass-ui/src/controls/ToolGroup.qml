@@ -17,6 +17,8 @@ Glass {
         const button = hold.held ? row.childAt(hold.start.x, hold.start.y) as T.ToolButton : null
         return button?.enabled ? button : null
     }
+    // For a menu that is only made once the press has begun.
+    readonly property alias hold: hold
     // The buttons without their glass.
     readonly property alias face: row
     readonly property bool single: row.visibleChildren.length === 1

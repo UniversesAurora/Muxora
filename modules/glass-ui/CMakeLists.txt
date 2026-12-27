@@ -71,6 +71,7 @@ set(controls
     src/controls/MenuPointer.qml
     src/controls/MenuRow.qml
     src/controls/MenuSeparator.qml
+    src/controls/MenuTitle.qml
     src/controls/NameField.qml
     src/controls/NumberField.qml
     src/controls/PaleWindow.qml

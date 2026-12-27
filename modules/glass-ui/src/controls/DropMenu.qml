@@ -7,6 +7,8 @@ import GlassUi
 DropLevel {
     id: control
     required property Item button
+    // The press on it, from whoever saw that begin.
+    property PressHold hold: null
     // What is on the glass; it goes into the menu with it.
     property Item face: (button as ToolGroup)?.face ?? null
     // Whether the button stays, as a title in a menu bar does. The menu then
@@ -43,8 +45,18 @@ DropLevel {
         fresh = false
         return Math.hypot(at.x - opener.x, at.y - opener.y) < 0.5
     }
+    // The keys belong to what had them as soon as the menu is on its way back,
+    // which Qt would give them only at the end of that.
+    property Item hadFocus: null
+    onAboutToHide: {
+        if (hadFocus) hadFocus.forceActiveFocus(Qt.PopupFocusReason)
+        hadFocus = null
+    }
+    // A pointer that was quicker than the menu may already lie still on a row.
+    onOpened: if (follower.source.position !== follower.source.start) follower.follow()
     onAboutToShow: {
         fresh = true
+        hadFocus = button.Window.activeFocusItem
         const place = button.mapToItem(null, 0, button.height / 2)
         upwards = place.y > button.Window.height / 2
         const right = button.mapToItem(parent, button.width, 0).x
@@ -110,22 +122,27 @@ DropLevel {
             parent: control.button
             anchors.fill: parent
             z: 1
-            PressHold {
+            PressHold { id: ownHold }
+            Connections {
+                id: follower
+                readonly property PressHold source: control.hold ?? ownHold
                 property Item began: null // the row that came up under it, until it leaves that
                 property bool followed: false
-                function scene(place: point): point { return control.button.mapToItem(null, place) }
-                onPositionChanged: {
-                    if (!held || !control.opened) return
-                    if (!followed) began = control.rowAt(scene(start))
+                target: source
+                function scene(place: point): point { return source.parent.mapToItem(null, place) }
+                function onPositionChanged() { follow() }
+                function follow() {
+                    if (!source.held || !control.opened) return
+                    if (!followed) began = control.rowAt(scene(source.start))
                     followed = true
-                    if (control.rowAt(scene(position)) !== began) began = null
-                    control.holdAt(scene(position))
+                    if (control.rowAt(scene(source.position)) !== began) began = null
+                    control.holdAt(scene(source.position))
                 }
-                onHeldChanged: {
-                    if (held) followed = false
+                function onHeldChanged() {
+                    if (source.held) followed = false
                     else control.endHold()
                 }
-                onReleased: if (followed) control.letGo(scene(position), began)
+                function onReleased() { if (followed) control.letGo(scene(source.position), began) }
             }
         }
         // The glass of the button turns into that of the menu. As in iOS, a

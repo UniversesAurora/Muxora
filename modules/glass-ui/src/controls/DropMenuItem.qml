@@ -15,7 +15,11 @@ T.MenuItem {
     readonly property real titleStart: column + (symbol || level?.hasSymbols ? 47 : 12) * point
     // Shown at the right, as the keys that do the same.
     property string shortcut: typeof action?.shortcut === "string" ? action.shortcut : ""
-    readonly property real room: (subMenu ? 28 : 12) * point + (shortcut ? keys.implicitWidth + 24 * point : 0)
+    property bool showsAccessKey: false // See MenuTitle.
+    readonly property real room: roomFor(keys.implicitWidth)
+    readonly property real naturalWidth: widthFor(title.implicitWidth, keys.implicitWidth)
+    function roomFor(keys: real): real { return (subMenu ? 28 : 12) * point + (keys > 0 ? keys + 24 * point : 0) }
+    function widthFor(title: real, keys: real): real { return titleStart + title + roomFor(keys) }
     // How far it has turned into the title of its submenu; -1 for a row.
     property real titled: -1
     property bool wasLit: false
@@ -44,7 +48,7 @@ T.MenuItem {
     }
 
     font: menu ? menu.font : GlassTheme.fontOf(GlassTheme.Regular)
-    implicitWidth: titleStart + title.implicitWidth + room
+    implicitWidth: naturalWidth
     implicitHeight: 38 * point
     height: implicitHeight
     padding: 0
@@ -79,15 +83,13 @@ T.MenuItem {
             size: 20 * GlassTheme.unit
             color: control.enabled ? control.symbolColor : control.ink
         }
-        component Title: Text {
+        component Title: MenuTitle {
             x: control.titleStart
             width: control.width - x - control.room
             height: parent.height
-            text: control.text
-            textFormat: Text.PlainText
+            title: control.text
+            showsAccessKey: control.showsAccessKey
             color: control.ink
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
         }
         Title {
             id: title

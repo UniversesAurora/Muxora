@@ -79,7 +79,21 @@ DropLevel {
         folding = false
         folded.jump(1)
     }
-    onClosed: morph.finish()
+    // Qt gives the keys back only when nothing of it is seen any more, and then
+    // to any menu that does not have them. They are where they belong before.
+    onAboutToHide: if (outer.opened) outer.contentItem.forceActiveFocus(Qt.PopupFocusReason)
+    property Item keysAt: null
+    Connections {
+        target: control.contentItem
+        function onVisibleChanged() {
+            if (!target.visible) control.keysAt = control.outer?.opened ? control.outer.contentItem.Window.activeFocusItem : null
+        }
+    }
+    onClosed: {
+        morph.finish()
+        keysAt?.forceActiveFocus(Qt.PopupFocusReason)
+        keysAt = null
+    }
     // The keys go on from the row they came from, the pointer does not.
     function goBack() {
         close()
