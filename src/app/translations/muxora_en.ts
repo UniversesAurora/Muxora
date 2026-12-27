@@ -651,28 +651,93 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Properties of %1</translation>
     </message>
     <message>
-        <source>Size: %1</source>
-        <translation>Size: %1</translation>
-    </message>
-    <message>
         <source>%1 bytes</source>
         <translation>%1 bytes</translation>
     </message>
-    <message>
-        <source>Modified: %1</source>
-        <translation>Modified: %1</translation>
+    <message numerus="yes">
+        <source>%n files</source>
+        <translation>
+            <numerusform>%n file</numerusform>
+            <numerusform>%n files</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n folders</source>
+        <translation>
+            <numerusform>%n folder</numerusform>
+            <numerusform>%n folders</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n unreadable</source>
+        <translation>
+            <numerusform>%n unreadable</numerusform>
+            <numerusform>%n unreadable</numerusform>
+        </translation>
     </message>
     <message>
-        <source>Owner: %1</source>
-        <translation>Owner: %1</translation>
+        <source>Symbolic link (folder)</source>
+        <translation>Symbolic link (folder)</translation>
     </message>
     <message>
-        <source>Group: %1</source>
-        <translation>Group: %1</translation>
+        <source>Symbolic link</source>
+        <translation>Symbolic link</translation>
+    </message>
+    <message>
+        <source>Other</source>
+        <translation>Other</translation>
+    </message>
+    <message>
+        <source>Calculate</source>
+        <translation>Calculate</translation>
+    </message>
+    <message>
+        <source>Calculating…</source>
+        <translation>Calculating…</translation>
+    </message>
+    <message>
+        <source>This server does not support computing checksums.</source>
+        <translation>This server does not support computing checksums.</translation>
+    </message>
+    <message>
+        <source>Could not compute the checksum.</source>
+        <translation>Could not compute the checksum.</translation>
+    </message>
+    <message>
+        <source>Location</source>
+        <translation>Location</translation>
+    </message>
+    <message>
+        <source>Not calculated</source>
+        <translation>Not calculated</translation>
+    </message>
+    <message>
+        <source>Reading…</source>
+        <translation>Reading…</translation>
+    </message>
+    <message>
+        <source>Items</source>
+        <translation>Items</translation>
+    </message>
+    <message>
+        <source>%1 (excluding folders)</source>
+        <translation>%1 (excluding folders)</translation>
     </message>
     <message>
         <source>Permissions, as for chmod</source>
         <translation>Permissions, as for chmod</translation>
+    </message>
+    <message>
+        <source>Set user ID (setuid)</source>
+        <translation>Set user ID (setuid)</translation>
+    </message>
+    <message>
+        <source>Set group ID (setgid)</source>
+        <translation>Set group ID (setgid)</translation>
+    </message>
+    <message>
+        <source>Sticky bit</source>
+        <translation>Sticky bit</translation>
     </message>
     <message>
         <source>Also for everything in the folders</source>
@@ -681,6 +746,18 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>Whoever may read a folder may also enter it</source>
         <translation>Whoever may read a folder may also enter it</translation>
+    </message>
+    <message>
+        <source>Checksum</source>
+        <translation>Checksum</translation>
+    </message>
+    <message>
+        <source>Checksum result</source>
+        <translation>Checksum result</translation>
+    </message>
+    <message>
+        <source>Enter octal permissions from 0000 to 7777.</source>
+        <translation>Enter octal permissions from 0000 to 7777.</translation>
     </message>
     <message>
         <source>The files follow the directory of the terminal</source>
@@ -853,12 +930,76 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Edit the file</translation>
     </message>
     <message>
+        <source>Find files</source>
+        <translation>Find files</translation>
+    </message>
+    <message>
+        <source>Searching… %1 found</source>
+        <translation>Searching… %1 found</translation>
+    </message>
+    <message>
+        <source>%1 found</source>
+        <translation>%1 found</translation>
+    </message>
+    <message>
+        <source>Locate in files</source>
+        <translation>Locate in files</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Edit</translation>
+    </message>
+    <message>
         <source>Download</source>
         <translation>Download</translation>
     </message>
     <message>
+        <source>Folder to search in</source>
+        <translation>Folder to search in</translation>
+    </message>
+    <message>
+        <source>* or text, *.log; *.txt | build/</source>
+        <translation>* or text, *.log; *.txt | build/</translation>
+    </message>
+    <message>
         <source>Download to…</source>
         <translation>Download to…</translation>
+    </message>
+    <message>
+        <source>Select all</source>
+        <translation>Select all</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>Searching…</translation>
+    </message>
+    <message>
+        <source>Search failed</source>
+        <translation>Search failed</translation>
+    </message>
+    <message>
+        <source>No files found</source>
+        <translation>No files found</translation>
+    </message>
+    <message>
+        <source>Results appear as folders are read.</source>
+        <translation>Results appear as folders are read.</translation>
+    </message>
+    <message>
+        <source>Try another mask or folder.</source>
+        <translation>Try another mask or folder.</translation>
+    </message>
+    <message>
+        <source>Enter a mask or part of a name, then start.</source>
+        <translation>Enter a mask or part of a name, then start.</translation>
+    </message>
+    <message>
+        <source>%1 folders could not be read</source>
+        <translation>%1 folders could not be read</translation>
+    </message>
+    <message>
+        <source>%1 selected</source>
+        <translation>%1 selected</translation>
     </message>
     <message>
         <source>Copy files to here…</source>
@@ -929,6 +1070,18 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>New folder in this one…</translation>
     </message>
     <message>
+        <source>New</source>
+        <translation>New</translation>
+    </message>
+    <message>
+        <source>Go to</source>
+        <translation>Go to</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Show</translation>
+    </message>
+    <message>
         <source>New file…</source>
         <translation>New file…</translation>
     </message>
@@ -959,6 +1112,38 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>Show or hide hidden files</source>
         <translation>Show or hide hidden files</translation>
+    </message>
+    <message>
+        <source>View the file read-only</source>
+        <translation>View the file read-only</translation>
+    </message>
+    <message>
+        <source>Duplicate…</source>
+        <translation>Duplicate…</translation>
+    </message>
+    <message>
+        <source>Move to…</source>
+        <translation>Move to…</translation>
+    </message>
+    <message>
+        <source>Move to the other folder…</source>
+        <translation>Move to the other folder…</translation>
+    </message>
+    <message>
+        <source>Download and delete…</source>
+        <translation>Download and delete…</translation>
+    </message>
+    <message>
+        <source>Change link target…</source>
+        <translation>Change link target…</translation>
+    </message>
+    <message>
+        <source>Find files…</source>
+        <translation>Find files…</translation>
+    </message>
+    <message>
+        <source>Transfer with options…</source>
+        <translation>Transfer with options…</translation>
     </message>
     <message>
         <source>Show one or two folders</source>
@@ -3359,6 +3544,14 @@ It is remembered, and you are warned should it ever change.</translation>
         <translation>A folder cannot be copied into itself.</translation>
     </message>
     <message>
+        <source>The copied file does not match the original; the original was kept.</source>
+        <translation>The copied file does not match the original; the original was kept.</translation>
+    </message>
+    <message>
+        <source>The original changed before it could be deleted and was kept.</source>
+        <translation>The original changed before it could be deleted and was kept.</translation>
+    </message>
+    <message>
         <source>Two names would become the same: %1 and %2.</source>
         <translation>Two names would become the same: %1 and %2.</translation>
     </message>
@@ -3419,12 +3612,180 @@ It is remembered, and you are warned should it ever change.</translation>
         <translation>Ask</translation>
     </message>
     <message>
+        <source>copy</source>
+        <translation>copy</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Duplicate</translation>
+    </message>
+    <message>
+        <source>New name</source>
+        <translation>New name</translation>
+    </message>
+    <message>
+        <source>Enter a different name.</source>
+        <translation>Enter a different name.</translation>
+    </message>
+    <message>
+        <source>Move to</source>
+        <translation>Move to</translation>
+    </message>
+    <message>
+        <source>Move %1 to:</source>
+        <translation>Move %1 to:</translation>
+    </message>
+    <message>
+        <source>Destination folder</source>
+        <translation>Destination folder</translation>
+    </message>
+    <message>
+        <source>Create missing folders</source>
+        <translation>Create missing folders</translation>
+    </message>
+    <message>
+        <source>The destination folder does not exist: %1</source>
+        <translation>The destination folder does not exist: %1</translation>
+    </message>
+    <message>
+        <source>The destination is not a folder: %1</source>
+        <translation>The destination is not a folder: %1</translation>
+    </message>
+    <message>
+        <source>“%1” is already in %2.</source>
+        <translation>“%1” is already in %2.</translation>
+    </message>
+    <message>
+        <source>A folder cannot be moved into itself.</source>
+        <translation>A folder cannot be moved into itself.</translation>
+    </message>
+    <message>
+        <source>“%1” already exists in %2.</source>
+        <translation>“%1” already exists in %2.</translation>
+    </message>
+    <message>
+        <source>Both folders are the same.</source>
+        <translation>Both folders are the same.</translation>
+    </message>
+    <message>
+        <source>Move to the other folder</source>
+        <translation>Move to the other folder</translation>
+    </message>
+    <message>
+        <source>Move %1 to %2?</source>
+        <translation>Move %1 to %2?</translation>
+    </message>
+    <message>
+        <source>Move %1 to %2?
+
+Each original file is deleted after it is copied. This cannot be undone.</source>
+        <translation>Move %1 to %2?
+
+Each original file is deleted after it is copied. This cannot be undone.</translation>
+    </message>
+    <message>
+        <source>Move %1 to %2?
+
+Each original file is moved to the recycle bin after it is copied, and empty folders are removed.</source>
+        <translation>Move %1 to %2?
+
+Each original file is moved to the recycle bin after it is copied, and empty folders are removed.</translation>
+    </message>
+    <message>
+        <source>Download and delete</source>
+        <translation>Download and delete</translation>
+    </message>
+    <message>
+        <source>Download %1 to %2 and delete the originals after each file is copied?
+
+This cannot be undone.</source>
+        <translation>Download %1 to %2 and delete the originals after each file is copied?
+
+This cannot be undone.</translation>
+    </message>
+    <message>
+        <source>Change link target</source>
+        <translation>Change link target</translation>
+    </message>
+    <message>
+        <source>Transfer with options</source>
+        <translation>Transfer with options</translation>
+    </message>
+    <message>
+        <source>Transfer</source>
+        <translation>Transfer</translation>
+    </message>
+    <message>
+        <source>Destination computer</source>
+        <translation>Destination computer</translation>
+    </message>
+    <message>
+        <source>File mask</source>
+        <translation>File mask</translation>
+    </message>
+    <message>
+        <source>Speed limit</source>
+        <translation>Speed limit</translation>
+    </message>
+    <message>
+        <source>No limit</source>
+        <translation>No limit</translation>
+    </message>
+    <message>
         <source>When a file is there already</source>
         <translation>When a file is there already</translation>
     </message>
     <message>
         <source>Copies keep the time of the last change</source>
         <translation>Copies keep the time of the last change</translation>
+    </message>
+    <message>
+        <source>Delete the originals after copying</source>
+        <translation>Delete the originals after copying</translation>
+    </message>
+    <message>
+        <source>Enter the full path of a folder.</source>
+        <translation>Enter the full path of a folder.</translation>
+    </message>
+    <message>
+        <source>Each original file is deleted permanently after it is copied.</source>
+        <translation>Each original file is deleted permanently after it is copied.</translation>
+    </message>
+    <message>
+        <source>Each original file is moved to the recycle bin after it is copied; empty folders are removed.</source>
+        <translation>Each original file is moved to the recycle bin after it is copied; empty folders are removed.</translation>
+    </message>
+    <message>
+        <source>Each entry must be an object with &quot;mask&quot; and &quot;command&quot;.</source>
+        <translation>Each entry must be an object with &quot;mask&quot; and &quot;command&quot;.</translation>
+    </message>
+    <message>
+        <source>Each entry needs a non-empty &quot;mask&quot; and &quot;command&quot;.</source>
+        <translation>Each entry needs a non-empty &quot;mask&quot; and &quot;command&quot;.</translation>
+    </message>
+    <message>
+        <source>The command cannot be empty.</source>
+        <translation>The command cannot be empty.</translation>
+    </message>
+    <message>
+        <source>Files and folders to skip</source>
+        <translation>Files and folders to skip</translation>
+    </message>
+    <message>
+        <source>Masks skipped when copying, comparing or syncing folders, for example *.tmp; .git/; node_modules/.</source>
+        <translation>Masks skipped when copying, comparing or syncing folders, for example *.tmp; .git/; node_modules/.</translation>
+    </message>
+    <message>
+        <source>*.tmp; .git/; node_modules/</source>
+        <translation>*.tmp; .git/; node_modules/</translation>
+    </message>
+    <message>
+        <source>Notify when all transfers finish</source>
+        <translation>Notify when all transfers finish</translation>
+    </message>
+    <message>
+        <source>Shows a system notification when Muxora is in the background.</source>
+        <translation>Shows a system notification when Muxora is in the background.</translation>
     </message>
     <message>
         <source>Text editor</source>
@@ -3449,6 +3810,14 @@ It is remembered, and you are warned should it ever change.</translation>
     <message>
         <source>Kilobytes</source>
         <translation>Kilobytes</translation>
+    </message>
+    <message>
+        <source>Editors by file mask</source>
+        <translation>Editors by file mask</translation>
+    </message>
+    <message>
+        <source>Rules tried in order before the default text editor: [{&quot;mask&quot;: &quot;*.md; *.txt&quot;, &quot;command&quot;: &quot;code --wait&quot;}].</source>
+        <translation>Rules tried in order before the default text editor: [{&quot;mask&quot;: &quot;*.md; *.txt&quot;, &quot;command&quot;: &quot;code --wait&quot;}].</translation>
     </message>
     <message>
         <source>Folders that you go to often. Easier to change on the page of the files.</source>
@@ -3514,6 +3883,28 @@ New: %3</translation>
     <message>
         <source>Pause the transfer</source>
         <translation>Pause the transfer</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n transfers finished.</source>
+        <translation>
+            <numerusform>%n transfer finished.</numerusform>
+            <numerusform>%n transfers finished.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n transfers finished with errors.</source>
+        <translation>
+            <numerusform>%n transfer finished with errors.</numerusform>
+            <numerusform>%n transfers finished with errors.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 finished, %2 failed.</source>
+        <translation>%1 finished, %2 failed.</translation>
+    </message>
+    <message>
+        <source>Transfers finished</source>
+        <translation>Transfers finished</translation>
     </message>
     <message>
         <source>Programs are not started from here.</source>
@@ -4508,12 +4899,12 @@ They are kept in %2</translation>
         <translation>The file is not a JSON object.</translation>
     </message>
     <message>
-        <source>Symbolic link</source>
-        <translation>Symbolic link</translation>
-    </message>
-    <message>
         <source>%1 file</source>
         <translation>%1 file</translation>
+    </message>
+    <message>
+        <source>The destination path is empty.</source>
+        <translation>The destination path is empty.</translation>
     </message>
 </context>
 <context>

@@ -60,7 +60,7 @@ private slots:
         QString error;
         const auto masks = FileMasks::parse(mask, &error);
         QVERIFY2(masks, qPrintable(error));
-        QTEST(masks->matches({.name = QStringView(path).sliced(slash + 1), .folder = QStringView(path).first(std::max(slash, qsizetype(0))), .isFolder = folder}), "meant");
+        QTEST(masks->matches({.name = path.sliced(slash + 1), .folder = path.first(std::max(slash, qsizetype(0))), .isFolder = folder}), "meant");
     }
 
     void sizesAndTimes_data()
@@ -105,7 +105,7 @@ private slots:
         QString error;
         const auto masks = FileMasks::parse(mask, &error);
         QVERIFY2(masks, qPrintable(error));
-        FileMasks::Item item{.name = u"a.log", .size = size};
+        FileMasks::Item item{.name = u"a.log"_s, .size = size};
         if (!modified.isEmpty())
             item.modified = QDateTime::fromString(modified + u"+08:00"_s, Qt::ISODate).toSecsSinceEpoch();
         QTEST(masks->matches(item, now), "meant");
@@ -126,6 +126,32 @@ private slots:
         QString error;
         QVERIFY(!FileMasks::parse(mask, &error));
         QVERIFY(!error.isEmpty());
+    }
+
+    // Exclude-only settings prepend "|" unless an unescaped "|" is already present;
+    // includesAny/excludes distinguish include-scoped masks from pure exclusions.
+    void asExcludeAndIncludesExcludesHelpers()
+    {
+        QCOMPARE(FileMasks::asExclude(u"  "_s), QString());
+        QCOMPARE(FileMasks::asExclude(u"*.tmp; .git/"_s), u"| *.tmp; .git/"_s);
+        QCOMPARE(FileMasks::asExclude(u"*.txt | *.bak"_s), u"*.txt | *.bak"_s);
+        QCOMPARE(FileMasks::asExclude(u"a||b.tmp"_s), u"| a||b.tmp"_s);
+
+        QString error;
+        const auto filesOnly = FileMasks::parse(u"*.cpp | debug/"_s, &error);
+        QVERIFY2(filesOnly, qPrintable(error));
+        QVERIFY(filesOnly->includesAny(false));
+        QVERIFY(!filesOnly->includesAny(true));
+        QVERIFY(filesOnly->excludes({.name = u"debug"_s, .isFolder = true}));
+        QVERIFY(!filesOnly->excludes({.name = u"src"_s, .isFolder = true}));
+
+        const auto excludeOnly = FileMasks::parse(FileMasks::asExclude(u"*.tmp; .git/"_s), &error);
+        QVERIFY2(excludeOnly, qPrintable(error));
+        QVERIFY(!excludeOnly->includesAny(false));
+        QVERIFY(!excludeOnly->includesAny(true));
+        QVERIFY(excludeOnly->excludes({.name = u"a.tmp"_s, .isFolder = false}));
+        QVERIFY(excludeOnly->excludes({.name = u".git"_s, .isFolder = true}));
+        QVERIFY(!excludeOnly->excludes({.name = u"main.cpp"_s, .isFolder = false}));
     }
 };
 

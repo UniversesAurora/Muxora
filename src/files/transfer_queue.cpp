@@ -1,5 +1,9 @@
 #include "transfer_queue.hpp"
 
+#include "file_masks.hpp"
+#include "local_files.hpp"
+
+#include <QDateTime>
 #include <QJsonObject>
 #include <map>
 
@@ -34,11 +38,17 @@ struct TransferQueue::Item {
     FilePath to;
     WhenExists whenExists = WhenExists::Ask;
     bool keepTimes = true;
+    bool deleteSource = false;
+    QString mask;
+    std::optional<FileMasks> masks;
+    qint64 bytesPerSecond = 0;
+    SpeedLimit limit;
 
     std::deque<Task> tasks; // Those of a folder come before what follows it.
     std::deque<Task> asking;
     std::deque<Task> failed;
     std::list<std::shared_ptr<Running>> running;
+    QList<FilePath> sourceFolders; // Entered folders on source, parent before child.
     std::stop_source stop;
     bool paused = false;
     bool broken = false; // It cannot go on by itself.
@@ -55,7 +65,14 @@ struct TransferQueue::Item {
     std::atomic<qint64> moved = 0; // Now and before, for the speed.
     std::deque<std::pair<Clock::time_point, qint64>> samples;
 
-    [[nodiscard]] bool over() const { return tasks.empty() && asking.empty() && running.empty(); }
+    [[nodiscard]] bool leavesFolders() const
+    {
+        return deleteSource && tasks.empty() && asking.empty() && running.empty() && failed.empty() && !sourceFolders.empty();
+    }
+    [[nodiscard]] bool over() const
+    {
+        return tasks.empty() && asking.empty() && running.empty() && !leavesFolders();
+    }
 };
 
 struct TransferQueue::Work {
@@ -66,6 +83,9 @@ struct TransferQueue::Work {
     bool cancelled = false; // Only what is there of it is to be removed.
     std::vector<Task> found; // In a folder.
     bool cannotOpen = false; // One of the places.
+    std::optional<FilePath> enteredFolder;
+    QList<FilePath> foldersToClean;
+    qint64 maskedSkipped = 0;
 };
 
 // One of the threads, with the connections it uses.
@@ -124,6 +144,12 @@ private:
     FileCopy::Result perform(Work& work, FileError* error)
     {
         Item& item = *work.item;
+        if (work.task.kind == Task::Kind::CleanFolders) {
+            FileSystem* const source = open(item.source, work, error);
+            if (!source)
+                return work.stop.stop_requested() ? FileCopy::Result::Stopped : FileCopy::Result::Failed;
+            return cleanFolders(work, *source, error);
+        }
         FileCopy& copy = work.task.copy;
         FileSystem* const target = open(item.target, work, error);
         FileSystem* const source = target && !work.cancelled ? open(item.source, work, error) : nullptr;
@@ -152,6 +178,22 @@ private:
         return work.task.kind == Task::Kind::Directory ? enter(work, *source, *target, error) : move(work, *source, *target, error);
     }
 
+    // Removes source folders deepest-first; non-empty ones stay because remove(dir) only removes empty ones.
+    static FileCopy::Result cleanFolders(Work& work, FileSystem& source, FileError* error)
+    {
+        while (!work.foldersToClean.isEmpty()) {
+            if (work.stop.stop_requested())
+                return FileCopy::Result::Stopped;
+            FileError removeError;
+            if (!source.remove(work.foldersToClean.last(), true, &removeError) && removeError.kind == FileError::Kind::Lost) {
+                *error = removeError;
+                return FileCopy::Result::Failed;
+            }
+            work.foldersToClean.removeLast();
+        }
+        return FileCopy::Result::Done;
+    }
+
     // Makes a folder, and finds out what goes into it.
     static FileCopy::Result enter(Work& work, FileSystem& source, FileSystem& target, FileError* error)
     {
@@ -174,10 +216,22 @@ private:
                 return FileCopy::Result::Failed;
             }
         }
+        const QDateTime now = work.item->masks ? QDateTime::currentDateTime() : QDateTime();
+        const QString relativeFolder = work.item->masks ? QString::fromUtf8(work.task.relative) : QString();
         const bool listed = source.list(folder.from, [&](const QList<FileInfo>& part) {
             for (const FileInfo& info : part) {
+                const bool isDir = info.kind == FileInfo::Kind::Directory;
+                if (work.item->masks) {
+                    const QString name = QString::fromUtf8(info.name);
+                    const quint64 itemSize = info.kind == FileInfo::Kind::File ? info.size : 0;
+                    if (!work.item->masks->matches({.name = name, .folder = relativeFolder, .isFolder = isDir,
+                                                    .size = itemSize, .modified = info.modified}, now)) {
+                        ++work.maskedSkipped;
+                        continue;
+                    }
+                }
                 Task task;
-                task.kind = info.kind == FileInfo::Kind::Directory ? Task::Kind::Directory : Task::Kind::File;
+                task.kind = isDir ? Task::Kind::Directory : Task::Kind::File;
                 task.copy.from = folder.from.child(info.name);
                 task.copy.to = folder.to.child(target.nameFor(info.name));
                 task.size = info.kind == FileInfo::Kind::File ? info.size : 0;
@@ -185,13 +239,18 @@ private:
                 if (task.listed)
                     task.copy.sourceInfo = info;
                 task.newDirectory = created;
+                task.relative = isDir ? (work.task.relative.isEmpty() ? info.name : work.task.relative + '/' + info.name) : work.task.relative;
                 work.found.push_back(std::move(task));
             }
             return !work.stop.stop_requested();
         }, error);
-        if (listed && !work.stop.stop_requested())
+        if (listed && !work.stop.stop_requested()) {
+            if (work.item->deleteSource)
+                work.enteredFolder = folder.from;
             return FileCopy::Result::Done;
+        }
         work.found.clear();
+        work.maskedSkipped = 0;
         return listed ? FileCopy::Result::Stopped : FileCopy::Result::Failed;
     }
 
@@ -207,6 +266,7 @@ private:
                 queue_.upload_.take(bytes, work.stop);
             if (item.source->isServer())
                 queue_.download_.take(bytes, work.stop);
+            item.limit.take(bytes, work.stop);
         };
         options.progress = [&, before = std::optional<quint64>()](quint64 done, quint64) mutable {
             if (before && done > *before)
@@ -215,7 +275,50 @@ private:
             work.running->bytes = done;
             queue_.tell();
         };
-        return work.task.copy.run(source, target, options, work.stop, error);
+        const FileCopy::Result result = work.task.copy.run(source, target, options, work.stop, error);
+        if (result != FileCopy::Result::Done || !item.deleteSource)
+            return result;
+        return removeOriginal(item, work.task.copy, source, target, error) ? FileCopy::Result::Done : FileCopy::Result::Failed;
+    }
+
+    // Only once the copy is there for certain, and nobody has changed the original meanwhile.
+    static bool removeOriginal(const Item& item, const FileCopy& copy, FileSystem& source, FileSystem& target, FileError* error)
+    {
+        const std::optional<FileInfo> written = target.stat(copy.to, true, error);
+        if (!written)
+            return false;
+        if (written->size != copy.sourceInfo->size) {
+            *error = {FileError::Kind::Other, QCoreApplication::translate("Muxora", "The copied file does not match the original; the original was kept.")};
+            return false;
+        }
+        const std::optional<FileInfo> now = source.stat(copy.from, true, error);
+        if (!now)
+            return error->kind == FileError::Kind::NotFound;
+        if (now->size != copy.sourceInfo->size || now->modified != copy.sourceInfo->modified) {
+            *error = {FileError::Kind::Other, QCoreApplication::translate("Muxora", "The original changed before it could be deleted and was kept.")};
+            return false;
+        }
+        // Two sessions, or a share and its folder, can lead to the same file. Then the copy goes when the original does.
+        if (copy.targetInfo) {
+            const std::optional<FilePath> aside = freeName(source, copy.from, error);
+            if (!aside || !source.rename(copy.from, *aside, false, error))
+                return false;
+            FileError gone;
+            const bool other = target.stat(copy.to, true, &gone).has_value();
+            if (!source.rename(*aside, copy.from, false, error))
+                return false;
+            if (!other) {
+                *error = {FileError::Kind::Other, QCoreApplication::translate("Muxora", "This is the same file.")};
+                return false;
+            }
+        }
+        if (!item.source->isServer() && !LocalFiles::native(copy.from).startsWith(u"\\\\"_s)) {
+            if (source.trash(copy.from, error))
+                return true;
+            if (error->kind != FileError::Kind::Unsupported)
+                return error->kind == FileError::Kind::NotFound;
+        }
+        return source.remove(copy.from, false, error) || error->kind == FileError::Kind::NotFound;
     }
 
     TransferQueue& queue_;
@@ -265,13 +368,23 @@ std::optional<TransferQueue::Work> TransferQueue::takeWork()
         return {};
     const auto now = Clock::now();
     for (const auto& item : items_) {
-        if (item->tasks.empty() || (!item->cancelled && (paused_ || item->paused || item->broken)))
+        const bool clean = !item->cancelled && item->leavesFolders();
+        if ((item->tasks.empty() && !clean) || (!item->cancelled && (paused_ || item->paused || item->broken)))
             continue;
         if (item->retryAt && *item->retryAt > now && !item->cancelled)
             continue;
         item->retryAt.reset();
-        Work work{item, std::move(item->tasks.front()), item->stop.get_token(), std::make_shared<Item::Running>(), item->cancelled};
-        item->tasks.pop_front();
+        Task task;
+        QList<FilePath> foldersToClean;
+        if (clean) {
+            task.kind = Task::Kind::CleanFolders;
+            foldersToClean = std::exchange(item->sourceFolders, {});
+        } else {
+            task = std::move(item->tasks.front());
+            item->tasks.pop_front();
+        }
+        Work work{item, std::move(task), item->stop.get_token(), std::make_shared<Item::Running>(), item->cancelled};
+        work.foldersToClean = std::move(foldersToClean);
         work.running->file = work.task.copy.from;
         item->running.push_back(work.running);
         ++running_;
@@ -286,6 +399,22 @@ void TransferQueue::settle(Work& work, FileCopy::Result result, const FileError&
     Item& item = *work.item;
     item.running.remove(work.running);
     --running_;
+    if (work.task.kind == Task::Kind::CleanFolders) {
+        if (result == FileCopy::Result::Stopped || (result == FileCopy::Result::Failed && (error.kind == FileError::Kind::Lost || work.cannotOpen))) {
+            item.sourceFolders = std::move(work.foldersToClean);
+            if (result == FileCopy::Result::Failed && !item.retryAt && !item.broken) {
+                item.text = error.text;
+                if (const int seconds = item.waits.next(); !work.cannotOpen && retries_(*item.source, item.waits.tries()))
+                    item.retryAt = Clock::now() + std::chrono::seconds(seconds);
+                else
+                    item.broken = true;
+            }
+        }
+        if (item.cancelled)
+            interrupt(item);
+        settleEnd(item);
+        return;
+    }
     const bool file = work.task.kind == Task::Kind::File;
     switch (result) {
     case FileCopy::Result::Done:
@@ -293,6 +422,9 @@ void TransferQueue::settle(Work& work, FileCopy::Result result, const FileError&
             ++item.files;
             item.bytes += work.task.size;
         }
+        if (work.enteredFolder)
+            item.sourceFolders.append(*work.enteredFolder);
+        item.skipped += work.maskedSkipped;
         for (Task& found : work.found) {
             found.copy.whenExists = item.whenExists;
             item.allFiles += found.kind == Task::Kind::File;
@@ -359,6 +491,7 @@ void TransferQueue::interrupt(Item& item)
     item.stop = std::stop_source();
     if (!item.cancelled)
         return;
+    item.sourceFolders.clear();
     // Only what is to be cleaned up is left; not where that means a login.
     std::ranges::move(item.asking, std::back_inserter(item.tasks));
     std::ranges::move(item.failed, std::back_inserter(item.tasks));
@@ -387,6 +520,14 @@ quint64 TransferQueue::add(const Request& request)
     item->to = request.to;
     item->whenExists = request.whenExists;
     item->keepTimes = request.keepTimes;
+    item->deleteSource = request.deleteSource;
+    item->mask = request.mask;
+    if (!item->mask.isEmpty()) {
+        QString ignored;
+        item->masks = FileMasks::parse(item->mask, &ignored);
+    }
+    item->bytesPerSecond = request.bytesPerSecond;
+    item->limit.set(request.bytesPerSecond);
     for (qsizetype i = 0; i < request.from.size(); ++i) {
         const bool named = !request.as.isEmpty();
         item->tasks.push_back({Task::Kind::Root, {request.from[i], named ? request.as[i] : request.to, request.whenExists}, named});
@@ -410,7 +551,7 @@ TransferQueue::State TransferQueue::state(const Item& item) const
         return State::Running;
     if (item.retryAt)
         return State::Retrying;
-    return item.tasks.empty() ? State::Asking : State::Waiting;
+    return item.tasks.empty() && !item.leavesFolders() ? State::Asking : State::Waiting;
 }
 
 TransferQueue::Status TransferQueue::status(const Item& item) const
@@ -422,8 +563,10 @@ TransferQueue::Status TransferQueue::status(const Item& item) const
     status.roots = item.roots;
     status.to = item.to;
     status.toText = item.target->text(item.to);
+    status.source = item.source->id();
     status.target = item.target->id();
     status.upload = item.target->isServer();
+    status.deleteSource = item.deleteSource;
     status.bytes = item.bytes;
     for (const auto& running : item.running) {
         status.bytes += running->bytes;
@@ -620,15 +763,29 @@ QJsonArray TransferQueue::save() const
                 if (part->sourceModified)
                     saved[u"sourceModified"_s] = *part->sourceModified;
             }
+            if (!task.relative.isEmpty())
+                saved[u"relative"_s] = FilePath{task.relative}.encoded();
             tasks.append(saved);
         };
         std::ranges::for_each(item->asking, add);
         std::ranges::for_each(item->tasks, add);
         std::ranges::for_each(item->failed, add);
-        items.append(QJsonObject{{u"source"_s, item->source->id()}, {u"target"_s, item->target->id()}, {u"from"_s, item->from.encoded()},
-                                 {u"roots"_s, item->roots}, {u"to"_s, item->to.encoded()}, {u"whenExists"_s, int(item->whenExists)},
-                                 {u"keepTimes"_s, item->keepTimes}, {u"bytes"_s, qint64(item->bytes)}, {u"allBytes"_s, qint64(item->allBytes)},
-                                 {u"files"_s, item->files}, {u"allFiles"_s, item->allFiles}, {u"skipped"_s, item->skipped}, {u"tasks"_s, tasks}});
+        QJsonObject entry{{u"source"_s, item->source->id()}, {u"target"_s, item->target->id()}, {u"from"_s, item->from.encoded()},
+                          {u"roots"_s, item->roots}, {u"to"_s, item->to.encoded()}, {u"whenExists"_s, int(item->whenExists)},
+                          {u"keepTimes"_s, item->keepTimes}, {u"deleteSource"_s, item->deleteSource},
+                          {u"bytes"_s, qint64(item->bytes)}, {u"allBytes"_s, qint64(item->allBytes)},
+                          {u"files"_s, item->files}, {u"allFiles"_s, item->allFiles}, {u"skipped"_s, item->skipped}, {u"tasks"_s, tasks}};
+        if (!item->mask.isEmpty())
+            entry[u"mask"_s] = item->mask;
+        if (item->bytesPerSecond > 0)
+            entry[u"bytesPerSecond"_s] = item->bytesPerSecond;
+        if (!item->sourceFolders.isEmpty()) {
+            QJsonArray folders;
+            for (const FilePath& folder : item->sourceFolders)
+                folders.append(folder.encoded());
+            entry[u"sourceFolders"_s] = folders;
+        }
+        items.append(entry);
     }
     return items;
 }
@@ -648,6 +805,16 @@ void TransferQueue::restore(const QJsonArray& saved, const std::function<std::sh
         item->to = FilePath::decoded(value[u"to"_s].toString());
         item->whenExists = WhenExists(value[u"whenExists"_s].toInt());
         item->keepTimes = value[u"keepTimes"_s].toBool();
+        item->deleteSource = value[u"deleteSource"_s].toBool();
+        item->mask = value[u"mask"_s].toString();
+        if (!item->mask.isEmpty()) {
+            QString ignored;
+            item->masks = FileMasks::parse(item->mask, &ignored);
+        }
+        item->bytesPerSecond = value[u"bytesPerSecond"_s].toInteger();
+        item->limit.set(item->bytesPerSecond);
+        for (const QJsonValue& folder : value[u"sourceFolders"_s].toArray())
+            item->sourceFolders.append(FilePath::decoded(folder.toString()));
         item->paused = true;
         item->bytes = quint64(value[u"bytes"_s].toInteger());
         item->allBytes = quint64(value[u"allBytes"_s].toInteger());
@@ -658,6 +825,8 @@ void TransferQueue::restore(const QJsonArray& saved, const std::function<std::sh
             Task task{Task::Kind(from[u"kind"_s].toInt()),
                       {FilePath::decoded(from[u"from"_s].toString()), FilePath::decoded(from[u"to"_s].toString()), WhenExists(from[u"whenExists"_s].toInt())},
                       from[u"named"_s].toBool(), quint64(from[u"size"_s].toInteger())};
+            if (const QJsonValue rel = from[u"relative"_s]; !rel.isUndefined())
+                task.relative = FilePath::decoded(rel.toString()).bytes;
             if (const QJsonValue part = from[u"part"_s]; !part.isUndefined()) {
                 task.copy.part = {FilePath::decoded(part.toString()), quint64(from[u"partSize"_s].toInteger()), quint64(from[u"sourceSize"_s].toInteger())};
                 if (const QJsonValue modified = from[u"sourceModified"_s]; !modified.isUndefined())

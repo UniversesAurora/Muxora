@@ -1,6 +1,9 @@
 #include "directory_compare.hpp"
 
+#include "file_masks.hpp"
+
 #include <QCoreApplication>
+#include <QDateTime>
 #include <algorithm>
 #include <map>
 #include <set>
@@ -61,10 +64,25 @@ std::optional<QList<CompareStep>> compareDirectories(
         FilePath right;
         QByteArray prefix;
     };
+    std::optional<FileMasks> masks;
+    if (const QString pattern = FileMasks::asExclude(options.exclude); !pattern.isEmpty()) {
+        QString maskError;
+        masks = FileMasks::parse(pattern, &maskError);
+        if (!masks) {
+            *error = {FileError::Kind::Other, maskError};
+            return {};
+        }
+    }
+    const QDateTime now = masks ? QDateTime::currentDateTime() : QDateTime();
+    const QByteArray base = options.relative.endsWith('/') ? options.relative.chopped(1) : options.relative;
     QList<Folder> folders{{from, to, {}}};
     QList<CompareStep> steps;
     while (!folders.isEmpty()) {
         const Folder folder = folders.takeLast();
+        const QByteArray sub = folder.prefix.endsWith('/') ? folder.prefix.chopped(1) : folder.prefix;
+        const QString relativeFolder = masks
+            ? QString::fromUtf8(base.isEmpty() ? sub : sub.isEmpty() ? base : base + '/' + sub)
+            : QString();
         std::map<QByteArray, Pair> pairs;
         std::set<QByteArray> skipped; // What is there cannot be compared, but is not missing either.
         const auto read = [&](FileSystem& files, FileSystem& other, const FilePath& path, auto side) {
@@ -97,6 +115,13 @@ std::optional<QList<CompareStep>> compareDirectories(
                 if (entry.kind == Kind::Other || (entry.kind == Kind::File && entry.name.endsWith(".filepart"))) {
                     skipped.insert(key);
                     continue;
+                }
+                if (masks) {
+                    const QString name = QString::fromUtf8(entry.name);
+                    const bool isDir = entry.kind == Kind::Directory;
+                    const quint64 itemSize = entry.kind == Kind::File ? entry.size : 0;
+                    if (!masks->matches({.name = name, .folder = relativeFolder, .isFolder = isDir, .size = itemSize, .modified = entry.modified}, now))
+                        continue;
                 }
                 auto& slot = pairs[key].*side;
                 if (slot) {

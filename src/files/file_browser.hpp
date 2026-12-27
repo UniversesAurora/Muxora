@@ -58,14 +58,14 @@ public:
 
     [[nodiscard]] const std::shared_ptr<FilePlace>& place() const { return place_; }
     [[nodiscard]] QString placeId() const { return place_->id(); }
-    void setPlace(std::shared_ptr<FilePlace> place, const FilePath& folder = {}); // Without one, to where it starts.
+    void setPlace(std::shared_ptr<FilePlace> place, const FilePath& folder = {}, const QByteArray& select = {}); // Without one, to where it starts.
     [[nodiscard]] const FilePath& folder() const { return folder_; }
     [[nodiscard]] QString address() const { return place_->text(folder_); }
     [[nodiscard]] QStringList names() const;
     [[nodiscard]] bool busy() const { return listing_ || changes_ > 0; }
     [[nodiscard]] const QString& problem() const { return problem_; }
 
-    void open(const FilePath& folder);
+    void open(const FilePath& folder, const QByteArray& select = {});
     // What the user has typed: also "~" and relative ones. Of a file it shows
     // the folder.
     Q_INVOKABLE void openAddress(const QString& text);

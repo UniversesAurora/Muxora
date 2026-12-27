@@ -1,5 +1,6 @@
 #include "file_browser.hpp"
 
+#include "file_operations.hpp"
 #include "local_files.hpp"
 
 #include <QCoreApplication>
@@ -106,22 +107,24 @@ bool FileBrowser::isFolder(const FileInfo& info) const
     return info.kind == FileInfo::Kind::Directory || info.leadsToDirectory;
 }
 
-void FileBrowser::setPlace(std::shared_ptr<FilePlace> place, const FilePath& folder)
+void FileBrowser::setPlace(std::shared_ptr<FilePlace> place, const FilePath& folder, const QByteArray& select)
 {
     place_ = std::move(place);
     files_.reset();
     folder_ = {};
     way_.clear();
     position_ = -1;
-    open(folder);
+    open(folder, select);
 }
 
-void FileBrowser::open(const FilePath& folder)
+void FileBrowser::open(const FilePath& folder, const QByteArray& select)
 {
-    way_.resize(position_ + 1);
-    way_.append(folder);
-    ++position_;
-    go(folder);
+    if (position_ < 0 || way_[position_] != folder) {
+        way_.resize(position_ + 1);
+        way_.append(folder);
+        ++position_;
+    }
+    go(folder, select);
 }
 
 void FileBrowser::travel(int by)
@@ -143,8 +146,7 @@ void FileBrowser::up(int levels)
     }
     if (to == folder_)
         return;
-    open(to);
-    selectNext_ = std::move(from);
+    open(to, from);
 }
 
 void FileBrowser::findBeside(int levels)
@@ -269,38 +271,26 @@ void FileBrowser::openAddress(const QString& text)
     const QString address = text.trimmed();
     if (address.isEmpty())
         return;
-    const bool fromHome = address == u"~" || address.startsWith(u"~/") || address.startsWith(u"~\\");
-    FilePath path = place_->path(fromHome ? address.sliced(1) : address);
     ++changes_;
     emit stateChanged();
-    inBackground([self = QPointer(this), path, fromHome, folder = folder_](FileSystem* files, const std::stop_token&, FileError error) mutable {
+    inBackground([self = QPointer(this), place = place_, address, folder = folder_](FileSystem* files, const std::stop_token&, FileError error) {
+        std::optional<FilePath> path;
         std::optional<FileInfo> info;
         if (files) {
-            if (fromHome) {
-                if (const auto home = files->home(&error))
-                    path.bytes = home->bytes + path.bytes;
-            } else if (!path.bytes.startsWith('/')) {
-                path = folder.child(path.bytes);
-            }
-            if (const auto resolved = files->resolve(path, &error)) {
-                // As typed when that is all: a link is a place as well.
-                if (path.bytes.contains("/.") || path.bytes.contains("//") || path.bytes.endsWith('/'))
-                    path = *resolved;
-                info = files->stat(path, true, &error);
-            }
+            path = resolvePath(*place, *files, address, folder, true, &error);
+            if (path)
+                info = files->stat(*path, true, &error);
         }
-        QMetaObject::invokeMethod(qApp, [self, path, info, error] {
+        QMetaObject::invokeMethod(qApp, [self, address, path, info, error] {
             if (!self)
                 return;
             --self->changes_;
             if (!info)
-                emit self->changeFailed(self->place_->text(path) + u": "_s + error.text);
+                emit self->changeFailed((path ? self->place_->text(*path) : address) + u": "_s + error.text);
             else if (info->kind == FileInfo::Kind::Directory)
-                self->open(path);
-            else {
-                self->open(path.parent());
-                self->selectNext_ = path.name();
-            }
+                self->open(*path);
+            else
+                self->open(path->parent(), path->name());
             emit self->stateChanged();
         });
     });
@@ -438,7 +428,14 @@ void FileBrowser::found(const FilePath& folder)
         emit folderChanged();
     }
     keepShownSelected();
-    if (const int row = rowOf(std::exchange(selectNext_, {})); row >= 0)
+    const QByteArray wanted = std::exchange(selectNext_, {});
+    int row = wanted.isEmpty() ? -1 : rowOf(wanted);
+    if (row < 0 && !wanted.isEmpty() && !showsHidden_
+        && std::ranges::any_of(entries_, [&](const Entry& entry) { return entry.info.name == wanted && entry.info.hidden; })) {
+        setShowsHidden(true);
+        row = rowOf(wanted);
+    }
+    if (row >= 0)
         select(row, Only);
     else
         tellSelection();

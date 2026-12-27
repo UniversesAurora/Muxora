@@ -15,8 +15,8 @@ namespace muxora {
 class FileMasks {
 public:
     struct Item {
-        QStringView name;
-        QStringView folder; // That it is in, below where the masks are for, with "/".
+        QString name;
+        QString folder; // That it is in, below where the masks are for, with "/".
         bool isFolder = false;
         quint64 size = 0;
         std::optional<qint64> modified; // Seconds since 1970, UTC.
@@ -24,11 +24,17 @@ public:
 
     // Nothing, with an error for the user, when it cannot be understood.
     [[nodiscard]] static std::optional<FileMasks> parse(const QString& text, QString* error);
+    // Treats a plain list like "*.tmp; .git/" as exclusions ("| *.tmp; .git/")
+    // while keeping an explicit "|" expression as written.
+    [[nodiscard]] static QString asExclude(const QString& text);
 
     // Whether any is about folders, or about files.
     [[nodiscard]] bool namesAny(bool folders) const { return !in_[folders].empty() || !out_[folders].empty(); }
+    [[nodiscard]] bool includesAny(bool folders) const { return !in_[folders].empty(); }
     // All are meant of a kind that no mask is about.
     [[nodiscard]] bool matches(const Item& item, const QDateTime& now = QDateTime::currentDateTime()) const;
+    // Whether an explicit exclusion mask after "|" rejects `item`.
+    [[nodiscard]] bool excludes(const Item& item, const QDateTime& now = QDateTime::currentDateTime()) const;
 
 private:
     struct Condition {

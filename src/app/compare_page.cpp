@@ -165,6 +165,7 @@ void ComparePage::compare()
 {
     busy_ = true;
     clear();
+    options_.exclude = windows_.settings().value(u"files.exclude"_s).toString();
     sync_->compare(options_);
 }
 
@@ -238,6 +239,7 @@ void ComparePage::setKeeping(bool keeps)
         text += u"\n\n"_s + QCoreApplication::translate("Muxora", "What is not there is deleted without asking again.");
     ask(text, QCoreApplication::translate("Muxora", "Keep up to date"), [this] {
         clear();
+        options_.exclude = windows_.settings().value(u"files.exclude"_s).toString();
         tell(sync_->keep(options_) ? QString() : QCoreApplication::translate("Muxora", "Changes in this folder cannot be noticed."));
     });
     emit stateChanged(); // The box waits for the answer.

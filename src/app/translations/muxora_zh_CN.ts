@@ -649,28 +649,90 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>%1 的属性</translation>
     </message>
     <message>
-        <source>Size: %1</source>
-        <translation>大小：%1</translation>
-    </message>
-    <message>
         <source>%1 bytes</source>
         <translation>%1 字节</translation>
     </message>
-    <message>
-        <source>Modified: %1</source>
-        <translation>修改时间：%1</translation>
+    <message numerus="yes">
+        <source>%n files</source>
+        <translation>
+            <numerusform>%n 个文件</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n folders</source>
+        <translation>
+            <numerusform>%n 个文件夹</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n unreadable</source>
+        <translation>
+            <numerusform>%n 个无法读取</numerusform>
+        </translation>
     </message>
     <message>
-        <source>Owner: %1</source>
-        <translation>所有者：%1</translation>
+        <source>Symbolic link (folder)</source>
+        <translation>符号链接（文件夹）</translation>
     </message>
     <message>
-        <source>Group: %1</source>
-        <translation>组：%1</translation>
+        <source>Symbolic link</source>
+        <translation>符号链接</translation>
+    </message>
+    <message>
+        <source>Other</source>
+        <translation>其他</translation>
+    </message>
+    <message>
+        <source>Calculate</source>
+        <translation>计算</translation>
+    </message>
+    <message>
+        <source>Calculating…</source>
+        <translation>正在计算…</translation>
+    </message>
+    <message>
+        <source>This server does not support computing checksums.</source>
+        <translation>这台服务器不支持计算校验和。</translation>
+    </message>
+    <message>
+        <source>Could not compute the checksum.</source>
+        <translation>无法计算校验和。</translation>
+    </message>
+    <message>
+        <source>Location</source>
+        <translation>位置</translation>
+    </message>
+    <message>
+        <source>Not calculated</source>
+        <translation>尚未计算</translation>
+    </message>
+    <message>
+        <source>Reading…</source>
+        <translation>正在读取…</translation>
+    </message>
+    <message>
+        <source>Items</source>
+        <translation>项目数</translation>
+    </message>
+    <message>
+        <source>%1 (excluding folders)</source>
+        <translation>%1（不含文件夹）</translation>
     </message>
     <message>
         <source>Permissions, as for chmod</source>
         <translation>权限（chmod 的写法）</translation>
+    </message>
+    <message>
+        <source>Set user ID (setuid)</source>
+        <translation>设置用户 ID（setuid）</translation>
+    </message>
+    <message>
+        <source>Set group ID (setgid)</source>
+        <translation>设置组 ID（setgid）</translation>
+    </message>
+    <message>
+        <source>Sticky bit</source>
+        <translation>粘滞位（sticky）</translation>
     </message>
     <message>
         <source>Also for everything in the folders</source>
@@ -679,6 +741,18 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>Whoever may read a folder may also enter it</source>
         <translation>能读的文件夹同时可以进入</translation>
+    </message>
+    <message>
+        <source>Checksum</source>
+        <translation>校验和</translation>
+    </message>
+    <message>
+        <source>Checksum result</source>
+        <translation>校验和结果</translation>
+    </message>
+    <message>
+        <source>Enter octal permissions from 0000 to 7777.</source>
+        <translation>请输入 0000 到 7777 之间的八进制权限。</translation>
     </message>
     <message>
         <source>The files follow the directory of the terminal</source>
@@ -849,12 +923,76 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>编辑</translation>
     </message>
     <message>
+        <source>Find files</source>
+        <translation>查找文件</translation>
+    </message>
+    <message>
+        <source>Searching… %1 found</source>
+        <translation>正在查找… 已找到 %1 项</translation>
+    </message>
+    <message>
+        <source>%1 found</source>
+        <translation>已找到 %1 项</translation>
+    </message>
+    <message>
+        <source>Locate in files</source>
+        <translation>在文件浏览中定位</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>编辑</translation>
+    </message>
+    <message>
         <source>Download</source>
         <translation>下载</translation>
     </message>
     <message>
+        <source>Folder to search in</source>
+        <translation>要查找的文件夹</translation>
+    </message>
+    <message>
+        <source>* or text, *.log; *.txt | build/</source>
+        <translation>* 或名称文字，如 *.log; *.txt | build/</translation>
+    </message>
+    <message>
         <source>Download to…</source>
         <translation>下载到…</translation>
+    </message>
+    <message>
+        <source>Select all</source>
+        <translation>全选</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>正在查找…</translation>
+    </message>
+    <message>
+        <source>Search failed</source>
+        <translation>查找失败</translation>
+    </message>
+    <message>
+        <source>No files found</source>
+        <translation>未找到匹配的文件</translation>
+    </message>
+    <message>
+        <source>Results appear as folders are read.</source>
+        <translation>读取目录时会陆续显示结果。</translation>
+    </message>
+    <message>
+        <source>Try another mask or folder.</source>
+        <translation>试试换个掩码或文件夹。</translation>
+    </message>
+    <message>
+        <source>Enter a mask or part of a name, then start.</source>
+        <translation>输入掩码或名称的一部分，然后开始查找。</translation>
+    </message>
+    <message>
+        <source>%1 folders could not be read</source>
+        <translation>%1 个文件夹无法读取</translation>
+    </message>
+    <message>
+        <source>%1 selected</source>
+        <translation>已选 %1 项</translation>
     </message>
     <message>
         <source>Copy files to here…</source>
@@ -925,6 +1063,18 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>新建文件夹…</translation>
     </message>
     <message>
+        <source>New</source>
+        <translation>新建</translation>
+    </message>
+    <message>
+        <source>Go to</source>
+        <translation>转到</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>显示</translation>
+    </message>
+    <message>
         <source>New file…</source>
         <translation>新建文件…</translation>
     </message>
@@ -955,6 +1105,38 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>Show or hide hidden files</source>
         <translation>显示或隐藏隐藏文件</translation>
+    </message>
+    <message>
+        <source>View the file read-only</source>
+        <translation>只读查看</translation>
+    </message>
+    <message>
+        <source>Duplicate…</source>
+        <translation>复制一份…</translation>
+    </message>
+    <message>
+        <source>Move to…</source>
+        <translation>移到…</translation>
+    </message>
+    <message>
+        <source>Move to the other folder…</source>
+        <translation>移到另一侧…</translation>
+    </message>
+    <message>
+        <source>Download and delete…</source>
+        <translation>下载并删除…</translation>
+    </message>
+    <message>
+        <source>Change link target…</source>
+        <translation>修改链接目标…</translation>
+    </message>
+    <message>
+        <source>Find files…</source>
+        <translation>查找文件…</translation>
+    </message>
+    <message>
+        <source>Transfer with options…</source>
+        <translation>带选项传输…</translation>
     </message>
     <message>
         <source>Show one or two folders</source>
@@ -3351,6 +3533,14 @@ It is remembered, and you are warned should it ever change.</source>
         <translation>不能把文件夹复制到它自己里面。</translation>
     </message>
     <message>
+        <source>The copied file does not match the original; the original was kept.</source>
+        <translation>复制后的文件与原文件不一致，已保留原文件。</translation>
+    </message>
+    <message>
+        <source>The original changed before it could be deleted and was kept.</source>
+        <translation>原文件在删除前发生了变化，已保留原文件。</translation>
+    </message>
+    <message>
         <source>Two names would become the same: %1 and %2.</source>
         <translation>两个名称会变成同一个：%1 和 %2。</translation>
     </message>
@@ -3411,12 +3601,180 @@ It is remembered, and you are warned should it ever change.</source>
         <translation>每次询问</translation>
     </message>
     <message>
+        <source>copy</source>
+        <translation>副本</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>复制一份</translation>
+    </message>
+    <message>
+        <source>New name</source>
+        <translation>新名称</translation>
+    </message>
+    <message>
+        <source>Enter a different name.</source>
+        <translation>请输入不同的名称。</translation>
+    </message>
+    <message>
+        <source>Move to</source>
+        <translation>移到</translation>
+    </message>
+    <message>
+        <source>Move %1 to:</source>
+        <translation>将 %1 移到：</translation>
+    </message>
+    <message>
+        <source>Destination folder</source>
+        <translation>目标文件夹</translation>
+    </message>
+    <message>
+        <source>Create missing folders</source>
+        <translation>创建不存在的文件夹</translation>
+    </message>
+    <message>
+        <source>The destination folder does not exist: %1</source>
+        <translation>目标文件夹不存在：%1</translation>
+    </message>
+    <message>
+        <source>The destination is not a folder: %1</source>
+        <translation>目标不是文件夹：%1</translation>
+    </message>
+    <message>
+        <source>“%1” is already in %2.</source>
+        <translation>“%1”已经在 %2 中。</translation>
+    </message>
+    <message>
+        <source>A folder cannot be moved into itself.</source>
+        <translation>不能将文件夹移入自身。</translation>
+    </message>
+    <message>
+        <source>“%1” already exists in %2.</source>
+        <translation>%2 中已存在“%1”。</translation>
+    </message>
+    <message>
+        <source>Both folders are the same.</source>
+        <translation>两侧是同一个文件夹。</translation>
+    </message>
+    <message>
+        <source>Move to the other folder</source>
+        <translation>移到另一侧</translation>
+    </message>
+    <message>
+        <source>Move %1 to %2?</source>
+        <translation>将 %1 移到 %2？</translation>
+    </message>
+    <message>
+        <source>Move %1 to %2?
+
+Each original file is deleted after it is copied. This cannot be undone.</source>
+        <translation>将 %1 移到 %2？
+
+每个原文件会在复制完成后删除，且无法恢复。</translation>
+    </message>
+    <message>
+        <source>Move %1 to %2?
+
+Each original file is moved to the recycle bin after it is copied, and empty folders are removed.</source>
+        <translation>将 %1 移到 %2？
+
+每个原文件会在复制完成后移到回收站，已清空的文件夹会被删除。</translation>
+    </message>
+    <message>
+        <source>Download and delete</source>
+        <translation>下载并删除</translation>
+    </message>
+    <message>
+        <source>Download %1 to %2 and delete the originals after each file is copied?
+
+This cannot be undone.</source>
+        <translation>将 %1 下载到 %2，并在每个文件复制完成后删除原文件？
+
+此操作无法恢复。</translation>
+    </message>
+    <message>
+        <source>Change link target</source>
+        <translation>修改链接目标</translation>
+    </message>
+    <message>
+        <source>Transfer with options</source>
+        <translation>带选项传输</translation>
+    </message>
+    <message>
+        <source>Transfer</source>
+        <translation>传输</translation>
+    </message>
+    <message>
+        <source>Destination computer</source>
+        <translation>目标机器</translation>
+    </message>
+    <message>
+        <source>File mask</source>
+        <translation>文件掩码</translation>
+    </message>
+    <message>
+        <source>Speed limit</source>
+        <translation>限速</translation>
+    </message>
+    <message>
+        <source>No limit</source>
+        <translation>不限速</translation>
+    </message>
+    <message>
         <source>When a file is there already</source>
         <translation>目标文件已存在时</translation>
     </message>
     <message>
         <source>Copies keep the time of the last change</source>
         <translation>保留文件的修改时间</translation>
+    </message>
+    <message>
+        <source>Delete the originals after copying</source>
+        <translation>复制完成后删除原文件</translation>
+    </message>
+    <message>
+        <source>Enter the full path of a folder.</source>
+        <translation>请输入文件夹的完整路径。</translation>
+    </message>
+    <message>
+        <source>Each original file is deleted permanently after it is copied.</source>
+        <translation>每个原文件会在复制完成后永久删除。</translation>
+    </message>
+    <message>
+        <source>Each original file is moved to the recycle bin after it is copied; empty folders are removed.</source>
+        <translation>每个原文件会在复制完成后移到回收站，已清空的文件夹会被删除。</translation>
+    </message>
+    <message>
+        <source>Each entry must be an object with &quot;mask&quot; and &quot;command&quot;.</source>
+        <translation>每一项都必须是包含 &quot;mask&quot; 和 &quot;command&quot; 的对象。</translation>
+    </message>
+    <message>
+        <source>Each entry needs a non-empty &quot;mask&quot; and &quot;command&quot;.</source>
+        <translation>每一项的 &quot;mask&quot; 和 &quot;command&quot; 都不能为空。</translation>
+    </message>
+    <message>
+        <source>The command cannot be empty.</source>
+        <translation>命令不能为空。</translation>
+    </message>
+    <message>
+        <source>Files and folders to skip</source>
+        <translation>跳过的文件和文件夹</translation>
+    </message>
+    <message>
+        <source>Masks skipped when copying, comparing or syncing folders, for example *.tmp; .git/; node_modules/.</source>
+        <translation>复制、比较或同步文件夹时跳过的掩码，例如 *.tmp; .git/; node_modules/。</translation>
+    </message>
+    <message>
+        <source>*.tmp; .git/; node_modules/</source>
+        <translation>*.tmp; .git/; node_modules/</translation>
+    </message>
+    <message>
+        <source>Notify when all transfers finish</source>
+        <translation>全部传输完成时通知</translation>
+    </message>
+    <message>
+        <source>Shows a system notification when Muxora is in the background.</source>
+        <translation>Muxora 不在前台时发送系统通知。</translation>
     </message>
     <message>
         <source>Text editor</source>
@@ -3441,6 +3799,14 @@ It is remembered, and you are warned should it ever change.</source>
     <message>
         <source>Kilobytes</source>
         <translation>KB</translation>
+    </message>
+    <message>
+        <source>Editors by file mask</source>
+        <translation>按文件掩码指定编辑器</translation>
+    </message>
+    <message>
+        <source>Rules tried in order before the default text editor: [{&quot;mask&quot;: &quot;*.md; *.txt&quot;, &quot;command&quot;: &quot;code --wait&quot;}].</source>
+        <translation>按顺序在默认文本编辑器之前匹配的规则：[{&quot;mask&quot;: &quot;*.md; *.txt&quot;, &quot;command&quot;: &quot;code --wait&quot;}]。</translation>
     </message>
     <message>
         <source>Folders that you go to often. Easier to change on the page of the files.</source>
@@ -3505,6 +3871,26 @@ New: %3</source>
     <message>
         <source>Pause the transfer</source>
         <translation>暂停传输</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n transfers finished.</source>
+        <translation>
+            <numerusform>%n 项传输已完成。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n transfers finished with errors.</source>
+        <translation>
+            <numerusform>%n 项传输结束，但有错误。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 finished, %2 failed.</source>
+        <translation>已完成 %1 项，失败 %2 项。</translation>
+    </message>
+    <message>
+        <source>Transfers finished</source>
+        <translation>传输已完成</translation>
     </message>
     <message>
         <source>Programs are not started from here.</source>
@@ -4499,12 +4885,12 @@ They are kept in %2</source>
         <translation>文件的内容不是 JSON 对象。</translation>
     </message>
     <message>
-        <source>Symbolic link</source>
-        <translation>符号链接</translation>
-    </message>
-    <message>
         <source>%1 file</source>
         <translation>%1 文件</translation>
+    </message>
+    <message>
+        <source>The destination path is empty.</source>
+        <translation>目标路径不能为空。</translation>
     </message>
 </context>
 <context>

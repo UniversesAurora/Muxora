@@ -234,6 +234,139 @@ private slots:
         QCOMPARE(dropped.operations, QByteArrayList{"owner:top"});
     }
 
+    // Multi-level creation succeeds on missing or existing folders and refuses regular files.
+    void makeDirectoriesCreatesParentsAndRefusesExistingFile()
+    {
+        LocalFiles files;
+        FileError error;
+        const FilePath nested = top_.child("new").child("deeper").child("leaf");
+        QVERIFY2(makeDirectories(files, nested, &error), qPrintable(error.text));
+        QVERIFY(QFileInfo(LocalFiles::native(nested)).isDir());
+        QVERIFY2(makeDirectories(files, nested, &error), qPrintable(error.text));
+
+        // Existing regular file at the destination or an intermediate segment must fail cleanly.
+        QVERIFY(!makeDirectories(files, top_.child("a"), &error));
+        QCOMPARE(error.kind, FileError::Kind::Exists);
+        QVERIFY(!makeDirectories(files, top_.child("a").child("under"), &error));
+        QCOMPARE(error.kind, FileError::Kind::Exists);
+    }
+
+    // Changing a link creates the replacement first and atomically swaps (or aside-swaps),
+    // never losing the original link if creation or replacement fails.
+    void replaceLinkAtomicallyAndWithFallback()
+    {
+        struct LinkFiles : LocalFiles {
+            std::map<QByteArray, FilePath> links;
+            bool allowAtomicReplace = true;
+            bool failMakeLink = false;
+            bool failFinalRename = false;
+
+            std::optional<FileInfo> stat(const FilePath& path, bool follow, FileError* error) override
+            {
+                if (links.contains(path.bytes))
+                    return FileInfo{.name = path.name(), .kind = FileInfo::Kind::Link};
+                return LocalFiles::stat(path, follow, error);
+            }
+            bool makeLink(const FilePath& link, const FilePath& target, FileError* error) override
+            {
+                if (failMakeLink) {
+                    *error = {FileError::Kind::Denied, u"cannot link"_s};
+                    return false;
+                }
+                if (links.contains(link.bytes)) {
+                    *error = {FileError::Kind::Exists, u"exists"_s};
+                    return false;
+                }
+                links[link.bytes] = target;
+                return true;
+            }
+            std::optional<FilePath> linkTarget(const FilePath& link, FileError* error) override
+            {
+                if (const auto it = links.find(link.bytes); it != links.end())
+                    return it->second;
+                *error = {FileError::Kind::NotFound, u"missing"_s};
+                return {};
+            }
+            bool rename(const FilePath& from, const FilePath& to, bool replace, FileError* error) override
+            {
+                if (replace && !allowAtomicReplace) {
+                    *error = {FileError::Kind::Unsupported, u"no atomic replace"_s};
+                    return false;
+                }
+                if (failFinalRename && from.name().contains(".linktmp")) {
+                    *error = {FileError::Kind::Denied, u"rename refused"_s};
+                    return false;
+                }
+                const auto it = links.find(from.bytes);
+                if (it == links.end())
+                    return LocalFiles::rename(from, to, replace, error);
+                if (!replace && links.contains(to.bytes)) {
+                    *error = {FileError::Kind::Exists, u"exists"_s};
+                    return false;
+                }
+                const FilePath target = it->second;
+                links.erase(it);
+                links[to.bytes] = target;
+                return true;
+            }
+            bool remove(const FilePath& path, bool directory, FileError* error) override
+            {
+                if (links.erase(path.bytes) > 0)
+                    return true;
+                return LocalFiles::remove(path, directory, error);
+            }
+        };
+
+        LinkFiles files;
+        const FilePath link = top_.child("current");
+        files.links[link.bytes] = FilePath{"/old/target"};
+        FileError error;
+
+        // Atomic replace updates target and leaves no temporary link behind.
+        QVERIFY2(replaceLink(files, link, FilePath{"/new/target"}, &error), qPrintable(error.text));
+        QCOMPARE(files.links.size(), size_t(1));
+        QCOMPARE(files.links.at(link.bytes), FilePath{"/new/target"});
+
+        // Fallback aside-swap when atomic replace is unsupported.
+        files.allowAtomicReplace = false;
+        QVERIFY2(replaceLink(files, link, FilePath{"/fallback/target"}, &error), qPrintable(error.text));
+        QCOMPARE(files.links.size(), size_t(1));
+        QCOMPARE(files.links.at(link.bytes), FilePath{"/fallback/target"});
+
+        // Creation failure keeps the original link untouched.
+        files.failMakeLink = true;
+        QVERIFY(!replaceLink(files, link, FilePath{"/never"}, &error));
+        QCOMPARE(files.links.size(), size_t(1));
+        QCOMPARE(files.links.at(link.bytes), FilePath{"/fallback/target"});
+
+        // Final rename failure during aside-swap restores the original link and removes the temp link.
+        files.failMakeLink = false;
+        files.failFinalRename = true;
+        QVERIFY(!replaceLink(files, link, FilePath{"/broken"}, &error));
+        QCOMPARE(files.links.size(), size_t(1));
+        QCOMPARE(files.links.at(link.bytes), FilePath{"/fallback/target"});
+    }
+
+    // Shared path resolution handles relative paths, "~", and mustExist vs missing destinations.
+    void resolvesTypedPaths()
+    {
+        LocalPlace place;
+        LocalFiles files;
+        FileError error;
+        const auto rel = resolvePath(place, files, u"below"_s, top_, true, &error);
+        QVERIFY2(rel, qPrintable(error.text));
+        QCOMPARE(*rel, top_.child("below"));
+
+        const auto home = resolvePath(place, files, u"~"_s, top_, true, &error);
+        QVERIFY2(home, qPrintable(error.text));
+        QCOMPARE(*home, *files.home(&error));
+
+        QVERIFY(!resolvePath(place, files, u"missing/sub"_s, top_, true, &error));
+        const auto allowMissing = resolvePath(place, files, u"missing/sub"_s, top_, false, &error);
+        QVERIFY(allowMissing);
+        QCOMPARE(*allowMissing, top_.child("missing").child("sub"));
+    }
+
 private:
     std::unique_ptr<QTemporaryDir> directory_;
     FilePath top_;

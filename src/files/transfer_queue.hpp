@@ -28,6 +28,9 @@ public:
         QList<FilePath> as; // or else what each of them becomes.
         WhenExists whenExists = WhenExists::Ask;
         bool keepTimes = true;
+        bool deleteSource = false;
+        QString mask;              // FileMasks syntax for folder contents; empty: all.
+        qint64 bytesPerSecond = 0; // Limit for this transfer; 0: none beyond the queue's.
     };
     enum class State { Waiting, Running, Paused, Asking, Retrying, Failed, Done };
     struct Status {
@@ -37,8 +40,10 @@ public:
         int roots = 1;
         FilePath to;
         QString toText; // As its place writes it.
+        QString source; // The source place.
         QString target; // That place.
         bool upload = false;
+        bool deleteSource = false;
         FilePath current; // One of those under way.
         quint64 bytes = 0;
         quint64 allBytes = 0; // As far as it has looked,
@@ -101,7 +106,7 @@ signals:
 
 private:
     struct Task {
-        enum class Kind { Root, Directory, File };
+        enum class Kind { Root, Directory, File, CleanFolders };
         Kind kind = Kind::File;
         FileCopy copy; // Of a root it goes into the folder `to`,
         bool named = false; // or this is its whole name.
@@ -109,6 +114,7 @@ private:
         QString error;
         bool listed = false; // See FileCopy::Options; only until the first try.
         bool newDirectory = false;
+        QByteArray relative; // Relative folder below the root, for masks.
     };
     struct Item;
     struct Work;

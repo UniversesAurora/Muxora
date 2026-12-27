@@ -12,7 +12,9 @@ struct CompareOptions {
     Direction direction = Direction::ToRight;
     By by = By::Time;
     bool removeExtra = false;
-    bool below = true; // Also what is in the folders in them.
+    bool below = true;   // Also what is in the folders in them.
+    QString exclude;     // FileMasks (as files.exclude): skipped on both sides.
+    QByteArray relative; // Position of this folder below the sync root, for path masks.
 };
 
 struct CompareStep {

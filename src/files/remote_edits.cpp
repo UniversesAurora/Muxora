@@ -26,6 +26,23 @@ Stamp stamp(const QString& file)
     return {info.size(), info.lastModified(QTimeZone::UTC)};
 }
 
+bool removeCopyDir(const QString& directory)
+{
+    if (directory.isEmpty())
+        return true;
+    QDir dir(directory);
+    for (const QFileInfo& file : dir.entryInfoList(QDir::Files | QDir::Hidden)) {
+        const QString path = file.absoluteFilePath();
+        QFile::setPermissions(path, QFile::permissions(path) | QFileDevice::WriteOwner | QFileDevice::WriteUser);
+    }
+    return dir.removeRecursively();
+}
+
+bool removeFileDir(const QString& localFile)
+{
+    return localFile.isEmpty() || removeCopyDir(QFileInfo(localFile).absolutePath());
+}
+
 } // namespace
 
 struct RemoteEdits::Edit {
@@ -47,7 +64,7 @@ struct RemoteEdits::Edit {
                 error->text = QCoreApplication::translate("Muxora", "Cannot create the folder %1.").arg(base);
                 return State::Failed;
             }
-            QTemporaryDir directory(QDir(base).filePath(u"edit-XXXXXX"_s));
+            QTemporaryDir directory(QDir(base).filePath(status.readOnly ? u"view-XXXXXX"_s : u"edit-XXXXXX"_s));
             if (!directory.isValid()) {
                 error->text = directory.errorString();
                 return State::Failed;
@@ -96,6 +113,12 @@ struct RemoteEdits::Edit {
             }
             if (download) {
                 server = *copy.sourceInfo;
+                if (status.readOnly) {
+                    const auto readOnlyPerms = QFile::permissions(status.localFile)
+                        & ~(QFileDevice::WriteOwner | QFileDevice::WriteUser | QFileDevice::WriteGroup | QFileDevice::WriteOther);
+                    QFile::setPermissions(status.localFile, readOnlyPerms);
+                    return State::Viewing;
+                }
                 local = stamp(status.localFile);
                 return State::Watching;
             }
@@ -115,12 +138,14 @@ RemoteEdits::RemoteEdits(QString baseDirectory, QObject* parent)
     , base_(std::move(baseDirectory))
     , worker_([this](const std::stop_token& stop) { run(stop); })
 {
+    for (const QFileInfo& entry : QDir(base_).entryInfoList({u"view-*"_s}, QDir::Dirs | QDir::NoDotAndDotDot))
+        removeCopyDir(entry.absoluteFilePath());
     connect(&watcher_, &WatchedFiles::changed, this, [this] {
         watch();
         const QPointer guard(this);
         for (const Status& status : list()) {
             const auto it = edits_.find(status.id);
-            if (it == edits_.end())
+            if (it == edits_.end() || it->second.status.readOnly)
                 continue;
             Edit& edit = it->second;
             // Somebody who has saved again wants it there, whatever was before.
@@ -139,15 +164,15 @@ RemoteEdits::~RemoteEdits()
     worker_.join();
     watcher_.watch({});
     for (const auto& [id, edit] : edits_) {
-        if (edit.status.state == State::Watching && stamp(edit.status.localFile) == edit.local)
-            QDir(QFileInfo(edit.status.localFile).absolutePath()).removeRecursively();
+        if (edit.status.readOnly || (edit.status.state == State::Watching && stamp(edit.status.localFile) == edit.local))
+            removeFileDir(edit.status.localFile);
     }
 }
 
-quint64 RemoteEdits::open(const std::shared_ptr<FilePlace>& place, FilePath file)
+quint64 RemoteEdits::open(const std::shared_ptr<FilePlace>& place, FilePath file, bool readOnly)
 {
     for (auto& [key, edit] : edits_) {
-        if (edit.place->id() != place->id() || edit.status.remote != file)
+        if (edit.place->id() != place->id() || edit.status.remote != file || edit.status.readOnly != readOnly)
             continue;
         const quint64 id = key;
         if (edit.status.state != State::Downloading) {
@@ -159,7 +184,7 @@ quint64 RemoteEdits::open(const std::shared_ptr<FilePlace>& place, FilePath file
         return id;
     }
     const quint64 id = ++lastId_;
-    auto it = edits_.emplace(id, Edit{{id, place->id(), std::move(file)}, place}).first;
+    auto it = edits_.emplace(id, Edit{{id, place->id(), std::move(file), {}, State::Downloading, {}, readOnly}, place}).first;
     start(it->second, Job::Download);
     return id;
 }
@@ -197,11 +222,18 @@ bool RemoteEdits::close(quint64 id)
 {
     const Edit& edit = edits_.at(id);
     const QString& file = edit.status.localFile;
+    if (edit.status.readOnly) {
+        if (edit.status.state == State::Downloading || !removeFileDir(file))
+            return false;
+        edits_.erase(id);
+        emit changed(id);
+        return true;
+    }
     const bool present = !file.isEmpty() && QFileInfo::exists(file);
     const bool failedOpen = edit.status.state == State::Failed && edit.job == Job::Download && !present;
     if (!failedOpen && (edit.status.state != State::Watching || (present && stamp(file) != edit.local)))
         return false;
-    if (!file.isEmpty() && !QDir(QFileInfo(file).absolutePath()).removeRecursively())
+    if (!removeFileDir(file))
         return false;
     edits_.erase(id);
     watch();
@@ -213,7 +245,7 @@ void RemoteEdits::watch()
 {
     QStringList files;
     for (const auto& [id, edit] : edits_) {
-        if (!edit.status.localFile.isEmpty())
+        if (!edit.status.localFile.isEmpty() && !edit.status.readOnly)
             files.append(edit.status.localFile);
     }
     watcher_.watch(files);
@@ -254,11 +286,11 @@ void RemoteEdits::run(const std::stop_token& stop)
             const bool download = current.job == Job::Download;
             const bool copied = current.status.state == State::Watching;
             const bool interrupted = current.job != Job::ReadBack && current.copy.sourceInfo.has_value();
-            if (!download && (copied || interrupted) && QFileInfo::exists(file) && current.local != stamp(file)) {
+            if (!current.status.readOnly && !download && (copied || interrupted) && QFileInfo::exists(file) && current.local != stamp(file)) {
                 start(current, current.job == Job::Overwrite ? Job::Overwrite : Job::Upload);
                 return;
             }
-            const bool opened = download && current.status.state == State::Watching;
+            const bool opened = download && (current.status.state == State::Watching || current.status.state == State::Viewing);
             const QPointer guard(this);
             emit changed(id);
             if (guard && opened && edits_.contains(id))

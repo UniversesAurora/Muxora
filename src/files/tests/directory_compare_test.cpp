@@ -130,6 +130,50 @@ private slots:
         }
         QCOMPARE(actual.join(' '), expected);
     }
+
+    // Excluded files and folders are ignored on both sides and never deleted when removeExtra is set.
+    void excludesMatchingFilesAndFoldersOnBothSides()
+    {
+        QTemporaryDir a, b;
+        QVERIFY(a.isValid() && b.isValid());
+        const auto put = [](const QTemporaryDir& root, const QString& rel, const QByteArray& data) {
+            const QString full = root.filePath(rel);
+            QVERIFY(QDir().mkpath(QFileInfo(full).absolutePath()));
+            QFile file(full);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write(data), data.size());
+        };
+        put(a, u"keep.txt"_s, "left");
+        put(a, u"temp.tmp"_s, "ignore");
+        put(a, u".git/HEAD"_s, "ref");
+        put(b, u"extra.tmp"_s, "ignore");
+        put(b, u"node_modules/pkg/index.js"_s, "pkg");
+
+        LocalFiles files;
+        FileError error;
+        CompareOptions options;
+        options.removeExtra = true;
+        options.exclude = u"| *.tmp; .git/; node_modules/"_s;
+        const auto steps = compareDirectories(files, files, LocalFiles::path(a.path()), LocalFiles::path(b.path()),
+                                              options, {}, {}, &error);
+        QVERIFY2(steps.has_value(), qPrintable(error.text));
+        QCOMPARE(steps->size(), 1);
+        QCOMPARE(steps->first().path, "keep.txt");
+        QCOMPARE(steps->first().action, Action::CopyRight);
+
+        // Comparing a subfolder with options.relative evaluates path-scoped exclude masks from the root.
+        put(a, u"src/a.o"_s, "obj");
+        put(a, u"src/a.cpp"_s, "cpp");
+        QVERIFY(QDir().mkpath(b.filePath(u"src"_s)));
+        CompareOptions subOptions;
+        subOptions.exclude = u"src/*.o"_s;
+        subOptions.relative = "src";
+        const auto subSteps = compareDirectories(files, files, LocalFiles::path(a.filePath(u"src"_s)),
+                                                 LocalFiles::path(b.filePath(u"src"_s)), subOptions, {}, {}, &error);
+        QVERIFY2(subSteps.has_value(), qPrintable(error.text));
+        QCOMPARE(subSteps->size(), 1);
+        QCOMPARE(subSteps->first().path, "a.cpp");
+    }
 };
 
 QTEST_GUILESS_MAIN(DirectoryCompareTest)

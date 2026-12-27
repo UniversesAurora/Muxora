@@ -36,6 +36,16 @@ struct FileServices {
     std::function<void(const QVariantList& columns)> saveColumns;
     std::function<QStringList()> recentMasks;
     std::function<void(const QString& mask)> rememberMask;
+    // Enqueues a transfer with the exact options in the request.
+    std::function<quint64(TransferQueue::Request)> transfer;
+    // Opens a read-only copy in the editor without watching or uploading.
+    std::function<void(const std::shared_ptr<FilePlace>&, const FilePath&)> view;
+    // Opens a Find Files page starting at this folder.
+    std::function<void(const FileBrowser& from)> search;
+    // Opens or activates a Files page at `target`'s folder and selects it.
+    std::function<void(const QString& placeId, const FilePath& target)> reveal;
+    // Refreshes open file views showing `placeId`.
+    std::function<void(const QString& placeId)> refreshPlace;
 };
 
 // One or two folders as a page in the workspace shows them, and what the user
@@ -94,8 +104,10 @@ public:
 
     [[nodiscard]] QVariantList places() const { return services_.places(); }
     Q_INVOKABLE void setPlace(int side, const QString& id) { setPlace(side, id, {}); }
-    void setPlace(int side, const QString& id, const FilePath& folder);
-    [[nodiscard]] Q_INVOKABLE QString sizeText(qint64 bytes) const;
+    void setPlace(int side, const QString& id, const FilePath& folder, const QByteArray& select = {});
+    [[nodiscard]] Q_INVOKABLE QString sizeText(qint64 bytes) const { return sizeText(bytes, services_.windows); }
+    // As the user wants sizes of files.
+    static QString sizeText(qint64 bytes, window_system::WindowManager& windows);
     [[nodiscard]] QString sizeFormat() const;
     [[nodiscard]] double splitRatio() const { return splitRatio_; }
     Q_INVOKABLE void save();
@@ -123,6 +135,8 @@ public:
 
     // Views of a folder; without one, of any folder there.
     void refreshWhere(const QString& place, const std::optional<FilePath>& folder, const FileBrowser* except = nullptr);
+    // Opens `target`'s parent folder in the active side and selects `target`.
+    void reveal(const QString& placeId, const FilePath& target);
 
 signals:
     void changed(const muxora::FileBrowser* from); // Files, by the user.
@@ -160,6 +174,10 @@ private:
     [[nodiscard]] Files filesFrom(const QList<QUrl>& urls, const QByteArray& ours) const;
     void dropIntoFolder(int side, const FilePath& folder, const QList<QUrl>& urls, const QByteArray& ours);
     void put(const Files& files, FileBrowser& target, const FilePath& folder);
+    void moveInPlace(FileBrowser& target, const QList<FilePath>& paths, const FilePath& folder);
+    static bool moveEntries(FileSystem& files, const std::shared_ptr<FilePlace>& place, const QList<FilePath>& paths,
+                            const FilePath& folder, const std::function<quint64(TransferQueue::Request)>& copy,
+                            const std::stop_token& stop, FileError* error);
     void copy(const Files& files, const std::shared_ptr<FilePlace>& target, const FilePath& folder);
     [[nodiscard]] OfferedFiles offered(int side) const;
     void toClipboard(bool cut) const;
@@ -227,6 +245,14 @@ private:
     void goHome();
     void goRoot();
     void openInExplorer();
+    void view();
+    void duplicate();
+    void moveTo();
+    void moveToOther();
+    void downloadAndDelete();
+    void editLink();
+    void search() { services_.search(browser()); }
+    void transferWith();
 
     const FileServices services_;
     const window_system::PaneId pane_;
@@ -242,6 +268,7 @@ private:
     bool treeVisible_ = false;
     DirectoryTreeModel tree_;
     BackgroundJobs compareJobs_;
+    BackgroundJobs jobs_;
 };
 
 } // namespace muxora

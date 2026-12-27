@@ -1,5 +1,6 @@
 #pragma once
 
+#include "file_place.hpp"
 #include "file_system.hpp"
 
 #include <functional>
@@ -34,5 +35,17 @@ struct PermissionChange {
 // tells the first one.
 bool changePermissions(FileSystem& files, const FilePath& path, const PermissionChange& change, const std::stop_token& stop,
                        FileError* error);
+
+// Turns a typed path (absolute, relative to `current`, or starting with "~")
+// into one of `place`, resolving it when it exists (or requiring it when `mustExist`).
+[[nodiscard]] std::optional<FilePath> resolvePath(const FilePlace& place, FileSystem& files, const QString& text,
+                                                  const FilePath& current, bool mustExist, FileError* error);
+
+// Creates `path` and any missing folders above it. Already being a folder is no error.
+bool makeDirectories(FileSystem& files, const FilePath& path, FileError* error);
+
+// Replaces a symbolic link by creating a temporary link and renaming it into
+// place, never deleting the old link first.
+bool replaceLink(FileSystem& files, const FilePath& link, const FilePath& target, FileError* error);
 
 } // namespace muxora

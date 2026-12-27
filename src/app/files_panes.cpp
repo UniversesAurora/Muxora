@@ -102,6 +102,17 @@ QString FilesPage::sizeFormat() const
     return value == u"bytes" || value == u"kb" ? value : u"auto"_s;
 }
 
+QString FilesPage::sizeText(qint64 bytes, WindowManager& windows)
+{
+    const qint64 clamped = std::max<qint64>(0, bytes);
+    const QString format = windows.settings().value(sizeFormatSetting).toString();
+    if (format == "bytes"_L1)
+        return QLocale().toString(clamped) + u" B"_s;
+    if (format == "kb"_L1)
+        return QLocale().toString(clamped == 0 ? qint64(0) : (clamped + 1023) / 1024) + u" KB"_s;
+    return QLocale().formattedDataSize(clamped, 1, QLocale::DataSizeTraditionalFormat);
+}
+
 void FilesPage::show(int side, const QString& place, const FilePath& folder)
 {
     if (sides_[size_t(side)]->placeId() == place)

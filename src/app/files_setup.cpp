@@ -1,10 +1,13 @@
 #include "files_setup.hpp"
 
 #include "compare_page.hpp"
+#include "file_actions.hpp"
 #include "file_icon_provider.hpp"
+#include "file_search_page.hpp"
 
 #include "common/json_file.hpp"
 #include "common/save_file.hpp"
+#include "files/file_masks.hpp"
 #include "files/local_files.hpp"
 #include "ssh_setup.hpp"
 #include "terminal_setup.hpp"
@@ -18,6 +21,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -40,8 +44,11 @@ const auto uploadLimit = u"files.uploadLimit"_s;
 const auto downloadLimit = u"files.downloadLimit"_s;
 const auto whenExists = u"files.whenExists"_s;
 const auto keepTimes = u"files.keepTimes"_s;
+const auto excludeMask = u"files.exclude"_s;
+const auto notifyWhenDone = u"files.notifyWhenDone"_s;
 const auto editor = u"files.editor"_s;
 const auto sizeFormat = u"files.sizeFormat"_s;
+const auto editors = u"files.editors"_s;
 const auto progressItem = u"files.progress"_s;
 const auto whatField = u"what"_s;
 // Of a comparison.
@@ -61,20 +68,6 @@ QJsonObject runtimeContents(const QString& path)
     QString error;
     return file.read(path, &error) ? file.value.toObject() : QJsonObject();
 }
-
-struct Way {
-    WhenExists what;
-    const char* id;
-    const char* title;
-};
-constexpr Way ways[] = {
-    {WhenExists::Replace, "replace", QT_TRANSLATE_NOOP("Muxora", "Replace it")},
-    {WhenExists::ReplaceOlder, "replaceOlder", QT_TRANSLATE_NOOP("Muxora", "Replace it if the new one is newer")},
-    {WhenExists::ReplaceOtherSize, "replaceOtherSize", QT_TRANSLATE_NOOP("Muxora", "Replace it if the size differs")},
-    {WhenExists::Continue, "continue", QT_TRANSLATE_NOOP("Muxora", "Go on where it ends")},
-    {WhenExists::KeepBoth, "keepBoth", QT_TRANSLATE_NOOP("Muxora", "Keep both")},
-    {WhenExists::Skip, "skip", QT_TRANSLATE_NOOP("Muxora", "Skip")},
-};
 
 // Of a session that is not there any more.
 class MissingPlace final : public FilePlace {
@@ -118,14 +111,23 @@ void FilesSetup::declareSettings(SettingsRegistry& settings)
                       .description = QCoreApplication::translate("Muxora", "For all transfers together. 0 for no limit."),
                       .kind = SettingDefinition::Kind::Integer, .defaultValue = 0, .minimum = 0, .maximum = 10'000'000, .suffix = u" KB/s"_s});
     }
-    QVector<SettingDefinition::Choice> choices{{QCoreApplication::translate("Muxora", "Ask"), u"ask"_s}};
-    for (const Way& way : ways)
-        choices.append({QCoreApplication::translate("Muxora", way.title), QLatin1StringView(way.id)});
+    QVector<SettingDefinition::Choice> choices;
+    for (const WayWhenExists& way : waysWhenExists())
+        choices.append({way.title, way.id});
     settings.add({.category = transfers, .id = whenExists,
                   .title = QCoreApplication::translate("Muxora", "When a file is there already"),
                   .kind = SettingDefinition::Kind::Choice, .defaultValue = u"ask"_s, .choices = choices});
     settings.add({.category = transfers, .id = keepTimes,
                   .title = QCoreApplication::translate("Muxora", "Copies keep the time of the last change"), .defaultValue = true});
+    settings.add({.category = transfers, .id = excludeMask,
+                  .title = QCoreApplication::translate("Muxora", "Files and folders to skip"),
+                  .description = QCoreApplication::translate("Muxora", "Masks skipped when copying, comparing or syncing folders, for example *.tmp; .git/; node_modules/."),
+                  .kind = SettingDefinition::Kind::Text, .defaultValue = QString(),
+                  .placeholder = QCoreApplication::translate("Muxora", "*.tmp; .git/; node_modules/")});
+    settings.add({.category = transfers, .id = notifyWhenDone,
+                  .title = QCoreApplication::translate("Muxora", "Notify when all transfers finish"),
+                  .description = QCoreApplication::translate("Muxora", "Shows a system notification when Muxora is in the background."),
+                  .defaultValue = true});
     settings.add({.category = category, .id = editor,
                   .title = QCoreApplication::translate("Muxora", "Text editor"),
                   .description = QCoreApplication::translate("Muxora", "The command that opens a file to edit; the file comes after it. Files of servers are sent back each time you save."),
@@ -137,18 +139,24 @@ void FilesSetup::declareSettings(SettingsRegistry& settings)
                   .choices = {{QCoreApplication::translate("Muxora", "Automatic"), u"auto"_s},
                               {QCoreApplication::translate("Muxora", "Bytes"), u"bytes"_s},
                               {QCoreApplication::translate("Muxora", "Kilobytes"), u"kb"_s}}});
+    settings.add({.category = category, .id = editors,
+                  .title = QCoreApplication::translate("Muxora", "Editors by file mask"),
+                  .description = QCoreApplication::translate("Muxora", "Rules tried in order before the default text editor: [{\"mask\": \"*.md; *.txt\", \"command\": \"code --wait\"}]."),
+                  .kind = SettingDefinition::Kind::Json, .defaultValue = QJsonArray(), .jsonError = editorsProblem});
     settings.add({.category = category, .id = u"files.bookmarks"_s,
                   .title = QCoreApplication::translate("Muxora", "Bookmarks"),
                   .description = QCoreApplication::translate("Muxora", "Folders that you go to often. Easier to change on the page of the files."),
                   .kind = SettingDefinition::Kind::Json, .defaultValue = QJsonArray()});
 }
 
-FilesSetup::FilesSetup(WindowManager& windows, QuickWorkspace& workspace, SshSetup& ssh, QQmlEngine& engine, const QString& stateDirectory)
+FilesSetup::FilesSetup(WindowManager& windows, QuickWorkspace& workspace, SshSetup& ssh, QQmlEngine& engine,
+                       const QString& stateDirectory, ShowNotification notify)
     : QObject(&workspace)
     , windows_(windows)
     , workspace_(workspace)
     , ssh_(ssh)
     , engine_(engine)
+    , notify_(std::move(notify))
     , transfersFile_(QDir(stateDirectory).filePath(u"transfers.json"_s))
     , runtimeFile_(QDir(stateDirectory).filePath(u"runtime.json"_s))
     , local_(std::make_shared<LocalPlace>())
@@ -156,10 +164,13 @@ FilesSetup::FilesSetup(WindowManager& windows, QuickWorkspace& workspace, SshSet
     , services_{windows, workspace,
                 [this](TransferQueue::Request request) {
                     const QString what = windows_.settings().value(whenExists).toString();
-                    const auto way = std::ranges::find(ways, what, [](const Way& known) { return QLatin1StringView(known.id); });
-                    if (request.whenExists == WhenExists::Ask && way != std::end(ways))
+                    const QList<WayWhenExists> ways = waysWhenExists();
+                    const auto way = std::ranges::find(ways, what, &WayWhenExists::id);
+                    if (request.whenExists == WhenExists::Ask && way != ways.end())
                         request.whenExists = way->what;
                     request.keepTimes = windows_.settings().value(keepTimes).toBool();
+                    if (request.mask.isEmpty())
+                        request.mask = FileMasks::asExclude(windows_.settings().value(excludeMask).toString());
                     return transfers_.add(request);
                 },
                 [this](const QString& id) { return place(id); },
@@ -175,21 +186,24 @@ FilesSetup::FilesSetup(WindowManager& windows, QuickWorkspace& workspace, SshSet
                 [this] { return columns_; },
                 [this](const QVariantList& columns) { setColumns(columns); },
                 [this] { return recentMasks_; },
-                [this](const QString& mask) { rememberMask(mask); }}
+                [this](const QString& mask) { rememberMask(mask); },
+                [this](TransferQueue::Request request) { return transfers_.add(request); },
+                [this](const auto& place, const FilePath& file) { view(place, file); },
+                [this](const FileBrowser& from) { openSearch(from); },
+                [this](const QString& placeId, const FilePath& target) { reveal(placeId, target); },
+                [this](const QString& placeId) { refresh(placeId, {}); }}
 {
     FileIconProvider::addTo(engine_);
     loadViewState();
     windows_.setContentSymbol(FilesPage::contentType, u"folder"_s);
     windows_.setContentSymbol(ComparePage::contentType, u"compare"_s);
     windows_.setContentSymbol(TransfersPage::contentType, u"transfers"_s);
+    windows_.setContentSymbol(FileSearchPage::contentType, u"search"_s);
     useSettings();
     connect(&windows_.settings(), &SettingsRegistry::changed, this, &FilesSetup::useSettings);
     connect(&transfers_, &TransferQueue::changed, this, &FilesSetup::showProgress);
     connect(&transfers_, &TransferQueue::questionChanged, this, &FilesSetup::askAboutExisting);
-    connect(&transfers_, &TransferQueue::finished, this, [this](quint64 id) {
-        if (const auto status = transfers_.status(id))
-            refresh(status->target, status->to);
-    });
+    connect(&transfers_, &TransferQueue::finished, this, &FilesSetup::transferFinished);
     connect(&edits_, &RemoteEdits::ready, this, [this](quint64 id, const QString& file) { show(file, asText_.value(id)); });
     connect(&edits_, &RemoteEdits::changed, this, &FilesSetup::editChanged);
 
@@ -240,6 +254,8 @@ QQuickItem* FilesSetup::create(const TabOptions& options, PaneId pane)
 {
     if (options.contentType == FilesPage::contentType) {
         auto* page = new FilesPage(services_, pane);
+        if (const QByteArray select = pendingSelect_.take(pane); !select.isEmpty())
+            page->left()->open(page->left()->folder(), select);
         pages_.removeAll(nullptr);
         pages_ << page;
         connect(&ssh_.catalog(), &SessionCatalog::changed, page, &FilesPage::placesChanged);
@@ -253,6 +269,13 @@ QQuickItem* FilesSetup::create(const TabOptions& options, PaneId pane)
     if (options.contentType == TransfersPage::contentType) {
         auto* page = new TransfersPage(windows_, transfers_);
         QQuickItem* item = createPage(engine_, u"TransfersPage"_s, {{u"transfers"_s, QVariant::fromValue<QObject*>(page)}});
+        page->setParent(item);
+        return item;
+    }
+    if (options.contentType == FileSearchPage::contentType) {
+        auto* page = new FileSearchPage(services_, pane);
+        connect(&ssh_.catalog(), &SessionCatalog::changed, page, &FileSearchPage::placesChanged);
+        QQuickItem* item = createPage(engine_, u"FileSearchPage"_s, {{u"search"_s, QVariant::fromValue<QObject*>(page)}});
         page->setParent(item);
         return item;
     }
@@ -462,8 +485,8 @@ void FilesSetup::askAboutExisting()
     request.title = QCoreApplication::translate("Muxora", "The file is there already");
     request.text = QCoreApplication::translate("Muxora", "%1\n\nThere: %2\nNew: %3").arg(question->toText, describe(question->target), describe(question->source));
     DialogField what{.id = whatField, .label = {}, .kind = DialogField::Kind::Choice, .value = 0};
-    for (const Way& way : ways)
-        what.choices.append({QCoreApplication::translate("Muxora", way.title), int(way.what)});
+    for (const WayWhenExists& way : waysWhenExists().sliced(1)) // Not to ask again.
+        what.choices.append({way.title, int(way.what)});
     what.value = what.choices.first().second;
     request.fields = {what, {allField, QCoreApplication::translate("Muxora", "Do the same with all others of this transfer"), DialogField::Kind::Check, false}};
     request.acceptText = QCoreApplication::translate("Muxora", "Go on");
@@ -486,6 +509,98 @@ void FilesSetup::askAboutExisting()
     asking_ = windows_.openDialog(windows_.context().window, std::move(request)) != 0;
 }
 
+void FilesSetup::transferFinished(quint64 id)
+{
+    if (const auto status = transfers_.status(id)) {
+        refresh(status->target, status->to);
+        if (status->deleteSource)
+            refresh(status->source, {});
+        ++(status->state == TransferQueue::State::Failed ? batchFailed_ : batchDone_);
+    }
+    QMetaObject::invokeMethod(this, &FilesSetup::notifyBatchDone, Qt::QueuedConnection);
+}
+
+void FilesSetup::notifyBatchDone()
+{
+    if (batchDone_ + batchFailed_ == 0)
+        return;
+    const bool anyActive = std::ranges::any_of(transfers_.list(), [](const TransferQueue::Status& item) {
+        return item.state == TransferQueue::State::Waiting || item.state == TransferQueue::State::Running
+            || item.state == TransferQueue::State::Retrying || item.state == TransferQueue::State::Asking;
+    });
+    if (anyActive)
+        return;
+    const int done = std::exchange(batchDone_, 0);
+    const int failed = std::exchange(batchFailed_, 0);
+    if (!notify_ || QGuiApplication::applicationState() == Qt::ApplicationActive
+        || !windows_.settings().value(notifyWhenDone).toBool())
+        return;
+    if (windows_.settings().find(u"notifications.system"_s) && !windows_.settings().value(u"notifications.system"_s).toBool())
+        return;
+    PaneId transfersPane;
+    WindowId targetWindow = windows_.context().window;
+    for (const TabId& tab : windows_.model().tabs().keys()) {
+        if (windows_.tabOptions(tab).contentType == TransfersPage::contentType) {
+            if (const auto panes = windows_.model().panes(tab); !panes.isEmpty()) {
+                transfersPane = panes.first();
+                if (const auto* group = windows_.model().group(windows_.model().groupForTab(tab)))
+                    targetWindow = group->windowId;
+                break;
+            }
+        }
+    }
+    QString text;
+    if (failed == 0)
+        text = QCoreApplication::translate("Muxora", "%n transfers finished.", nullptr, done);
+    else if (done == 0)
+        text = QCoreApplication::translate("Muxora", "%n transfers finished with errors.", nullptr, failed);
+    else
+        text = QCoreApplication::translate("Muxora", "%1 finished, %2 failed.").arg(done).arg(failed);
+    notify_({QCoreApplication::translate("Muxora", "Transfers finished"), text, targetWindow, transfersPane});
+}
+
+void FilesSetup::openSearch(const FileBrowser& from)
+{
+    windows_.addTab(windows_.context().window,
+                    {QCoreApplication::translate("Muxora", "Find files"), FileSearchPage::contentType,
+                     FileSearchPage::stateFor(from.placeId(), from.folder())});
+}
+
+void FilesSetup::reveal(const QString& placeId, const FilePath& target)
+{
+    const WindowId currentWindow = windows_.context().window;
+    PaneId foundPane;
+    FilesPage* foundPage = nullptr;
+    for (const TabId& tab : windows_.model().tabs().keys()) {
+        if (windows_.tabOptions(tab).contentType != FilesPage::contentType)
+            continue;
+        const auto* group = windows_.model().group(windows_.model().groupForTab(tab));
+        const bool inWindow = group && group->windowId == currentWindow;
+        for (const PaneId& pane : windows_.model().panes(tab)) {
+            const QQuickItem* item = workspace_.content(pane);
+            auto* page = item ? qobject_cast<FilesPage*>(item->property("files").value<QObject*>()) : nullptr;
+            if (!page)
+                continue;
+            foundPane = pane;
+            foundPage = page;
+            if (inWindow)
+                break;
+        }
+        if (foundPage && inWindow)
+            break;
+    }
+    if (foundPage) {
+        windows_.goToPane(foundPane);
+        foundPage->reveal(placeId, target);
+        return;
+    }
+    const FilePath parent = target.parent();
+    const TabId tab = windows_.addTab(currentWindow, {QCoreApplication::translate("Muxora", "Files"), FilesPage::contentType,
+                                                      FilesPage::stateFor(placeId, parent)});
+    if (parent != target && !tab.isNull())
+        pendingSelect_.insert(windows_.model().panes(tab).first(), target.name());
+}
+
 // Files that are opened.
 
 void FilesSetup::open(const std::shared_ptr<FilePlace>& place, const FilePath& file, bool asText)
@@ -494,6 +609,11 @@ void FilesSetup::open(const std::shared_ptr<FilePlace>& place, const FilePath& f
         asText_[edits_.open(place, file)] = asText;
     else
         show(LocalFiles::native(file), asText);
+}
+
+void FilesSetup::view(const std::shared_ptr<FilePlace>& place, const FilePath& file)
+{
+    asText_[edits_.open(place, file, true)] = true;
 }
 
 void FilesSetup::show(const QString& file, bool asText)
@@ -509,8 +629,11 @@ void FilesSetup::show(const QString& file, bool asText)
             tell(QCoreApplication::translate("Muxora", "There is no program to open it."));
         return;
     }
-    const QString command = windows_.settings().value(editor).toString();
-    QStringList arguments = command.isEmpty() ? QStringList{textEditor()} : QProcess::splitCommand(command);
+    const QString command = editorCommandFor(QFileInfo(file).fileName(), windows_.settings().value(editors).toArray(),
+                                             windows_.settings().value(editor).toString());
+    QStringList arguments = QProcess::splitCommand(command);
+    if (arguments.isEmpty())
+        arguments = {textEditor()};
     const QString program = arguments.takeFirst();
     if (!QProcess::startDetached(program, arguments << QDir::toNativeSeparators(file)))
         tell(QCoreApplication::translate("Muxora", "The editor could not be started: %1").arg(program));
@@ -523,6 +646,7 @@ void FilesSetup::editChanged(quint64 id)
     using State = RemoteEdits::State;
     switch (edit.state) {
     case State::Downloading:
+    case State::Viewing:
         return;
     case State::Uploading:
         windows_.setStatus(windows_.context().window, QCoreApplication::translate("Muxora", "Sending %1 to the server…").arg(name));

@@ -136,10 +136,25 @@ std::optional<FileMasks> FileMasks::parse(const QString& text, QString* error)
     return masks;
 }
 
+QString FileMasks::asExclude(const QString& text)
+{
+    const QString trimmed = text.trimmed();
+    if (trimmed.isEmpty())
+        return {};
+    QString unescaped = trimmed;
+    unescaped.replace("||"_L1, QString());
+    return unescaped.contains(u'|') ? trimmed : u"| "_s + trimmed;
+}
+
 bool FileMasks::matches(const Item& item, const QDateTime& now) const
 {
     const auto one = [&](const Mask& mask) { return mask.matches(item, now); };
     return (in_[item.isFolder].empty() || std::ranges::any_of(in_[item.isFolder], one)) && std::ranges::none_of(out_[item.isFolder], one);
+}
+
+bool FileMasks::excludes(const Item& item, const QDateTime& now) const
+{
+    return std::ranges::any_of(out_[item.isFolder], [&](const Mask& mask) { return mask.matches(item, now); });
 }
 
 } // namespace muxora

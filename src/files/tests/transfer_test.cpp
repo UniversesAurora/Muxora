@@ -521,6 +521,232 @@ private slots:
         QVERIFY(std::chrono::steady_clock::now() - start >= std::chrono::milliseconds(200));
     }
 
+    // Deleting originals after transfer uses trash on local files (falling back to remove on
+    // Unsupported), removes emptied folders deepest-first, keeps non-empty folders when any
+    // file is skipped or failed, and removes those folders once a retry empties them.
+    void deletesSourceAfterCopyAndRemovesEmptyFolders()
+    {
+        put(u"from/tree/sub/a.txt"_s, "alpha");
+        put(u"from/tree/b.txt"_s, "beta");
+        QVERIFY(QDir(directory_->path()).mkpath(u"from/tree/empty"_s));
+
+        struct TrashTracker : LocalFiles {
+            QList<FilePath> trashed;
+            bool trashUnsupported = false;
+            bool trash(const FilePath& path, FileError* error) override
+            {
+                if (trashUnsupported) {
+                    *error = {Kind::Unsupported, u"no trash"_s};
+                    return false;
+                }
+                trashed.append(path);
+                return LocalFiles::remove(path, false, error);
+            }
+        };
+        auto tracker = std::make_shared<TrashTracker>();
+        const auto localSource = std::make_shared<Place>(u"local-src"_s);
+        localSource->files = [tracker](FileError*) { return tracker; };
+
+        TransferQueue queue;
+        queue.setThreads(2);
+        TransferQueue::Request moveTree = request({u"from/tree"_s});
+        moveTree.source = localSource;
+        moveTree.deleteSource = true;
+        const quint64 id = queue.add(moveTree);
+        QTRY_COMPARE(state(queue, id), State::Done);
+        QCOMPARE(get(u"to/tree/sub/a.txt"_s), "alpha");
+        QCOMPARE(get(u"to/tree/b.txt"_s), "beta");
+        QVERIFY(QFileInfo(directory_->filePath(u"to/tree/empty"_s)).isDir());
+        QCOMPARE(tracker->trashed.size(), 2);
+        QVERIFY(!QFileInfo::exists(directory_->filePath(u"from/tree"_s)));
+
+        // When trash is Unsupported, falls back to remove and still empties the folder.
+        tracker->trashUnsupported = true;
+        put(u"from/fallback/one.txt"_s, "1");
+        TransferQueue::Request fallback = request({u"from/fallback"_s});
+        fallback.source = localSource;
+        fallback.deleteSource = true;
+        const quint64 fallbackId = queue.add(fallback);
+        QTRY_COMPARE(state(queue, fallbackId), State::Done);
+        QCOMPARE(get(u"to/fallback/one.txt"_s), "1");
+        QVERIFY(!QFileInfo::exists(directory_->filePath(u"from/fallback"_s)));
+
+        // Skipped file stays on source and keeps its parent directory intact.
+        put(u"from/partial/ok.txt"_s, "ok");
+        put(u"from/partial/stay.txt"_s, "src");
+        put(u"to/partial/stay.txt"_s, "dst");
+        TransferQueue::Request partial = request({u"from/partial"_s});
+        partial.source = localSource;
+        partial.whenExists = WhenExists::Skip;
+        partial.deleteSource = true;
+        const quint64 partialId = queue.add(partial);
+        QTRY_COMPARE(state(queue, partialId), State::Done);
+        QCOMPARE(get(u"to/partial/ok.txt"_s), "ok");
+        QCOMPARE(get(u"to/partial/stay.txt"_s), "dst");
+        QVERIFY(!QFileInfo::exists(directory_->filePath(u"from/partial/ok.txt"_s)));
+        QCOMPARE(get(u"from/partial/stay.txt"_s), "src");
+        QVERIFY(QFileInfo(directory_->filePath(u"from/partial"_s)).isDir());
+
+        // Failed file keeps source and folder; retrying after fixing deletes both file and empty folder.
+        put(u"from/retry/fail.txt"_s, "retry-data");
+        struct FailOnceFiles : LocalFiles {
+            std::atomic<bool> block = true;
+            std::unique_ptr<FileReader> read(const FilePath& file, quint64 from, FileError* error) override
+            {
+                if (block && file.name() == "fail.txt") {
+                    *error = {Kind::Denied, u"blocked"_s};
+                    return {};
+                }
+                return LocalFiles::read(file, from, error);
+            }
+            bool trash(const FilePath& path, FileError* error) override { return LocalFiles::remove(path, false, error); }
+        };
+        auto failOnce = std::make_shared<FailOnceFiles>();
+        const auto retrySource = std::make_shared<Place>(u"retry-src"_s);
+        retrySource->files = [failOnce](FileError*) { return failOnce; };
+        TransferQueue::Request retryReq = request({u"from/retry"_s});
+        retryReq.source = retrySource;
+        retryReq.deleteSource = true;
+        const quint64 retryId = queue.add(retryReq);
+        QTRY_COMPARE(state(queue, retryId), State::Failed);
+        QCOMPARE(get(u"from/retry/fail.txt"_s), "retry-data");
+        QVERIFY(QFileInfo(directory_->filePath(u"from/retry"_s)).isDir());
+
+        failOnce->block = false;
+        queue.resume(retryId);
+        QTRY_COMPARE(state(queue, retryId), State::Done);
+        QCOMPARE(get(u"to/retry/fail.txt"_s), "retry-data");
+        QVERIFY(!QFileInfo::exists(directory_->filePath(u"from/retry"_s)));
+    }
+
+    // Source is never deleted if it changed while being read or if the verified target size differs.
+    void deleteSourceKeepsSourceOnChangeOrSizeMismatch()
+    {
+        put(u"from/changing.txt"_s, content_);
+        const auto changingSource = std::make_shared<Place>(u"changing"_s);
+        changingSource->files = [this](FileError*) {
+            auto files = std::make_shared<TroubledFiles>();
+            files->beforeRead = [this, appended = false](FileError*) mutable {
+                if (!std::exchange(appended, true)) {
+                    QFile f(directory_->filePath(u"from/changing.txt"_s));
+                    return f.open(QIODevice::Append) && f.write("extra") == 5;
+                }
+                return true;
+            };
+            return files;
+        };
+        TransferQueue queue;
+        queue.setThreads(1);
+        TransferQueue::Request req = request({u"from/changing.txt"_s});
+        req.source = changingSource;
+        req.deleteSource = true;
+        const quint64 id = queue.add(req);
+        QTRY_COMPARE(state(queue, id), State::Failed);
+        QVERIFY(QFileInfo::exists(directory_->filePath(u"from/changing.txt"_s)));
+        QCOMPARE(get(u"from/changing.txt"_s).size(), content_.size() + 5);
+    }
+
+    // The same folder by way of two sessions: what is moved onto itself must not be lost.
+    void movingOntoItselfKeepsTheFile()
+    {
+        put(u"from/one.txt"_s, content_);
+        TransferQueue queue;
+        queue.setThreads(1);
+        TransferQueue::Request req = request({u"from/one.txt"_s});
+        req.target = std::make_shared<Place>(u"again"_s);
+        req.to = req.from.first().parent();
+        req.whenExists = WhenExists::Replace;
+        req.keepTimes = true; // Or it would be taken for changed.
+        req.deleteSource = true;
+        const quint64 id = queue.add(req);
+        QTRY_COMPARE(state(queue, id), State::Failed);
+        QCOMPARE(get(u"from/one.txt"_s), content_);
+    }
+
+    // deleteSource, mask, and already-entered sourceFolders survive save()/restore() across a restart.
+    void deleteSourceAndMaskPersistAcrossRestart()
+    {
+        put(u"from/pack/a.bin"_s, content_);
+        put(u"from/pack/sub/b.txt"_s, "keep-me");
+        put(u"from/pack/ignore.tmp"_s, "skip-me");
+        const auto slow = std::make_shared<Place>(u"slow-move"_s);
+        slow->files = [this](FileError*) {
+            struct SlowMoveFiles : TroubledFiles {
+                bool trash(const FilePath& path, FileError* error) override { return LocalFiles::remove(path, false, error); }
+            };
+            auto files = std::make_shared<SlowMoveFiles>();
+            files->beforeRead = [this, reads = 0](FileError*) mutable {
+                if (++reads == 4) {
+                    half_.release();
+                    rest_.acquire();
+                }
+                return true;
+            };
+            return files;
+        };
+        QJsonArray saved;
+        {
+            TransferQueue queue;
+            queue.setThreads(1);
+            TransferQueue::Request req = request({u"from/pack"_s});
+            req.source = slow;
+            req.deleteSource = true;
+            req.mask = u"| *.tmp"_s;
+            queue.add(req);
+            half_.acquire();
+            rest_.release();
+            queue.stop();
+            saved = queue.save();
+        }
+        TransferQueue queue;
+        queue.setThreads(1);
+        queue.restore(saved, [](const QString& id) {
+            auto place = std::make_shared<Place>(id);
+            place->files = [](FileError*) {
+                struct PlainRemove : LocalFiles {
+                    bool trash(const FilePath& path, FileError* error) override { return LocalFiles::remove(path, false, error); }
+                };
+                return std::make_shared<PlainRemove>();
+            };
+            return place;
+        });
+        QCOMPARE(queue.list().size(), 1);
+        QVERIFY(queue.list().first().deleteSource);
+        const quint64 id = queue.list().first().id;
+        queue.resume(id);
+        QTRY_COMPARE(state(queue, id), State::Done);
+        QVERIFY(get(u"to/pack/a.bin"_s) == content_);
+        QCOMPARE(get(u"to/pack/sub/b.txt"_s), "keep-me");
+        QVERIFY(!QFileInfo::exists(directory_->filePath(u"to/pack/ignore.tmp"_s)));
+        QVERIFY(!QFileInfo::exists(directory_->filePath(u"from/pack/a.bin"_s)));
+        QVERIFY(!QFileInfo::exists(directory_->filePath(u"from/pack/sub"_s)));
+        // Excluded file stays in source and keeps its parent folder alive.
+        QCOMPARE(get(u"from/pack/ignore.tmp"_s), "skip-me");
+    }
+
+    // Per-transfer exclude mask skips matching files and whole excluded folders.
+    void skipsFilesAndFoldersMatchingMask()
+    {
+        put(u"from/src/keep.txt"_s, "keep");
+        put(u"from/src/drop.tmp"_s, "drop");
+        put(u"from/src/ignored/inside.txt"_s, "ignored");
+        put(u"from/src/sub/good.txt"_s, "good");
+        put(u"from/src/sub/bad.tmp"_s, "bad");
+
+        TransferQueue queue;
+        queue.setThreads(2);
+        TransferQueue::Request req = request({u"from/src"_s});
+        req.mask = u"| *.tmp; ignored/"_s;
+        const quint64 id = queue.add(req);
+        QTRY_COMPARE(state(queue, id), State::Done);
+        QCOMPARE(get(u"to/src/keep.txt"_s), "keep");
+        QCOMPARE(get(u"to/src/sub/good.txt"_s), "good");
+        QVERIFY(!QFileInfo::exists(directory_->filePath(u"to/src/drop.tmp"_s)));
+        QVERIFY(!QFileInfo::exists(directory_->filePath(u"to/src/ignored"_s)));
+        QVERIFY(!QFileInfo::exists(directory_->filePath(u"to/src/sub/bad.tmp"_s)));
+        QCOMPARE(queue.status(id)->skipped, 3);
+    }
+
 private:
     [[nodiscard]] FilePath path(const QString& name) const { return LocalFiles::path(directory_->filePath(name)); }
     [[nodiscard]] FileCopy copyOf(const QByteArray& name) const

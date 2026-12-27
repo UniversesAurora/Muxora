@@ -1,6 +1,11 @@
 #include "file_operations.hpp"
 
+#include "file_copy.hpp"
 #include "file_search.hpp"
+
+#include <QCoreApplication>
+
+using namespace Qt::StringLiterals;
 
 namespace muxora {
 namespace {
@@ -106,6 +111,96 @@ bool changePermissions(FileSystem& files, const FilePath& path, const Permission
     if (problem)
         *error = *problem;
     return !problem && !stop.stop_requested();
+}
+
+std::optional<FilePath> resolvePath(const FilePlace& place, FileSystem& files, const QString& text,
+                                    const FilePath& current, bool mustExist, FileError* error)
+{
+    Q_ASSERT(error);
+    const QString address = text.trimmed();
+    FilePath path = current;
+    if (address.isEmpty()) {
+        if (path.bytes.isEmpty()) {
+            const auto home = files.home(error);
+            if (!home)
+                return {};
+            path = *home;
+        }
+    } else {
+        const bool fromHome = address == u"~" || address.startsWith(u"~/") || address.startsWith(u"~\\");
+        path = place.path(fromHome ? address.sliced(1) : address);
+        if (fromHome) {
+            const auto home = files.home(error);
+            if (!home)
+                return {};
+            path.bytes = home->bytes + path.bytes;
+        } else if (!path.bytes.startsWith('/')) {
+            path = current.child(path.bytes);
+        }
+    }
+    FileError resolveError;
+    if (const auto resolved = files.resolve(path, &resolveError)) {
+        // Keep a typed link name unless the path needs canonicalizing.
+        if (!mustExist || path.bytes.contains("/.") || path.bytes.contains("//") || path.bytes.endsWith('/'))
+            path = *resolved;
+        return path;
+    }
+    if (mustExist) {
+        *error = resolveError;
+        return {};
+    }
+    return path;
+}
+
+bool makeDirectories(FileSystem& files, const FilePath& path, FileError* error)
+{
+    Q_ASSERT(error);
+    if (path.bytes.isEmpty()) {
+        *error = {FileError::Kind::Other, QCoreApplication::translate("Muxora", "The destination path is empty.")};
+        return false;
+    }
+    QByteArrayList missing;
+    FilePath current = path;
+    for (;;) {
+        const std::optional<FileInfo> info = files.stat(current, true, error);
+        if (info) {
+            if (info->kind == FileInfo::Kind::Directory)
+                break;
+            *error = {FileError::Kind::Exists, QCoreApplication::translate("Muxora", "A file with this name already exists.")};
+            return false;
+        }
+        if (error->kind != FileError::Kind::NotFound)
+            return false;
+        if (current.parent() == current)
+            return false;
+        missing.append(current.name());
+        current = current.parent();
+    }
+    for (qsizetype i = missing.size() - 1; i >= 0; --i) {
+        current = current.child(missing[i]);
+        if (!files.makeDirectory(current, error)) {
+            if (error->kind == FileError::Kind::Exists) {
+                const std::optional<FileInfo> there = files.stat(current, true, error);
+                if (there && there->kind == FileInfo::Kind::Directory)
+                    continue;
+            }
+            return false;
+        }
+    }
+    return true;
+}
+
+bool replaceLink(FileSystem& files, const FilePath& link, const FilePath& target, FileError* error)
+{
+    Q_ASSERT(error);
+    const std::optional<FilePath> temp = freeName(files, link.parent().child(link.name() + ".linktmp"), error);
+    if (!temp || !files.makeLink(*temp, target, error))
+        return false;
+    if (replaceExisting(files, *temp, link, error))
+        return true;
+    FileError ignored;
+    files.remove(*temp, false, &ignored);
+    return false;
 }
 
 } // namespace muxora

@@ -164,6 +164,55 @@ private slots:
         QCOMPARE(readFile(local_), "still here");
     }
 
+    // Read-only view strips write permissions, never uploads edits back,
+    // cleans up on close/destruction, and drops stale view-* folders on startup
+    // while keeping unsent edit-* folders.
+    void readOnlyViewNeverUploadsAndCleansUp()
+    {
+        QSignalSpy ready(edits_.get(), &RemoteEdits::ready);
+        const quint64 viewId = edits_->open(server_, LocalFiles::path(remote_), true);
+        QVERIFY(viewId != id_);
+        QTRY_VERIFY(!ready.isEmpty());
+        QCOMPARE(ready.first().first().toULongLong(), viewId);
+        const QString viewFile = ready.first().last().toString();
+        const QString viewDir = QFileInfo(viewFile).absolutePath();
+        QVERIFY(QFileInfo(viewDir).fileName().startsWith(u"view-"_s));
+        QCOMPARE(readFile(viewFile), "original");
+        QCOMPARE(edits_->status(viewId).state, State::Viewing);
+        QVERIFY(edits_->status(viewId).readOnly);
+        QVERIFY(!(QFile::permissions(viewFile) & (QFileDevice::WriteOwner | QFileDevice::WriteUser)));
+
+        // Even if permissions are restored and the copy is modified, it is never watched or uploaded.
+        QVERIFY(QFile::setPermissions(viewFile, QFile::permissions(viewFile) | QFileDevice::WriteOwner | QFileDevice::WriteUser));
+        QVERIFY(save(viewFile, "should not upload"));
+        QTest::qWait(150);
+        QCOMPARE(readFile(remote_), "original");
+        QCOMPARE(edits_->status(viewId).state, State::Viewing);
+
+        QVERIFY(edits_->close(viewId));
+        QVERIFY(!QFileInfo::exists(viewDir));
+
+        // Destructor removes open read-only copies; constructor cleans stale view-* folders while keeping edit-*.
+        ready.clear();
+        const quint64 secondId = edits_->open(server_, LocalFiles::path(remote_), true);
+        QTRY_VERIFY(!ready.isEmpty());
+        const QString secondDir = QFileInfo(ready.first().last().toString()).absolutePath();
+        QVERIFY(QFileInfo::exists(secondDir));
+
+        const QString staleDir = root_->filePath(u"edits/view-stale"_s);
+        QVERIFY(QDir().mkpath(staleDir));
+        const QString staleFile = staleDir + u"/old.txt"_s;
+        QVERIFY(save(staleFile, "stale"));
+        QVERIFY(QFile::setPermissions(staleFile, QFile::permissions(staleFile) & ~(QFileDevice::WriteOwner | QFileDevice::WriteUser)));
+        QVERIFY(save(local_, "unsent edit"));
+
+        edits_.reset();
+        QVERIFY(!QFileInfo::exists(secondDir));
+        RemoteEdits next(root_->filePath(u"edits"_s));
+        QVERIFY(!QFileInfo::exists(staleDir));
+        QCOMPARE(readFile(local_), "unsent edit");
+    }
+
 private:
     State state() const { return edits_->list().first().state; }
 

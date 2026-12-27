@@ -58,4 +58,7 @@ private:
 // A name beside `path` that is free.
 [[nodiscard]] std::optional<FilePath> freeName(FileSystem& files, const FilePath& path, FileError* error);
 
+// Moves `from` over an existing `to`, moving `to` aside first if atomic replace is unsupported.
+bool replaceExisting(FileSystem& files, const FilePath& from, const FilePath& to, FileError* error);
+
 } // namespace muxora

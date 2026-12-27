@@ -16,7 +16,7 @@ class RemoteEdits final : public QObject {
     Q_OBJECT
 
 public:
-    enum class State { Downloading, Watching, Uploading, Conflict, Failed };
+    enum class State { Downloading, Watching, Viewing, Uploading, Conflict, Failed };
     struct Status {
         quint64 id;
         QString place;
@@ -24,12 +24,13 @@ public:
         QString localFile;
         State state = State::Downloading;
         QString text;
+        bool readOnly = false;
     };
 
     explicit RemoteEdits(QString baseDirectory, QObject* parent = nullptr);
     ~RemoteEdits() override;
 
-    quint64 open(const std::shared_ptr<FilePlace>& place, FilePath file);
+    quint64 open(const std::shared_ptr<FilePlace>& place, FilePath file, bool readOnly = false);
     [[nodiscard]] QList<Status> list() const;
     [[nodiscard]] Status status(quint64 id) const;
     void overwrite(quint64 id);

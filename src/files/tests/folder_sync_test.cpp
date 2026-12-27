@@ -101,6 +101,27 @@ private slots:
         QVERIFY(!sync_->keeping());
     }
 
+    // Path-scoped exclude masks (such as sub/*.o) stay anchored to the sync root
+    // even when keeping-up only compares a changed subfolder.
+    void keepsUpWithPathScopedExcludeMasks()
+    {
+        put(u"here/other.o"_s, "keep-root-o");
+        put(u"here/sub/a.o"_s, "skip-sub-o");
+        put(u"here/sub/a.txt"_s, "keep-sub-txt");
+        put(u"here/sub/skip/ignored.txt"_s, "skip-dir");
+        QVERIFY(sync_->keep({.by = CompareOptions::By::Either, .exclude = u"sub/*.o; sub/skip/"_s}));
+        QTRY_COMPARE(read(u"there/other.o"_s), "keep-root-o");
+        QTRY_COMPARE(read(u"there/sub/a.txt"_s), "keep-sub-txt");
+        QVERIFY(!QFile::exists(name(u"there/sub/a.o"_s)));
+        QVERIFY(!QFile::exists(name(u"there/sub/skip"_s)));
+
+        // Incremental subfolder change must still match sub/*.o relative to root.
+        put(u"here/sub/b.o"_s, "still-skip");
+        put(u"here/sub/b.txt"_s, "incremental");
+        QTRY_COMPARE(read(u"there/sub/b.txt"_s), "incremental");
+        QVERIFY(!QFile::exists(name(u"there/sub/b.o"_s)));
+    }
+
 private:
     QString name(const QString& relative) const { return directory_->filePath(relative); }
     FilePath path(const QString& relative) const { return LocalFiles::path(name(relative)); }

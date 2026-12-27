@@ -1,9 +1,11 @@
 #include "folder_sync.hpp"
 
+#include "file_masks.hpp"
 #include "file_operations.hpp"
 #include "local_files.hpp"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <algorithm>
 #include <QPointer>
 
@@ -183,16 +185,46 @@ void FolderSync::keepUp()
         QList<CompareStep> steps;
         bool done = to != nullptr;
         QSet<FilePath> compared;
+        std::optional<FileMasks> masks;
+        if (const QString pattern = FileMasks::asExclude(options.exclude); !pattern.isEmpty()) {
+            QString ignored;
+            masks = FileMasks::parse(pattern, &ignored);
+        }
+        const auto segmentsOf = [&](const FilePath& folder) {
+            QByteArrayList names;
+            for (FilePath above = folder; above != source.folder && above.parent() != above; above = above.parent())
+                names.prepend(above.name());
+            return names;
+        };
+        const QDateTime now = masks ? QDateTime::currentDateTime() : QDateTime();
+        const auto excludedFolder = [&](const QByteArrayList& names) {
+            if (!masks)
+                return false;
+            QString rel;
+            for (const QByteArray& name : names) {
+                const QString text = QString::fromUtf8(name);
+                if (!masks->matches({.name = text, .folder = rel, .isFolder = true}, now))
+                    return true;
+                rel = rel.isEmpty() ? text : rel + u'/' + text;
+            }
+            return false;
+        };
         for (const FilePath& folder : all ? QSet{source.folder} : changed) {
             if (!done)
                 break;
+            if (excludedFolder(segmentsOf(folder)))
+                continue;
             const auto both = onBoth(*from, *to, folder, source.folder, target.folder, &error);
             done = both.has_value();
             if (!done || compared.contains(both->first))
                 continue;
+            const QByteArrayList relNames = segmentsOf(both->first);
+            if (excludedFolder(relNames))
+                continue;
             compared << both->first;
             CompareOptions here = options;
             here.below = all;
+            here.relative = relNames.join('/');
             const auto found = toLeft ? compareDirectories(*to, *from, both->second, both->first, here, stop, {}, &error)
                                       : compareDirectories(*from, *to, both->first, both->second, here, stop, {}, &error);
             done = found.has_value();

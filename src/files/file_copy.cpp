@@ -272,23 +272,27 @@ std::unique_ptr<FileWriter> FileCopy::begin(FileSystem& target, FileError* error
     }
 }
 
-bool FileCopy::putInPlace(FileSystem& target, FileError* error)
+bool replaceExisting(FileSystem& files, const FilePath& from, const FilePath& to, FileError* error)
 {
-    if (!targetInfo)
-        return target.rename(part->file, to, false, error);
-    if (target.rename(part->file, to, true, error))
+    if (files.rename(from, to, true, error))
         return true;
     if (error->kind != FileError::Kind::Unsupported)
         return false;
-    const std::optional<FilePath> aside = freeName(target, to, error);
-    if (!aside || !target.rename(to, *aside, false, error))
+    const std::optional<FilePath> aside = freeName(files, to, error);
+    if (!aside || !files.rename(to, *aside, false, error))
         return false;
     FileError none;
-    if (!target.rename(part->file, to, false, error)) {
-        target.rename(*aside, to, false, &none);
+    if (!files.rename(from, to, false, error)) {
+        files.rename(*aside, to, false, &none);
         return false;
     }
-    return target.remove(*aside, false, error);
+    return files.remove(*aside, false, error);
+}
+
+bool FileCopy::putInPlace(FileSystem& target, FileError* error)
+{
+    return targetInfo ? replaceExisting(target, part->file, to, error)
+                      : target.rename(part->file, to, false, error);
 }
 
 } // namespace muxora

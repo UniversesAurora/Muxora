@@ -1,0 +1,644 @@
+// End-to-end and unit tests for file modification, properties, search,
+// transfer options, per-mask editors, read-only viewing and completion alerts.
+// Nothing here may touch the clipboard: it is shared with the user.
+#include "compare_page.hpp"
+#include "file_actions.hpp"
+#include "file_search_page.hpp"
+#include "files_setup.hpp"
+#include "page_items.hpp"
+
+#include "../../files/local_files.hpp"
+#include "../../ssh/tests/ssh_test_server.hpp"
+#include "ssh_setup.hpp"
+#include "terminal_setup.hpp"
+
+#include <window_system/window_manager.hpp>
+
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QSaveFile>
+#include <QSet>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QUrl>
+#include <algorithm>
+#include <memory>
+
+using namespace Qt::StringLiterals;
+using namespace muxora;
+using namespace window_system;
+
+class FileDetailsTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init()
+    {
+        directory_ = std::make_unique<QTemporaryDir>();
+        QVERIFY(directory_->isValid());
+        for (const QString& folder : {u"server/docs"_s, u"here"_s, u"state"_s})
+            QVERIFY(QDir(directory_->path()).mkpath(folder));
+        put(u"server/a.txt"_s, "from the server");
+        put(u"here/b.txt"_s, "from here");
+        server_ = std::make_unique<SshTestServer>(directory_->filePath(u"host_key"_s),
+                                                  SshTestServer::Accepts{.password = "secret", .commands = SshTestServer::Commands::Run, .files = directory_->filePath(u"server"_s), .posixRename = true});
+        put(u"config"_s, "IdentityAgent none\nStrictHostKeyChecking no\nHost box\n  HostName 127.0.0.1\n  User me\n  Port "
+                             + QByteArray::number(server_->port()) + "\n");
+        notifications_.clear();
+        start();
+    }
+
+    void cleanup()
+    {
+        end();
+        server_.reset();
+        directory_.reset();
+    }
+
+    // Finder-style duplicate naming handles extensions, leading dots, folders,
+    // incrementing numbers on collisions, and raw non-UTF-8 filename bytes.
+    void duplicateNameMatchesFinderRulesAndPreservesBytes()
+    {
+        QSet<QByteArray> taken;
+        const auto isTaken = [&](const QByteArray& name) { return taken.contains(name); };
+
+        QCOMPARE(duplicateName("report.txt", false, isTaken), QByteArray("report copy.txt"));
+        taken.insert("report copy.txt");
+        QCOMPARE(duplicateName("report.txt", false, isTaken), QByteArray("report copy 2.txt"));
+        taken.insert("report copy 2.txt");
+        QCOMPARE(duplicateName("report.txt", false, isTaken), QByteArray("report copy 3.txt"));
+
+        QCOMPARE(duplicateName("Makefile", false, {}), QByteArray("Makefile copy"));
+        QCOMPARE(duplicateName(".bashrc", false, {}), QByteArray(".bashrc copy"));
+        QCOMPARE(duplicateName("archive.tar.gz", false, {}), QByteArray("archive.tar copy.gz"));
+        QCOMPARE(duplicateName("folder.d", true, {}), QByteArray("folder.d copy"));
+
+        const QByteArray raw = QByteArrayLiteral("data_\xFF\xFE.bin");
+        QCOMPARE(duplicateName(raw, false, {}), QByteArrayLiteral("data_\xFF\xFE copy.bin"));
+    }
+
+    // files.editors validates JSON shape and masks, picks the first matching rule,
+    // and falls back to files.editor when nothing matches.
+    void editorsRulesMatchInOrderAndValidateJson()
+    {
+        QVERIFY(!editorsProblem(QJsonArray{u"bad"_s}).isEmpty());
+        QVERIFY(!editorsProblem(QJsonArray{QJsonObject{{u"mask"_s, u"*.md"_s}}}).isEmpty());
+        QVERIFY(!editorsProblem(QJsonArray{QJsonObject{{u"mask"_s, u"a[bc"_s}, {u"command"_s, u"code"_s}}}).isEmpty());
+
+        const QJsonArray rules{
+            QJsonObject{{u"mask"_s, u"*.md; *.txt"_s}, {u"command"_s, u"first-editor --wait"_s}},
+            QJsonObject{{u"mask"_s, u"*.txt"_s}, {u"command"_s, u"second-editor"_s}},
+        };
+        QCOMPARE(editorsProblem(rules), QString());
+        QCOMPARE(editorCommandFor(u"notes.txt"_s, rules, u"fallback"_s), u"first-editor --wait"_s);
+        QCOMPARE(editorCommandFor(u"README.MD"_s, rules, u"fallback"_s), u"first-editor --wait"_s);
+        QCOMPARE(editorCommandFor(u"main.cpp"_s, rules, u"fallback"_s), u"fallback"_s);
+    }
+
+    // Search mask treats plain text without mask metacharacters as substring match
+    // for both files and folders, while preserving explicit mask syntax.
+    void searchMaskTreatsPlainTextAsSubstringAndParsesMasks()
+    {
+        QString error;
+        const auto all = FileSearchPage::parseMask(u"*"_s, &error);
+        QVERIFY2(all, qPrintable(error));
+        QVERIFY(all->matches({.name = u"anything.bin"_s, .isFolder = false}));
+        QVERIFY(all->matches({.name = u"subdir"_s, .isFolder = true}));
+
+        const auto plain = FileSearchPage::parseMask(u"report"_s, &error);
+        QVERIFY2(plain, qPrintable(error));
+        QVERIFY(plain->matches({.name = u"q1_report_2026.pdf"_s, .isFolder = false}));
+        QVERIFY(plain->matches({.name = u"my_reports"_s, .isFolder = true}));
+        QVERIFY(!plain->matches({.name = u"notes.txt"_s, .isFolder = false}));
+
+        const auto filesOnly = FileSearchPage::parseMask(u"*.log | build/"_s, &error);
+        QVERIFY2(filesOnly, qPrintable(error));
+        QVERIFY(filesOnly->includesAny(false));
+        QVERIFY(!filesOnly->includesAny(true));
+        QVERIFY(filesOnly->excludes({.name = u"build"_s, .isFolder = true}));
+
+        QVERIFY(!FileSearchPage::parseMask(u"a[bc"_s, &error));
+        QVERIFY(!error.isEmpty());
+    }
+
+    // Single duplicate prompts with Finder-style default name; multiple duplicate
+    // copies directly with collision-free default names.
+    void duplicatesSingleWithDialogAndMultipleDirectly()
+    {
+        put(u"here/other.txt"_s, "other");
+        const TabId tab = show(LocalPlace::localId, u"here"_s);
+        QTRY_VERIFY(file(tab, u"b.txt"_s) && file(tab, u"other.txt"_s));
+
+        page(tab)->left()->select(row(tab, u"b.txt"_s), 0);
+        QVERIFY(manager_->execute(u"files.duplicate"_s));
+        QQuickWindow* dlg = nullptr;
+        QTRY_VERIFY((dlg = dialog(u"DuplicateFileDialog"_s)) && dlg->activeFocusItem());
+        auto* nameField = itemNamed(dlg->contentItem(), u"name"_s);
+        QVERIFY(nameField);
+        QCOMPARE(nameField->property("text").toString(), u"b copy.txt"_s);
+        QTest::keyClick(dlg, Qt::Key_Return);
+        QTRY_VERIFY(!dialog(u"DuplicateFileDialog"_s));
+        QTRY_VERIFY(file(tab, u"b copy.txt"_s));
+        QCOMPARE(read(u"here/b copy.txt"_s), "from here");
+
+        // Multi-select duplicates directly without opening a dialog, incrementing numbers on collisions.
+        page(tab)->left()->select(row(tab, u"b.txt"_s), 0);
+        page(tab)->left()->select(row(tab, u"other.txt"_s), FileBrowser::Toggle);
+        QVERIFY(manager_->execute(u"files.duplicate"_s));
+        QVERIFY(!dialog(u"DuplicateFileDialog"_s));
+        QTRY_COMPARE(read(u"here/b copy 2.txt"_s), "from here");
+        QTRY_COMPARE(read(u"here/other copy.txt"_s), "other");
+    }
+
+    // Move to reports missing destination folders unless creation is enabled,
+    // creates nested folders when checked, and refuses overwriting existing targets.
+    void movesToDestinationCreatingMissingFoldersAndRefusingCollisions()
+    {
+        put(u"here/existing/b.txt"_s, "do not overwrite");
+        const TabId tab = show(LocalPlace::localId, u"here"_s);
+        QTRY_VERIFY(file(tab, u"b.txt"_s));
+        page(tab)->left()->select(row(tab, u"b.txt"_s), 0);
+
+        // Missing folder without "Create missing folders" fails and keeps the source.
+        QVERIFY(manager_->execute(u"files.moveTo"_s));
+        QQuickWindow* dlg = nullptr;
+        QTRY_VERIFY((dlg = dialog(u"MoveToDialog"_s)) && dlg->activeFocusItem());
+        replaceText(dlg, u"destination"_s, u"missing/deep"_s);
+        QTest::keyClick(dlg, Qt::Key_Return);
+        QTRY_VERIFY(!dialog(u"MoveToDialog"_s));
+        QTRY_VERIFY(!QFileInfo::exists(directory_->filePath(u"here/missing"_s)));
+        QCOMPARE(read(u"here/b.txt"_s), "from here");
+
+        // Collision in an existing folder must never overwrite the target.
+        page(tab)->left()->select(row(tab, u"b.txt"_s), 0);
+        QVERIFY(manager_->execute(u"files.moveTo"_s));
+        QTRY_VERIFY((dlg = dialog(u"MoveToDialog"_s)) && dlg->activeFocusItem());
+        replaceText(dlg, u"destination"_s, u"existing"_s);
+        QTest::keyClick(dlg, Qt::Key_Return);
+        QTRY_VERIFY(!dialog(u"MoveToDialog"_s));
+        QTRY_COMPARE(read(u"here/existing/b.txt"_s), "do not overwrite");
+        QCOMPARE(read(u"here/b.txt"_s), "from here");
+
+        // Enabling "Create missing folders" creates nested parents and moves the file.
+        page(tab)->left()->select(row(tab, u"b.txt"_s), 0);
+        QVERIFY(manager_->execute(u"files.moveTo"_s));
+        QTRY_VERIFY((dlg = dialog(u"MoveToDialog"_s)) && dlg->activeFocusItem());
+        replaceText(dlg, u"destination"_s, u"created/sub"_s);
+        clickItem(itemNamed(dlg->contentItem(), u"createFolders"_s));
+        QTest::keyClick(dlg, Qt::Key_Return);
+        QTRY_VERIFY(!dialog(u"MoveToDialog"_s));
+        QTRY_COMPARE(read(u"here/created/sub/b.txt"_s), "from here");
+        QTRY_VERIFY(!QFileInfo::exists(directory_->filePath(u"here/b.txt"_s)));
+    }
+
+    // Move to the other folder renames on the same computer, copies+deletes across
+    // server and local; downloadAndDelete is server-only and warns before deleting.
+    void movesToOtherPaneAndGuardsDownloadAndDelete()
+    {
+        const TabId localTab = show(LocalPlace::localId, u"here"_s);
+        QTRY_VERIFY(file(localTab, u"b.txt"_s));
+        page(localTab)->left()->select(row(localTab, u"b.txt"_s), 0);
+        QVERIFY(!commandEnabled(u"files.downloadAndDelete"_s));
+
+        const TabId tab = showServer();
+        QVERIFY(manager_->execute(u"files.toggleOther"_s));
+        page(tab)->setPlace(1, LocalPlace::localId, LocalFiles::path(directory_->filePath(u"here"_s)));
+        QTRY_VERIFY(itemNamed(content(tab), u"FilesRight"_s));
+        QTRY_COMPARE(page(tab)->right()->rowCount(), 1);
+        page(tab)->setActive(0);
+        page(tab)->left()->select(row(tab, u"a.txt"_s), 0);
+
+        // Download and delete is enabled on server and asks destructive confirmation.
+        QVERIFY(commandEnabled(u"files.downloadAndDelete"_s));
+        QVERIFY(manager_->execute(u"files.downloadAndDelete"_s));
+        QQuickWindow* dlg = nullptr;
+        QTRY_VERIFY((dlg = dialog(u"DownloadAndDeleteDialog"_s)) && dlg->activeFocusItem());
+        QTest::keyClick(dlg, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog(u"DownloadAndDeleteDialog"_s));
+        QCOMPARE(read(u"server/a.txt"_s), "from the server");
+
+        // Move from server to local pane deletes the server original after verified copy.
+        QVERIFY(manager_->execute(u"files.moveToOther"_s));
+        QTRY_VERIFY((dlg = dialog(u"MoveToOtherDialog"_s)) && dlg->activeFocusItem());
+        QTest::keyClick(dlg, Qt::Key_Return);
+        QTRY_VERIFY(!dialog(u"MoveToOtherDialog"_s));
+        QTRY_COMPARE(read(u"here/a.txt"_s), "from the server");
+        QTRY_VERIFY(!QFileInfo::exists(directory_->filePath(u"server/a.txt"_s)));
+    }
+
+    // Creating a new file opens it in the matching per-mask editor rule;
+    // files.editLink stays disabled for regular files.
+    void newFileOpensInMatchedEditorAndEditLinkOnlyForLinks()
+    {
+        put(u"from_rule"_s, "opened by rule");
+        put(u"from_fallback"_s, "opened by fallback");
+        const QJsonArray rules{
+            QJsonObject{{u"mask"_s, u"*.md"_s},
+                        {u"command"_s, u"cmd.exe /c copy /y "_s + QDir::toNativeSeparators(directory_->filePath(u"from_rule"_s))}},
+        };
+        QVERIFY(manager_->settings().setValue(u"files.editors"_s, rules));
+        QVERIFY(manager_->settings().setValue(u"files.editor"_s,
+                                              u"cmd.exe /c copy /y "_s + QDir::toNativeSeparators(directory_->filePath(u"from_fallback"_s))));
+
+        const TabId tab = show(LocalPlace::localId, u"here"_s);
+        QTRY_VERIFY(file(tab, u"b.txt"_s));
+        page(tab)->left()->select(row(tab, u"b.txt"_s), 0);
+        QVERIFY(!commandEnabled(u"files.editLink"_s));
+
+        QVERIFY(manager_->execute(u"files.newFile"_s));
+        QQuickWindow* dlg = nullptr;
+        QTRY_VERIFY((dlg = dialog(u"FileNameDialog"_s)) && dlg->activeFocusItem());
+        type(dlg, u"notes.md"_s);
+        QTest::keyClick(dlg, Qt::Key_Return);
+        QTRY_VERIFY(!dialog(u"FileNameDialog"_s));
+        QTRY_COMPARE(read(u"here/notes.md"_s), "opened by rule");
+    }
+
+    // Read-only view downloads into a view-* copy and never uploads back to the server.
+    void viewsServerFileReadOnlyWithoutUploading()
+    {
+        const QString marker = QDir::toNativeSeparators(directory_->filePath(u"viewed.txt"_s));
+        put(u"record_view.cmd"_s, ("@echo %~1>\"" + marker + "\"\r\n").toUtf8());
+        QVERIFY(manager_->settings().setValue(u"files.editor"_s,
+                                              u"cmd.exe /c "_s + QDir::toNativeSeparators(directory_->filePath(u"record_view.cmd"_s))));
+        const TabId tab = showServer();
+        page(tab)->left()->select(row(tab, u"a.txt"_s), 0);
+        QVERIFY(manager_->execute(u"files.view"_s));
+        QTRY_VERIFY(!read(u"viewed.txt"_s).trimmed().isEmpty());
+        const QString viewFile = QString::fromUtf8(read(u"viewed.txt"_s).trimmed());
+        QVERIFY(QFileInfo(QFileInfo(viewFile).absolutePath()).fileName().startsWith(u"view-"_s));
+        QVERIFY(QFileInfo::exists(viewFile));
+        QVERIFY(!(QFile::permissions(viewFile) & (QFileDevice::WriteOwner | QFileDevice::WriteUser)));
+        QCOMPARE(read(u"server/a.txt"_s), "from the server");
+    }
+
+    // Properties calculates local folder sizes & checksums, hides owner/group on
+    // Windows local files, syncs special bits & owner/group on SFTP, and explains
+    // when the server does not support checksums.
+    void propertiesShowsInfoFolderSizeSpecialBitsOwnerAndChecksum()
+    {
+        put(u"here/sub/item.txt"_s, "hello");
+        const TabId localTab = show(LocalPlace::localId, u"here"_s);
+        QTRY_VERIFY(file(localTab, u"sub"_s) && file(localTab, u"b.txt"_s));
+
+        // Local directory: calculates tree size live, hides owner/group on Windows.
+        page(localTab)->left()->select(row(localTab, u"sub"_s), 0);
+        QVERIFY(manager_->execute(u"files.properties"_s));
+        QQuickWindow* dlg = nullptr;
+        QTRY_VERIFY((dlg = dialog(u"FilePropertiesDialog"_s)) && dlg->activeFocusItem());
+        QVERIFY(!itemNamed(dlg->contentItem(), u"owner"_s));
+        QVERIFY(!itemNamed(dlg->contentItem(), u"group"_s));
+        auto* sizeLabel = itemNamed(dlg->contentItem(), u"size"_s);
+        auto* calcSize = itemNamed(dlg->contentItem(), u"sizeAction"_s);
+        QVERIFY(sizeLabel && calcSize);
+        clickItem(calcSize);
+        QTRY_VERIFY(sizeLabel->property("text").toString().contains(u"5"_s));
+        QTest::keyClick(dlg, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog(u"FilePropertiesDialog"_s));
+
+        // Local file: computes SHA-256 checksum cleanly.
+        page(localTab)->left()->select(row(localTab, u"b.txt"_s), 0);
+        QVERIFY(manager_->execute(u"files.properties"_s));
+        QTRY_VERIFY((dlg = dialog(u"FilePropertiesDialog"_s)) && dlg->activeFocusItem());
+        clickItem(itemNamed(dlg->contentItem(), u"checksumAlgorithmAction"_s));
+        const QString expectedHash = QString::fromLatin1(QCryptographicHash::hash("from here", QCryptographicHash::Sha256).toHex());
+        auto* result = itemNamed(dlg->contentItem(), u"checksumResult"_s);
+        QVERIFY(result);
+        QTRY_COMPARE(result->property("text").toString(), expectedHash);
+        QVERIFY(itemNamed(dlg->contentItem(), u"checksumResultAction"_s)->isVisible());
+        QTest::keyClick(dlg, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog(u"FilePropertiesDialog"_s));
+
+        // Server file: special bits sync with octal, owner/group apply, unsupported checksum explains why.
+        const TabId serverTab = showServer();
+        page(serverTab)->left()->select(row(serverTab, u"a.txt"_s), 0);
+        QVERIFY(manager_->execute(u"files.properties"_s));
+        QTRY_VERIFY((dlg = dialog(u"FilePropertiesDialog"_s)) && dlg->activeFocusItem());
+        auto* perms = itemNamed(dlg->contentItem(), u"permissions"_s);
+        auto* setuid = itemNamed(dlg->contentItem(), u"setuid"_s);
+        auto* owner = itemNamed(dlg->contentItem(), u"owner"_s);
+        QVERIFY(perms && setuid && owner);
+        QCOMPARE(perms->property("text").toString(), u"644"_s);
+
+        // Toggle setuid updates octal to 4644.
+        clickItem(setuid);
+        QTRY_COMPARE(perms->property("text").toString(), u"4644"_s);
+
+        // Unsupported server checksum displays a clear explanation rather than empty or Copy.
+        clickItem(itemNamed(dlg->contentItem(), u"checksumAlgorithmAction"_s));
+        auto* serverChecksum = itemNamed(dlg->contentItem(), u"checksumResult"_s);
+        QVERIFY(serverChecksum);
+        QTRY_VERIFY(!serverChecksum->property("text").toString().isEmpty()
+                    && serverChecksum->property("text").toString() != u"Calculating…"_s);
+        QVERIFY(!itemNamed(dlg->contentItem(), u"checksumResultAction"_s)->isVisible());
+
+        // Edit owner UID and accept -> updates server permissions and owner.
+        replaceText(dlg, u"owner"_s, u"2000"_s);
+        clickItem(itemNamed(dlg->contentItem(), u"DialogAccept"_s));
+        QTRY_VERIFY(!dialog(u"FilePropertiesDialog"_s));
+        QTRY_COMPARE(page(serverTab)->left()->data(page(serverTab)->left()->index(row(serverTab, u"a.txt"_s)), FileBrowser::PermissionsRole).toUInt(), 04644u);
+        QTRY_COMPARE(page(serverTab)->left()->data(page(serverTab)->left()->index(row(serverTab, u"a.txt"_s)), FileBrowser::OwnerRole).toString(), u"2000"_s);
+    }
+
+    // Transfer with options applies one-off mask and deleteSource without changing defaults.
+    void transferWithOptionsAppliesMaskAndDeleteSource()
+    {
+        put(u"server/docs/keep.txt"_s, "keep");
+        put(u"server/docs/skip.tmp"_s, "skip");
+        const TabId tab = showServer();
+        QVERIFY(manager_->execute(u"files.toggleOther"_s));
+        page(tab)->setPlace(1, LocalPlace::localId, LocalFiles::path(directory_->filePath(u"here"_s)));
+        QTRY_VERIFY(itemNamed(content(tab), u"FilesRight"_s));
+        QTRY_COMPARE(page(tab)->right()->rowCount(), 1);
+        page(tab)->setActive(0);
+        page(tab)->left()->select(row(tab, u"docs"_s), 0);
+
+        QVERIFY(manager_->execute(u"files.transferWith"_s));
+        QQuickWindow* dlg = nullptr;
+        QTRY_VERIFY((dlg = dialog(u"TransferWithDialog"_s)) && dlg->activeFocusItem());
+        replaceText(dlg, u"mask"_s, u"| *.tmp"_s);
+        clickItem(itemNamed(dlg->contentItem(), u"deleteSource"_s));
+        clickItem(itemNamed(dlg->contentItem(), u"DialogAccept"_s));
+        QTRY_VERIFY(!dialog(u"TransferWithDialog"_s));
+
+        QTRY_COMPARE(read(u"here/docs/keep.txt"_s), "keep");
+        QTRY_VERIFY(!QFileInfo::exists(directory_->filePath(u"server/docs/keep.txt"_s)));
+        QVERIFY(!QFileInfo::exists(directory_->filePath(u"here/docs/skip.tmp"_s)));
+        QCOMPARE(read(u"server/docs/skip.tmp"_s), "skip");
+    }
+
+    // Find files opens from the active pane with focus in the mask field, streams
+    // matches, sorts cleanly, locates a match (including hidden files) in FilesPage,
+    // and deletes selected folders along with their nested entries.
+    void searchPageFindsLocatesAndDeletes()
+    {
+        put(u"here/nested/special_note.txt"_s, "found me");
+        put(u"here/nested/b_note.txt"_s, "longer content");
+        put(u"here/nested/other.bin"_s, "skip");
+        const TabId filesTab = show(LocalPlace::localId, u"here"_s);
+        QTRY_VERIFY(file(filesTab, u"nested"_s));
+
+        QVERIFY(manager_->execute(u"files.search"_s));
+        const TabId searchTab = manager_->context().tab;
+        QVERIFY(searchTab != filesTab);
+        auto* searchPage = qobject_cast<FileSearchPage*>(content(searchTab)->property("search").value<QObject*>());
+        QVERIFY(searchPage);
+        QCOMPARE(searchPage->placeId(), LocalPlace::localId);
+        QTRY_VERIFY(itemNamed(content(searchTab), u"SearchMask"_s)->hasActiveFocus());
+
+        searchPage->setMask(u"note"_s);
+        searchPage->start();
+        QTRY_VERIFY(!searchPage->busy() && searchPage->foundCount() == 2);
+        searchPage->sortBy(u"name"_s);
+        QCOMPARE(searchPage->data(searchPage->index(0), FileSearchPage::NameRole).toString(), u"b_note.txt"_s);
+        QCOMPARE(searchPage->data(searchPage->index(1), FileSearchPage::NameRole).toString(), u"special_note.txt"_s);
+
+        // Locate switches back to FilesPage, navigates to parent folder, and selects the item.
+        searchPage->select(1, FileBrowser::Only);
+        searchPage->locate();
+        QTRY_COMPARE(manager_->context().tab, filesTab);
+        QTRY_VERIFY(file(filesTab, u"special_note.txt"_s));
+        QTRY_COMPARE(page(filesTab)->left()->selectedCount(), 1);
+        QCOMPARE(page(filesTab)->left()->selected().first().name, QByteArray("special_note.txt"));
+
+        // Delete from search results removes the file on disk and from the table.
+        QVERIFY(manager_->activateTab(searchTab));
+        searchPage->select(1, FileBrowser::Only);
+        searchPage->removeForGood();
+        QQuickWindow* dlg = nullptr;
+        QTRY_VERIFY((dlg = dialog(u"DeleteFilesDialog"_s)) && dlg->activeFocusItem());
+        QTest::keyClick(dlg, Qt::Key_Return);
+        QTRY_VERIFY(!dialog(u"DeleteFilesDialog"_s));
+        QTRY_COMPARE(searchPage->foundCount(), 1);
+        QVERIFY(!QFileInfo::exists(directory_->filePath(u"here/nested/special_note.txt"_s)));
+
+        // Deleting a parent folder from search results also drops its nested entries.
+        searchPage->setMask(u"*"_s);
+        searchPage->start();
+        QTRY_VERIFY(!searchPage->busy() && searchPage->foundCount() >= 3);
+        int nestedRow = -1;
+        for (int i = 0; i < searchPage->rowCount(); ++i) {
+            if (searchPage->data(searchPage->index(i), FileSearchPage::NameRole).toString() == u"nested"_s)
+                nestedRow = i;
+        }
+        QVERIFY(nestedRow >= 0);
+        searchPage->select(nestedRow, FileBrowser::Only);
+        searchPage->removeForGood();
+        QTRY_VERIFY((dlg = dialog(u"DeleteFilesDialog"_s)) && dlg->activeFocusItem());
+        QTest::keyClick(dlg, Qt::Key_Return);
+        QTRY_VERIFY(!dialog(u"DeleteFilesDialog"_s));
+        QTRY_VERIFY(!QFileInfo::exists(directory_->filePath(u"here/nested"_s)));
+        const auto below = [&] {
+            for (int i = 0; i < searchPage->rowCount(); ++i) {
+                if (searchPage->data(searchPage->index(i), FileSearchPage::FolderRole).toString().contains(u"nested"_s))
+                    return true;
+            }
+            return false;
+        };
+        QTRY_VERIFY(!below());
+    }
+
+    // files.exclude applies to both folder transfers and folder comparisons.
+    void excludeSettingAppliesToTransfersAndCompare()
+    {
+        QVERIFY(manager_->settings().setValue(u"files.exclude"_s, u"*.tmp; skipdir/"_s));
+        put(u"here/bundle/good.txt"_s, "good");
+        put(u"here/bundle/drop.tmp"_s, "drop");
+        put(u"here/bundle/skipdir/no.txt"_s, "no");
+
+        const TabId tab = showServer();
+        page(tab)->drop(0, -1, {QUrl::fromLocalFile(directory_->filePath(u"here/bundle"_s))}, {});
+        QTRY_VERIFY(!files_->transfers().list().isEmpty() && files_->transfers().list().last().state == TransferQueue::State::Done);
+        QCOMPARE(read(u"server/bundle/good.txt"_s), "good");
+        QVERIFY(!QFileInfo::exists(directory_->filePath(u"server/bundle/drop.tmp"_s)));
+        QVERIFY(!QFileInfo::exists(directory_->filePath(u"server/bundle/skipdir"_s)));
+
+        // Compare skips the same excluded entries so bundle/ matches with 0 differences.
+        const TabId cmpTab = manager_->addTab(window_, {u"Comparison"_s, ComparePage::contentType, {{u"leftPlace"_s, LocalPlace::localId}, {u"leftFolder"_s, LocalFiles::path(directory_->filePath(u"here/bundle"_s)).encoded()}, {u"rightPlace"_s, u"box"_s}, {u"rightFolder"_s, FilePath{"/bundle"}.encoded()}}});
+        auto* cmp = content(cmpTab)->property("comparison").value<ComparePage*>();
+        QVERIFY(cmp);
+        cmp->compare();
+        QTRY_VERIFY(!cmp->busy() && cmp->rowCount() == 0);
+    }
+
+    // Batch transfer completion sends one system notification only when Muxora is
+    // inactive and files.notifyWhenDone is enabled.
+    void notifiesOncePerBatchOnlyWhenInactiveAndEnabled()
+    {
+        put(u"here/one.txt"_s, "1");
+        put(u"here/two.txt"_s, "2");
+        QVERIFY(QDir(directory_->path()).mkpath(u"here/out"_s));
+
+        // While the window is active, no system notification is emitted.
+        QVERIFY(QTest::qWaitForWindowActive(window()));
+        files_->copyHere({directory_->filePath(u"here/one.txt"_s)}, directory_->filePath(u"here/out"_s), true);
+        QTRY_COMPARE(read(u"here/out/one.txt"_s), "1");
+        allDone();
+        QVERIFY(notifications_.isEmpty());
+
+        // When Muxora is hidden/inactive, two queued transfers produce a single batch notification.
+        window()->hide();
+        QTRY_VERIFY(!QGuiApplication::focusWindow() && QGuiApplication::applicationState() != Qt::ApplicationActive);
+        files_->transfers().pauseAll(true);
+        files_->copyHere({directory_->filePath(u"here/one.txt"_s)}, directory_->filePath(u"here/out"_s), true);
+        files_->copyHere({directory_->filePath(u"here/two.txt"_s)}, directory_->filePath(u"here/out"_s), true);
+        files_->transfers().pauseAll(false);
+        QTRY_COMPARE(read(u"here/out/two.txt"_s), "2");
+        QTRY_COMPARE(notifications_.size(), 1);
+
+        // Turning files.notifyWhenDone off suppresses notifications.
+        notifications_.clear();
+        QVERIFY(manager_->settings().setValue(u"files.notifyWhenDone"_s, false));
+        files_->copyHere({directory_->filePath(u"here/one.txt"_s)}, directory_->filePath(u"here/out"_s), true);
+        QTRY_VERIFY(QFileInfo::exists(directory_->filePath(u"here/out/one (3).txt"_s)));
+        allDone();
+        QVERIFY(notifications_.isEmpty());
+    }
+
+private:
+    // With what follows from the end of the last one.
+    void allDone()
+    {
+        QTRY_VERIFY(std::ranges::all_of(files_->transfers().list(), [](const auto& item) { return item.state == TransferQueue::State::Done; }));
+        QCoreApplication::processEvents();
+    }
+
+    void start()
+    {
+        manager_ = std::make_unique<WindowManager>();
+        workspace_ = std::make_unique<QuickWorkspace>(*manager_);
+        TerminalSetup::declareSettings(manager_->settings());
+        SshSetup::declareSettings(manager_->settings());
+        FilesSetup::declareSettings(manager_->settings());
+        auto* terminals = new TerminalSetup(*manager_, *workspace_, {}, {});
+        auto* ssh = new SshSetup(*manager_, *workspace_, *terminals, QuickWorkspace::engine(),
+                                 directory_->filePath(u"user"_s), directory_->filePath(u"state"_s), directory_->path());
+        files_ = new FilesSetup(*manager_, *workspace_, *ssh, QuickWorkspace::engine(), directory_->filePath(u"state"_s),
+                                [this](const SystemNotification& notice) {
+                                    notifications_.append(notice);
+                                    return true;
+                                });
+        workspace_->setContentFactory([this, ssh](const TabOptions& tab, PaneId pane) {
+            QQuickItem* page = files_->create(tab, pane);
+            return page ? page : ssh->create(tab, pane);
+        });
+        window_ = manager_->createWindow(WindowKind::Workbench, {u"Test"_s, QSize(960, 720)});
+        QTRY_VERIFY(window());
+    }
+
+    void end()
+    {
+        workspace_.reset();
+        manager_.reset();
+    }
+
+    TabId show(const QString& place, const QString& folder)
+    {
+        const TabId tab = manager_->addTab(window_, {u"Files"_s, u"files"_s,
+                                                     FilesPage::stateFor(place, folder.isEmpty() ? FilePath() : LocalFiles::path(directory_->filePath(folder)))});
+        [&] { QVERIFY(QTest::qWaitForWindowActive(window())); }();
+        itemNamed(content(tab), u"FilesList"_s)->forceActiveFocus();
+        return tab;
+    }
+
+    TabId showServer()
+    {
+        const TabId tab = show(u"box"_s, {});
+        answer();
+        [&] { QTRY_VERIFY(file(tab, u"a.txt"_s)); }();
+        window()->requestActivate();
+        itemNamed(content(tab), u"FilesList"_s)->forceActiveFocus();
+        return tab;
+    }
+
+    void answer()
+    {
+        QQuickWindow* question = nullptr;
+        QTRY_VERIFY((question = dialog(u"SshQuestionDialog"_s)) && question->activeFocusItem());
+        for (const char c : {'s', 'e', 'c', 'r', 'e', 't'})
+            QTest::keyClick(question, c);
+        QTest::keyClick(question, Qt::Key_Return);
+        QTRY_VERIFY(!dialog(u"SshQuestionDialog"_s));
+    }
+
+    void replaceText(QQuickWindow* dlg, const QString& fieldName, const QString& text)
+    {
+        auto* field = itemNamed(dlg->contentItem(), fieldName);
+        QVERIFY(field);
+        field->forceActiveFocus();
+        QTRY_VERIFY(field->hasActiveFocus());
+        QTest::keyClick(dlg, Qt::Key_A, Qt::ControlModifier);
+        type(dlg, text);
+    }
+
+    void put(const QString& name, const QByteArray& content)
+    {
+        const QString full = directory_->filePath(name);
+        QVERIFY(QDir().mkpath(QFileInfo(full).absolutePath()));
+        QSaveFile file(full);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(content);
+        QVERIFY(file.commit());
+    }
+
+    QByteArray read(const QString& name) const
+    {
+        QFile file(directory_->filePath(name));
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }
+
+    static QQuickWindow* dialog(const QString& name)
+    {
+        for (auto* window : QGuiApplication::topLevelWindows()) {
+            if (window->isVisible() && window->objectName() == name)
+                return qobject_cast<QQuickWindow*>(window);
+        }
+        return nullptr;
+    }
+
+    QQuickWindow* window() const { return workspace_->window(window_); }
+
+    QQuickItem* content(TabId tab) const
+    {
+        const PaneId pane = manager_->model().panes(tab).first();
+        [&] { QTRY_VERIFY(workspace_->content(pane)); }();
+        return workspace_->content(pane);
+    }
+
+    FilesPage* page(TabId tab) const { return qobject_cast<FilesPage*>(content(tab)->property("files").value<QObject*>()); }
+
+    int row(TabId tab, const QString& name) const
+    {
+        const FileBrowser& files = *page(tab)->left();
+        for (int i = 0; i < files.rowCount(); ++i) {
+            if (files.data(files.index(i), FileBrowser::NameRole) == name)
+                return i;
+        }
+        return -1;
+    }
+
+    bool file(TabId tab, const QString& name) const { return row(tab, name) >= 0; }
+
+    bool commandEnabled(const QString& id) const
+    {
+        const Command* cmd = manager_->commands().find(id);
+        return cmd && (!cmd->enabled || cmd->enabled(manager_->context(window_)));
+    }
+
+    std::unique_ptr<QTemporaryDir> directory_;
+    std::unique_ptr<SshTestServer> server_;
+    std::unique_ptr<WindowManager> manager_;
+    std::unique_ptr<QuickWorkspace> workspace_;
+    FilesSetup* files_ = nullptr;
+    WindowId window_;
+    QList<SystemNotification> notifications_;
+};
+
+QTEST_MAIN(FileDetailsTest)
+#include "file_details_test.moc"

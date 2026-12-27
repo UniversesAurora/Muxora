@@ -1,5 +1,7 @@
 #include "files_page.hpp"
 
+#include "file_actions.hpp"
+#include "file_properties.hpp"
 #include "files/file_operations.hpp"
 #include "files/local_files.hpp"
 
@@ -56,18 +58,8 @@ constexpr std::array<SortRole, 9> sortRoles = {{
 
 const auto nameField = u"name"_s;
 const auto targetField = u"target"_s;
-const auto permissionsField = u"permissions"_s;
-const auto belowField = u"below"_s;
-const auto entersField = u"enters"_s;
 
-enum class Needs { Nothing, Some, One, Elsewhere, Both, Rows, Restore, FileRow, FolderInBoth, LocalFolder };
-
-QString joinedNames(const QList<FileInfo>& infos)
-{
-    if (infos.size() == 1)
-        return QString::fromUtf8(infos.first().name);
-    return QCoreApplication::translate("Muxora", "%n items", nullptr, int(infos.size()));
-}
+enum class Needs { Nothing, Some, One, Link, Elsewhere, Other, Both, Rows, Restore, FileRow, FolderInBoth, LocalFolder, Follows };
 
 } // namespace
 
@@ -326,7 +318,7 @@ void FilesPage::finishRename(int side, const QString& name)
     }, to.name());
 }
 
-void FilesPage::setPlace(int side, const QString& id, const FilePath& folder)
+void FilesPage::setPlace(int side, const QString& id, const FilePath& folder, const QByteArray& select)
 {
     auto place = services_.place(id);
     if (!place)
@@ -335,20 +327,9 @@ void FilesPage::setPlace(int side, const QString& id, const FilePath& folder)
         follows_ = window_system::PaneId(); // That is another computer's terminal now.
     if (sides_[size_t(side)] && id != sides_[size_t(side)]->placeId())
         stopSync();
-    sides_[size_t(side)]->setPlace(std::move(place), folder);
+    sides_[size_t(side)]->setPlace(std::move(place), folder, select);
     if (side == active_)
         syncTree();
-}
-
-QString FilesPage::sizeText(qint64 bytes) const
-{
-    const qint64 clamped = std::max<qint64>(0, bytes);
-    const QString format = sizeFormat();
-    if (format == "bytes"_L1)
-        return QLocale().toString(clamped) + u" B"_s;
-    if (format == "kb"_L1)
-        return QLocale().toString(clamped == 0 ? qint64(0) : (clamped + 1023) / 1024) + u" KB"_s;
-    return QLocale().formattedDataSize(clamped, 1, QLocale::DataSizeTraditionalFormat);
 }
 
 QString FilesPage::timeText(qint64 seconds) const
@@ -477,11 +458,51 @@ void FilesPage::put(const Files& files, FileBrowser& target, const FilePath& fol
             tell(QCoreApplication::translate("Muxora", "Copied to another computer. The originals stay where they are."));
         return;
     }
-    target.change([paths = files.paths, folder](FileSystem& system, const std::stop_token& stop, FileError* error) {
-        return std::ranges::all_of(paths, [&](const FilePath& path) {
-            return !stop.stop_requested() && system.rename(path, folder.child(path.name()), false, error);
-        });
+    moveInPlace(target, files.paths, folder);
+}
+
+void FilesPage::moveInPlace(FileBrowser& target, const QList<FilePath>& paths, const FilePath& folder)
+{
+    target.change([copy = services_.copy, place = target.place(), paths, folder](FileSystem& files, const std::stop_token& stop, FileError* error) {
+        return moveEntries(files, place, paths, folder, copy, stop, error);
     });
+}
+
+bool FilesPage::moveEntries(FileSystem& files, const std::shared_ptr<FilePlace>& place, const QList<FilePath>& paths,
+                            const FilePath& folder, const std::function<quint64(TransferQueue::Request)>& copy,
+                            const std::stop_token& stop, FileError* error)
+{
+    const QString destText = place->text(folder);
+    for (qsizetype i = 0; i < paths.size(); ++i) {
+        if (stop.stop_requested())
+            return false;
+        const FilePath& from = paths[i];
+        if (folder == from.parent()) {
+            *error = {FileError::Kind::Other, QCoreApplication::translate("Muxora", "“%1” is already in %2.")
+                                                  .arg(QString::fromUtf8(from.name()), destText)};
+            return false;
+        }
+        if (folder == from || folder.bytes.startsWith(from.child({}).bytes)) {
+            *error = {FileError::Kind::Other, QCoreApplication::translate("Muxora", "A folder cannot be moved into itself.")};
+            return false;
+        }
+        if (!files.rename(from, folder.child(from.name()), false, error)) {
+            if (error->kind == FileError::Kind::Unsupported) {
+                // Across drives on the same computer: fall back to copy-and-delete for the rest.
+                const QList<FilePath> remaining = paths.sliced(i);
+                QMetaObject::invokeMethod(qApp, [copy, place, remaining, folder] {
+                    copy({.source = place, .target = place, .from = remaining, .to = folder, .deleteSource = true});
+                });
+                return true;
+            }
+            if (error->kind == FileError::Kind::Exists) {
+                error->text = QCoreApplication::translate("Muxora", "“%1” already exists in %2.")
+                                  .arg(QString::fromUtf8(from.name()), destText);
+            }
+            return false;
+        }
+    }
+    return true;
 }
 
 void FilesPage::copy(const Files& files, const std::shared_ptr<FilePlace>& target, const FilePath& folder)
@@ -543,6 +564,16 @@ void FilesPage::refreshWhere(const QString& place, const std::optional<FilePath>
     tree_.refresh(place, folder);
 }
 
+void FilesPage::reveal(const QString& placeId, const FilePath& target)
+{
+    const FilePath parent = target.parent();
+    const QByteArray select = parent == target ? QByteArray() : target.name();
+    if (browser().placeId() != placeId)
+        setPlace(active_, placeId, parent, select);
+    else
+        browser().open(parent, select);
+}
+
 // Commands.
 
 void FilesPage::open()
@@ -590,10 +621,17 @@ void FilesPage::makeFolder()
 
 void FilesPage::makeFile()
 {
-    askForName(QCoreApplication::translate("Muxora", "New file"), {}, [](FileSystem& files, const FilePath& path, FileError* error) {
-        const auto file = files.write(path, FileSystem::Open::New, 0, error);
-        return file && file->finish(error);
-    });
+    askForName(QCoreApplication::translate("Muxora", "New file"), {},
+               [self = QPointer(this), place = browser().place()](FileSystem& files, const FilePath& path, FileError* error) {
+                   const auto file = files.write(path, FileSystem::Open::New, 0, error);
+                   if (!file || !file->finish(error))
+                       return false;
+                   QMetaObject::invokeMethod(qApp, [self, place, path] {
+                       if (self)
+                           self->services_.open(place, path, true);
+                   });
+                   return true;
+               });
 }
 
 void FilesPage::makeLink()
@@ -627,76 +665,22 @@ void FilesPage::rename()
 
 void FilesPage::askToRemove(bool trash)
 {
-    const QString what = joinedNames(browser().selected());
-    DialogRequest request;
-    request.name = u"DeleteFilesDialog"_s;
-    request.title = QCoreApplication::translate("Muxora", "Delete files");
-    request.text = trash ? QCoreApplication::translate("Muxora", "Move %1 to the recycle bin?").arg(what)
-                         : QCoreApplication::translate("Muxora", "Delete %1? This cannot be undone.").arg(what);
-    request.acceptText = QCoreApplication::translate("Muxora", "Delete");
-    request.destructive = !trash;
-    const QString forGood = u"DeleteForGood"_s;
-    if (trash)
-        request.fields = {{.id = forGood, .label = QCoreApplication::translate("Muxora", "Delete for good, not to the recycle bin"), .kind = DialogField::Kind::Check}};
-    request.accepted = [side = QPointer(&browser()), paths = browser().selectedPaths(), forGood, asked = trash](const QVariantMap& values) {
-        if (!side)
-            return;
-        const bool trash = asked && !values.value(forGood).toBool();
-        side->change([paths, trash](FileSystem& files, const std::stop_token& stop, FileError* error) {
-            return std::ranges::all_of(paths, [&](const FilePath& path) {
-                return trash ? !stop.stop_requested() && files.trash(path, error) : removeTree(files, path, stop, error);
-            });
-        });
-    };
-    services_.windows.openDialog(window(), std::move(request));
+    confirmDeleteFiles(services_.windows, window(), joinedNames(browser().selected()), trash,
+                       [side = QPointer(&browser()), paths = browser().selectedPaths()](bool useTrash) {
+                           if (!side)
+                               return;
+                           side->change([paths, useTrash](FileSystem& files, const std::stop_token& stop, FileError* error) {
+                               return std::ranges::all_of(paths, [&](const FilePath& path) {
+                                   return useTrash ? !stop.stop_requested() && files.trash(path, error)
+                                                   : removeTree(files, path, stop, error);
+                               });
+                           });
+                       });
 }
 
 void FilesPage::changeProperties()
 {
-    const QList<FileInfo> selected = browser().selected();
-    const FileInfo& first = selected.first();
-    DialogRequest request;
-    request.name = u"FilePropertiesDialog"_s;
-    request.title = QCoreApplication::translate("Muxora", "Properties of %1").arg(joinedNames(selected));
-    QStringList lines{browser().address()};
-    if (selected.size() == 1) {
-        if (first.kind == FileInfo::Kind::File)
-            lines << QCoreApplication::translate("Muxora", "Size: %1").arg(QCoreApplication::translate("Muxora", "%1 bytes").arg(QLocale().toString(first.size)));
-        if (first.modified)
-            lines << QCoreApplication::translate("Muxora", "Modified: %1").arg(QLocale().toString(QDateTime::fromSecsSinceEpoch(*first.modified), QLocale::LongFormat));
-        if (first.user)
-            lines << QCoreApplication::translate("Muxora", "Owner: %1").arg(first.userName.isEmpty() ? QString::number(*first.user) : first.userName);
-        if (first.group)
-            lines << QCoreApplication::translate("Muxora", "Group: %1").arg(first.groupName.isEmpty() ? QString::number(*first.group) : first.groupName);
-    }
-    request.text = lines.join(u'\n');
-    if (!first.permissions) {
-        request.cancellable = false;
-        services_.windows.openDialog(window(), std::move(request));
-        return;
-    }
-    request.fields = {{permissionsField, QCoreApplication::translate("Muxora", "Permissions, as for chmod"), DialogField::Kind::Text,
-                       QString::number(*first.permissions & 07777, 8)}};
-    if (std::ranges::any_of(selected, [](const FileInfo& info) { return info.kind == FileInfo::Kind::Directory; })) {
-        request.fields << DialogField{belowField, QCoreApplication::translate("Muxora", "Also for everything in the folders"), DialogField::Kind::Check, false}
-                       << DialogField{entersField, QCoreApplication::translate("Muxora", "Whoever may read a folder may also enter it"), DialogField::Kind::Check, true};
-    }
-    const auto entered = [](const QVariantMap& values) {
-        bool number = false;
-        const uint bits = values.value(permissionsField).toString().toUInt(&number, 8);
-        return number && bits <= 07777 ? std::optional(bits) : std::nullopt;
-    };
-    request.acceptable = [entered](const QVariantMap& values) { return entered(values).has_value(); };
-    request.accepted = [side = QPointer(&browser()), paths = browser().selectedPaths(), entered](const QVariantMap& values) {
-        const quint32 bits = *entered(values);
-        const PermissionChange change{.set = bits, .clear = ~bits & 07777, .below = values.value(belowField).toBool(), .entersFolders = values.value(entersField).toBool()};
-        if (!side)
-            return;
-        side->change([paths, change](FileSystem& files, const std::stop_token& stop, FileError* error) {
-            return std::ranges::all_of(paths, [&](const FilePath& path) { return changePermissions(files, path, change, stop, error); });
-        });
-    };
-    services_.windows.openDialog(window(), std::move(request));
+    openFileProperties(services_.windows, window(), browser());
 }
 
 void FilesPage::copyPath()
@@ -769,11 +753,19 @@ void FilesPage::nextView()
     setView(active_, QString::fromLatin1(viewModes[next]));
 }
 
+void FilesPage::view()
+{
+    for (const FileInfo& info : browser().selected()) {
+        if (info.kind == FileInfo::Kind::File || (info.kind == FileInfo::Kind::Link && !info.leadsToDirectory))
+            services_.view(browser().place(), browser().folder().child(info.name));
+    }
+}
+
 struct FilesPage::Action {
-    const char* id;
-    const char* title;
-    Needs needs;
-    Method run;
+    const char* id = nullptr;
+    const char* title = nullptr;
+    Needs needs = Needs::Nothing;
+    Method run = nullptr;
     QList<QKeySequence> keys = {};
     const char* alternate = nullptr; // See Command::alternate. That one is not in the menu itself.
     bool inContextMenu = true;
@@ -782,92 +774,100 @@ struct FilesPage::Action {
 
 void FilesPage::addCommands(WindowManager& windows, const std::function<FilesPage*(const CommandContext&)>& at)
 {
+    const char* const newMenu = QT_TRANSLATE_NOOP("Muxora", "New");
     const char* const selectMenu = QT_TRANSLATE_NOOP("Muxora", "Select");
+    const char* const goMenu = QT_TRANSLATE_NOOP("Muxora", "Go to");
+    const char* const showMenu = QT_TRANSLATE_NOOP("Muxora", "Show");
     const char* const twoPanesMenu = QT_TRANSLATE_NOOP("Muxora", "Two panes");
+    // An empty one is a line in the menu.
     const Action actions[] = {
         {"open", QT_TRANSLATE_NOOP("Muxora", "Open the file or folder"), Needs::One, &FilesPage::open},
         {"edit", QT_TRANSLATE_NOOP("Muxora", "Edit the file"), Needs::Some, &FilesPage::edit, {u"F4"_s}},
+        {"view", QT_TRANSLATE_NOOP("Muxora", "View the file read-only"), Needs::Some, &FilesPage::view},
+        {},
         {"download", QT_TRANSLATE_NOOP("Muxora", "Download"), Needs::Elsewhere, &FilesPage::download},
         {"downloadTo", QT_TRANSLATE_NOOP("Muxora", "Download to…"), Needs::Elsewhere, &FilesPage::chooseDownload},
+        {"downloadAndDelete", QT_TRANSLATE_NOOP("Muxora", "Download and delete…"), Needs::Elsewhere, &FilesPage::downloadAndDelete},
+        {"copyToOther", QT_TRANSLATE_NOOP("Muxora", "Copy to the other folder"), Needs::Other, &FilesPage::copyToOther},
+        {"moveToOther", QT_TRANSLATE_NOOP("Muxora", "Move to the other folder…"), Needs::Other, &FilesPage::moveToOther, {u"F6"_s}},
+        {"transferWith", QT_TRANSLATE_NOOP("Muxora", "Transfer with options…"), Needs::Some, &FilesPage::transferWith},
         {"upload", QT_TRANSLATE_NOOP("Muxora", "Copy files to here…"), Needs::Nothing, &FilesPage::upload},
-        {"copyToOther", QT_TRANSLATE_NOOP("Muxora", "Copy to the other folder"), Needs::Some, &FilesPage::copyToOther},
-        {"copy", QT_TRANSLATE_NOOP("Muxora", "Copy files"), Needs::Some, &FilesPage::copyFiles, {u"Ctrl+C"_s, u"Ctrl+Ins"_s}},
+        {},
         {"cut", QT_TRANSLATE_NOOP("Muxora", "Cut files"), Needs::Some, &FilesPage::cutFiles, {u"Ctrl+X"_s}},
+        {"copy", QT_TRANSLATE_NOOP("Muxora", "Copy files"), Needs::Some, &FilesPage::copyFiles, {u"Ctrl+C"_s, u"Ctrl+Ins"_s}},
         {"paste", QT_TRANSLATE_NOOP("Muxora", "Paste files"), Needs::Nothing, &FilesPage::paste, {u"Ctrl+V"_s, u"Shift+Ins"_s}},
         {"copyPath", QT_TRANSLATE_NOOP("Muxora", "Copy the path"), Needs::Nothing, &FilesPage::copyPath, {u"Ctrl+Shift+C"_s}},
+        {},
         {"rename", QT_TRANSLATE_NOOP("Muxora", "Rename the file"), Needs::One, &FilesPage::rename, {u"F2"_s}},
+        {"duplicate", QT_TRANSLATE_NOOP("Muxora", "Duplicate…"), Needs::Some, &FilesPage::duplicate, {u"Shift+F5"_s}},
+        {"moveTo", QT_TRANSLATE_NOOP("Muxora", "Move to…"), Needs::Some, &FilesPage::moveTo, {u"Shift+F6"_s}},
+        {"editLink", QT_TRANSLATE_NOOP("Muxora", "Change link target…"), Needs::Link, &FilesPage::editLink, {u"Alt+F6"_s}},
         {"delete", QT_TRANSLATE_NOOP("Muxora", "Delete files…"), Needs::Some, &FilesPage::remove, {u"Del"_s}, "deleteForGood"},
         {"deleteForGood", QT_TRANSLATE_NOOP("Muxora", "Delete files for good…"), Needs::Some, &FilesPage::removeForGood, {u"Shift+Del"_s}},
-        {"properties", QT_TRANSLATE_NOOP("Muxora", "Properties and permissions…"), Needs::Some, &FilesPage::changeProperties, {u"Alt+Return"_s}},
-        {"newFolder", QT_TRANSLATE_NOOP("Muxora", "New folder in this one…"), Needs::Nothing, &FilesPage::makeFolder, {u"Ctrl+Shift+N"_s}},
-        {"newFile", QT_TRANSLATE_NOOP("Muxora", "New file…"), Needs::Nothing, &FilesPage::makeFile},
-        {"newLink", QT_TRANSLATE_NOOP("Muxora", "New link…"), Needs::Nothing, &FilesPage::makeLink},
-        {"selectAll", QT_TRANSLATE_NOOP("Muxora", "Select all files"), Needs::Nothing, &FilesPage::selectAll, {u"Ctrl+A"_s}},
-        {"back", QT_TRANSLATE_NOOP("Muxora", "Go to the folder before"), Needs::Nothing, &FilesPage::goBack, {u"Alt+Left"_s}},
-        {"forward", QT_TRANSLATE_NOOP("Muxora", "Go forward again"), Needs::Nothing, &FilesPage::goForward, {u"Alt+Right"_s}},
-        {"up", QT_TRANSLATE_NOOP("Muxora", "Go to the folder above"), Needs::Nothing, &FilesPage::goUp, {u"Alt+Up"_s, u"Backspace"_s}},
-        {"goTo", QT_TRANSLATE_NOOP("Muxora", "Go to a folder by its path"), Needs::Nothing, &FilesPage::goTo, {u"Ctrl+L"_s}},
-        {"refresh", QT_TRANSLATE_NOOP("Muxora", "Read the folder again"), Needs::Nothing, &FilesPage::refresh, {u"F5"_s, u"Ctrl+R"_s}},
-        {"showHidden", QT_TRANSLATE_NOOP("Muxora", "Show or hide hidden files"), Needs::Nothing, &FilesPage::showHidden, {u"Ctrl+H"_s}},
-        {"toggleOther", QT_TRANSLATE_NOOP("Muxora", "Show one or two folders"), Needs::Nothing, &FilesPage::toggleOther},
-        {"compare", QT_TRANSLATE_NOOP("Muxora", "Compare the two folders"), Needs::Both, &FilesPage::compare},
-        {"openTerminal", QT_TRANSLATE_NOOP("Muxora", "Open a terminal in this folder"), Needs::Nothing, &FilesPage::openTerminal},
-        {"follow", QT_TRANSLATE_NOOP("Muxora", "Follow the terminal or stay in the folder"), Needs::Nothing, &FilesPage::toggleFollowing},
-        {"bookmark", QT_TRANSLATE_NOOP("Muxora", "Add or remove the bookmark of this folder"), Needs::Nothing, &FilesPage::addBookmark, {u"Ctrl+D"_s}},
-        {"bookmarks", QT_TRANSLATE_NOOP("Muxora", "Go to a bookmark…"), Needs::Nothing, &FilesPage::goToBookmark},
-        {"viewLargeIcons", QT_TRANSLATE_NOOP("Muxora", "Show as large icons"), Needs::Nothing, &FilesPage::viewLargeIcons, {}, nullptr, false},
-        {"viewSmallIcons", QT_TRANSLATE_NOOP("Muxora", "Show as small icons"), Needs::Nothing, &FilesPage::viewSmallIcons, {}, nullptr, false},
-        {"viewList", QT_TRANSLATE_NOOP("Muxora", "Show as list"), Needs::Nothing, &FilesPage::viewList, {}, nullptr, false},
-        {"viewDetails", QT_TRANSLATE_NOOP("Muxora", "Show as details"), Needs::Nothing, &FilesPage::viewDetails, {}, nullptr, false},
-        {"viewThumbnails", QT_TRANSLATE_NOOP("Muxora", "Show as thumbnails"), Needs::Nothing, &FilesPage::viewThumbnails, {}, nullptr, false},
+        {},
+        {"newFolder", QT_TRANSLATE_NOOP("Muxora", "New folder in this one…"), Needs::Nothing, &FilesPage::makeFolder, {u"Ctrl+Shift+N"_s}, nullptr, true, newMenu},
+        {"newFile", QT_TRANSLATE_NOOP("Muxora", "New file…"), Needs::Nothing, &FilesPage::makeFile, {u"Shift+F4"_s}, nullptr, true, newMenu},
+        {"newLink", QT_TRANSLATE_NOOP("Muxora", "New link…"), Needs::Nothing, &FilesPage::makeLink, {}, nullptr, true, newMenu},
+        {"selectAll", QT_TRANSLATE_NOOP("Muxora", "Select all files"), Needs::Nothing, &FilesPage::selectAll, {u"Ctrl+A"_s}, nullptr, true, selectMenu},
+        {"selectNone", QT_TRANSLATE_NOOP("Muxora", "Clear selection"), Needs::Some, &FilesPage::selectNone, {u"Ctrl+Shift+L"_s}, nullptr, true, selectMenu},
+        {"invertSelection", QT_TRANSLATE_NOOP("Muxora", "Invert selection"), Needs::Nothing, &FilesPage::invertSelection, {QKeySequence(QKeyCombination(Qt::KeypadModifier, Qt::Key_Asterisk))}, nullptr, true, selectMenu},
+        {"restoreSelection", QT_TRANSLATE_NOOP("Muxora", "Restore selection"), Needs::Restore, &FilesPage::restoreSelection, {u"Ctrl+Shift+S"_s}, nullptr, true, selectMenu},
+        {"selectMatching", QT_TRANSLATE_NOOP("Muxora", "Select matching…"), Needs::Nothing, &FilesPage::selectMatching, {QKeySequence(QKeyCombination(Qt::KeypadModifier, Qt::Key_Plus))}, nullptr, true, selectMenu},
+        {"unselectMatching", QT_TRANSLATE_NOOP("Muxora", "Unselect matching…"), Needs::Nothing, &FilesPage::unselectMatching, {QKeySequence(QKeyCombination(Qt::KeypadModifier, Qt::Key_Minus))}, nullptr, true, selectMenu},
+        {"selectSameExtension", QT_TRANSLATE_NOOP("Muxora", "Select same extension"), Needs::FileRow, &FilesPage::selectSameExtension, {QKeySequence(QKeyCombination(Qt::AltModifier | Qt::KeypadModifier, Qt::Key_Plus))}, nullptr, true, selectMenu},
+        {"unselectSameExtension", QT_TRANSLATE_NOOP("Muxora", "Unselect same extension"), Needs::FileRow, &FilesPage::unselectSameExtension, {QKeySequence(QKeyCombination(Qt::AltModifier | Qt::KeypadModifier, Qt::Key_Minus))}, nullptr, true, selectMenu},
+        {"toggleCurrentAndAdvance", QT_TRANSLATE_NOOP("Muxora", "Toggle selection and move down"), Needs::Rows, &FilesPage::toggleCurrentAndAdvance, {QKeySequence(Qt::Key_Insert)}, nullptr, true, selectMenu},
+        {"back", QT_TRANSLATE_NOOP("Muxora", "Go to the folder before"), Needs::Nothing, &FilesPage::goBack, {u"Alt+Left"_s}, nullptr, true, goMenu},
+        {"forward", QT_TRANSLATE_NOOP("Muxora", "Go forward again"), Needs::Nothing, &FilesPage::goForward, {u"Alt+Right"_s}, nullptr, true, goMenu},
+        {"up", QT_TRANSLATE_NOOP("Muxora", "Go to the folder above"), Needs::Nothing, &FilesPage::goUp, {u"Alt+Up"_s, u"Backspace"_s}, nullptr, true, goMenu},
+        {"goHome", QT_TRANSLATE_NOOP("Muxora", "Go to the home folder"), Needs::Nothing, &FilesPage::goHome, {u"Alt+Home"_s}, nullptr, true, goMenu},
+        {"goRoot", QT_TRANSLATE_NOOP("Muxora", "Go to the root folder"), Needs::Nothing, &FilesPage::goRoot, {u"Ctrl+\\"_s}, nullptr, true, goMenu},
+        {"goTo", QT_TRANSLATE_NOOP("Muxora", "Go to a folder by its path"), Needs::Nothing, &FilesPage::goTo, {u"Ctrl+L"_s}, nullptr, true, goMenu},
+        {"bookmarks", QT_TRANSLATE_NOOP("Muxora", "Go to a bookmark…"), Needs::Nothing, &FilesPage::goToBookmark, {}, nullptr, true, goMenu},
+        {"bookmark", QT_TRANSLATE_NOOP("Muxora", "Add or remove the bookmark of this folder"), Needs::Nothing, &FilesPage::addBookmark, {u"Ctrl+D"_s}, nullptr, true, goMenu},
+        {"viewLargeIcons", QT_TRANSLATE_NOOP("Muxora", "Show as large icons"), Needs::Nothing, &FilesPage::viewLargeIcons, {}, nullptr, true, showMenu},
+        {"viewSmallIcons", QT_TRANSLATE_NOOP("Muxora", "Show as small icons"), Needs::Nothing, &FilesPage::viewSmallIcons, {}, nullptr, true, showMenu},
+        {"viewList", QT_TRANSLATE_NOOP("Muxora", "Show as list"), Needs::Nothing, &FilesPage::viewList, {}, nullptr, true, showMenu},
+        {"viewDetails", QT_TRANSLATE_NOOP("Muxora", "Show as details"), Needs::Nothing, &FilesPage::viewDetails, {}, nullptr, true, showMenu},
+        {"viewThumbnails", QT_TRANSLATE_NOOP("Muxora", "Show as thumbnails"), Needs::Nothing, &FilesPage::viewThumbnails, {}, nullptr, true, showMenu},
+        {"showHidden", QT_TRANSLATE_NOOP("Muxora", "Show or hide hidden files"), Needs::Nothing, &FilesPage::showHidden, {u"Ctrl+H"_s}, nullptr, true, showMenu},
+        {"toggleTree", QT_TRANSLATE_NOOP("Muxora", "Show or hide the folder tree"), Needs::Nothing, &FilesPage::toggleTree, {}, nullptr, true, showMenu},
+        {"toggleOther", QT_TRANSLATE_NOOP("Muxora", "Show one or two folders"), Needs::Nothing, &FilesPage::toggleOther, {}, nullptr, true, showMenu},
+        {"follow", QT_TRANSLATE_NOOP("Muxora", "Follow the terminal or stay in the folder"), Needs::Follows, &FilesPage::toggleFollowing, {}, nullptr, true, showMenu},
         {"nextView", QT_TRANSLATE_NOOP("Muxora", "Switch to the next view"), Needs::Nothing, &FilesPage::nextView, {}, nullptr, false},
-        {"selectMatching", QT_TRANSLATE_NOOP("Muxora", "Select matching…"), Needs::Nothing, &FilesPage::selectMatching,
-         {QKeySequence(QKeyCombination(Qt::KeypadModifier, Qt::Key_Plus))}, nullptr, true, selectMenu},
-        {"unselectMatching", QT_TRANSLATE_NOOP("Muxora", "Unselect matching…"), Needs::Nothing, &FilesPage::unselectMatching,
-         {QKeySequence(QKeyCombination(Qt::KeypadModifier, Qt::Key_Minus))}, nullptr, true, selectMenu},
-        {"invertSelection", QT_TRANSLATE_NOOP("Muxora", "Invert selection"), Needs::Nothing, &FilesPage::invertSelection,
-         {QKeySequence(QKeyCombination(Qt::KeypadModifier, Qt::Key_Asterisk))}, nullptr, true, selectMenu},
-        {"restoreSelection", QT_TRANSLATE_NOOP("Muxora", "Restore selection"), Needs::Restore, &FilesPage::restoreSelection,
-         {u"Ctrl+Shift+S"_s}, nullptr, true, selectMenu},
-        {"selectSameExtension", QT_TRANSLATE_NOOP("Muxora", "Select same extension"), Needs::FileRow, &FilesPage::selectSameExtension,
-         {QKeySequence(QKeyCombination(Qt::AltModifier | Qt::KeypadModifier, Qt::Key_Plus))}, nullptr, true, selectMenu},
-        {"unselectSameExtension", QT_TRANSLATE_NOOP("Muxora", "Unselect same extension"), Needs::FileRow, &FilesPage::unselectSameExtension,
-         {QKeySequence(QKeyCombination(Qt::AltModifier | Qt::KeypadModifier, Qt::Key_Minus))}, nullptr, true, selectMenu},
-        {"toggleCurrentAndAdvance", QT_TRANSLATE_NOOP("Muxora", "Toggle selection and move down"), Needs::Rows, &FilesPage::toggleCurrentAndAdvance,
-         {QKeySequence(Qt::Key_Insert)}, nullptr, true, selectMenu},
-        {"selectNone", QT_TRANSLATE_NOOP("Muxora", "Clear selection"), Needs::Some, &FilesPage::selectNone,
-         {u"Ctrl+Shift+L"_s}, nullptr, true, selectMenu},
-        {"swapSides", QT_TRANSLATE_NOOP("Muxora", "Swap the two folders"), Needs::Both, &FilesPage::swapSides,
-         {}, nullptr, true, twoPanesMenu},
-        {"openOtherFolder", QT_TRANSLATE_NOOP("Muxora", "Open the other folder here"), Needs::Both, &FilesPage::openOtherFolder,
-         {u"Ctrl+."_s}, nullptr, true, twoPanesMenu},
-        {"openInOther", QT_TRANSLATE_NOOP("Muxora", "Open folder in the other pane"), Needs::FolderInBoth, &FilesPage::openInOther,
-         {}, nullptr, true, twoPanesMenu},
-        {"syncBrowsing", QT_TRANSLATE_NOOP("Muxora", "Synchronized browsing"), Needs::Both, &FilesPage::toggleSyncBrowsing,
-         {}, nullptr, true, twoPanesMenu},
-        {"selectDifferent", QT_TRANSLATE_NOOP("Muxora", "Select different files"), Needs::Both, &FilesPage::selectDifferent,
-         {u"Shift+F2"_s}, nullptr, true, twoPanesMenu},
-        {"goHome", QT_TRANSLATE_NOOP("Muxora", "Go to the home folder"), Needs::Nothing, &FilesPage::goHome, {u"Alt+Home"_s}},
-        {"goRoot", QT_TRANSLATE_NOOP("Muxora", "Go to the root folder"), Needs::Nothing, &FilesPage::goRoot, {u"Ctrl+\\"_s}},
+        {"compare", QT_TRANSLATE_NOOP("Muxora", "Compare the two folders"), Needs::Both, &FilesPage::compare, {}, nullptr, true, twoPanesMenu},
+        {"selectDifferent", QT_TRANSLATE_NOOP("Muxora", "Select different files"), Needs::Both, &FilesPage::selectDifferent, {u"Shift+F2"_s}, nullptr, true, twoPanesMenu},
+        {"swapSides", QT_TRANSLATE_NOOP("Muxora", "Swap the two folders"), Needs::Both, &FilesPage::swapSides, {}, nullptr, true, twoPanesMenu},
+        {"openOtherFolder", QT_TRANSLATE_NOOP("Muxora", "Open the other folder here"), Needs::Both, &FilesPage::openOtherFolder, {u"Ctrl+."_s}, nullptr, true, twoPanesMenu},
+        {"openInOther", QT_TRANSLATE_NOOP("Muxora", "Open folder in the other pane"), Needs::FolderInBoth, &FilesPage::openInOther, {}, nullptr, true, twoPanesMenu},
+        {"syncBrowsing", QT_TRANSLATE_NOOP("Muxora", "Synchronized browsing"), Needs::Both, &FilesPage::toggleSyncBrowsing, {}, nullptr, true, twoPanesMenu},
+        {},
+        {"refresh", QT_TRANSLATE_NOOP("Muxora", "Read the folder again"), Needs::Nothing, &FilesPage::refresh, {u"F5"_s, u"Ctrl+R"_s}},
+        {"search", QT_TRANSLATE_NOOP("Muxora", "Find files…"), Needs::Nothing, &FilesPage::search, {u"Alt+F7"_s, u"F3"_s}},
+        {"openTerminal", QT_TRANSLATE_NOOP("Muxora", "Open a terminal in this folder"), Needs::Nothing, &FilesPage::openTerminal},
         {"openInExplorer", QT_TRANSLATE_NOOP("Muxora", "Open in File Explorer"), Needs::LocalFolder, &FilesPage::openInExplorer, {u"Ctrl+Alt+E"_s}},
-        {"toggleTree", QT_TRANSLATE_NOOP("Muxora", "Show or hide the folder tree"), Needs::Nothing, &FilesPage::toggleTree},
+        {},
+        {"properties", QT_TRANSLATE_NOOP("Muxora", "Properties and permissions…"), Needs::Some, &FilesPage::changeProperties, {u"Alt+Return"_s}},
     };
     int order = 0;
+    bool startsGroup = false;
     for (const Action& action : actions) {
+        if (!action.id) {
+            startsGroup = true;
+            continue;
+        }
         const bool listed = action.inContextMenu
-            && std::ranges::none_of(actions, [&](const Action& other) { return qstrcmp(other.alternate, action.id) == 0; });
-        const auto canRun = [needs = action.needs, run = action.run](const FilesPage& page) {
-            if (run == &FilesPage::copyToOther && !page.right())
-                return false;
-            if (run == &FilesPage::toggleFollowing)
-                return !page.follows_.isNull();
+            && std::ranges::none_of(actions, [&](const Action& other) { return other.alternate && qstrcmp(other.alternate, action.id) == 0; });
+        const auto canRun = [needs = action.needs](const FilesPage& page) {
             const FileBrowser& active = page.browser();
             const int selected = active.selectedCount();
             switch (needs) {
             case Needs::Nothing: return true;
             case Needs::Some: return selected > 0;
             case Needs::One: return selected == 1;
+            case Needs::Link: return selected == 1 && active.selected().first().kind == FileInfo::Kind::Link;
             case Needs::Elsewhere: return selected > 0 && page.elsewhere();
+            case Needs::Other: return selected > 0 && page.right() != nullptr;
             case Needs::Both: return page.right() != nullptr;
             case Needs::Rows: return active.rowCount() > 0;
             case Needs::Restore: return active.canRestoreSelection();
@@ -878,6 +878,7 @@ void FilesPage::addCommands(WindowManager& windows, const std::function<FilesPag
             case Needs::LocalFolder:
                 return !active.place()->isServer() && !active.folder().bytes.isEmpty()
                     && !(LocalFiles::hasDrives && active.folder().bytes == "/");
+            case Needs::Follows: return !page.follows_.isNull();
             }
             return false;
         };
@@ -888,7 +889,6 @@ void FilesPage::addCommands(WindowManager& windows, const std::function<FilesPag
         if (action.submenu)
             path << QCoreApplication::translate("Muxora", action.submenu);
         const QString id = u"files."_s + QLatin1StringView(action.id);
-        const bool twoPanes = action.submenu == twoPanesMenu;
         windows.commands().add({.id = id, .title = QCoreApplication::translate("Muxora", action.title), .category = contentType,
                                 .enabled = [at, canRun](const CommandContext& context) {
                                     const FilesPage* page = at(context);
@@ -898,17 +898,22 @@ void FilesPage::addCommands(WindowManager& windows, const std::function<FilesPag
                                     (at(context)->*run)();
                                     return true;
                                 },
-                                .contextMenus = listed ? QVector<ContextMenuPlacement>{{ContextMenuTarget::Pane, path, contentType, order++}} : QVector<ContextMenuPlacement>{},
+                                .contextMenus = listed ? QVector<ContextMenuPlacement>{{ContextMenuTarget::Pane, path, contentType, order++, std::exchange(startsGroup, false)}} : QVector<ContextMenuPlacement>{},
                                 .alternate = action.alternate ? u"files."_s + QLatin1StringView(action.alternate) : QString(),
-                                .visible = [at, needs = action.needs, twoPanes](const CommandContext& context) {
+                                .visible = [at, needs = action.needs, canRun](const CommandContext& context) {
                                     const FilesPage* page = at(context);
                                     if (!page)
                                         return false;
-                                    if (needs == Needs::Elsewhere)
-                                        return page->elsewhere();
-                                    if (needs == Needs::LocalFolder)
-                                        return !page->browser().place()->isServer();
-                                    return !twoPanes || page->right() != nullptr;
+                                    switch (needs) {
+                                    case Needs::Elsewhere: return page->elsewhere();
+                                    case Needs::LocalFolder: return !page->browser().place()->isServer();
+                                    case Needs::Link:
+                                    case Needs::Follows: return canRun(*page);
+                                    case Needs::Other:
+                                    case Needs::Both:
+                                    case Needs::FolderInBoth: return page->right() != nullptr;
+                                    default: return true;
+                                    }
                                 }});
         if (!bindings.isEmpty())
             windows.commands().setBindings(id, bindings);
