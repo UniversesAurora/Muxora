@@ -32,7 +32,7 @@ class FileBrowser final : public QAbstractListModel {
 public:
     enum Column { Name, Size, Modified, Permissions, Owner };
     Q_ENUM(Column)
-    enum Role { NameRole = Qt::UserRole, FileNameRole, KindRole, IsFolderRole, SizeRole, ModifiedRole, PermissionsRole, OwnerRole, SelectedRole };
+    enum Role { NameRole = Qt::UserRole, FileNameRole, KindRole, IsFolderRole, LocalPathRole, SizeRole, ModifiedRole, PermissionsRole, OwnerRole, SelectedRole };
     enum Select { Only, Toggle, Range };
     Q_ENUM(Select)
 

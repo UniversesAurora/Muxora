@@ -1,0 +1,168 @@
+#include "app/file_icon.hpp"
+
+#include "workspace_host/file_icon_url.hpp"
+
+#include <qt_windows.h>
+#include <commctrl.h>
+#include <commoncontrols.h>
+#include <objbase.h>
+#include <shellapi.h>
+#include <wrl/client.h>
+
+#include <QDir>
+#include <algorithm>
+#include <array>
+
+using namespace Qt::StringLiterals;
+using Microsoft::WRL::ComPtr;
+
+namespace muxora {
+namespace {
+
+struct ComScope {
+    bool active = false;
+
+    ComScope()
+    {
+        const HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        active = SUCCEEDED(hr);
+    }
+    ~ComScope()
+    {
+        if (active)
+            CoUninitialize();
+    }
+    ComScope(const ComScope&) = delete;
+    ComScope& operator=(const ComScope&) = delete;
+};
+
+struct ShellTier {
+    int id = 0;
+    int width = 0;
+};
+
+// Queries the actual image-list dimensions so DPI-scaled tiers (where
+// SHIL_LARGE at 200% DPI exceeds SHIL_EXTRALARGE) are ordered accurately.
+std::array<ShellTier, 4> shellTiers()
+{
+    std::array<ShellTier, 4> tiers = {{{SHIL_SMALL, 16}, {SHIL_LARGE, 32}, {SHIL_EXTRALARGE, 48}, {SHIL_JUMBO, 256}}};
+    for (ShellTier& tier : tiers) {
+        ComPtr<IImageList> list;
+        if (SUCCEEDED(SHGetImageList(tier.id, IID_PPV_ARGS(list.ReleaseAndGetAddressOf()))) && list) {
+            int cx = 0;
+            int cy = 0;
+            if (SUCCEEDED(list->GetIconSize(&cx, &cy)) && cx > 0)
+                tier.width = cx;
+        }
+    }
+    std::ranges::stable_sort(tiers, {}, &ShellTier::width);
+    return tiers;
+}
+
+// Windows stamps icons that lack a 256px bitmap into the top-left corner of
+// the SHIL_JUMBO slot, leaving transparent padding on the right and bottom.
+QImage trimJumboPadding(const QImage& image)
+{
+    if (image.width() <= 64 || image.height() <= 64)
+        return image;
+    const QImage rgba = image.format() == QImage::Format_ARGB32_Premultiplied || image.format() == QImage::Format_ARGB32
+        ? image : image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    int maxX = -1;
+    int maxY = -1;
+    for (int y = 0; y < rgba.height(); ++y) {
+        const auto* row = reinterpret_cast<const QRgb*>(rgba.constScanLine(y));
+        for (int x = 0; x < rgba.width(); ++x) {
+            if (qAlpha(row[x]) != 0) {
+                if (x >= 64 || y >= 64)
+                    return image;
+                maxX = std::max(maxX, x);
+                maxY = std::max(maxY, y);
+            }
+        }
+    }
+    if (maxX < 0)
+        return {};
+    for (const int slot : {16, 32, 48, 64}) {
+        if (maxX < slot && maxY < slot)
+            return image.copy(0, 0, slot, slot);
+    }
+    return image;
+}
+
+QImage imageFromShellList(int listId, int iconIndex)
+{
+    ComPtr<IImageList> list;
+    if (FAILED(SHGetImageList(listId, IID_PPV_ARGS(list.ReleaseAndGetAddressOf()))) || !list)
+        return {};
+    HICON hicon = nullptr;
+    if (FAILED(list->GetIcon(iconIndex, ILD_TRANSPARENT, &hicon)) || !hicon)
+        return {};
+    QImage image = QImage::fromHICON(hicon);
+    DestroyIcon(hicon);
+    if (listId == SHIL_JUMBO)
+        image = trimJumboPadding(image);
+    return image;
+}
+
+QImage imageForIndex(int iconIndex, int pixels)
+{
+    if (iconIndex < 0)
+        return {};
+    const std::array<ShellTier, 4> tiers = shellTiers();
+    qsizetype chosen = qsizetype(tiers.size()) - 1;
+    for (qsizetype i = 0; i < qsizetype(tiers.size()); ++i) {
+        if (tiers[size_t(i)].width >= pixels) {
+            chosen = i;
+            break;
+        }
+    }
+    QImage image;
+    for (qsizetype i = chosen; i >= 0 && image.isNull(); --i)
+        image = imageFromShellList(tiers[size_t(i)].id, iconIndex);
+    if (image.isNull()) {
+        for (qsizetype i = chosen + 1; i < qsizetype(tiers.size()) && image.isNull(); ++i)
+            image = imageFromShellList(tiers[size_t(i)].id, iconIndex);
+    }
+    if (!image.isNull() && (image.width() > pixels || image.height() > pixels))
+        image = image.scaled(pixels, pixels, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    return image;
+}
+
+QImage fetchByExtension(const QString& extension, int pixels)
+{
+    // A synthetic single-segment name keeps SHGetFileInfoW off the disk and
+    // prevents ".", "..", drive letters or DOS device names from matching.
+    const QString synthetic = extension.isEmpty() ? u"x"_s : u"x."_s + extension;
+    SHFILEINFOW info{};
+    if (!SHGetFileInfoW(reinterpret_cast<const wchar_t*>(synthetic.utf16()), FILE_ATTRIBUTE_NORMAL, &info, sizeof(info),
+                        SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES))
+        return {};
+    return imageForIndex(info.iIcon, pixels);
+}
+
+} // namespace
+
+QImage fileIconForExtension(const QString& extension, int pixels)
+{
+    Q_ASSERT(pixels > 0);
+    Q_ASSERT(!extension.contains(u'/') && !extension.contains(u'\\') && !extension.contains(u'.'));
+    const ComScope com;
+    return fetchByExtension(extension, pixels);
+}
+
+QImage fileIconForLocalFile(const QString& localPath, int pixels)
+{
+    Q_ASSERT(pixels > 0);
+    const ComScope com;
+    const QString native = QDir::toNativeSeparators(localPath);
+    if (!native.isEmpty()) {
+        SHFILEINFOW info{};
+        if (SHGetFileInfoW(reinterpret_cast<const wchar_t*>(native.utf16()), 0, &info, sizeof(info), SHGFI_SYSICONINDEX)) {
+            if (QImage image = imageForIndex(info.iIcon, pixels); !image.isNull())
+                return image;
+        }
+    }
+    return fetchByExtension(fileIconExtension(localPath), pixels);
+}
+
+} // namespace muxora

@@ -1,6 +1,7 @@
 #include "files_setup.hpp"
 
 #include "compare_page.hpp"
+#include "file_icon_provider.hpp"
 
 #include "common/save_file.hpp"
 #include "files/local_files.hpp"
@@ -20,6 +21,7 @@
 #include <QLocale>
 #include <QMimeDatabase>
 #include <QProcess>
+#include <QQmlEngine>
 #include <QQuickItem>
 
 using namespace Qt::StringLiterals;
@@ -147,6 +149,8 @@ FilesSetup::FilesSetup(WindowManager& windows, QuickWorkspace& workspace, SshSet
                         {{leftPlace, left.placeId()}, {leftFolder, left.folder().encoded()}, {rightPlace, right.placeId()}, {rightFolder, right.folder().encoded()}}});
                 }}
 {
+    if (!engine_.imageProvider(u"file-icons"_s))
+        engine_.addImageProvider(u"file-icons"_s, new FileIconProvider);
     windows_.setContentSymbol(FilesPage::contentType, u"folder"_s);
     windows_.setContentSymbol(ComparePage::contentType, u"compare"_s);
     windows_.setContentSymbol(TransfersPage::contentType, u"transfers"_s);

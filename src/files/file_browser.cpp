@@ -1,5 +1,7 @@
 #include "file_browser.hpp"
 
+#include "local_files.hpp"
+
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QPointer>
@@ -51,7 +53,7 @@ int FileBrowser::rowCount(const QModelIndex& parent) const
 
 QHash<int, QByteArray> FileBrowser::roleNames() const
 {
-    return {{NameRole, "name"}, {KindRole, "kind"}, {IsFolderRole, "isFolder"}, {SizeRole, "size"}, {ModifiedRole, "modified"},
+    return {{NameRole, "name"}, {KindRole, "kind"}, {IsFolderRole, "isFolder"}, {LocalPathRole, "localPath"}, {SizeRole, "size"}, {ModifiedRole, "modified"},
             {PermissionsRole, "permissions"}, {OwnerRole, "owner"}, {SelectedRole, "selected"}};
 }
 
@@ -65,6 +67,7 @@ QVariant FileBrowser::data(const QModelIndex& index, int role) const
     case FileNameRole: return info.name;
     case KindRole: return int(info.kind);
     case IsFolderRole: return isFolder(info);
+    case LocalPathRole: return place_->isServer() ? QVariant(QString()) : QVariant(LocalFiles::native(folder_.child(info.name)));
     case SizeRole: return info.kind == FileInfo::Kind::File ? QVariant(info.size) : QVariant();
     case ModifiedRole: return info.modified ? QVariant(*info.modified) : QVariant();
     case PermissionsRole: return info.permissions ? QVariant(*info.permissions) : QVariant();

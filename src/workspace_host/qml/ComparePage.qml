@@ -143,13 +143,14 @@ Page {
                 minimumWidth: 100
                 fills: true
                 cell: TableCell {
-                    id: name
+                    id: cell
                     label.elide: Text.ElideMiddle
-                    leading: Symbol {
+                    leading: FileIcon {
                         anchors.verticalCenter: parent.verticalCenter
-                        name: name.entry?.folder ? "folder" : "file"
-                        filled: name.entry?.folder ?? false
-                        color: name.accented ? GlassTheme.accentLabel : name.entry?.folder ? GlassTheme.accent : GlassTheme.secondaryLabel
+                        name: cell.entry?.path ?? ""
+                        folder: cell.entry?.folder ?? false
+                        localPath: cell.entry?.localPath ?? ""
+                        accented: cell.accented
                     }
                 }
             },

@@ -15,7 +15,7 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS Network Qml Quick)
 find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
 # The application and its localization checks use the same compiled pages.
 set(muxora_pages)
-foreach(page IN ITEMS ComparePage ComposeBar FilesPage FilesView KeysPage NotesPage SessionsPage TerminalFindBar TerminalGlass TerminalMarkSign TerminalScrollBar TransfersPage TunnelsPage WelcomePage)
+foreach(page IN ITEMS ComparePage ComposeBar FileIcon FilesPage FilesView KeysPage NotesPage SessionsPage TerminalFindBar TerminalGlass TerminalMarkSign TerminalScrollBar TransfersPage TunnelsPage WelcomePage)
     set_source_files_properties(../workspace_host/qml/${page}.qml PROPERTIES QT_RESOURCE_ALIAS ${page}.qml)
     list(APPEND muxora_pages ../workspace_host/qml/${page}.qml)
 endforeach()
@@ -24,14 +24,16 @@ set_target_properties(MuxoraWorkspaceHost PROPERTIES AUTOMOC ON)
 qt_add_qml_module(MuxoraWorkspaceHost URI Muxora.WorkspaceHost VERSION 1.0 RESOURCE_PREFIX /qt/qml
     OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/Muxora/WorkspaceHost"
     QML_FILES ${muxora_pages}
-    SOURCES ../workspace_host/placeholder_content.cpp ../workspace_host/placeholder_content.hpp
+    SOURCES ../workspace_host/file_icon_url.cpp ../workspace_host/file_icon_url.hpp
+        ../workspace_host/placeholder_content.cpp ../workspace_host/placeholder_content.hpp
         ../workspace_host/quick_placeholder.cpp ../workspace_host/quick_placeholder.hpp)
+target_include_directories(MuxoraWorkspaceHost PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/../workspace_host" "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(MuxoraWorkspaceHost PUBLIC WindowSystem::Quick Qt6::Qml PRIVATE GlassUi::GlassUi)
 target_compile_features(MuxoraWorkspaceHost PRIVATE cxx_std_20)
 
 # What the workspace holds: terminals, sessions, tunnels and files.
 qt_add_library(MuxoraWorkspaceContent STATIC
-    agent_control.cpp agent_control.hpp beep.cpp beep.hpp compare_page.cpp compare_page.hpp compose_bar.cpp compose_bar.hpp compose_strip.cpp compose_strip.hpp config_editor.cpp config_editor.hpp config_sync.cpp config_sync.hpp device_connections.cpp device_connections.hpp dropdown_terminal.cpp dropdown_terminal.hpp dropdown_window.hpp file_chooser.cpp file_chooser.hpp files_page.cpp files_page.hpp files_setup.cpp files_setup.hpp keys_page.cpp keys_page.hpp session_dialog.cpp session_dialog.hpp session_restore.cpp session_restore.hpp sessions_page.cpp sessions_page.hpp
+    agent_control.cpp agent_control.hpp beep.cpp beep.hpp compare_page.cpp compare_page.hpp compose_bar.cpp compose_bar.hpp compose_strip.cpp compose_strip.hpp config_editor.cpp config_editor.hpp config_sync.cpp config_sync.hpp device_connections.cpp device_connections.hpp dropdown_terminal.cpp dropdown_terminal.hpp dropdown_window.hpp file_chooser.cpp file_chooser.hpp file_icon.hpp file_icon_provider.cpp file_icon_provider.hpp files_page.cpp files_page.hpp files_setup.cpp files_setup.hpp keys_page.cpp keys_page.hpp session_dialog.cpp session_dialog.hpp session_restore.cpp session_restore.hpp sessions_page.cpp sessions_page.hpp
     ssh_setup.cpp ssh_setup.hpp startup_options.cpp startup_options.hpp startup_requests.cpp startup_requests.hpp terminal_attention.cpp terminal_attention.hpp terminal_backgrounds.cpp terminal_backgrounds.hpp terminal_commands.cpp terminal_commands.hpp
     terminal_find.cpp terminal_find.hpp terminal_histories.cpp terminal_histories.hpp terminal_marks.cpp terminal_marks.hpp terminal_scroll_bar.cpp terminal_scroll_bar.hpp terminal_setup.cpp terminal_setup.hpp terminal_text.cpp terminal_text.hpp text_editor.hpp
     transfers_page.cpp transfers_page.hpp tunnels_page.cpp tunnels_page.hpp)
@@ -41,8 +43,8 @@ target_include_directories(MuxoraWorkspaceContent PUBLIC ${CMAKE_CURRENT_SOURCE_
 target_link_libraries(MuxoraWorkspaceContent PUBLIC MuxoraWorkspaceHost MuxoraWorkspaceHostplugin MuxoraTerminal MuxoraDevices MuxoraSsh MuxoraSessions MuxoraFiles GlassUi::GlassUi
     PRIVATE MuxoraAgent MuxoraX11 Qt6::GuiPrivate)
 if(WIN32)
-    target_sources(MuxoraWorkspaceContent PRIVATE ../platform/windows/dropdown_window.cpp ../platform/windows/login_command.cpp ../platform/windows/system_notifications.cpp ../platform/windows/text_editor.cpp)
-    target_link_libraries(MuxoraWorkspaceContent PRIVATE winmm shlwapi windowsapp)
+    target_sources(MuxoraWorkspaceContent PRIVATE ../platform/windows/dropdown_window.cpp ../platform/windows/file_icon.cpp ../platform/windows/login_command.cpp ../platform/windows/system_notifications.cpp ../platform/windows/text_editor.cpp)
+    target_link_libraries(MuxoraWorkspaceContent PRIVATE ole32 shell32 shlwapi user32 windowsapp winmm)
 endif()
 
 set(muxora_script_service_sources
@@ -109,6 +111,20 @@ if(BUILD_TESTING)
     add_test(NAME muxora.state-paths COMMAND muxora-state-paths-test
         -o ${CMAKE_CURRENT_BINARY_DIR}/state-paths-results.txt,txt)
     set_tests_properties(muxora.state-paths PROPERTIES LABELS model)
+
+    qt_add_executable(muxora-file-icon-test tests/file_icon_test.cpp file_icon_provider.cpp file_icon_provider.hpp file_icon.hpp)
+    if(WIN32)
+        target_sources(muxora-file-icon-test PRIVATE ../platform/windows/file_icon.cpp)
+        target_link_libraries(muxora-file-icon-test PRIVATE ole32 shell32 user32)
+    endif()
+    target_link_libraries(muxora-file-icon-test PRIVATE MuxoraWorkspaceHost Qt6::Quick Qt6::Test WindowSystemTestEnvironment)
+    target_compile_features(muxora-file-icon-test PRIVATE cxx_std_20)
+    target_include_directories(muxora-file-icon-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/..)
+    set_target_properties(muxora-file-icon-test PROPERTIES AUTOMOC ON)
+    add_test(NAME muxora.file-icon COMMAND muxora-file-icon-test
+        -o ${CMAKE_CURRENT_BINARY_DIR}/file-icon-results.txt,txt)
+    set_tests_properties(muxora.file-icon PROPERTIES LABELS model
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=null")
 
     qt_add_executable(muxora-startup-options-test tests/startup_options_test.cpp startup_options.cpp)
     target_link_libraries(muxora-startup-options-test PRIVATE Qt6::Core Qt6::Test WindowSystemTestEnvironment)

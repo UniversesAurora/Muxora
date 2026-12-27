@@ -189,11 +189,12 @@ FocusScope {
                 fills: true
                 cell: TableCell {
                     id: cell
-                    leading: Symbol {
+                    leading: FileIcon {
                         anchors.verticalCenter: parent.verticalCenter
-                        name: cell.entry?.isFolder ? "folder" : "file"
-                        filled: cell.entry?.isFolder ?? false
-                        color: cell.accented ? GlassTheme.accentLabel : cell.entry?.isFolder ? GlassTheme.accent : GlassTheme.secondaryLabel
+                        name: cell.entry?.name ?? ""
+                        folder: cell.entry?.isFolder ?? false
+                        localPath: cell.entry?.localPath ?? ""
+                        accented: cell.accented
                     }
                     trailing: Label {
                         height: parent.height

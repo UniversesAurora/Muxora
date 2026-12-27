@@ -30,10 +30,11 @@ struct Files : LocalFiles {
 
 struct Place : FilePlace {
     FilePath start;
+    bool server = false;
     std::shared_ptr<std::atomic_int> losses = std::make_shared<std::atomic_int>(0);
 
     QString id() const override { return u"test"_s; }
-    bool isServer() const override { return false; }
+    bool isServer() const override { return server; }
     QString text(const FilePath& path) const override { return LocalFiles::native(path); }
     FilePath path(const QString& text) const override { return LocalFiles::path(text); }
     std::shared_ptr<FileSystem> open(const std::stop_token&, FileError*) override
@@ -223,6 +224,22 @@ private slots:
         browser.change(make);
         QTRY_COMPARE(failed.size(), 1);
         QVERIFY(!failed[0][0].toString().isEmpty());
+    }
+
+    void localPathRoleIsOnlyPopulatedForLocalPlaces()
+    {
+        FileBrowser localBrowser(place_, {});
+        QTRY_COMPARE(localBrowser.rowCount(), 5);
+        const int row = rowOf(localBrowser, u"file10"_s);
+        QCOMPARE(localBrowser.data(localBrowser.index(row), FileBrowser::LocalPathRole).toString(),
+                 LocalFiles::native(place_->start.child("file10")));
+
+        auto remotePlace = std::make_shared<Place>();
+        remotePlace->start = place_->start;
+        remotePlace->server = true;
+        FileBrowser remoteBrowser(remotePlace, {});
+        QTRY_COMPARE(remoteBrowser.rowCount(), 5);
+        QVERIFY(remoteBrowser.data(remoteBrowser.index(rowOf(remoteBrowser, u"file10"_s)), FileBrowser::LocalPathRole).toString().isEmpty());
     }
 
     void connectsAgainWhenTheConnectionWasLost()

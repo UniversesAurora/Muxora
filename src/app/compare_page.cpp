@@ -1,5 +1,7 @@
 #include "compare_page.hpp"
 
+#include "files/local_files.hpp"
+
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QLocale>
@@ -19,7 +21,7 @@ const auto directionKey = u"direction"_s;
 const auto byKey = u"by"_s;
 const auto removeExtraKey = u"removeExtra"_s;
 
-enum Role { PathRole = Qt::UserRole, LeftRole, RightRole, ActionRole, FolderRole };
+enum Role { PathRole = Qt::UserRole, LeftRole, RightRole, ActionRole, FolderRole, LocalPathRole };
 
 bool isFolder(const std::optional<FileInfo>& info)
 {
@@ -73,7 +75,7 @@ int ComparePage::rowCount(const QModelIndex& parent) const
 
 QHash<int, QByteArray> ComparePage::roleNames() const
 {
-    return {{PathRole, "path"}, {LeftRole, "left"}, {RightRole, "right"}, {ActionRole, "action"}, {FolderRole, "folder"}};
+    return {{PathRole, "path"}, {LeftRole, "left"}, {RightRole, "right"}, {ActionRole, "action"}, {FolderRole, "folder"}, {LocalPathRole, "localPath"}};
 }
 
 QVariant ComparePage::data(const QModelIndex& index, int role) const
@@ -86,6 +88,17 @@ QVariant ComparePage::data(const QModelIndex& index, int role) const
     case ActionRole:
         return !wanted ? u"none"_s : step.action == Action::CopyRight ? u"right"_s : step.action == Action::CopyLeft ? u"left"_s : u"remove"_s;
     case FolderRole: return isFolder(step.left) || isFolder(step.right);
+    case LocalPathRole: {
+        const bool leftLocal = step.left && !sync_->left().place->isServer();
+        const bool rightLocal = step.right && !sync_->right().place->isServer();
+        if (step.action == Action::CopyLeft && rightLocal)
+            return LocalFiles::native(step.rightPath);
+        if (leftLocal)
+            return LocalFiles::native(step.leftPath);
+        if (rightLocal)
+            return LocalFiles::native(step.rightPath);
+        return QString();
+    }
     }
     return {};
 }

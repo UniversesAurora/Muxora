@@ -1,0 +1,184 @@
+#include "file_icon.hpp"
+#include "file_icon_provider.hpp"
+#include "workspace_host/file_icon_url.hpp"
+
+#include <QCoreApplication>
+#include <QQuickImageProvider>
+#include <QSignalSpy>
+#include <QTest>
+#include <memory>
+
+using namespace Qt::StringLiterals;
+using namespace muxora;
+
+namespace {
+
+// Matches QQuickPixmapCache's imageId(url) extraction in qtdeclarative.
+QString providerIdOf(const QUrl& url)
+{
+    return url.toString(QUrl::RemoveScheme | QUrl::RemoveAuthority).mid(1);
+}
+
+} // namespace
+
+class FileIconTest final : public QObject {
+    Q_OBJECT
+
+private slots:
+    void extensionAndUrlRoundTrip_data()
+    {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("plain") << u"report.pdf"_s << u"pdf"_s;
+        QTest::newRow("uppercase") << u"PHOTO.PNG"_s << u"png"_s;
+        QTest::newRow("multiple dots") << u"archive.tar.gz"_s << u"gz"_s;
+        QTest::newRow("consecutive dots") << u"a..b"_s << u"b"_s;
+        QTest::newRow("no extension") << u"Makefile"_s << QString();
+        QTest::newRow("empty") << QString() << QString();
+        QTest::newRow("single dot") << u"."_s << QString();
+        QTest::newRow("double dot") << u".."_s << QString();
+        QTest::newRow("many dots") << u"..."_s << QString();
+        QTest::newRow("trailing dot") << u"foo."_s << QString();
+        QTest::newRow("dotfile") << u".bashrc"_s << QString();
+        QTest::newRow("leading dots") << u"..txt"_s << QString();
+        QTest::newRow("dotfile with extension") << u".env.local"_s << u"local"_s;
+        QTest::newRow("chinese") << u"报告.文档"_s << u"文档"_s;
+        QTest::newRow("percent encoded looking") << u"odd.a%20b"_s << u"a%20b"_s;
+        QTest::newRow("percent trailing") << u"sale.100%"_s << u"100%"_s;
+        QTest::newRow("slash in folder") << u"dir.d/Makefile"_s << QString();
+        QTest::newRow("backslash in folder") << u"dir.d\\Makefile"_s << QString();
+        QTest::newRow("slash with extension") << u"dir/sub/file.cpp"_s << u"cpp"_s;
+        QTest::newRow("backslash with extension") << u"dir\\sub\\file.cpp"_s << u"cpp"_s;
+        QTest::newRow("unc server name") << u"\\\\evil\\share\\app.exe"_s << u"exe"_s;
+        QTest::newRow("very long extension") << u"file."_s + QString(300, u'a') << QString();
+        QTest::newRow("colon rejected") << u"file.a:b"_s << QString();
+        QTest::newRow("trailing space rejected") << u"file.txt "_s << QString();
+    }
+
+    void extensionAndUrlRoundTrip()
+    {
+        QFETCH(QString, name);
+        QFETCH(QString, expected);
+        QCOMPARE(fileIconExtension(name), expected);
+        const QUrl url = fileIconUrl(name, {});
+        QVERIFY(url.isValid());
+        QCOMPARE(url.scheme(), u"image"_s);
+        QCOMPARE(url.host(), u"file-icons"_s);
+        const FileIconRequest parsed = parseFileIconId(providerIdOf(url));
+        QVERIFY(!parsed.isLocalPath);
+        QCOMPARE(parsed.value, expected);
+    }
+
+    void localOwnIconDiffersFromServer_data()
+    {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<QString>("localPath");
+        QTest::addColumn<QString>("extension");
+        QTest::newRow("exe") << u"notepad.exe"_s << u"C:\\Windows\\notepad.exe"_s << u"exe"_s;
+        QTest::newRow("lnk") << u"App.lnk"_s << u"C:\\Users\\u\\Desktop\\App.lnk"_s << u"lnk"_s;
+        QTest::newRow("ico") << u"logo.ico"_s << u"C:\\icons\\logo.ico"_s << u"ico"_s;
+        QTest::newRow("cur") << u"arrow.cur"_s << u"C:\\cursors\\arrow.cur"_s << u"cur"_s;
+        QTest::newRow("url") << u"site.url"_s << u"C:\\links\\site.url"_s << u"url"_s;
+        QTest::newRow("msi") << u"setup.msi"_s << u"C:\\install\\setup.msi"_s << u"msi"_s;
+        QTest::newRow("special path chars")
+            << u"app%20name.exe"_s << u"C:\\Users\\测试 100%\\a#b\\app%20name.exe"_s << u"exe"_s;
+    }
+
+    void localOwnIconDiffersFromServer()
+    {
+        QFETCH(QString, name);
+        QFETCH(QString, localPath);
+        QFETCH(QString, extension);
+        const QUrl localUrl = fileIconUrl(name, localPath);
+        const QUrl serverUrl = fileIconUrl(name, {});
+        QVERIFY(localUrl != serverUrl);
+
+        const FileIconRequest localRequest = parseFileIconId(providerIdOf(localUrl));
+        QVERIFY(localRequest.isLocalPath);
+        QCOMPARE(localRequest.value, localPath);
+
+        const FileIconRequest serverRequest = parseFileIconId(providerIdOf(serverUrl));
+        QVERIFY(!serverRequest.isLocalPath);
+        QCOMPARE(serverRequest.value, extension);
+    }
+
+    void localSharedExtensionMatchesServer()
+    {
+        QCOMPARE(fileIconUrl(u"notes.txt"_s, u"C:\\dir\\notes.txt"_s), fileIconUrl(u"notes.txt"_s, {}));
+        QCOMPARE(fileIconUrl(u"NOTES.TXT"_s, u"C:\\dir\\NOTES.TXT"_s), fileIconUrl(u"other.txt"_s, {}));
+    }
+
+    void malformedIdsFallBackToUnknownFile()
+    {
+        for (const QString& bad : {QString(), u"bogus/txt"_s, u"ext/..%2Ffoo"_s, u"ext/a%3Ab"_s,
+                                   u"ext/"_s + QString(300, u'a'), u"file/"_s}) {
+            const FileIconRequest parsed = parseFileIconId(bad);
+            QVERIFY(!parsed.isLocalPath);
+            QVERIFY(parsed.value.isEmpty());
+        }
+    }
+
+#ifdef Q_OS_WIN
+    void windowsIconsHaveRequestedSizes_data()
+    {
+        QTest::addColumn<QString>("extension");
+        QTest::addColumn<int>("pixels");
+        for (const QString& ext : {QString(), u"exe"_s}) {
+            for (const int pixels : {16, 24, 32, 48, 96, 256}) {
+                const QByteArray label = (ext.isEmpty() ? "unknown"_ba : ext.toUtf8()) + '_' + QByteArray::number(pixels);
+                QTest::newRow(label.constData()) << ext << pixels;
+            }
+        }
+    }
+
+    void windowsIconsHaveRequestedSizes()
+    {
+        QFETCH(QString, extension);
+        QFETCH(int, pixels);
+        const QImage image = fileIconForExtension(extension, pixels);
+        QVERIFY(!image.isNull());
+        QCOMPARE(image.size(), QSize(pixels, pixels));
+    }
+
+    void windowsAssociatedAndLocalFilesReturnIcons()
+    {
+        for (const int pixels : {16, 32, 48, 96, 256}) {
+            const QImage txt = fileIconForExtension(u"txt"_s, pixels);
+            QVERIFY(!txt.isNull());
+            QCOMPARE(txt.width(), txt.height());
+            QVERIFY(txt.width() > 0 && txt.width() <= pixels);
+            if (pixels <= 48)
+                QCOMPARE(txt.width(), pixels);
+        }
+
+        const QImage unknown = fileIconForExtension(u"zzznosuchext123"_s, 32);
+        QVERIFY(!unknown.isNull());
+        QCOMPARE(unknown.size(), QSize(32, 32));
+
+        const QImage self = fileIconForLocalFile(QCoreApplication::applicationFilePath(), 32);
+        QVERIFY(!self.isNull());
+        QCOMPARE(self.size(), QSize(32, 32));
+
+        const QImage missing = fileIconForLocalFile(u"Z:\\no-such-path\\missing.exe"_s, 32);
+        QVERIFY(!missing.isNull());
+        QCOMPARE(missing.size(), QSize(32, 32));
+    }
+
+    void providerDeliversIconsAsynchronously()
+    {
+        std::unique_ptr<QQuickImageResponse> response;
+        {
+            FileIconProvider provider;
+            response.reset(provider.requestImageResponse(u"ext/exe"_s, QSize(48, 48)));
+            QSignalSpy done(response.get(), &QQuickImageResponse::finished);
+            QTRY_COMPARE(done.size(), 1);
+            const std::unique_ptr<QQuickTextureFactory> factory(response->textureFactory());
+            QVERIFY(factory);
+            QCOMPARE(factory->textureSize(), QSize(48, 48));
+        }
+    }
+#endif
+};
+
+QTEST_MAIN(FileIconTest)
+#include "file_icon_test.moc"

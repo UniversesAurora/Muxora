@@ -30,6 +30,8 @@ public:
     // Copies are for the queue. What is removed here goes to the recycle bin.
     void apply(const QList<CompareStep>& steps);
 
+    [[nodiscard]] const Side& left() const { return left_; }
+    [[nodiscard]] const Side& right() const { return right_; }
     // Has to be of this computer.
     [[nodiscard]] const Side& source(const CompareOptions& options) const { return options.direction == CompareOptions::Direction::ToLeft ? right_ : left_; }
     // Does now what a comparison finds, and again whenever something changes
