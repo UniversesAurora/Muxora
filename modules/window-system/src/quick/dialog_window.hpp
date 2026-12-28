@@ -92,7 +92,10 @@ private:
     QQuickItem* content_ = nullptr;
     QPointer<QQuickItem> shade_; // in the owner
     bool done_ = false;
-    bool finishing_ = false; // finish() is still on the stack
+    // While the host is told something, it may end the workspace: the dialog
+    // whose code still runs goes later.
+    class Telling;
+    int telling_ = 0;
     bool abandoned_ = false;
 };
 

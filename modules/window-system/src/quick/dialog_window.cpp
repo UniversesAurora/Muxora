@@ -88,6 +88,21 @@ void DialogWindow::show()
     raise();
 }
 
+class DialogWindow::Telling {
+public:
+    explicit Telling(DialogWindow& dialog) : dialog_(dialog) { ++dialog_.telling_; }
+    ~Telling()
+    {
+        if (--dialog_.telling_ > 0 || !dialog_.abandoned_) return;
+        dialog_.tellFinished(); // Not later: the program may be ending.
+        dialog_.deleteLater();
+    }
+    Q_DISABLE_COPY_MOVE(Telling)
+
+private:
+    DialogWindow& dialog_;
+};
+
 DialogWindow::~DialogWindow()
 {
     // The view goes while the dialog it reads is still whole.
@@ -103,13 +118,14 @@ void DialogWindow::tellFinished()
 
 void DialogWindow::abandon()
 {
-    if (!finishing_) {
+    if (telling_ == 0) {
         delete this;
         return;
     }
-    // A button of it still handles its click. finish() ends it later.
     setParent(nullptr);
-    abandoned_ = true;
+    done_ = abandoned_ = true;
+    if (window_) window_->hide();
+    if (shade_) shade_->setProperty("open", false);
 }
 
 bool DialogWindow::question() const
@@ -141,7 +157,8 @@ QString DialogWindow::cancelText() const
 
 void DialogWindow::setValue(const QString& id, const QVariant& value)
 {
-    if (!values_.contains(id) || values_.value(id) == value) return;
+    if (done_ || !values_.contains(id) || values_.value(id) == value) return;
+    const Telling telling(*this);
     values_.insert(id, value);
     if (auto shown = fieldsToShow(); shown != shown_) {
         shown_ = std::move(shown);
@@ -154,6 +171,7 @@ void DialogWindow::setValue(const QString& id, const QVariant& value)
 void DialogWindow::triggerAction(const QString& id)
 {
     if (done_) return;
+    const Telling telling(*this);
     const auto field = std::ranges::find(request_.fields, id, &DialogField::id);
     if (field != request_.fields.end() && field->action) field->action(values_);
 }
@@ -161,6 +179,7 @@ void DialogWindow::triggerAction(const QString& id)
 void DialogWindow::updateField(const QString& id, const QVariant& value, const std::optional<QString>& actionText)
 {
     if (done_ || !values_.contains(id)) return;
+    const Telling telling(*this);
     bool changed = false;
     if (value.isValid() && values_.value(id) != value) {
         values_.insert(id, value);
@@ -222,15 +241,14 @@ void DialogWindow::raise()
 void DialogWindow::finish(bool accepted)
 {
     if (done_) return;
-    done_ = finishing_ = true;
+    done_ = true;
+    const Telling telling(*this);
     if (window_) window_->hide();
     if (shade_) shade_->setProperty("open", false);
     // The window is gone first, so what accepting does (a script that opens
     // or activates windows) is not undone by the owner taking focus back.
     // Hiding the window may have made the workspace go away.
     if (accepted && !abandoned_ && request_.accepted) request_.accepted(values_);
-    finishing_ = false;
-    if (abandoned_) tellFinished(); // Not later: the program may be ending.
     deleteLater();
 }
 

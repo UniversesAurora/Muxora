@@ -337,6 +337,46 @@ private slots:
         QCOMPARE(order, (QStringList{QStringLiteral("accepted"), QStringLiteral("finished")}));
     }
 
+    void aFieldMayEndTheWorkspace_data()
+    {
+        QTest::addColumn<bool>("types");
+        QTest::newRow("its button") << false;
+        QTest::newRow("typing") << true;
+    }
+    void aFieldMayEndTheWorkspace()
+    {
+        QFETCH(bool, types);
+        auto w = std::make_unique<Workspace>();
+        QVERIFY(w->show());
+        int finished = 0;
+        quint64 id = 0;
+        const auto end = [&] {
+            w->manager.setDialogField(id, QStringLiteral("name"), QStringLiteral("last"));
+            w.reset();
+        };
+        DialogRequest request;
+        request.name = QStringLiteral("LastDialog");
+        request.title = QStringLiteral("Name");
+        request.fields = {{.id = QStringLiteral("name"), .label = QStringLiteral("Name"), .actionText = QStringLiteral("End"),
+                           .action = [&](const QVariantMap&) { end(); }}};
+        request.changed = [&](const QString&, const QVariantMap&) { end(); };
+        request.finished = [&] { ++finished; };
+        id = w->manager.openDialog(w->window, std::move(request));
+        QVERIFY(id);
+        QPointer<QQuickWindow> dialog;
+        QTRY_VERIFY((dialog = dialogWindow(QStringLiteral("LastDialog"))));
+        QVERIFY(QTest::qWaitForWindowActive(dialog));
+        if (types) {
+            QTRY_VERIFY(namedItem(dialog->contentItem(), QStringLiteral("name"))->hasActiveFocus());
+            QTest::keyClick(dialog, Qt::Key_A);
+        } else {
+            QTest::mouseClick(dialog, Qt::LeftButton, {}, centre(namedItem(dialog->contentItem(), QStringLiteral("nameAction"))));
+        }
+        QVERIFY(!w);
+        QCOMPARE(finished, 1);
+        QTRY_VERIFY(!dialog);
+    }
+
     // Several lines take the height left over; Enter starts a line and
     // Ctrl+Enter accepts. Raising works while it is open only.
     void moreThanFitsOnTheScreenScrolls()
