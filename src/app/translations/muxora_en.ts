@@ -3416,6 +3416,10 @@ It is remembered, and you are warned should it ever change.</translation>
         <translation>%1 of %2 copied</translation>
     </message>
     <message>
+        <source>Deletes source when done</source>
+        <translation>Deletes source when done</translation>
+    </message>
+    <message>
         <source>%1 of %2 files</source>
         <translation>%1 of %2 files</translation>
     </message>
@@ -3454,6 +3458,10 @@ It is remembered, and you are warned should it ever change.</translation>
     <message>
         <source>Pause</source>
         <translation>Pause</translation>
+    </message>
+    <message>
+        <source>Resume all transfers first</source>
+        <translation>Resume all transfers first</translation>
     </message>
     <message>
         <source>Cancel or remove</source>

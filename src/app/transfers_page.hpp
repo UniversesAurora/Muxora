@@ -5,6 +5,8 @@
 #include <glass_ui/list_model.hpp>
 #include <window_system/window_manager.hpp>
 
+#include <functional>
+
 
 namespace muxora {
 
@@ -18,7 +20,9 @@ class TransfersPage final : public glass_ui::ListModel {
 public:
     static inline const QString contentType = QStringLiteral("transfers");
 
-    TransfersPage(window_system::WindowManager& windows, TransferQueue& transfers);
+    using PlaceName = std::function<QString(const QString& id)>;
+
+    TransfersPage(window_system::WindowManager& windows, TransferQueue& transfers, PlaceName placeName);
 
     static void addCommands(window_system::WindowManager& windows,
                             const std::function<TransfersPage*(const window_system::CommandContext&)>& at);
@@ -38,17 +42,18 @@ public:
     void moveFirst() { transfers_.moveTo(current_, 0); }
     void moveLast() { transfers_.moveTo(current_, rowCount()); }
     void showFailures();
+    void refresh();
 
 signals:
     void currentChanged();
     void refreshed();
 
 private:
-    void refresh();
     [[nodiscard]] const TransferQueue::Status* selected() const;
 
     window_system::WindowManager& windows_;
     TransferQueue& transfers_;
+    PlaceName placeName_;
     QList<TransferQueue::Status> shown_;
     quint64 current_ = 0;
 };

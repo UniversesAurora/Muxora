@@ -69,7 +69,7 @@ Page {
             implicitHeight: 58 * root.unit
             cornerRadius: 8 * root.unit
             highlighted: root.transfers.current === index
-            Accessible.name: model.name + ", " + model.state
+            Accessible.name: model.name + ", " + model.state + ", " + model.detail
             // Before the menu of the right button opens, for which Qt leaves no
             // room with a TapHandler, and before the buttons.
             PointHandler {
@@ -130,10 +130,12 @@ Page {
                     IconButton {
                         objectName: "TransferToggle"
                         visible: row.model.progress < 1 || row.model.paused
+                        enabled: !root.transfers.allPaused
                         icon.name: row.model.failed ? "reload" : row.model.paused ? "play" : "pause"
                         filled: !row.model.failed
                         accented: row.accented
-                        tip: row.model.paused ? qsTranslate("Muxora", "Go on") : qsTranslate("Muxora", "Pause")
+                        tip: root.transfers.allPaused ? qsTranslate("Muxora", "Resume all transfers first")
+                           : row.model.paused ? qsTranslate("Muxora", "Go on") : qsTranslate("Muxora", "Pause")
                         onClicked: {
                             root.transfers.current = row.index
                             root.transfers.toggle()

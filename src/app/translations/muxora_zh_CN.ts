@@ -3405,6 +3405,10 @@ It is remembered, and you are warned should it ever change.</source>
         <translation>%1／%2</translation>
     </message>
     <message>
+        <source>Deletes source when done</source>
+        <translation>传完删除源文件</translation>
+    </message>
+    <message>
         <source>%1 of %2 files</source>
         <translation>%1／%2 个文件</translation>
     </message>
@@ -3443,6 +3447,10 @@ It is remembered, and you are warned should it ever change.</source>
     <message>
         <source>Pause</source>
         <translation>暂停</translation>
+    </message>
+    <message>
+        <source>Resume all transfers first</source>
+        <translation>请先恢复全部传输</translation>
     </message>
     <message>
         <source>Cancel or remove</source>

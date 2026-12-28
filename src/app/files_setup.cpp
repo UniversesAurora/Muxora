@@ -267,7 +267,13 @@ QQuickItem* FilesSetup::create(const TabOptions& options, PaneId pane)
     if (options.contentType == ComparePage::contentType)
         return createComparison(options.state, pane);
     if (options.contentType == TransfersPage::contentType) {
-        auto* page = new TransfersPage(windows_, transfers_);
+        auto* page = new TransfersPage(windows_, transfers_, [this](const QString& id) {
+            if (id == LocalPlace::localId)
+                return QCoreApplication::translate("Muxora", "This computer");
+            const auto server = ssh_.catalog().find(id);
+            return server ? server->name : id;
+        });
+        connect(&ssh_.catalog(), &SessionCatalog::changed, page, &TransfersPage::refresh);
         QQuickItem* item = createPage(engine_, u"TransfersPage"_s, {{u"transfers"_s, QVariant::fromValue<QObject*>(page)}});
         page->setParent(item);
         return item;

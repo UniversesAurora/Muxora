@@ -1,5 +1,7 @@
 #include "transfers_page.hpp"
 
+#include "files/local_files.hpp"
+
 #include <QCoreApplication>
 #include <QLocale>
 #include <QPointer>
@@ -34,10 +36,15 @@ QString stateText(const Status& status)
     return {};
 }
 
-QString detail(const Status& status)
+QString detail(const Status& status, const QString& route)
 {
-    QStringList parts{status.state == State::Done ? size(status.bytes)
-                                                  : QCoreApplication::translate("Muxora", "%1 of %2 copied").arg(size(status.bytes), size(status.allBytes) + (status.counting ? u"+"_s : QString()))};
+    QStringList parts;
+    if (!route.isEmpty())
+        parts << route;
+    if (status.deleteSource)
+        parts << QCoreApplication::translate("Muxora", "Deletes source when done");
+    parts << (status.state == State::Done ? size(status.bytes)
+                                          : QCoreApplication::translate("Muxora", "%1 of %2 copied").arg(size(status.bytes), size(status.allBytes) + (status.counting ? u"+"_s : QString())));
     if (status.allFiles > 1)
         parts << QCoreApplication::translate("Muxora", "%1 of %2 files").arg(status.files).arg(status.allFiles);
     if (status.skipped > 0)
@@ -55,7 +62,8 @@ QString detail(const Status& status)
 
 } // namespace
 
-TransfersPage::TransfersPage(WindowManager& windows, TransferQueue& transfers) : windows_(windows), transfers_(transfers)
+TransfersPage::TransfersPage(WindowManager& windows, TransferQueue& transfers, PlaceName placeName)
+    : windows_(windows), transfers_(transfers), placeName_(std::move(placeName))
 {
     connect(&transfers_, &TransferQueue::changed, this, &TransfersPage::refresh);
     refresh();
@@ -89,7 +97,14 @@ QVariant TransfersPage::data(const QModelIndex& index, int role) const
     case NameRole: return status.roots == 1 ? name : QCoreApplication::translate("Muxora", "%1 and %n more", nullptr, status.roots - 1).arg(name);
     case ToRole: return status.toText;
     case StateRole: return stateText(status);
-    case DetailRole: return detail(status);
+    case DetailRole: {
+        QString route; // Only on this computer it need not be said.
+        if (status.source != status.target)
+            route = placeName_(status.source) + u" → "_s + placeName_(status.target);
+        else if (status.source != LocalPlace::localId)
+            route = placeName_(status.source);
+        return detail(status, route);
+    }
     case ProgressRole: return status.state == State::Done ? 1.0 : status.allBytes == 0 ? 0.0 : std::min(1.0, double(status.bytes) / double(status.allBytes));
     case UploadRole: return status.upload;
     case FailedRole: return status.state == State::Failed;
@@ -119,6 +134,8 @@ const Status* TransfersPage::selected() const
 
 void TransfersPage::toggle()
 {
+    if (allPaused())
+        return;
     if (const Status* status = selected())
         status->state == State::Paused || status->state == State::Failed ? transfers_.resume(current_) : transfers_.pause(current_);
 }
@@ -150,21 +167,21 @@ void TransfersPage::showFailures()
 
 void TransfersPage::addCommands(WindowManager& windows, const std::function<TransfersPage*(const CommandContext&)>& at)
 {
-    const auto one = [](const Status* status) { return status != nullptr; };
+    const auto one = [](const TransfersPage*, const Status* status) { return status != nullptr; };
     const struct {
         const char* id;
         const char* title;
-        std::function<bool(const Status*)> applies;
+        std::function<bool(const TransfersPage*, const Status*)> applies;
         void (TransfersPage::*run)();
         const char* key = "";
     } actions[] = {
-        {"toggle", QT_TRANSLATE_NOOP("Muxora", "Pause the transfer or go on"), [](const Status* status) { return status && status->state != State::Done; }, &TransfersPage::toggle, "Space"},
+        {"toggle", QT_TRANSLATE_NOOP("Muxora", "Pause the transfer or go on"), [](const TransfersPage* page, const Status* status) { return status && status->state != State::Done && !page->allPaused(); }, &TransfersPage::toggle, "Space"},
         {"cancel", QT_TRANSLATE_NOOP("Muxora", "Cancel or remove the transfer"), one, &TransfersPage::cancel, "Del"},
-        {"failures", QT_TRANSLATE_NOOP("Muxora", "Show what was not copied"), [](const Status* status) { return status && status->failed > 0; }, &TransfersPage::showFailures},
+        {"failures", QT_TRANSLATE_NOOP("Muxora", "Show what was not copied"), [](const TransfersPage*, const Status* status) { return status && status->failed > 0; }, &TransfersPage::showFailures},
         {"first", QT_TRANSLATE_NOOP("Muxora", "Do this transfer first"), one, &TransfersPage::moveFirst},
         {"last", QT_TRANSLATE_NOOP("Muxora", "Do this transfer last"), one, &TransfersPage::moveLast},
-        {"pauseAll", QT_TRANSLATE_NOOP("Muxora", "Pause all transfers or go on"), [](const Status*) { return true; }, &TransfersPage::pauseAll},
-        {"removeDone", QT_TRANSLATE_NOOP("Muxora", "Remove the transfers that are done"), [](const Status*) { return true; }, &TransfersPage::removeDone},
+        {"pauseAll", QT_TRANSLATE_NOOP("Muxora", "Pause all transfers or go on"), [](const TransfersPage*, const Status*) { return true; }, &TransfersPage::pauseAll},
+        {"removeDone", QT_TRANSLATE_NOOP("Muxora", "Remove the transfers that are done"), [](const TransfersPage*, const Status*) { return true; }, &TransfersPage::removeDone},
     };
     int order = 0;
     for (const auto& action : actions) {
@@ -172,7 +189,7 @@ void TransfersPage::addCommands(WindowManager& windows, const std::function<Tran
         windows.commands().add({.id = id, .title = QCoreApplication::translate("Muxora", action.title), .category = u"files"_s,
                                 .enabled = [at, applies = action.applies](const CommandContext& context) {
                                     const TransfersPage* page = at(context);
-                                    return page && applies(page->selected());
+                                    return page && applies(page, page->selected());
                                 },
                                 .execute = [at, run = action.run](const CommandContext& context) {
                                     (at(context)->*run)();

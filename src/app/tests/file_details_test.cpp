@@ -513,6 +513,60 @@ private slots:
         QCOMPARE(read(u"server/pair_right/proj/keep.tmp"_s), "keep-excluded");
     }
 
+    // Which machines a transfer is between, and whether it deletes the source. While
+    // all are paused, a single one cannot go on.
+    void transfersSayWhereTheyGoAndWaitWhileAllArePaused()
+    {
+        struct NamedPlace final : FilePlace {
+            QString name;
+            bool server = false;
+            NamedPlace(QString name, bool server) : name(std::move(name)), server(server) {}
+            QString id() const override { return name; }
+            bool isServer() const override { return server; }
+            std::shared_ptr<FileSystem> open(const std::stop_token&, FileError*) override { return std::make_shared<LocalFiles>(); }
+        };
+        auto local = std::make_shared<LocalPlace>();
+        auto alpha = std::make_shared<NamedPlace>(u"alpha"_s, true);
+
+        TransferQueue queue;
+        queue.add({.source = local, .target = local, .from = {FilePath{"/a"}}, .to = FilePath{"/dst"}});
+        queue.add({.source = alpha, .target = alpha, .from = {FilePath{"/a"}}, .to = FilePath{"/dst"}});
+        queue.add({.source = alpha, .target = local, .from = {FilePath{"/a"}}, .to = FilePath{"/dst"}, .deleteSource = true});
+        queue.add({.source = alpha, .target = local, .from = {FilePath{"/a"}}, .to = FilePath{"/dst"}, .deleteSource = false});
+
+        const TransfersPage model(*manager_, queue, [](const QString& id) { return id; });
+        const int detail = model.roleNames().key("detail");
+        const auto detailOf = [&](int row) { return model.data(model.index(row), detail).toString(); };
+        QVERIFY(!detailOf(0).contains(LocalPlace::localId));
+        QVERIFY(detailOf(1).contains(u"alpha"_s) && !detailOf(1).contains(u"→"_s));
+        QVERIFY(detailOf(2).contains(u"alpha → "_s + LocalPlace::localId));
+        QVERIFY(detailOf(3).contains(u"alpha → "_s) && detailOf(2) != detailOf(3));
+
+        // When the whole queue is paused, per-row toggle button and command are disabled until resumed.
+        files_->transfers().pauseAll(true);
+        QVERIFY(QDir(directory_->path()).mkpath(u"here/out_pause"_s));
+        files_->copyHere({directory_->filePath(u"here/b.txt"_s)}, directory_->filePath(u"here/out_pause"_s), true);
+        QTRY_COMPARE(files_->transfers().list().size(), 1);
+        const quint64 id = files_->transfers().list().first().id;
+        files_->transfers().pause(id); // Keep this item paused once allPaused turns off.
+
+        const TabId transfersTab = manager_->addTab(window_, {u"Transfers"_s, TransfersPage::contentType, {}});
+        auto* pageObj = qobject_cast<TransfersPage*>(content(transfersTab)->property("transfers").value<QObject*>());
+        QVERIFY(pageObj);
+        QTRY_COMPARE(pageObj->rowCount(), 1);
+        pageObj->setCurrent(0);
+        QQuickItem* toggle = nullptr;
+        QTRY_VERIFY((toggle = itemNamed(content(transfersTab), u"TransferToggle"_s)));
+        QVERIFY(!toggle->isEnabled());
+        QVERIFY(!commandEnabled(u"transfers.toggle"_s));
+
+        clickItem(itemNamed(content(transfersTab), u"TransfersPauseAll"_s));
+        QTRY_VERIFY(!pageObj->allPaused());
+        QTRY_VERIFY(toggle->isEnabled());
+        QVERIFY(commandEnabled(u"transfers.toggle"_s));
+        files_->transfers().cancel(id);
+    }
+
     // A folder typed while the search begins stays, and a search that was
     // stopped does not say that there is nothing.
     void searchKeepsWhatIsTypedMeanwhileAndTellsWhenItWasStopped()
