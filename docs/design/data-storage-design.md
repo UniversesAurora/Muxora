@@ -11,7 +11,7 @@
 ├── settings.json                  # 全局用户设置，JSONC
 ├── keybindings.json               # 用户快捷键覆盖，JSONC
 ├── init.lua                       # Lua 启动脚本
-├── lua-storage/<脚本名>.json      # 每个 Lua 脚本的持久化键值存储，严格 JSON
+├── lua-storage/<相对路径>.json    # 每个 Lua 脚本的持久化键值存储，严格 JSON
 ├── types/muxora.d.lua             # 供外部编辑器补全的 LuaLS 类型声明
 ├── sessions/
 │   ├── catalog.json               # 会话文件夹和顺序
@@ -64,7 +64,7 @@
 | 标签外观 `tabs.*`：位置、多行、图标、编号、标题裁切、置顶标签、配色列表 | `settings.json` | 同上；配色列表是用户定义的数据，跟着用户走 |
 | 快捷键 | `keybindings.json` | 用户偏好，规则列表单独成文件 |
 | Lua 类型声明 | `User/types/muxora.d.lua` | 有 `init.lua` 时由程序按接口目录生成并随版本更新，外部编辑器打开 `User/` 就有补全 |
-| Lua 脚本持久化键值存储 | `User/lua-storage/<脚本名>.json` | 按脚本分开保存 JSON 对象（单脚本上限 10 MiB），重载或卸载脚本后仍保留 |
+| Lua 脚本持久化键值存储 | `User/lua-storage/<相对路径>.json` | 按脚本相对 `User` 的路径分开保存 JSON 对象（单脚本上限 10 MiB），重载或卸载脚本后仍保留 |
 | 自建 SSH 会话、文件夹、顺序和最近删除 | [`sessions/`](#应用自建会话) | 单个文件损坏时，其余会话仍可使用 |
 | 本地终端配置，以及检测到的配置和 SSH config 主机的附加设置与自选图标 | `User/terminals/<名字>.json`、`User/terminal-profile-overrides.json`、`User/ssh-alias-overrides.json` | 用户自建的写在自身文件，外部来源不写回原文件、附加设置和 `icon` 存在对应覆盖文件 |
 | [隧道](v0-design.md#67-隧道) | `tunnels/`，每条一个 JSONC 文件；代理的密码在系统凭据库 | 同上 |

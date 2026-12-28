@@ -160,6 +160,7 @@ class ScriptServicesTest final : public QObject {
     void initTestCase() { QCOMPARE(QGuiApplication::platformName(), QStringLiteral("offscreen")); }
 
     void storagePersistsPerScriptAcrossReloadAndUnload();
+    void storageIsolatesSameNamedScriptsAcrossDirectories();
     void storageRejectsInvalidCallsAndOversizedData_data();
     void storageRejectsInvalidCallsAndOversizedData();
     void clipboardReadsAndWritesPlainTextWithinLimits();
@@ -223,8 +224,8 @@ void ScriptServicesTest::storagePersistsPerScriptAcrossReloadAndUnload() {
     QTRY_COMPARE(initialized.size(), 1);
     QVERIFY2(initialized[0][0].toBool(), qPrintable(initialized[0][1].toString()));
 
-    QTRY_VERIFY(QFileInfo::exists(dir.filePath("lua-storage/helper.json")));
-    QTRY_VERIFY(QFileInfo::exists(dir.filePath("lua-storage/pkg.json")));
+    QTRY_VERIFY(QFileInfo::exists(dir.filePath("lua-storage/lua/helper.json")));
+    QTRY_VERIFY(QFileInfo::exists(dir.filePath("lua-storage/lua/pkg/init.json")));
     QTRY_COMPARE(QJsonDocument::fromJson(readBytes(dir.filePath("lua-storage/init.json")))
                      .object()
                      .value("count")
@@ -252,13 +253,41 @@ void ScriptServicesTest::storagePersistsPerScriptAcrossReloadAndUnload() {
     QTRY_COMPARE(initialized.size(), 3);
     QVERIFY(initialized.last()[0].toBool());
     QVERIFY(QFileInfo::exists(dir.filePath("lua-storage/init.json")));
-    QVERIFY(QFileInfo::exists(dir.filePath("lua-storage/helper.json")));
-    QVERIFY(QFileInfo::exists(dir.filePath("lua-storage/pkg.json")));
-    QCOMPARE(QJsonDocument::fromJson(readBytes(dir.filePath("lua-storage/helper.json")))
+    QVERIFY(QFileInfo::exists(dir.filePath("lua-storage/lua/helper.json")));
+    QVERIFY(QFileInfo::exists(dir.filePath("lua-storage/lua/pkg/init.json")));
+    QCOMPARE(QJsonDocument::fromJson(readBytes(dir.filePath("lua-storage/lua/helper.json")))
                  .object()
                  .value("item")
                  .toString(),
              QStringLiteral("from-helper"));
+}
+
+void ScriptServicesTest::storageIsolatesSameNamedScriptsAcrossDirectories() {
+    QTemporaryDir dir;
+    QTemporaryDir outside;
+    QVERIFY(dir.isValid() && outside.isValid());
+    const QByteArray module = "local name = ...\nassert(muxora.storage.get('name') == nil)\nassert(muxora.storage.set('name', name))\n";
+    for (const QString &path : {dir.filePath("lua/a/deploy.lua"), dir.filePath("lua/b/deploy.lua"), dir.filePath("lua/b/deploy/init.lua"),
+                                outside.filePath("deploy.lua")})
+        QVERIFY(writeBytes(path, module));
+    QVERIFY(writeBytes(dir.filePath("init.lua"),
+                       QStringLiteral("require('a.deploy')\nrequire('b.deploy')\nrequire('b.deploy.init')\nassert(loadfile([=[%1]=]))('outside')\n")
+                           .arg(outside.filePath("deploy.lua")).toUtf8()));
+
+    WindowManager manager;
+    manager.createWindow();
+    muxora::UserPreferences prefs(dir.path());
+    muxora::AppScriptingSetup setup(&manager, prefs);
+    QSignalSpy initialized(&setup, &muxora::AppScriptingSetup::initialized);
+    setup.start();
+    QTRY_COMPARE(initialized.size(), 1);
+    QVERIFY2(initialized[0][0].toBool(), qPrintable(initialized[0][1].toString()));
+    const auto stored = [&](const char *file) {
+        return QJsonDocument::fromJson(readBytes(dir.filePath(QLatin1String("lua-storage/") + file))).object().value("name").toString();
+    };
+    QTRY_COMPARE(stored("lua/a/deploy.json"), QStringLiteral("a.deploy"));
+    QTRY_COMPARE(stored("lua/b/deploy.json"), QStringLiteral("b.deploy"));
+    QTRY_COMPARE(stored("lua/b/deploy/init.json"), QStringLiteral("b.deploy.init"));
 }
 
 void ScriptServicesTest::storageRejectsInvalidCallsAndOversizedData_data() {

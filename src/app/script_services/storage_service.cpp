@@ -41,29 +41,19 @@ void StorageService::setUserDirectory(QString directory) {
     userDirectory_ = std::move(directory);
 }
 
+// A file by its place below the folder of the user, or by its whole path when
+// it is elsewhere. Code that is in no file belongs to init.lua.
 QString StorageService::scriptName(const QString &caller, const QString &userDirectory) {
-    QString source = caller.trimmed();
-    if (source.startsWith(QLatin1Char('@')) || source.startsWith(QLatin1Char('=')))
-        source.remove(0, 1);
-    QString name;
-    if (!source.isEmpty()) {
-        const QFileInfo file(source);
-        name = file.completeBaseName();
-        if (name == QLatin1String("init")) {
-            const QString parent = file.path();
-            if (!parent.isEmpty() && parent != QLatin1String(".") &&
-                (userDirectory.isEmpty() || QFileInfo(file.absolutePath()) != QFileInfo(userDirectory))) {
-                if (const QString folder = QFileInfo(parent).fileName(); !folder.isEmpty())
-                    name = folder;
-            }
-        }
-    }
-    for (QChar &ch : name)
-        if (ch.unicode() < 0x20 || QStringView(u"<>:\"/\\|?*").contains(ch))
-            ch = QLatin1Char('_');
-    while (name.endsWith(QLatin1Char('.')) || name.endsWith(QLatin1Char(' ')))
-        name.chop(1);
-    return name.isEmpty() ? QStringLiteral("init") : name;
+    if (!caller.startsWith(QLatin1Char('@')))
+        return QStringLiteral("init");
+    const QDir user(userDirectory);
+    QString path = QDir::cleanPath(user.absoluteFilePath(QDir::fromNativeSeparators(caller.sliced(1))));
+    QString name = user.relativeFilePath(path);
+    if (name.startsWith(QLatin1String("../")) || QDir::isAbsolutePath(name))
+        name = QStringLiteral("_external/") + path.remove(QLatin1Char(':'));
+    if (name.endsWith(QLatin1String(".lua"), Qt::CaseInsensitive))
+        name.chop(4);
+    return name;
 }
 
 qsizetype StorageService::entryBytes(const ScriptStore &store, const QString &key) {

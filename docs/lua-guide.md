@@ -99,7 +99,7 @@ muxora.keymap.set({ 'ctrl+alt+k ctrl+alt+j', 'ctrl+alt+f8' },
 | `layout` | `snapshot()` / `restore(snapshot)`，保持宿主内容工厂与布局校验。 |
 | `settings` / `theme` | 按设置 ID 读写与声明设置项；主题令牌和尺寸；语言请求重启生效。 |
 | `terminal` | 列出终端、读取屏幕／历史／单元格／选区与查找、发送文本／按键／粘贴／清屏／滚动、订阅输出与事件及 `expect` 等待。 |
-| `storage` / `clipboard` | 每个脚本独立的 JSON 键值持久化存储（`User/lua-storage/<脚本名>.json`）；读写系统剪贴板纯文本。 |
+| `storage` / `clipboard` | 每个脚本独立的 JSON 键值持久化存储（`User/lua-storage/<相对路径>.json`）；读写系统剪贴板纯文本。 |
 | `files` / `http` | 监听本地文件或目录变化（`watch`／`unwatch`）；异步 HTTP／HTTPS 请求（`http.request`）。 |
 | `ui` / `app` | Windows 系统通知、设置／命令面板、正常退出、启动或等待外部程序（`launch`／`run`）、beep 和 Windows 本地 WAV。 |
 | `events` / `timers` | 订阅宿主事件、自定义 `user.*` 事件、一次／重复计时器及取消。 |
@@ -314,7 +314,7 @@ end
 
 ## 存储、剪贴板、文件监听与网络请求
 
-`muxora.storage` 为每个脚本在 `User/lua-storage/<脚本名>.json` 中维护独立的键值对象，支持任意 JSON 值（含显式 JSON `null` 和空数组），同一轮事件循环内的多次修改合并后原子写入，重载或卸载脚本后文件仍保留：
+`muxora.storage` 为每个脚本在 `User/lua-storage/` 下维护独立的键值对象，文件按脚本相对 `User` 的路径存放：`init.lua` 用 `init.json`，`lua/a/deploy.lua` 用 `lua/a/deploy.json`，`User` 以外的脚本放在 `_external/` 下；对象，支持任意 JSON 值（含显式 JSON `null` 和空数组），同一轮事件循环内的多次修改合并后原子写入，重载或卸载脚本后文件仍保留：
 
 ```lua
 local runs = muxora.storage.get('runs', 0) + 1

@@ -167,7 +167,7 @@ QML 或嵌入浏览器（WebView）都能做任意界面，但会带来另一套
 | `sftp` | 列目录、上传、下载、删除、重命名、创建目录；传输任务的进度事件 |
 | `files` | 监听文件和目录变化（`watch`）。读写文件、列目录用标准库 `io`／`os`，不提供重复接口 |
 | `clipboard` | 读写剪贴板文字 |
-| `storage` | 每个脚本独立的持久化键值存储（JSON 值，每脚本上限 10 MiB），保存在 `User/lua-storage/<脚本名>.json` |
+| `storage` | 每个脚本独立的持久化键值存储（JSON 值，每脚本上限 10 MiB），按脚本相对 `User` 的路径保存在 `User/lua-storage/` 下 |
 | `http` | 异步网络请求（GET／POST 等，超时、响应大小上限），基于 Qt Network |
 | `app` | 启动外部程序（已有）、读取其输出（新增：`app.run` 等待结束并返回输出，大小有上限）、播放声音（已有） |
 | `commands`／`keymap`／`context` | 已有命令和快捷键；新增 `when` 条件与上下文键（阶段 3） |
