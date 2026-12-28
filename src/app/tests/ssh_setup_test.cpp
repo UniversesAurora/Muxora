@@ -848,6 +848,61 @@ private slots:
         QCOMPARE(ssh_->tunnels().store().tunnels()[tunnel.id].server, hostRef);
     }
 
+    // Session search auto-selects the first connectable match so Enter connects
+    // directly, and keeps folders open during search without altering their
+    // collapsed state.
+    void searchAutoSelectsFirstConnectableAndPreservesFoldState()
+    {
+        QString error;
+        AppSessionStore& store = ssh_->catalog().sessions();
+        const QString id = store.add(u"Web"_s, SshTarget{.host = u"127.0.0.1"_s, .user = u"me"_s, .port = server_->port()}, &error);
+        QVERIFY2(!id.isEmpty(), qPrintable(error));
+        QVERIFY2(store.setTree({session_tree::Node{.name = u"Work"_s, .children = {session_tree::Node{.id = id}}}}, &error), qPrintable(error));
+
+        auto* sessionsPage = qobject_cast<SessionsPage*>(content(list_)->property("sessions").value<QObject*>());
+        QVERIFY(sessionsPage);
+        const auto rowOfName = [&](const QString& target) {
+            for (int i = 0; i < sessionsPage->rowCount(); ++i) {
+                if (sessionsPage->data(sessionsPage->index(i), Qt::UserRole + 1).toString() == target)
+                    return i;
+            }
+            return -1;
+        };
+        QTRY_VERIFY(rowOfName(u"Web"_s) >= 0);
+
+        // Collapse Work before searching.
+        click(list_, u"SessionFold-Work"_s);
+        QTRY_VERIFY(rowOfName(u"Web"_s) < 0);
+
+        // Typing a search query expands Work, auto-selects Web, and disables folding.
+        QQuickWindow* view = workspace_->window(window_);
+        click(list_, u"SessionsFilter"_s);
+        type(view, u"Web"_s);
+        QTRY_VERIFY(rowOfName(u"Web"_s) >= 0);
+        QCOMPARE(sessionsPage->current(), rowOfName(u"Web"_s));
+        QQuickItem* fold = itemNamed(content(list_), u"SessionFold-Work"_s);
+        QVERIFY(fold && !fold->isEnabled());
+
+        // Activating the folder row during search does not collapse it or change its saved state.
+        sessionsPage->setCurrent(rowOfName(u"Work"_s));
+        sessionsPage->activate();
+        QVERIFY(rowOfName(u"Web"_s) >= 0);
+
+        // Clearing search restores Work's collapsed state.
+        QTest::keyClick(view, Qt::Key_Escape);
+        QTRY_VERIFY(rowOfName(u"Web"_s) < 0);
+
+        // Searching from no selection and pressing Enter connects directly.
+        sessionsPage->setCurrent(-1);
+        click(list_, u"SessionsFilter"_s);
+        type(view, u"box"_s);
+        QTRY_COMPARE(sessionsPage->current(), rowOfName(u"box"_s));
+        QTest::keyClick(view, Qt::Key_Return);
+        QTRY_VERIFY(manager_->context().tab != list_);
+        QCOMPARE(manager_->model().tab(manager_->context().tab)->title, u"box"_s);
+        QVERIFY(manager_->closeTab(manager_->context().tab));
+    }
+
     // One can go on meanwhile, only not make another.
     void newKeyIsMadeInTheBackground()
     {

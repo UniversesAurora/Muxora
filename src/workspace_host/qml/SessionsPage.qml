@@ -117,12 +117,15 @@ Page {
             contentItem: Item {
                 Disclosure {
                     id: arrow
+                    objectName: "SessionFold-" + row.model.name
                     anchors.verticalCenter: parent.verticalCenter
                     visible: row.folder
                     width: 16 * root.unit
                     focusPolicy: Qt.NoFocus
+                    enabled: root.sessions.filter === ""
                     checked: row.model.open
                     onClicked: {
+                        checked = Qt.binding(() => row.model.open)
                         list.currentIndex = row.index
                         root.sessions.activate()
                     }

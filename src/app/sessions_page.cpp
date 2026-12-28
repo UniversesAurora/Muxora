@@ -56,8 +56,14 @@ void SessionsPage::read()
     });
     current_ = -1;
     update(rows_, rows, [](const Row& a, const Row& b) { return a.kind == b.kind && a.key == b.key; }); // The view chooses a line of its own.
+    const auto connectable = [](const Row& row) { return row.kind == Kind::Session || row.kind == Kind::Host; };
     const auto found = std::ranges::find(rows_, kept, &Row::key);
-    current_ = kept.isEmpty() || found == rows_.end() ? -1 : int(found - rows_.begin());
+    if (!kept.isEmpty() && found != rows_.end() && (filter_.isEmpty() || connectable(*found))) {
+        current_ = int(found - rows_.begin());
+    } else if (!filter_.isEmpty()) {
+        const auto first = std::ranges::find_if(rows_, connectable);
+        current_ = first == rows_.end() ? -1 : int(first - rows_.begin());
+    }
     emit currentChanged();
 }
 
@@ -134,6 +140,8 @@ void SessionsPage::setFilter(const QString& filter)
 {
     if (std::exchange(filter_, filter) == filter)
         return;
+    if (!filter_.isEmpty())
+        current_ = -1; // Pick the first connectable match for the new filter.
     read();
     emit filterChanged();
 }
@@ -155,6 +163,8 @@ void SessionsPage::activate()
     if (is({Kind::Session, Kind::Host})) {
         open_(row()->reference, false);
     } else if (is({Kind::Folder})) {
+        if (!filter_.isEmpty())
+            return; // Folders stay open while searching; leave their collapsed state alone.
         if (const QString key = row()->key; !closed_.remove(key))
             closed_.insert(key);
         read();
