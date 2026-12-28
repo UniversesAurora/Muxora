@@ -342,8 +342,10 @@ void TerminalSession::start(const Size& size)
         const std::lock_guard lock(transportMutex_);
         previous = std::exchange(transport_, connect_(size, std::move(callbacks), &error));
         running_ = transport_ != nullptr;
-        if (running_)
+        if (running_) {
+            protocol_ = transport_->protocol();
             transport_->setText(input_.options());
+        }
         input_.setOptions(input_.options()); // Without the rest of what was before.
     }
     if (!running_)

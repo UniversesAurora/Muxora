@@ -30,6 +30,8 @@ public:
                       Callbacks callbacks, std::function<void()> waits = {});
     ~SshShellTransport() override;
 
+    [[nodiscard]] Protocol protocol() const override { return Protocol::Ssh; }
+
     // What is written before the shell is there goes to it once it is.
     bool write(QByteArrayView bytes) override;
     [[nodiscard]] qsizetype waiting() const override;

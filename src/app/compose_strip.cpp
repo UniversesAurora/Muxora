@@ -19,11 +19,10 @@ const QString stripId = u"compose"_s;
 
 } // namespace
 
-ComposeStrip::ComposeStrip(WindowManager& windows, QuickWorkspace& workspace, QQmlEngine& engine, ComposeBar::IsSsh isSsh)
+ComposeStrip::ComposeStrip(WindowManager& windows, QuickWorkspace& workspace, QQmlEngine& engine)
     : windows_(windows)
     , workspace_(workspace)
     , engine_(engine)
-    , isSsh_(std::move(isSsh))
 {
     workspace.addStrip({.id = stripId, .title = QCoreApplication::translate("Muxora", "Compose bar"),
                         .create = [this](WindowId window) { return create(window); }});
@@ -45,7 +44,7 @@ ComposeStrip::ComposeStrip(WindowManager& windows, QuickWorkspace& workspace, QQ
 
 QQuickItem* ComposeStrip::create(WindowId window)
 {
-    auto* bar = new ComposeBar(windows_, workspace_, window, isSsh_, sent_);
+    auto* bar = new ComposeBar(windows_, workspace_, window, sent_);
     auto* item = createPage(engine_, u"ComposeBar"_s, {{u"bar"_s, QVariant::fromValue<QObject*>(bar)}, {u"fontFamily"_s, fontFamily()}});
     bar->setParent(item);
     bars_.insert(window, item);

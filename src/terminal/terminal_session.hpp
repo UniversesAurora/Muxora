@@ -52,6 +52,8 @@ public:
     // its turn or the next retry.
     void start(const terminal_core::Size& size);
     [[nodiscard]] bool running() const { return running_; }
+    // Actual protocol of the current or last transport; nullopt before the first connection.
+    [[nodiscard]] std::optional<TerminalTransport::Protocol> protocol() const { return protocol_; }
 
     // Asked when the network has failed whether to connect again, for the
     // n-th time in a row. Without it that is up to the user.
@@ -242,6 +244,7 @@ private:
     bool activityPosted_ = false;
     int connection_ = 0;
     std::atomic<bool> running_ = false;
+    std::optional<TerminalTransport::Protocol> protocol_;
 };
 
 } // namespace muxora

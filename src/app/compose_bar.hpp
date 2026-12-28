@@ -7,8 +7,6 @@
 #include <QObject>
 #include <QStringList>
 
-#include <functional>
-
 namespace muxora {
 
 class TerminalPane;
@@ -23,12 +21,10 @@ public:
     enum Target { Current, Group, Ssh, All };
     Q_ENUM(Target)
 
-    using IsSsh = std::function<bool(const window_system::TabOptions& terminal)>;
-
     // `sent` is what the bars of all windows sent, the newest last. It is only
     // in memory: there may be passwords in it.
     ComposeBar(window_system::WindowManager& windows, window_system::QuickWorkspace& workspace,
-               window_system::WindowId window, IsSsh isSsh, QStringList& sent, QObject* parent = nullptr);
+               window_system::WindowId window, QStringList& sent, QObject* parent = nullptr);
 
     [[nodiscard]] Target target() const { return target_; }
     void setTarget(Target target);
@@ -52,7 +48,6 @@ private:
     window_system::WindowManager& windows_;
     window_system::QuickWorkspace& workspace_;
     window_system::WindowId window_;
-    IsSsh isSsh_;
     QStringList& sent_;
     Target target_ = Current;
     QString draft_;

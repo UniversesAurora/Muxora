@@ -75,8 +75,17 @@ std::optional<QVariantMap> options(const QVariant &value, const QStringList &kno
 
 QVariantList values(const QStringList &texts) { return QVariantList(texts.cbegin(), texts.cend()); }
 
-QString typeOf(const TabOptions &terminal) {
-    // Devices are the target of a terminal like servers.
+QString typeOf(const TerminalSession &session, const TabOptions &terminal) {
+    if (const auto protocol = session.protocol()) {
+        switch (*protocol) {
+        case TerminalTransport::Protocol::Local: return u"local"_s;
+        case TerminalTransport::Protocol::Ssh: return u"ssh"_s;
+        case TerminalTransport::Protocol::Telnet: return u"telnet"_s;
+        case TerminalTransport::Protocol::Raw: return u"raw"_s;
+        case TerminalTransport::Protocol::Serial: return u"serial"_s;
+        }
+    }
+    // Devices are the target of a terminal like servers before they connect.
     const QString target = terminal.state.value(u"target"_s).toString();
     const qsizetype scheme = target.indexOf("://"_L1);
     return scheme > 0 ? target.first(scheme) : terminal.contentType.section(u'.', -1);
@@ -284,7 +293,7 @@ struct TerminalApi::Private {
                         {u"tab"_s, idText(tab)},
                         {u"window"_s, idText(window)},
                         {u"title"_s, shown.title},
-                        {u"type"_s, typeOf(shown)},
+                        {u"type"_s, typeOf(pane->session(), shown)},
                         {u"status"_s, statusOf(pane->session())},
                         {u"cols"_s, size.columns},
                         {u"rows"_s, size.rows},

@@ -267,8 +267,10 @@ private:
     Callbacks callbacks_;
 };
 
-DeviceTransport::DeviceTransport(Open open, const QString& opening, std::unique_ptr<DeviceProtocol> protocol, Callbacks callbacks)
-    : device_(std::make_shared<Device>(std::move(open), opening, std::move(protocol), std::move(callbacks)))
+DeviceTransport::DeviceTransport(Protocol kind, Open open, const QString& opening,
+                                 std::unique_ptr<DeviceProtocol> protocol, Callbacks callbacks)
+    : kind_(kind)
+    , device_(std::make_shared<Device>(std::move(open), opening, std::move(protocol), std::move(callbacks)))
 {
     std::thread([device = device_] { device->run(); }).detach();
 }

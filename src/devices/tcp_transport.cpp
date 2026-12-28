@@ -16,7 +16,8 @@ using Network = TransportEnd::Network;
 // While nobody takes its output, a server waits for this much to be read.
 constexpr qint64 readBuffer = 256 * 1024;
 
-std::unique_ptr<DeviceTransport> openTcp(const QString& host, int port, std::unique_ptr<DeviceProtocol> protocol,
+std::unique_ptr<DeviceTransport> openTcp(const QString& host, int port, TerminalTransport::Protocol kind,
+                                         std::unique_ptr<DeviceProtocol> protocol,
                                          TerminalTransport::Callbacks callbacks)
 {
     const auto open = [host, port](const std::stop_token& stop, const DeviceTransport::Finish& finish) -> std::unique_ptr<QIODevice> {
@@ -40,7 +41,7 @@ std::unique_ptr<DeviceTransport> openTcp(const QString& host, int port, std::uni
         });
         return socket;
     };
-    return std::make_unique<DeviceTransport>(open, QCoreApplication::translate("Muxora", "Connecting to %1…").arg(host),
+    return std::make_unique<DeviceTransport>(kind, open, QCoreApplication::translate("Muxora", "Connecting to %1…").arg(host),
                                              std::move(protocol), std::move(callbacks));
 }
 
@@ -49,12 +50,14 @@ std::unique_ptr<DeviceTransport> openTcp(const QString& host, int port, std::uni
 std::unique_ptr<DeviceTransport> openTelnet(const TelnetTarget& target, const QByteArray& terminal, const terminal_core::Size& size,
                                             TerminalTransport::Callbacks callbacks)
 {
-    return openTcp(target.host, target.port, std::make_unique<TelnetProtocol>(terminal, size), std::move(callbacks));
+    return openTcp(target.host, target.port, TerminalTransport::Protocol::Telnet,
+                   std::make_unique<TelnetProtocol>(terminal, size), std::move(callbacks));
 }
 
 std::unique_ptr<DeviceTransport> openRaw(const RawTarget& target, TerminalTransport::Callbacks callbacks)
 {
-    return openTcp(target.host, target.port, std::make_unique<DeviceProtocol>(), std::move(callbacks));
+    return openTcp(target.host, target.port, TerminalTransport::Protocol::Raw,
+                   std::make_unique<DeviceProtocol>(), std::move(callbacks));
 }
 
 } // namespace muxora

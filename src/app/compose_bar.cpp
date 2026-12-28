@@ -7,18 +7,15 @@
 
 #include <QCoreApplication>
 
-#include <utility>
-
 using namespace window_system;
 
 namespace muxora {
-ComposeBar::ComposeBar(WindowManager& windows, QuickWorkspace& workspace, WindowId window, IsSsh isSsh, QStringList& sent,
+ComposeBar::ComposeBar(WindowManager& windows, QuickWorkspace& workspace, WindowId window, QStringList& sent,
                        QObject* parent)
     : QObject(parent)
     , windows_(windows)
     , workspace_(workspace)
     , window_(window)
-    , isSsh_(std::move(isSsh))
     , sent_(sent)
 {
 }
@@ -111,7 +108,10 @@ QList<TerminalPane*> ComposeBar::receivers(Target target) const
         }
         break;
     case Ssh:
-        panes = terminalsOf(windows_, workspace_, allTabs(model), isSsh_);
+        panes = terminalsOf(windows_, workspace_, allTabs(model));
+        panes.removeIf([](const TerminalPane* pane) {
+            return pane->session().protocol() != TerminalTransport::Protocol::Ssh;
+        });
         break;
     case All:
         panes = terminalsOf(windows_, workspace_, allTabs(model));

@@ -17,8 +17,7 @@ namespace muxora {
 // the first window is there.
 class ComposeStrip final : public QObject {
 public:
-    ComposeStrip(window_system::WindowManager& windows, window_system::QuickWorkspace& workspace, QQmlEngine& engine,
-                 ComposeBar::IsSsh isSsh);
+    ComposeStrip(window_system::WindowManager& windows, window_system::QuickWorkspace& workspace, QQmlEngine& engine);
 
 private:
     QQuickItem* create(window_system::WindowId window);
@@ -28,7 +27,6 @@ private:
     window_system::WindowManager& windows_;
     window_system::QuickWorkspace& workspace_;
     QQmlEngine& engine_;
-    ComposeBar::IsSsh isSsh_;
     QStringList sent_;
     QHash<window_system::WindowId, QPointer<QQuickItem>> bars_;
 };

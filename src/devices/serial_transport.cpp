@@ -90,7 +90,8 @@ std::unique_ptr<DeviceTransport> openSerial(const SerialTarget& target, Terminal
         });
         return port;
     };
-    return std::make_unique<DeviceTransport>(open, QCoreApplication::translate("Muxora", "Connecting to %1…").arg(target.port),
+    return std::make_unique<DeviceTransport>(TerminalTransport::Protocol::Serial, open,
+                                             QCoreApplication::translate("Muxora", "Connecting to %1…").arg(target.port),
                                              std::make_unique<DeviceProtocol>(), std::move(callbacks));
 }
 

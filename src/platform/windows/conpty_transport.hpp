@@ -23,6 +23,8 @@ public:
                                                                 QString* error);
     ~ConptyTransport() override;
 
+    [[nodiscard]] Protocol protocol() const override { return Protocol::Local; }
+
     bool write(QByteArrayView bytes) override;
     void resize(const terminal_core::Size& size) override;
     void clear() override;

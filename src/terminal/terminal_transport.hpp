@@ -35,6 +35,8 @@ struct TransportEnd {
 // never wait.
 class TerminalTransport {
 public:
+    enum class Protocol { Local, Ssh, Telnet, Raw, Serial };
+
     // Called on a thread of the transport's own, one at a time. Nothing comes
     // after ended(), and nothing at all once the transport is destroyed; the
     // destructor waits for a call that is under way, so a callback must not
@@ -52,6 +54,9 @@ public:
     };
 
     virtual ~TerminalTransport() = default;
+
+    // What kind of connection this transport is.
+    [[nodiscard]] virtual Protocol protocol() const { return Protocol::Local; }
 
     // Returns false, and sends nothing, when the other side has not taken what
     // it was sent for so long that no more is kept.

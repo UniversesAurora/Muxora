@@ -27,8 +27,11 @@ public:
     using Access = std::function<bool(std::function<void(QIODevice& device)>)>;
 
     // `opening` tells the user what takes so long.
-    DeviceTransport(Open open, const QString& opening, std::unique_ptr<DeviceProtocol> protocol, Callbacks callbacks);
+    DeviceTransport(Protocol kind, Open open, const QString& opening, std::unique_ptr<DeviceProtocol> protocol,
+                    Callbacks callbacks);
     ~DeviceTransport() override;
+
+    [[nodiscard]] Protocol protocol() const override { return kind_; }
 
     // What is written before the device is open goes to it once it is.
     bool write(QByteArrayView bytes) override;
@@ -42,6 +45,7 @@ public:
 
 private:
     class Device;
+    Protocol kind_;
     std::shared_ptr<Device> device_;
 };
 

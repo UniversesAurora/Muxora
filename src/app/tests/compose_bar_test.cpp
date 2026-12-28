@@ -27,7 +27,12 @@ struct Endpoint {
 
 class FakeProgram final : public TerminalTransport {
 public:
-    explicit FakeProgram(Endpoint& endpoint) : endpoint_(endpoint) {}
+    FakeProgram(Endpoint& endpoint, Protocol protocol)
+        : endpoint_(endpoint)
+        , protocol_(protocol)
+    {
+    }
+    Protocol protocol() const override { return protocol_; }
     bool write(QByteArrayView bytes) override
     {
         endpoint_.received += bytes;
@@ -38,6 +43,7 @@ public:
 
 private:
     Endpoint& endpoint_;
+    Protocol protocol_;
 };
 
 } // namespace
@@ -57,13 +63,17 @@ private slots:
                 return new QQuickItem;
             auto endpoint = std::make_shared<Endpoint>();
             endpoints_.insert(id, endpoint);
+            // Telnet is a server like any other until it is connected.
+            const auto protocol = options.title == u"Telnet" ? TerminalTransport::Protocol::Telnet
+                : options.contentType == u"terminal.ssh"     ? TerminalTransport::Protocol::Ssh
+                                                             : TerminalTransport::Protocol::Local;
             auto* pane = new TerminalPane(std::make_unique<TerminalSession>(
                 terminal_core::Options(),
-                [endpoint](const terminal_core::Size&, TerminalTransport::Callbacks callbacks, QString*) {
+                [endpoint, protocol](const terminal_core::Size&, TerminalTransport::Callbacks callbacks, QString*) {
                     endpoint->callbacks = std::move(callbacks);
                     if (endpoint->callbacks.opened)
                         endpoint->callbacks.opened();
-                    return std::make_unique<FakeProgram>(*endpoint);
+                    return std::make_unique<FakeProgram>(*endpoint, protocol);
                 }));
             TerminalBehavior behavior = pane->behavior();
             behavior.closeOnExit = TerminalBehavior::Close::Never;
@@ -112,7 +122,7 @@ private slots:
         endpoint.pane->view().scrollTo(0.0);
         QTRY_VERIFY(!endpoint.pane->view().atEnd());
 
-        ComposeBar bar(*manager_, *workspace_, window_, isSsh, sent_);
+        ComposeBar bar(*manager_, *workspace_, window_, sent_);
         QCOMPARE(bar.target(), ComposeBar::Current);
         QVERIFY(bar.send(text));
         QCOMPARE(endpoint.received, expected);
@@ -150,7 +160,7 @@ private slots:
         waitStarted(otherGroup);
         const GroupId secondGroup = manager_->model().groupForTab(secondGroupTab);
         const PaneId telnet = openTerminal(
-            window_, {u"Telnet"_s, u"terminal.device"_s}, secondGroup);
+            window_, {u"Telnet"_s, u"terminal.ssh"_s}, secondGroup);
 
         const WindowId secondWindow = manager_->createWindow(WindowKind::Workbench, {u"Other"_s, QSize(800, 500)});
         const PaneId otherWindow = openTerminal(
@@ -164,7 +174,7 @@ private slots:
             {u"otherGroup"_s, otherGroup}, {u"telnet"_s, telnet}, {u"otherWindow"_s, otherWindow},
         };
 
-        ComposeBar bar(*manager_, *workspace_, window_, isSsh, sent_);
+        ComposeBar bar(*manager_, *workspace_, window_, sent_);
         bar.setTarget(target);
         QCOMPARE(bar.count(target), expectedReceivers.size());
         QVERIFY(bar.send(u"go"_s));
@@ -191,7 +201,7 @@ private slots:
         QVERIFY(manager_->focusPane(tab, first));
 
         const QList<QPair<QString, PaneId>> named{{u"first"_s, first}, {u"second"_s, second}, {u"other"_s, other}};
-        ComposeBar bar(*manager_, *workspace_, window_, isSsh, sent_);
+        ComposeBar bar(*manager_, *workspace_, window_, sent_);
         QCOMPARE(bar.count(ComposeBar::Current), 3);
         QVERIFY(bar.send(u"together"_s));
         QCOMPARE(receivedBy(named),
@@ -226,7 +236,7 @@ private slots:
         QTRY_VERIFY(!stoppedEndpoint.pane->session().running());
 
         const QList<QPair<QString, PaneId>> named{{u"first"_s, first}, {u"marking"_s, marking}, {u"stopped"_s, stopped}};
-        ComposeBar bar(*manager_, *workspace_, window_, isSsh, sent_);
+        ComposeBar bar(*manager_, *workspace_, window_, sent_);
         QCOMPARE(bar.count(ComposeBar::Current), 1);
         QCOMPARE(bar.count(ComposeBar::Group), 1);
         QVERIFY(bar.send(u"ls"_s));
@@ -270,7 +280,7 @@ private slots:
             }
         }
 
-        ComposeBar bar(*manager_, *workspace_, window_, isSsh, sent_);
+        ComposeBar bar(*manager_, *workspace_, window_, sent_);
         if (scenario != u"running")
             QCOMPARE(bar.count(ComposeBar::Current), 0);
         QVERIFY(!bar.send(text));
@@ -285,8 +295,8 @@ private slots:
         const WindowId secondWindow = manager_->createWindow(WindowKind::Workbench, {u"Other"_s, QSize(800, 500)});
         QVERIFY(!manager_->addTab(secondWindow, {u"Notes"_s, u"notes"_s}).isNull());
 
-        ComposeBar bar(*manager_, *workspace_, window_, isSsh, sent_);
-        ComposeBar other(*manager_, *workspace_, secondWindow, isSsh, sent_);
+        ComposeBar bar(*manager_, *workspace_, window_, sent_);
+        ComposeBar other(*manager_, *workspace_, secondWindow, sent_);
         QCOMPARE(bar.older(u"draft"_s), u"draft"_s);
         QCOMPARE(bar.newer(u"draft"_s), u"draft"_s);
 
@@ -311,13 +321,11 @@ private slots:
         auto* editor = new QQuickItem(window->contentItem());
         editor->forceActiveFocus();
         QVERIFY(editor->hasActiveFocus());
-        ComposeBar(*manager_, *workspace_, window_, isSsh, sent_).leave();
+        ComposeBar(*manager_, *workspace_, window_, sent_).leave();
         QTRY_VERIFY(endpoints_.value(pane)->pane->view().hasActiveFocus());
     }
 
 private:
-    static bool isSsh(const TabOptions& options) { return options.contentType == u"terminal.ssh"; }
-
     void waitStarted(PaneId pane)
     {
         QTRY_VERIFY(endpoints_.value(pane) && endpoints_.value(pane)->pane

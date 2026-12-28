@@ -34,6 +34,7 @@ struct FakeEndpoint {
     QByteArray sentToProgram;
     TerminalTransport::Callbacks callbacks;
     TerminalPane *pane = nullptr;
+    TerminalTransport::Protocol protocol = TerminalTransport::Protocol::Local;
 
     void feedOutput(QByteArrayView bytes)
     {
@@ -76,6 +77,7 @@ public:
         : endpoint_(std::move(endpoint))
     {
     }
+    Protocol protocol() const override { return endpoint_->protocol; }
     bool write(QByteArrayView bytes) override
     {
         const std::lock_guard lock(endpoint_->mutex);
@@ -134,6 +136,7 @@ private slots:
 #endif
             if (tab.contentType.startsWith(u"terminal."_s)) {
                 auto endpoint = std::make_shared<FakeEndpoint>();
+                endpoint->protocol = protocol_;
                 endpoints_.insert(paneId, endpoint);
                 auto *pane = new TerminalPane(std::make_unique<TerminalSession>(
                     terminal_core::Options(),
@@ -714,6 +717,15 @@ private slots:
         QTRY_COMPARE(scripting_->host()->runtime()->retainedCallbacks(), 0);
     }
 
+    // What is saved may be edited, and is not looked at.
+    void namesTheProtocolThatIsUsed()
+    {
+        openFakeTerminal(TerminalTransport::Protocol::Telnet);
+        const auto listed = evalLua(u"return muxora.terminal.list()[1].type"_s);
+        QVERIFY2(listed.ok, qPrintable(listed.error));
+        QCOMPARE(listed.values, QVariantList{u"telnet"_s});
+    }
+
     // Without a pane it is the current one of the window the script came from,
     // and never one of another window.
     void staysInItsWindowWhileItWaits()
@@ -759,8 +771,9 @@ private slots:
     }
 
 private:
-    PaneId openFakeTerminal()
+    PaneId openFakeTerminal(TerminalTransport::Protocol protocol = TerminalTransport::Protocol::Local)
     {
+        protocol_ = protocol;
         const TabId tab = manager_->addTab(window_, {u"Term"_s, u"terminal.local"_s});
         const PaneId paneId = manager_->model().tab(tab)->activePane;
         QCoreApplication::sendPostedEvents(workspace_.get(), QEvent::MetaCall);
@@ -808,6 +821,7 @@ private:
     std::unique_ptr<UserPreferences> preferences_;
     std::unique_ptr<AppScriptingSetup> scripting_;
     QHash<PaneId, std::shared_ptr<FakeEndpoint>> endpoints_;
+    TerminalTransport::Protocol protocol_ = TerminalTransport::Protocol::Local; // Of the next one.
     WindowId window_;
 };
 
