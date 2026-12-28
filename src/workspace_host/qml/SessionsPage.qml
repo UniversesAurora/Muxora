@@ -16,14 +16,13 @@ Page {
         leading: SearchField {
             id: search
             objectName: "SessionsFilter"
-            width: bar.width - actions.width - 36 * root.unit
+            width: Math.max(110 * root.unit, bar.groupsStart - 20 * root.unit)
             placeholderText: qsTranslate("Muxora", "Search for a name or an address…")
             onTextChanged: root.sessions.filter = text
             Keys.onDownPressed: list.forceActiveFocus(Qt.TabFocusReason)
             onAccepted: root.sessions.activate()
         }
         ToolGroup {
-            id: actions
             ToolButton {
                 objectName: "SessionsConnect"
                 icon.name: "connect"

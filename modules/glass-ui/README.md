@@ -29,6 +29,8 @@ Glass {                      // 玻璃放在它外面、上面
 
 ## 滚到栏下面的内容
 
+`Toolbar` 里放不下的 `ToolButton` 自动收进“»”菜单，菜单里的名字取自 `tip`；要最后才收的设 `essential`。这些按钮自己不设 `visible`，不该出现时设 `wanted: false`。
+
 `Toolbar` 的 `view` 指定紧接在它下面的滚动视图，滚出顶边的内容就在栏下面变模糊、变淡。视图不能自己裁剪（`clip`），列表还要把 `displayMarginBeginning` 设成栏的高度，那里才有行。`Table` 只要设 `bar`，表头也一起算进去。栏要自己画时用 `ScrollEdge`。
 
 ## 控件

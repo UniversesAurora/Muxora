@@ -101,4 +101,11 @@
         <translation>Select All</translation>
     </message>
 </context>
+<context>
+    <name>Toolbar</name>
+    <message>
+        <source>More</source>
+        <translation>More</translation>
+    </message>
+</context>
 </TS>

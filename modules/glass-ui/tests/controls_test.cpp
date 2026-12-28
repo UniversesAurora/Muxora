@@ -102,6 +102,7 @@ private slots:
     void tableLeavesTheSelectionToItsModel();
     void linesOfTheTableChangeTheWidthsBesideThem();
     void rowsUnderTheBarAreNotForThePointer();
+    void whatAToolbarHasNoRoomForIsInItsMenu();
     void symbolHandlesLogosAndImageUrls();
 
 private:
@@ -1841,6 +1842,41 @@ void ControlsTest::rowsUnderTheBarAreNotForThePointer()
     table->setEnabled(false);
     click(header);
     QCOMPARE(log(), QString());
+}
+
+// Each button can be pressed, however narrow the bar is.
+void ControlsTest::whatAToolbarHasNoRoomForIsInItsMenu()
+{
+    load(R"(
+        Toolbar {
+            objectName: "bar"; width: 600; title: "Title"
+            ToolGroup {
+                ToolButton { objectName: "first"; tip: "First"; icon.name: "add" }
+                ToolButton { objectName: "second"; tip: "Second"; icon.name: "trash"; onClicked: choices.popup(bar) }
+                ToolButton { objectName: "third"; tip: "Third"; icon.name: "edit"; wanted: false }
+            }
+            id: bar
+            Menu { id: choices; objectName: "choices"; MenuItem { text: "One" } }
+        })");
+    auto* bar = item("bar");
+    QVERIFY(item("second")->isVisible());
+    QVERIFY(!item("ToolbarMore")->isVisible());
+
+    bar->setWidth(130);
+    QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+    QVERIFY(!item("second")->isVisible());
+    click(at(item("ToolbarMore"), 0.5));
+    auto* menu = item("bar")->findChild<QObject*>("ToolbarMoreMenu");
+    QTRY_VERIFY(menu->property("opened").toBool());
+    QCOMPARE(menu->property("count").toInt(), 2);
+    QTest::keyClick(view_.get(), Qt::Key_Down);
+    QTest::keyClick(view_.get(), Qt::Key_Down);
+    QTest::keyClick(view_.get(), Qt::Key_Return);
+    // It opens a menu of its own.
+    auto* choices = bar->findChild<QObject*>("choices");
+    QTRY_VERIFY(choices->property("opened").toBool());
+    QTRY_VERIFY(!menu->property("visible").toBool());
+    QVERIFY(choices->property("opened").toBool());
 }
 
 void ControlsTest::symbolHandlesLogosAndImageUrls()

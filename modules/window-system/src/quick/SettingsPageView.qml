@@ -285,7 +285,7 @@ Page {
                 }
                 ToolButton {
                     objectName: "SettingsForward"
-                    visible: !root.narrow
+                    wanted: !root.narrow
                     separated: true
                     icon.name: "forward"
                     Accessible.name: qsTranslate("WindowSystem", "Forward")

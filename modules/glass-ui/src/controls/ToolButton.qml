@@ -11,6 +11,11 @@ T.ToolButton {
     property bool separated: false
     // What it does, where it shows only an icon.
     property string tip
+    // Whether it is there at all; in a Toolbar it may still go into the menu of
+    // what has no room, the essential ones last.
+    property bool wanted: true
+    property bool essential: false
+    visible: wanted && !(group?.parent?.parent as Toolbar)?.crowdedOut.includes(control)
 
     Accessible.name: tip || text
     ToolTip {

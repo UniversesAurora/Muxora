@@ -14,7 +14,7 @@ QtObject {
     readonly property string areas: areasFont.name
     readonly property string logoFont: logosFont.name
     readonly property var characters: ({
-        add: "\uE3D4", remove: "\uE32A", close: "\uE4F6", check: "\uE182", more: "\uE1FE",
+        add: "\uE3D4", remove: "\uE32A", close: "\uE4F6", check: "\uE182", more: "\uE1FE", overflow: "\uE12A",
         search: "\uE30C", settings: "\uE272", appearance: "\uE6C8", edit: "\uE3B4", trash: "\uE4A6", share: "\uEAF0",
         copy: "\uE1CA", move: "\uE026", paste: "\uE196", link: "\uE2E2", reload: "\uE036",
         download: "\uE20C", upload: "\uE4C0", open: "\uE5DE", clean: "\uEC54", compare: "\uE27C", cancel: "\uE4F8",

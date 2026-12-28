@@ -49,7 +49,7 @@ Page {
             ToolButton {
                 objectName: "SearchDownload"
                 separated: true
-                visible: root.search.elsewhere
+                wanted: root.search.elsewhere
                 icon.name: "download"
                 tip: qsTranslate("Muxora", "Download")
                 onClicked: root.search.download()

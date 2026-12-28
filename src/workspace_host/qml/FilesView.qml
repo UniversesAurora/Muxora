@@ -168,8 +168,7 @@ FocusScope {
             }
         }
         ToolGroup {
-            // In the narrowest ones the bar below leads up, and the keys do both.
-            visible: !view.searching && view.width >= way.width + implicitWidth + (view.narrow ? 76 : 0) * view.unit
+            visible: !view.searching
             ToolButton {
                 objectName: "FilesUp"
                 icon.name: "upward"
@@ -195,7 +194,10 @@ FocusScope {
                 separated: true
                 icon.name: view.viewSymbol
                 tip: qsTranslate("Muxora", "View options")
-                onClicked: viewMenu.popup(viewButton, 0, viewButton.height + 4 * view.unit)
+                onClicked: {
+                    const from = visible ? viewButton : bar
+                    viewMenu.popup(from, visible ? 0 : bar.width - viewMenu.width, from.height + 4 * view.unit)
+                }
                 Menu {
                     id: viewMenu
                     objectName: "FilesViewMenu"
@@ -294,7 +296,7 @@ FocusScope {
             }
             ToolButton {
                 objectName: "FilesTreeToggle"
-                visible: view.side === 0 && !view.narrow
+                wanted: view.side === 0
                 separated: true
                 icon.name: "sidebar"
                 checked: view.page.treeVisible
@@ -303,7 +305,6 @@ FocusScope {
             }
             ToolButton {
                 objectName: "FilesOther"
-                visible: !view.narrow
                 separated: true
                 icon.name: "splitRight"
                 checked: view.page.right !== null
@@ -315,6 +316,7 @@ FocusScope {
             visible: view.narrow && !view.searching
             ToolButton {
                 objectName: "FilesSearch"
+                essential: true
                 icon.name: "search"
                 tip: qsTranslate("Muxora", "Filter")
                 onClicked: {
@@ -327,7 +329,7 @@ FocusScope {
             id: filter
             objectName: "FilesFilter"
             visible: !view.narrow || view.searching
-            width: view.narrow ? view.width - way.width - 32 * view.unit : Math.min(200, 100 + (view.width / view.unit - 480) / 2) * view.unit
+            width: view.narrow ? view.width - 24 * view.unit - (way.width > 0 ? way.width + 8 * view.unit : 0) - (bar.crowdedOut.length > 0 ? 44 * view.unit : 0) : Math.min(200, 100 + (view.width / view.unit - 480) / 2) * view.unit
             placeholderText: qsTranslate("Muxora", "Filter")
             function follow() {
                 if (text !== view.browser.filter) text = view.browser.filter
