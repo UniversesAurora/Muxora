@@ -181,7 +181,7 @@ Item {
                     owner: root.group
                     icon.name: "sidebar"
                     tip: root.look.folded ? qsTranslate("WindowSystem", "Show tab titles") : qsTranslate("WindowSystem", "Show only tab icons")
-                    onClicked: root.group.changeColumn(root.look.columnWidth, !root.look.folded)
+                    onClicked: root.group.setColumnFolded(!root.look.folded)
                 }
             }
         }

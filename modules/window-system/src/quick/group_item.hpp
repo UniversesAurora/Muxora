@@ -111,6 +111,7 @@ public:
     // From the view.
     Q_INVOKABLE void newTab(const QString& kind) { emit kindChosen(kind); }
     Q_INVOKABLE void changeColumn(double width, bool folded);
+    Q_INVOKABLE void setColumnFolded(bool folded);
 
 signals:
     void lookChanged();
@@ -121,6 +122,7 @@ signals:
 
     void kindChosen(const QString& kind);
     void columnChanged(int width, bool folded);
+    void columnFoldedChanged(bool folded);
 
 protected:
     void geometryChange(const QRectF& now, const QRectF& previous) override;

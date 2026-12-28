@@ -111,6 +111,7 @@ bool GroupItem::startNaming(QUuid id)
 }
 
 void GroupItem::changeColumn(double width, bool folded) { emit columnChanged(qRound(width), folded); }
+void GroupItem::setColumnFolded(bool folded) { emit columnFoldedChanged(folded); }
 
 QImage GroupItem::pagePicture() const
 {

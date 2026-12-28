@@ -556,6 +556,9 @@ GroupItem* DockSurfaceItem::ensureGroup(GroupId id)
         } else manager_.renameTab(item, name);
     });
     connect(view, &GroupItem::columnChanged, this, [this, id](int width, bool folded) { manager_.setGroupTabStrip(id, width, folded); });
+    connect(view, &GroupItem::columnFoldedChanged, this, [this, id](bool folded) {
+        if (const auto* record = manager_.model().group(id)) manager_.setGroupTabStrip(id, record->tabStripWidth, folded);
+    });
     return view;
 }
 

@@ -1414,6 +1414,43 @@ private slots:
         QTRY_VERIFY(page->hasActiveFocus());
     }
 
+    // Folding and unfolding a vertical tab bar only changes tabStripIconsOnly;
+    // groups using the default width keep tabStripWidth == 0 and keep following
+    // tabs.verticalTabWidth.
+    void foldingVerticalColumnKeepsDefaultWidth()
+    {
+        WorkspaceFixture f;
+        auto appearance = f.manager.tabAppearance();
+        appearance.centralPlacement = TabBarPlacement::Left;
+        appearance.verticalTabWidth = 240;
+        QVERIFY(f.manager.setTabAppearance(appearance));
+
+        const auto window = f.openWindow({940, 480});
+        const auto tab = f.addTab(window, QStringLiteral("First"));
+        f.addTab(window, QStringLiteral("Second"));
+        const auto groupId = f.manager.model().groupForTab(tab);
+
+        auto* view = f.activateView(window);
+        QVERIFY(view);
+        GroupItem* group = nullptr;
+        QQuickItem* fold = nullptr;
+        QTRY_VERIFY(f.dock(window) && (group = f.dock(window)->group(groupId))
+                    && (fold = groupControl(view, group, QStringLiteral("FoldTabsButton"))) && fold->isVisible());
+        QCOMPARE(f.manager.model().group(groupId)->tabStripWidth, 0);
+
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, sceneCenter(fold));
+        QTRY_VERIFY(f.manager.model().group(groupId)->tabStripIconsOnly);
+        QCOMPARE(f.manager.model().group(groupId)->tabStripWidth, 0);
+
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, sceneCenter(fold));
+        QTRY_VERIFY(!f.manager.model().group(groupId)->tabStripIconsOnly);
+        QCOMPARE(f.manager.model().group(groupId)->tabStripWidth, 0);
+
+        appearance.verticalTabWidth = 300;
+        QVERIFY(f.manager.setTabAppearance(appearance));
+        QTRY_COMPARE(int(std::lround(group->look().columnWidth)), 300);
+    }
+
     // Pressing Delete on a focused tab bar follows tabs.preventStickyClose just
     // like Ctrl+W.
     void tabBarDeleteRespectsStickyCloseProtection_data()
