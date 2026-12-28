@@ -4,6 +4,7 @@
 #include "file_search.hpp"
 
 #include <QCoreApplication>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
@@ -72,6 +73,25 @@ void changeThis(FileSystem& files, const FilePath& path, const FileInfo& info, c
 
 } // namespace
 
+bool forEach(const QList<FilePath>& paths, const std::stop_token& stop, FileError* error,
+             const std::function<bool(const FilePath& path, FileError* error)>& work)
+{
+    Q_ASSERT(error);
+    bool all = true;
+    for (const FilePath& path : paths) {
+        if (stop.stop_requested())
+            return false;
+        FileError problem;
+        if (work(path, &problem))
+            continue;
+        if (std::exchange(all, false))
+            *error = problem;
+        if (problem.kind == FileError::Kind::Lost)
+            break;
+    }
+    return all;
+}
+
 bool removeTree(FileSystem& files, const FilePath& path, const std::stop_token& stop, FileError* error)
 {
     Q_ASSERT(error);
@@ -103,7 +123,7 @@ std::optional<TreeSize> sizeOfTree(FileSystem& files, const FilePath& path, cons
 
 bool changePermissions(FileSystem& files, const FilePath& path, const PermissionChange& change, const std::stop_token& stop, FileError* error)
 {
-    const auto info = files.stat(path, true, error);
+    const auto info = files.stat(path, false, error);
     if (!info)
         return false;
     std::optional<FileError> problem;

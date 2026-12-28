@@ -13,6 +13,7 @@
 #include <QPointer>
 #include <algorithm>
 #include <array>
+#include <iterator>
 #include <limits>
 #include <memory>
 
@@ -80,6 +81,8 @@ QString typeName(const FileInfo& info)
 
 QString commonText(const QList<FileInfo>& infos, const auto& pick)
 {
+    if (infos.isEmpty())
+        return {};
     const QString first = pick(infos.first());
     return std::ranges::all_of(infos, [&](const FileInfo& i) { return pick(i) == first; }) ? first : QString();
 }
@@ -103,7 +106,8 @@ struct PropertiesState {
     // Resetting a job cancels its detached worker without waiting.
     std::shared_ptr<BackgroundJobs> sizeJob, checksumJob, linkJob;
     QString checksumText;
-    bool permissionsEdited = false;
+    bool permissionsEdited = false, entersEdited = false;
+    quint32 specialEdited = 0; // Bits that were ticked or unticked.
 
     void setField(const QString& id, const QVariant& value, const std::optional<QString>& actionText = {}) const
     {
@@ -182,6 +186,8 @@ struct PropertiesState {
                 QStringList lines;
                 bool anyHash = false;
                 const bool multi = filesToHash.size() > 1;
+                QElapsedTimer timer;
+                timer.start();
                 for (qsizetype i = 0; i < filesToHash.size() && !stop.stop_requested(); ++i) {
                     FileError fileError;
                     const auto digest = files.checksum(filesToHash[i], algorithm, stop, &fileError);
@@ -198,6 +204,9 @@ struct PropertiesState {
                         if (fileError.kind == FileError::Kind::Unsupported) { lines = {reason}; break; }
                         lines << (multi ? QString::fromUtf8(names[i]) + u": "_s + reason : reason);
                     }
+                    if (timer.elapsed() < 100)
+                        continue;
+                    timer.restart();
                     post([joined = lines.join(u'\n')](PropertiesState& s) { s.checksumText = joined; s.setField(checksumResultField, joined); });
                 }
                 if (!stop.stop_requested())
@@ -214,8 +223,12 @@ void openFileProperties(WindowManager& windows, WindowId window, FileBrowser& br
     Q_ASSERT(!selected.isEmpty() && selected.size() == paths.size());
 
     const FileInfo& first = selected.first();
-    const bool single = selected.size() == 1, hasPermissions = first.permissions.has_value();
-    const bool hasOwner = hasPermissions || first.user || first.group || !first.userName.isEmpty() || !first.groupName.isEmpty();
+    const bool single = selected.size() == 1;
+    QList<FileInfo> changeable; // Links are never changed.
+    std::ranges::copy_if(selected, std::back_inserter(changeable), [](const FileInfo& i) { return i.kind != FileInfo::Kind::Link; });
+    const auto bitsOf = [](const FileInfo& i) { return i.permissions.value_or(0) & 07777; };
+    const bool hasPermissions = !changeable.isEmpty() && changeable.first().permissions.has_value();
+    const bool hasOwner = hasPermissions || std::ranges::any_of(changeable, [](const FileInfo& i) { return i.user || i.group || !i.userName.isEmpty() || !i.groupName.isEmpty(); });
 
     auto state = std::make_shared<PropertiesState>();
     state->windows = &windows;
@@ -263,13 +276,15 @@ void openFileProperties(WindowManager& windows, WindowId window, FileBrowser& br
         request.fields << location << makeField(u"items"_s, QCoreApplication::translate("Muxora", "Items"), DialogField::Kind::Info, joinedNames(selected)) << std::move(size);
     }
 
-    const quint32 initialBits = hasPermissions ? (*first.permissions & 07777) : 0;
-    const QString initialOwner = commonText(selected, [](const FileInfo& i) { return i.userName.isEmpty() && i.user ? QString::number(*i.user) : i.userName; });
-    const QString initialGroup = commonText(selected, [](const FileInfo& i) { return i.groupName.isEmpty() && i.group ? QString::number(*i.group) : i.groupName; });
+    // What differs starts empty, and stays as it is when it is left so.
+    const quint32 initialBits = hasPermissions ? bitsOf(changeable.first()) : 0;
+    const bool mixed = !std::ranges::all_of(changeable, [&](const FileInfo& i) { return bitsOf(i) == initialBits; });
+    const QString initialOwner = commonText(changeable, [](const FileInfo& i) { return i.userName.isEmpty() && i.user ? QString::number(*i.user) : i.userName; });
+    const QString initialGroup = commonText(changeable, [](const FileInfo& i) { return i.groupName.isEmpty() && i.group ? QString::number(*i.group) : i.groupName; });
     if (hasPermissions) {
-        request.fields << makeField(permissionsField, QCoreApplication::translate("Muxora", "Permissions, as for chmod"), DialogField::Kind::Text, formatOctal(initialBits));
+        request.fields << makeField(permissionsField, QCoreApplication::translate("Muxora", "Permissions, as for chmod"), DialogField::Kind::Text, mixed ? QString() : formatOctal(initialBits));
         for (const SpecialBit& s : specialBits)
-            request.fields << makeField(QString::fromLatin1(s.id), QCoreApplication::translate("Muxora", s.label), DialogField::Kind::Check, (initialBits & s.bit) != 0);
+            request.fields << makeField(QString::fromLatin1(s.id), QCoreApplication::translate("Muxora", s.label), DialogField::Kind::Check, std::ranges::all_of(changeable, [&](const FileInfo& i) { return (bitsOf(i) & s.bit) != 0; }));
     }
     if (hasOwner)
         request.fields << makeField(u"owner"_s, QCoreApplication::translate("Muxora", "Owner"), DialogField::Kind::Text, initialOwner)
@@ -277,7 +292,7 @@ void openFileProperties(WindowManager& windows, WindowId window, FileBrowser& br
     if (hasDirs && (hasPermissions || hasOwner)) {
         request.fields << makeField(u"below"_s, QCoreApplication::translate("Muxora", "Also for everything in the folders"), DialogField::Kind::Check, false);
         if (hasPermissions)
-            request.fields << makeField(u"enters"_s, QCoreApplication::translate("Muxora", "Whoever may read a folder may also enter it"), DialogField::Kind::Check, true);
+            request.fields << makeField(u"enters"_s, QCoreApplication::translate("Muxora", "Whoever may read a folder may also enter it"), DialogField::Kind::Check, !mixed);
     }
     if (!state->filePaths.isEmpty()) {
         request.fields << DialogField{.id = checksumAlgorithmField, .label = QCoreApplication::translate("Muxora", "Checksum"), .kind = DialogField::Kind::Choice, .value = int(FileSystem::Checksum::Sha256), .choices = {{u"MD5"_s, int(FileSystem::Checksum::Md5)}, {u"SHA-1"_s, int(FileSystem::Checksum::Sha1)}, {u"SHA-256"_s, int(FileSystem::Checksum::Sha256)}, {u"SHA-512"_s, int(FileSystem::Checksum::Sha512)}}, .actionText = QCoreApplication::translate("Muxora", "Calculate"), .action = [state](const QVariantMap& v) { state->toggleChecksum(state, v); }}
@@ -288,25 +303,27 @@ void openFileProperties(WindowManager& windows, WindowId window, FileBrowser& br
         request.cancellable = false;
         request.acceptText = QCoreApplication::translate("Muxora", "Close");
     } else {
-        request.changed = [state, initialBits](const QString& id, const QVariantMap& v) {
+        request.changed = [state, mixed](const QString& id, const QVariantMap& v) {
             if (id == permissionsField) {
                 state->permissionsEdited = true;
-                if (const auto bits = parseOctal(v.value(permissionsField).toString()))
+                const auto bits = parseOctal(v.value(permissionsField).toString());
+                if (bits)
                     for (const SpecialBit& s : specialBits) state->setField(QString::fromLatin1(s.id), (*bits & s.bit) != 0);
-            } else if (std::ranges::any_of(specialBits, [&](const SpecialBit& s) { return id == s.id; })) {
+                if (mixed && !state->entersEdited) state->setField(u"enters"_s, bits.has_value());
+            } else if (const auto s = std::ranges::find_if(specialBits, [&](const SpecialBit& bit) { return id == bit.id; }); s != specialBits.end()) {
                 state->permissionsEdited = true;
-                quint32 next = parseOctal(v.value(permissionsField).toString()).value_or(initialBits) & 0777;
-                for (const SpecialBit& s : specialBits)
-                    if (v.value(QString::fromLatin1(s.id)).toBool()) next |= s.bit;
-                state->setField(permissionsField, formatOctal(next));
+                state->specialEdited |= s->bit;
+                if (const auto bits = parseOctal(v.value(permissionsField).toString()))
+                    state->setField(permissionsField, formatOctal(v.value(id).toBool() ? *bits | s->bit : *bits & ~s->bit));
             } else if (id == u"enters"_s)
-                state->permissionsEdited = true;
+                state->permissionsEdited = state->entersEdited = true;
         };
         if (hasPermissions)
-            request.problem = [](const QVariantMap& v) {
-                return parseOctal(v.value(permissionsField).toString()) ? QString() : QCoreApplication::translate("Muxora", "Enter octal permissions from 0000 to 7777.");
+            request.problem = [mixed](const QVariantMap& v) {
+                const QString text = v.value(permissionsField).toString();
+                return parseOctal(text) || (mixed && text.trimmed().isEmpty()) ? QString() : QCoreApplication::translate("Muxora", "Enter octal permissions from 0000 to 7777.");
             };
-        request.accepted = [side = QPointer(&browser), paths, state, hasPermissions, hasOwner, hasDirs, initialBits, initialOwner, initialGroup](const QVariantMap& v) {
+        request.accepted = [side = QPointer(&browser), paths, state, hasPermissions, hasOwner, hasDirs, initialOwner, initialGroup](const QVariantMap& v) {
             if (!side) return;
             PermissionChange change{.below = hasDirs && v.value(u"below"_s).toBool()};
             bool ownerEdited = false;
@@ -316,17 +333,20 @@ void openFileProperties(WindowManager& windows, WindowId window, FileBrowser& br
             }
             bool anyChange = ownerEdited;
             if (hasPermissions) {
-                const quint32 bits = *parseOctal(v.value(permissionsField).toString());
-                if (state->permissionsEdited || bits != initialBits || (change.below && !ownerEdited)) {
-                    change.set = bits;
-                    change.clear = ~bits & 07777;
+                const auto bits = parseOctal(v.value(permissionsField).toString());
+                if (state->permissionsEdited || (bits && change.below && !ownerEdited)) {
+                    quint32 ticked = 0;
+                    for (const SpecialBit& s : specialBits)
+                        if (v.value(QString::fromLatin1(s.id)).toBool()) ticked |= s.bit;
+                    change.set = bits.value_or(ticked & state->specialEdited);
+                    change.clear = ~change.set & (bits ? 07777 : state->specialEdited);
                     change.entersFolders = hasDirs && v.value(u"enters"_s).toBool();
                     anyChange = true;
                 }
             }
             if (anyChange)
                 side->change([paths, change](FileSystem& files, const std::stop_token& stop, FileError* error) {
-                    return std::ranges::all_of(paths, [&](const FilePath& p) { return changePermissions(files, p, change, stop, error); });
+                    return forEach(paths, stop, error, [&](const FilePath& p, FileError* problem) { return changePermissions(files, p, change, stop, problem); });
                 });
         };
     }

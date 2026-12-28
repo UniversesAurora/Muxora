@@ -9,6 +9,11 @@
 
 namespace muxora {
 
+// Does it with all of them, also when one fails, unless the connection is
+// lost. Tells the first error, and whether there was none.
+bool forEach(const QList<FilePath>& paths, const std::stop_token& stop, FileError* error,
+             const std::function<bool(const FilePath& path, FileError* error)>& work);
+
 // With all that is in it. Links are removed, not what they lead to. What is
 // gone already is no error.
 bool removeTree(FileSystem& files, const FilePath& path, const std::stop_token& stop, FileError* error);

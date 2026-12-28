@@ -30,7 +30,7 @@ struct Files : LocalFiles {
     {
         auto info = LocalFiles::stat(path, follow, error);
         if (info)
-            *info = asHere(*info, path);
+            *info = asHere(*info, path, follow);
         return info;
     }
     bool list(const FilePath& directory, const std::function<bool(QList<FileInfo>)>& take, FileError* error) override
@@ -68,9 +68,9 @@ struct Files : LocalFiles {
     }
 
 private:
-    FileInfo asHere(FileInfo info, const FilePath& path)
+    FileInfo asHere(FileInfo info, const FilePath& path, bool follow = false)
     {
-        if (path.name() == "link") {
+        if (path.name() == "link" && !follow) {
             info.kind = FileInfo::Kind::Link;
             info.leadsToDirectory = true;
         }
@@ -161,8 +161,31 @@ private slots:
         QVERIFY(changePermissions(files, top_, {.set = 040, .clear = 01}, {}, &error));
         QCOMPARE(files.permissions, (std::map<QByteArray, quint32>{{"top", 0750}, {"below", 0700}, {"a", 0600}, {"b", 0755}}));
         QVERIFY(changePermissions(files, top_, {.set = 040, .below = true, .entersFolders = true}, {}, &error));
-        // The link has none.
+        // Not the link, nor what it leads to, also when the user chose it.
+        QVERIFY(changePermissions(files, top_.child("below").child("link"), {.set = 07, .user = u"alice"_s}, {}, &error));
         QCOMPARE(files.permissions, (std::map<QByteArray, quint32>{{"top", 0750}, {"below", 0750}, {"a", 0640}, {"b", 0755}}));
+        QVERIFY(files.owners.empty());
+    }
+
+    void goesOnWithTheOthersAfterAnError()
+    {
+        const QList<FilePath> paths{{"/a"}, {"/b"}, {"/c"}};
+        QByteArrayList done;
+        FileError::Kind kind = FileError::Kind::Denied;
+        const auto work = [&](const FilePath& path, FileError* error) {
+            done << path.name();
+            *error = {kind, path.text()};
+            return path.name() == "c";
+        };
+        FileError error;
+        QVERIFY(!forEach(paths, {}, &error, work));
+        QCOMPARE(done, (QByteArrayList{"a", "b", "c"}));
+        QCOMPARE(error.text, u"/a"_s);
+
+        done.clear();
+        kind = FileError::Kind::Lost; // Would only fail again, for every one.
+        QVERIFY(!forEach(paths, {}, &error, work));
+        QCOMPARE(done, QByteArrayList{"a"});
     }
 
     void searchesEverythingBelow()

@@ -344,6 +344,24 @@ private slots:
         QTRY_VERIFY(!dialog(u"FilePropertiesDialog"_s));
         QTRY_COMPARE(page(serverTab)->left()->data(page(serverTab)->left()->index(row(serverTab, u"a.txt"_s)), FileBrowser::PermissionsRole).toUInt(), 04644u);
         QTRY_COMPARE(page(serverTab)->left()->data(page(serverTab)->left()->index(row(serverTab, u"a.txt"_s)), FileBrowser::OwnerRole).toString(), u"2000"_s);
+
+        // With several, what differs stays unless it is changed.
+        FileBrowser* files = page(serverTab)->left();
+        const auto permissions = [&](const QString& name) {
+            return files->data(files->index(row(serverTab, name)), FileBrowser::PermissionsRole).toUInt();
+        };
+        const quint32 folder = permissions(u"docs"_s);
+        QVERIFY(folder != 04644u);
+        files->select(row(serverTab, u"a.txt"_s), FileBrowser::Only);
+        files->select(row(serverTab, u"docs"_s), FileBrowser::Toggle);
+        QVERIFY(manager_->execute(u"files.properties"_s));
+        QTRY_VERIFY((dlg = dialog(u"FilePropertiesDialog"_s)) && dlg->activeFocusItem());
+        QCOMPARE(itemNamed(dlg->contentItem(), u"permissions"_s)->property("text").toString(), QString());
+        clickItem(itemNamed(dlg->contentItem(), u"setgid"_s));
+        clickItem(itemNamed(dlg->contentItem(), u"DialogAccept"_s));
+        QTRY_VERIFY(!dialog(u"FilePropertiesDialog"_s));
+        QTRY_COMPARE(permissions(u"a.txt"_s), 06644u);
+        QCOMPARE(permissions(u"docs"_s), folder | 02000u);
     }
 
     // Transfer with options applies one-off mask and deleteSource without changing defaults.
