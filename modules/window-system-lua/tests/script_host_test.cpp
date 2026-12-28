@@ -611,7 +611,7 @@ void ScriptHostTest::stickyTabsAreScriptable() {
     QCOMPARE(reply.values[0].toInt(), 0);
     QVERIFY(!manager.isTabSticky(second));
     QVERIFY(manager.moveTabToEdge(second, Edge::Left));
-    reply = run(host, "return muxora.tabs.sticky(muxora.context().tab)");
+    reply = run(host, QStringLiteral("return muxora.tabs.sticky('%1')").arg(second.toString(QUuid::WithoutBraces)));
     QVERIFY2(reply.ok, qPrintable(reply.error));
     QVERIFY(!reply.values[0].toBool());
 }

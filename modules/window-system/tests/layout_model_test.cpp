@@ -100,6 +100,7 @@ private slots:
     void pinningJoinsThePinnedTabsOfTheEdge();
     void pinningJoinsThoseNextToTheCenter_data();
     void pinningJoinsThoseNextToTheCenter();
+    void whatIsPutAwayIsNotCurrent();
     void wholeWindowCenterInsertionUsesTheDropIndex();
     void wholeWindowEdgeMovementWorksWithoutCentralGroups();
     void autoHideInsertionUsesTheWholeVisibleSide_data();
@@ -655,6 +656,28 @@ void LayoutModelTest::pinningJoinsThoseNextToTheCenter()
     QVERIFY(model.moveTabToEdge(last, Edge(edge)).ok);
     QVERIFY(model.setTabPinned(last, true).ok);
     QCOMPARE(model.groupForTab(last), model.groupForTab(addedIsInside ? added : first));
+}
+// What is typed next goes to something in view, and first to what was beside it.
+void LayoutModelTest::whatIsPutAwayIsNotCurrent()
+{
+    LayoutModel model;
+    const auto window = model.createWindow();
+    const auto other = model.addTab(window, "Other");
+    const auto beside = model.addTab(window, "Beside");
+    const auto tab = model.addTab(window, "Tab");
+    QVERIFY(model.moveTab(beside, model.groupForTab(other), Placement::Right).ok);
+    QVERIFY(model.moveTab(tab, model.groupForTab(beside), Placement::Center).ok);
+    const auto current = [&] { return model.group(model.window(window)->activeGroup)->activeTab; };
+    QCOMPARE(current(), tab);
+    QVERIFY(model.moveTabToEdge(tab, Edge::Left).ok);
+    QCOMPARE(current(), beside);
+    // Opened on purpose it is.
+    QVERIFY(model.activateTab(tab).ok);
+    QCOMPARE(current(), tab);
+    QVERIFY(model.setTabPinned(tab, true).ok);
+    QCOMPARE(current(), tab);
+    QVERIFY(model.setEdgePinned(window, Edge::Left, false).ok);
+    QCOMPARE(current(), beside);
 }
 void LayoutModelTest::wholeWindowCenterInsertionUsesTheDropIndex()
 {

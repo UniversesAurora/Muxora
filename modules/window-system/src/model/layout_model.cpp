@@ -225,6 +225,18 @@ OperationResult LayoutModel::transact(const std::function<OperationResult(Layout
     // away.
     for (auto& group : candidate.groups_)
         if (group.location == GroupLocation::AutoHide) group.stickyTabs = 0;
+    // What was in view and is put away is not the current one any more: what
+    // is typed or sent must not go where nobody sees it.
+    for (auto& window : candidate.windows_) {
+        const auto* active = candidate.group(window.activeGroup);
+        if (!active || active->location != GroupLocation::AutoHide) continue;
+        const auto* before = group(groupForTab(active->activeTab));
+        if (before && before->location == GroupLocation::AutoHide) continue;
+        const auto central = candidate.centralGroups(window.id);
+        if (before && central.contains(before->id)) window.activeGroup = before->id;
+        else if (central.contains(window.recentCentralGroup)) window.activeGroup = window.recentCentralGroup;
+        else if (!central.isEmpty()) window.activeGroup = central.first();
+    }
     candidate.normalizeFoldersUnchecked();
     candidate.synchronizePinnedLayouts();
     candidate.reconcilePinnedRestoreLayouts();
