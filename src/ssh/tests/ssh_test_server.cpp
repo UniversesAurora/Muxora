@@ -421,7 +421,12 @@ public:
                     continue;
                 }
                 ssh_event_dopoll(event, forwards_.empty() ? pollMs : 1);
-                std::erase_if(shells_, [this](Shell& shell) { return !run(shell); });
+                std::erase_if(shells_, [this](Shell& shell) {
+                    if (run(shell))
+                        return false;
+                    --server_.shells_;
+                    return true;
+                });
                 std::erase_if(forwards_, [](Forward& forward) { return !move(forward); });
                 pass();
                 for (const Caller& caller : callers_) {
@@ -439,6 +444,7 @@ public:
             ssh_event_remove_session(event, session_);
             ssh_event_free(event);
         }
+        server_.shells_ -= int(shells_.size());
         shells_.clear();
         ssh_disconnect(session_);
         ssh_free(session_);
@@ -508,6 +514,7 @@ private:
         case SSH_REQUEST_CHANNEL_OPEN:
             if (subtype == SSH_CHANNEL_SESSION && (accepts_.shells == 0 || int(shells_.size()) < accepts_.shells)) {
                 shells_.push_back({ssh_message_channel_request_open_reply_accept(message)});
+                ++server_.shells_;
                 return true;
             }
             return subtype == SSH_CHANNEL_DIRECT_TCPIP && connect(message);

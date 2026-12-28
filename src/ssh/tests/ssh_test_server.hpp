@@ -46,6 +46,7 @@ public:
     [[nodiscard]] int port() const { return port_; }
     [[nodiscard]] int logins() const { return logins_; }
     [[nodiscard]] int connections() const { return open_; } // Now.
+    [[nodiscard]] int shells() const { return shells_; } // Open session channels now.
     [[nodiscard]] int forwards() const { return forwards_; }
     [[nodiscard]] int filesOpen() const { return filesOpen_; } // And directories.
     // Hangs up on who has not logged in yet.
@@ -64,6 +65,7 @@ private:
     std::atomic<bool> stopping_ = false;
     std::atomic<int> logins_ = 0;
     std::atomic<int> open_ = 0;
+    std::atomic<int> shells_ = 0;
     std::atomic<int> forwards_ = 0;
     std::atomic<int> filesOpen_ = 0;
     std::atomic<bool> silent_ = false;

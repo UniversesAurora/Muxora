@@ -145,7 +145,7 @@ private slots:
         ShellPeer peer(makeTarget(sshDir, server.port()));
         QTRY_VERIFY(peer.output().contains("welcome"));
         QVERIFY(peer.transport().connection() != nullptr);
-        QCOMPARE(peer.transport().connection()->shells(), 1);
+        QCOMPARE(server.shells(), 1);
 
         RemoteCompletion remote(std::chrono::milliseconds(150));
         CommandCompletion completion(historyDir.path());
@@ -176,7 +176,7 @@ private slots:
         QVERIFY(!histCandidates.contains(u" export SECRET=1"_s));
 
         // After the idle timeout, the auxiliary channel closes while the main shell stays alive.
-        QTRY_COMPARE(peer.transport().connection()->shells(), 1);
+        QTRY_COMPARE(server.shells(), 1);
         peer.transport().write("still-alive\r");
         QTRY_VERIFY(peer.output().contains("[still-alive]"));
         QVERIFY(!peer.ended().has_value());

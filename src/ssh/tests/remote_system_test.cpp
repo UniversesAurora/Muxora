@@ -321,7 +321,7 @@ private slots:
         QTRY_VERIFY(first.ready());
         QCOMPARE(first.get(), u"rocky"_s);
         QCOMPARE(execCount.load(), 1);
-        QTRY_COMPARE(connection->shells(), 1);
+        QTRY_COMPARE(server.shells(), 1);
 
         // A second call on the same connection reuses the result without sending another exec.
         ProbeResult second;
@@ -431,7 +431,7 @@ private slots:
         QTRY_VERIFY(detected.ready());
         QCOMPARE(detected.get(), expected);
         QCOMPARE(connection->runsCommands(), runsCommandsAfter);
-        QTRY_COMPARE(connection->shells(), 1);
+        QTRY_COMPARE(server.shells(), 1);
 
         // User's terminal remains unaffected.
         peer.transport().write("ok\r");
@@ -475,7 +475,7 @@ private slots:
         findRemoteSystem(connection, detected.callback());
         QTRY_VERIFY(detected.ready());
         QCOMPARE(detected.get(), u"alpine"_s);
-        QTRY_COMPARE(connection->shells(), 1);
+        QTRY_COMPARE(server.shells(), 1);
     }
 
     void probeCommandRunsUnderPosixShell()
@@ -501,7 +501,7 @@ private slots:
         findRemoteSystem(connection, detected.callback());
         QTRY_VERIFY(detected.ready());
         QVERIFY(!detected.get().isEmpty());
-        QTRY_COMPARE(connection->shells(), 1);
+        QTRY_COMPARE(server.shells(), 1);
     }
 };
 
