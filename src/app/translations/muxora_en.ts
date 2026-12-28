@@ -986,6 +986,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Enter a mask or part of a name, then start.</translation>
     </message>
     <message>
+        <source>Stopped · %1 found</source>
+        <translation>Stopped · %1 found</translation>
+    </message>
+    <message>
         <source>%1 folders could not be read</source>
         <translation>%1 folders could not be read</translation>
     </message>

@@ -296,10 +296,12 @@ Page {
             symbol: root.search.error !== "" ? "warning" : "search"
             title: root.search.busy ? qsTranslate("Muxora", "Searching…")
                 : root.search.error !== "" ? qsTranslate("Muxora", "Search failed")
+                : root.search.stopped ? qsTranslate("Muxora", "Stopped")
                 : root.search.searched ? qsTranslate("Muxora", "No files found")
                 : qsTranslate("Muxora", "Find files")
             detail: root.search.error !== "" ? root.search.error
                 : root.search.busy ? qsTranslate("Muxora", "Results appear as folders are read.")
+                : root.search.stopped ? ""
                 : root.search.searched ? qsTranslate("Muxora", "Try another mask or folder.")
                 : qsTranslate("Muxora", "Enter a mask or part of a name, then start.")
         }
@@ -329,6 +331,8 @@ Page {
                 const parts = []
                 if (root.search.busy)
                     parts.push(qsTranslate("Muxora", "Searching… %1 found").arg(root.search.foundCount))
+                else if (root.search.stopped)
+                    parts.push(qsTranslate("Muxora", "Stopped · %1 found").arg(root.search.foundCount))
                 else if (root.search.searched)
                     parts.push(qsTranslate("Muxora", "%1 found").arg(root.search.foundCount))
                 if (root.search.skippedFolders > 0)

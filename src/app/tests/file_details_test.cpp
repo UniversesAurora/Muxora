@@ -513,6 +513,104 @@ private slots:
         QCOMPARE(read(u"server/pair_right/proj/keep.tmp"_s), "keep-excluded");
     }
 
+    // A folder typed while the search begins stays, and a search that was
+    // stopped does not say that there is nothing.
+    void searchKeepsWhatIsTypedMeanwhileAndTellsWhenItWasStopped()
+    {
+        struct Gate {
+            std::atomic<bool> blockOpen{true};
+            std::atomic<bool> blockList{true};
+            std::binary_semaphore inOpen{0};
+            std::binary_semaphore allowOpen{0};
+            std::binary_semaphore inList{0};
+            std::binary_semaphore allowList{0};
+        };
+        auto gate = std::make_shared<Gate>();
+        struct SlowSearchFiles final : LocalFiles {
+            std::shared_ptr<Gate> gate;
+            std::optional<FilePath> home(FileError*) override { return FilePath{"/root"}; }
+            std::optional<FilePath> resolve(const FilePath& p, FileError*) override { return p; }
+            bool list(const FilePath& dir, const std::function<bool(QList<FileInfo>)>& take, FileError*) override
+            {
+                if (gate->blockList.exchange(false)) {
+                    gate->inList.release();
+                    gate->allowList.acquire();
+                }
+                if (dir != FilePath{"/root"})
+                    return true;
+                QList<FileInfo> items;
+                for (int i = 1; i <= 5; ++i)
+                    items << FileInfo{.name = "f" + QByteArray::number(i) + ".txt", .kind = FileInfo::Kind::File, .size = 10};
+                return take(std::move(items));
+            }
+        };
+        struct SlowSearchPlace final : FilePlace {
+            std::shared_ptr<Gate> gate;
+            QString id() const override { return u"slow-search"_s; }
+            bool isServer() const override { return true; }
+            QString text(const FilePath& p) const override { return p.text(); }
+            FilePath path(const QString& t) const override { return {t.toUtf8()}; }
+            std::shared_ptr<FileSystem> open(const std::stop_token&, FileError*) override
+            {
+                if (gate->blockOpen.exchange(false)) {
+                    gate->inOpen.release();
+                    gate->allowOpen.acquire();
+                }
+                auto files = std::make_shared<SlowSearchFiles>();
+                files->gate = gate;
+                return files;
+            }
+        };
+        auto place = std::make_shared<SlowSearchPlace>();
+        place->gate = gate;
+
+        WindowManager localManager;
+        const WindowId localWindow = localManager.createWindow();
+        const TabId tab = localManager.addTab(localWindow, {u"Find"_s, FileSearchPage::contentType,
+                                                            FileSearchPage::stateFor(u"slow-search"_s, {})});
+        const PaneId pane = localManager.model().panes(tab).first();
+        FileServices services{.windows = localManager, .workspace = *workspace_,
+                              .place = [place](const QString&) -> std::shared_ptr<FilePlace> { return place; }};
+        FileSearchPage searchPage(services, pane);
+
+        bool openReleased = false, listReleased = false;
+        const auto cleanup = qScopeGuard([&] {
+            if (!std::exchange(openReleased, true))
+                gate->allowOpen.release();
+            if (!std::exchange(listReleased, true))
+                gate->allowList.release();
+        });
+
+        searchPage.start();
+        gate->inOpen.acquire();
+        searchPage.setFolder(u"/edited/by/user"_s);
+        openReleased = true;
+        gate->allowOpen.release();
+        gate->inList.acquire();
+
+        // Wait until the folder-resolution UI callback has updated saved pane state.
+        QTRY_COMPARE(FilePath::decoded(localManager.paneOptions(pane).state.value(u"folder"_s).toString()), FilePath{"/root"});
+        QCOMPARE(searchPage.folder(), u"/edited/by/user"_s);
+
+        searchPage.stop();
+        listReleased = true;
+        gate->allowList.release();
+        QVERIFY(!searchPage.busy());
+        QVERIFY(searchPage.stopped());
+        QVERIFY(searchPage.error().isEmpty());
+        QCOMPARE(searchPage.foundCount(), 0);
+
+        // Completing normally with 0 matches is not stopped and not an error.
+        searchPage.setFolder(u"/root"_s);
+        searchPage.setMask(u"nomatch*"_s);
+        searchPage.start();
+        QTRY_VERIFY(!searchPage.busy());
+        QVERIFY(!searchPage.stopped());
+        QVERIFY(searchPage.searched());
+        QVERIFY(searchPage.error().isEmpty());
+        QCOMPARE(searchPage.foundCount(), 0);
+    }
+
     // Batch transfer completion sends one system notification only when Muxora is
     // inactive and files.notifyWhenDone is enabled.
     void notifiesOncePerBatchOnlyWhenInactiveAndEnabled()

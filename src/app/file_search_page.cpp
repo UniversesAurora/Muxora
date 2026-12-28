@@ -137,6 +137,7 @@ void FileSearchPage::setPlace(const QString& id)
     root_ = {};
     rootText_.clear();
     folderText_.clear();
+    ++folderEdits_;
     clearResults();
     save();
     emit criteriaChanged();
@@ -144,7 +145,10 @@ void FileSearchPage::setPlace(const QString& id)
 
 void FileSearchPage::setFolder(const QString& folder)
 {
-    if (std::exchange(folderText_, folder) != folder) emit criteriaChanged();
+    if (std::exchange(folderText_, folder) == folder)
+        return;
+    ++folderEdits_;
+    emit criteriaChanged();
 }
 
 void FileSearchPage::setMask(const QString& mask)
@@ -168,6 +172,7 @@ void FileSearchPage::clearResults()
     endResetModel();
     skippedFolders_ = 0;
     error_.clear();
+    stopped_ = false;
     emit selectionChanged();
     emit stateChanged();
 }
@@ -195,7 +200,7 @@ void FileSearchPage::start()
 
     searchJob_->add([self = QPointer(this), run = std::weak_ptr(searchJob_), place = place_,
                      // What was not typed may have bytes that no text can give back.
-                     rawFolder = folderText_ == rootText_ ? QString() : folderText_.trimmed(), fallbackRoot = root_, masks = *masks](const std::stop_token& stop) {
+                     rawFolder = folderText_ == rootText_ ? QString() : folderText_.trimmed(), fallbackRoot = root_, edits = folderEdits_, masks = *masks](const std::stop_token& stop) {
         const auto onUi = [&](auto fn) {
             QMetaObject::invokeMethod(qApp, [self, run, fn = std::move(fn)]() mutable {
                 if (self && !run.expired())
@@ -207,12 +212,14 @@ void FileSearchPage::start()
         const auto startDir = files ? resolvePath(*place, *files, rawFolder, fallbackRoot, false, &error) : std::nullopt;
         if (!startDir || stop.stop_requested()) {
             if (!stop.stop_requested())
-                onUi([text = error.text](FileSearchPage& p) { p.searchJob_.reset(); p.error_ = text; emit p.stateChanged(); });
+                onUi([text = error.text](FileSearchPage& p) { p.error_ = text; p.finish(false); });
             return;
         }
-        onUi([dir = *startDir, text = place->text(*startDir)](FileSearchPage& p) {
+        onUi([dir = *startDir, text = place->text(*startDir), edits](FileSearchPage& p) {
             p.root_ = dir;
-            p.rootText_ = p.folderText_ = text;
+            p.rootText_ = text;
+            if (p.folderEdits_ == edits)
+                p.folderText_ = text;
             p.save();
             emit p.criteriaChanged();
         });
@@ -230,7 +237,6 @@ void FileSearchPage::start()
             onUi([ready = std::exchange(batch, {})](FileSearchPage& p) mutable {
                 const int first = int(p.entries_.size());
                 p.beginInsertRows({}, first, first + int(ready.size()) - 1);
-                p.entries_.reserve(p.entries_.size() + ready.size());
                 std::ranges::move(ready, std::back_inserter(p.entries_));
                 p.endInsertRows();
                 emit p.stateChanged();
@@ -263,15 +269,18 @@ void FileSearchPage::start()
                 p.skippedFolders_ = *skipped;
             else
                 p.error_ = text;
-            p.stop();
+            p.finish(false);
         });
     });
 }
 
-void FileSearchPage::stop()
+void FileSearchPage::stop() { finish(true); }
+
+void FileSearchPage::finish(bool stopped)
 {
     if (!std::exchange(searchJob_, nullptr))
         return;
+    stopped_ = stopped;
     if (!sortRole_.isEmpty())
         sort(); // What was found since the user chose the order came last.
     emit stateChanged();

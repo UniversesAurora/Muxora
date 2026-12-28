@@ -979,6 +979,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>输入掩码或名称的一部分，然后开始查找。</translation>
     </message>
     <message>
+        <source>Stopped · %1 found</source>
+        <translation>已停止 · 已找到 %1 项</translation>
+    </message>
+    <message>
         <source>%1 folders could not be read</source>
         <translation>%1 个文件夹无法读取</translation>
     </message>

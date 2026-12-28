@@ -25,6 +25,7 @@ class FileSearchPage final : public QAbstractListModel {
     Q_PROPERTY(quint64 skippedFolders READ skippedFolders NOTIFY stateChanged)
     Q_PROPERTY(QString error READ error NOTIFY stateChanged)
     Q_PROPERTY(bool searched READ searched NOTIFY stateChanged)
+    Q_PROPERTY(bool stopped READ stopped NOTIFY stateChanged)
     Q_PROPERTY(int current READ current NOTIFY selectionChanged)
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
     Q_PROPERTY(bool hasSelectedFile READ hasSelectedFile NOTIFY selectionChanged)
@@ -69,6 +70,7 @@ public:
     [[nodiscard]] quint64 skippedFolders() const { return skippedFolders_; }
     [[nodiscard]] QString error() const { return error_; }
     [[nodiscard]] bool searched() const { return searched_; }
+    [[nodiscard]] bool stopped() const { return stopped_; }
     [[nodiscard]] int current() const { return current_; }
     [[nodiscard]] int selectedCount() const { return selectedCount_; }
     [[nodiscard]] bool hasSelectedFile() const;
@@ -128,6 +130,7 @@ private:
     [[nodiscard]] QList<FilePath> selectedPaths() const;
     void save();
     void clearResults();
+    void finish(bool stopped);
     void sort();
     void setAllSelected(bool selected);
     void tellSelection();
@@ -141,6 +144,7 @@ private:
     FilePath root_;
     QString rootText_;
     QString folderText_;
+    quint64 folderEdits_ = 0;
     QString mask_ = QStringLiteral("*");
     QString maskProblem_;
 
@@ -153,6 +157,7 @@ private:
     int selectedCount_ = 0;
 
     bool searched_ = false;
+    bool stopped_ = false;
     quint64 skippedFolders_ = 0;
     QString error_;
     QString sortRole_;
