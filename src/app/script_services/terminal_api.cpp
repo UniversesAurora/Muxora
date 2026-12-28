@@ -207,6 +207,7 @@ struct TerminalApi::Private {
     QHash<quint64, std::shared_ptr<Wait>> waits; // By job.
     QTimer batches;
     quint64 lastId = 0;
+    QThreadPool readers; // The last here: it waits for its threads, which use the rest.
 
     // The one the script was started for, else the one with the focus.
     PaneId currentPane(const QVariantMap &context) const {
@@ -236,13 +237,13 @@ struct TerminalApi::Private {
     // Much text takes a while, and the interface is not to wait for it.
     template <typename Read>
     ScriptResult readLater(TerminalPane &pane, Read read) {
-        QThreadPool::globalInstance()->start([self = QPointer(q), job = runtime->currentHostJob(),
-                                              terminal = pane.session().terminal(), read = std::move(read)] {
+        readers.start([this, job = runtime->currentHostJob(),
+                       terminal = pane.session().terminal(), read = std::move(read)]() mutable {
             ScriptResult result = success(terminal->access(read));
-            // Only the thread of self can tell whether it is still there.
-            QMetaObject::invokeMethod(qApp, [self, job, result = std::move(result)] {
-                if (self && self->d->runtime)
-                    self->d->runtime->reply(job, result);
+            // The terminal goes along: it may be the last to hold it, and its timers end only in their own thread.
+            QMetaObject::invokeMethod(q, [this, job, terminal = std::move(terminal), result = std::move(result)] {
+                if (runtime)
+                    runtime->reply(job, result);
             }, Qt::QueuedConnection);
         });
         return ScriptResult::deferred();
