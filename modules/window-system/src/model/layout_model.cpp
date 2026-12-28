@@ -530,9 +530,14 @@ OperationResult LayoutModel::moveTabUnchecked(TabId tabId, GroupId targetGroup,
         destination.edge = targetRecord.edge;
         destination.edgeExtent = targetRecord.edgeExtent;
         groups_.insert(destinationId, std::move(destination));
-        if (targetRecord.location == GroupLocation::Pinned)
-            windows_[targetWindow].edgeGroups.insert(
-                windows_[targetWindow].edgeGroups.indexOf(targetGroup) + 1, destinationId);
+        if (targetRecord.location == GroupLocation::Pinned) {
+            // They are listed from the edge of the window inwards.
+            const bool outside = placement == (targetRecord.edge == Edge::Left ? Placement::Left
+                : targetRecord.edge == Edge::Right ? Placement::Right
+                : targetRecord.edge == Edge::Top ? Placement::Top : Placement::Bottom);
+            auto& listed = windows_[targetWindow].edgeGroups;
+            listed.insert(listed.indexOf(targetGroup) + !outside, destinationId);
+        }
         auto& tree = targetRecord.location == GroupLocation::Pinned
             ? windows_[targetWindow].pinnedLayouts[size_t(targetRecord.edge)] : windows_[targetWindow].central;
         tree = replace(tree, targetGroup, split(findLeaf(tree, targetGroup), leaf(destinationId), placement));

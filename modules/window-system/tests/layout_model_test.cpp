@@ -98,6 +98,8 @@ private slots:
     void pinningEveryEdgeTabPreservesMixedGroupsAndSnapshotPositions();
     void explicitPinnedDropsCreateAnOuterPartition();
     void pinningJoinsThePinnedTabsOfTheEdge();
+    void pinningJoinsThoseNextToTheCenter_data();
+    void pinningJoinsThoseNextToTheCenter();
     void wholeWindowCenterInsertionUsesTheDropIndex();
     void wholeWindowEdgeMovementWorksWithoutCentralGroups();
     void autoHideInsertionUsesTheWholeVisibleSide_data();
@@ -623,6 +625,36 @@ void LayoutModelTest::pinningJoinsThePinnedTabsOfTheEdge()
     QCOMPARE(model.group(group)->tabs, (QVector<TabId>{pinned, first, second, third}));
     QCOMPARE(model.group(group)->activeTab, second);
     QVERIFY(model.validate().ok);
+}
+// Whichever way the pinned ones were split.
+void LayoutModelTest::pinningJoinsThoseNextToTheCenter_data()
+{
+    QTest::addColumn<int>("edge");
+    QTest::addColumn<int>("placement");
+    QTest::addColumn<bool>("addedIsInside");
+    QTest::newRow("left, outside") << int(Edge::Left) << int(Placement::Left) << false;
+    QTest::newRow("left, inside") << int(Edge::Left) << int(Placement::Right) << true;
+    QTest::newRow("right, outside") << int(Edge::Right) << int(Placement::Right) << false;
+    QTest::newRow("right, inside") << int(Edge::Right) << int(Placement::Left) << true;
+    QTest::newRow("top, outside") << int(Edge::Top) << int(Placement::Top) << false;
+    QTest::newRow("top, inside") << int(Edge::Top) << int(Placement::Bottom) << true;
+    QTest::newRow("bottom, outside") << int(Edge::Bottom) << int(Placement::Bottom) << false;
+    QTest::newRow("bottom, inside") << int(Edge::Bottom) << int(Placement::Top) << true;
+}
+void LayoutModelTest::pinningJoinsThoseNextToTheCenter()
+{
+    QFETCH(int, edge); QFETCH(int, placement); QFETCH(bool, addedIsInside);
+    LayoutModel model;
+    const auto window = model.createWindow();
+    QVERIFY(!model.addTab(window, "Center").isNull());
+    const auto first = model.addTab(window, "First");
+    const auto added = model.addTab(window, "Added");
+    const auto last = model.addTab(window, "Last");
+    QVERIFY(model.moveTabToEdge(first, Edge(edge), true).ok);
+    QVERIFY(model.moveTab(added, model.groupForTab(first), Placement(placement)).ok);
+    QVERIFY(model.moveTabToEdge(last, Edge(edge)).ok);
+    QVERIFY(model.setTabPinned(last, true).ok);
+    QCOMPARE(model.groupForTab(last), model.groupForTab(addedIsInside ? added : first));
 }
 void LayoutModelTest::wholeWindowCenterInsertionUsesTheDropIndex()
 {
