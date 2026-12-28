@@ -518,6 +518,58 @@ private slots:
         QTest::keyClick(f.view, Qt::Key_Escape);
         QTRY_VERIFY(!commandPanel("CommandPalette"));
     }
+
+    // The window may lose the pointer while a strip is held.
+    void canceledDragPutsStripBack()
+    {
+        Fixture f;
+        f.show();
+        const QPointer<StripItem> strip(f.bar());
+        const auto profiles = f.manager.saveLayout().value("toolbarProfiles");
+        const auto before = f.rows(ToolbarArea::Top);
+        QVERIFY(comesToRest(strip));
+        QuickPointer pointer(f.view);
+        pointer.press(f.global(middleOf(f.button(0))));
+        const QPoint start(4, middleOf(strip).y());
+        pointer.move(f.global(start));
+        QTRY_VERIFY(strip->held());
+        QCOMPARE(f.rows(ToolbarArea::Top).first().first(), QStringLiteral("test.bar"));
+
+        QEvent deactivate(QEvent::WindowDeactivate);
+        QCoreApplication::sendEvent(f.view, &deactivate);
+        pointer.release(f.global(start));
+
+        QTRY_VERIFY(!strip->held());
+        QCOMPARE(f.rows(ToolbarArea::Top), before);
+        QCOMPARE(f.manager.saveLayout().value("toolbarProfiles"), profiles);
+    }
+
+    // Canceling a strip width pull restores the width from before the press
+    // and does not commit a custom width.
+    void canceledEndPullRestoresPreviousWidth()
+    {
+        Fixture f(6);
+        f.show();
+        const auto profiles = f.manager.saveLayout().value("toolbarProfiles");
+        const auto* strip = f.bar();
+        QVERIFY(comesToRest(f.bar()));
+        const int natural = qRound(strip->width());
+        const auto* end = namedItem(f.bar(), "StripLeftEnd");
+        QVERIFY(end && end->isVisible());
+        QuickPointer pointer(f.view);
+        const auto from = f.global(middleOf(end));
+        pointer.press(from);
+        pointer.move(from + QPoint(natural / 2, 0));
+        QTRY_VERIFY(strip->place().width() < natural);
+
+        QEvent deactivate(QEvent::WindowDeactivate);
+        QCoreApplication::sendEvent(f.view, &deactivate);
+        pointer.release(from + QPoint(natural / 2, 0));
+
+        QTRY_COMPARE(qRound(strip->place().width()), natural);
+        QCOMPARE(f.state().width, -1);
+        QCOMPARE(f.manager.saveLayout().value("toolbarProfiles"), profiles);
+    }
 };
 
 WINDOW_SYSTEM_TEST_MAIN(QuickToolbarTest, "quick-toolbar", Gui)

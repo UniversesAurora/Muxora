@@ -62,7 +62,8 @@ void StripItem::carry(QPointF at) { host_->carry(at); }
 void StripItem::drop() { host_->endDrag(true); }
 void StripItem::putBack() { host_->endDrag(false); }
 void StripItem::pull(double width) { host_->pull(id_, width); }
-void StripItem::letGo() { host_->commit(); }
+void StripItem::letGo() { host_->endPull(true); }
+void StripItem::cancelPull() { host_->endPull(false); }
 void StripItem::resetWidth() { host_->resetToolbarWidth(id_); }
 void StripItem::showMenu(QQuickItem* button, QQuickItem* face) { host_->showMenu(*this, button, face); }
 void StripItem::run(const QString& command) { host_->run(id_, command); }

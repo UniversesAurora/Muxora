@@ -67,6 +67,7 @@ public:
     [[nodiscard]] int topInset() const { return topInset_; }
     [[nodiscard]] int bottomInset() const { return bottomInset_; }
     [[nodiscard]] int minimumWidth() const { return minimumWidth_; }
+    [[nodiscard]] bool dragging() const { return drag_.has_value(); }
     [[nodiscard]] QStringList excludedItems(const QString& id) const { return layout_.strips.value(id).excluded; }
 
     std::function<void(const QString& command, const QVariantMap& arguments)> triggered;
@@ -115,6 +116,7 @@ private:
     void carry(QPointF at);
     void endDrag(bool keep);
     void pull(const QString& id, double width);
+    void endPull(bool keep);
     void commit();
     void showMenu(StripItem& strip, QQuickItem* button, QQuickItem* face);
     void run(const QString& strip, const QString& command, const QVariantMap& arguments = {});
@@ -175,6 +177,7 @@ private:
     QJsonObject committed_;
     QVector<ShownRow> shownRows_;
     std::optional<Drag> drag_;
+    std::optional<StripLayoutSnapshot> pullOriginal_;
     QPointer<PopupMenu> popup_;
     QString popupStrip_;
     QString asking_; // the strip that runs a command right now

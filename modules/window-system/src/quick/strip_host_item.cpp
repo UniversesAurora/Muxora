@@ -180,6 +180,7 @@ void StripHostItem::restoreLayout(const QJsonObject& saved)
     // A sync after an edit here, or one about something else, changes nothing.
     if (saved == applied_ && defaults.rows == defaultRows_) return;
     endDrag(false);
+    pullOriginal_.reset();
     applied_ = saved;
     defaultRows_ = defaults.rows;
     if (saved.isEmpty()) layout_ = defaults;
@@ -396,6 +397,7 @@ QJsonObject StripHostItem::currentLayout() const { return mergeRenderedStripLayo
 
 void StripHostItem::commit()
 {
+    pullOriginal_.reset();
     syncStrips();
     relayout(false);
     const auto after = currentLayout();
@@ -571,14 +573,29 @@ bool StripHostItem::moveToolbar(const QString& id, ToolbarArea area, int row, in
 void StripHostItem::setToolbarsLocked(bool locked)
 {
     endDrag(false);
+    endPull(false);
     if (std::exchange(layout_.locked, locked) != locked) commit();
 }
 
 void StripHostItem::pull(const QString& id, double width)
 {
+    if (!pullOriginal_) pullOriginal_ = layout_;
     layout_.strips[id].width = std::max(leastStripWidth, qRound(width / uiPixelsF(1)));
     syncStrips();
     relayout(false);
+}
+
+void StripHostItem::endPull(bool keep)
+{
+    const auto original = std::exchange(pullOriginal_, std::nullopt);
+    if (!original) return;
+    if (!keep) {
+        layout_ = *original;
+        syncStrips();
+        relayout(false);
+        return;
+    }
+    commit();
 }
 
 void StripHostItem::lift(StripItem& strip, QPointF press, QPointF at)
@@ -656,6 +673,11 @@ void StripHostItem::endDrag(bool keep)
 
 bool StripHostItem::eventFilter(QObject* object, QEvent* event)
 {
+    // Window deactivation releases grabs as UngrabExclusive, so cancel first.
+    if (event->type() == QEvent::WindowDeactivate) {
+        endDrag(false);
+        return false;
+    }
     if (event->type() == QEvent::ShortcutOverride && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
         event->accept();
         return true;

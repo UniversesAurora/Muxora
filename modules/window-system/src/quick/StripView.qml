@@ -115,11 +115,13 @@ StripItem {
         dragThreshold: 6
         enabled: root.kind !== StripItem.Tabs && root.kind !== StripItem.Panels && !root.filling && !root.leads
         grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.CanTakeOverFromHandlersOfDifferentType
-        onActiveChanged: {
-            if (active) root.lift(centroid.scenePressPosition, centroid.scenePosition)
-            else root.drop()
+        onActiveChanged: if (active) root.lift(centroid.scenePressPosition, centroid.scenePosition)
+        // Qt emits activeChanged(false) before canceled, so distinguish drop
+        // from grab cancellation by the grab transition.
+        onGrabChanged: (transition, point) => {
+            if (transition === PointerDevice.UngrabExclusive) root.drop()
+            else if (transition === PointerDevice.CancelGrabExclusive) root.putBack()
         }
-        onCanceled: root.putBack()
         onCentroidChanged: if (active) root.carry(centroid.scenePosition)
     }
 
@@ -153,7 +155,7 @@ StripItem {
             if (pressed && by !== 0) root.pull(before + by)
         }
         onReleased: root.letGo()
-        onCanceled: root.letGo()
+        onCanceled: root.cancelPull()
         onDoubleClicked: root.resetWidth()
         RoundRect {
             x: 2 * root.unit

@@ -78,9 +78,10 @@ public:
     Q_INVOKABLE void carry(QPointF at);
     Q_INVOKABLE void drop();
     Q_INVOKABLE void putBack();
-    // One of its ends is pulled, and let go.
+    // One of its ends is pulled, and let go or canceled.
     Q_INVOKABLE void pull(double width);
     Q_INVOKABLE void letGo();
+    Q_INVOKABLE void cancelPull();
     Q_INVOKABLE void resetWidth();
     // Out of `face`, which is on the glass `button`; without one beside it.
     Q_INVOKABLE void showMenu(QQuickItem* button, QQuickItem* face);
