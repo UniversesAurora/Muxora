@@ -26,6 +26,7 @@ Item {
         response: 0.28
         damping: 0.68
         tolerance: 0.001
+        enabled: !GlassTheme.reduceMotion
         Component.onCompleted: {
             jump(0)
             target = Qt.binding(() => behind.ready ? 1 : 0)

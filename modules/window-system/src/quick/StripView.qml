@@ -62,7 +62,7 @@ StripItem {
         radius: Math.min(width, height) / 2
         visible: opacity > 0
         opacity: root.kind === StripItem.Blank && !root.locked && (root.arranging || hover.hovered) ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 180 } }
+        Behavior on opacity { enabled: !GlassTheme.reduceMotion; NumberAnimation { duration: 180 } }
         color: GlassTheme.ink(0.05)
         borderWidth: 1
         borderColor: GlassTheme.ink(0.08)
@@ -164,7 +164,7 @@ StripItem {
             color: GlassTheme.ink(0.35)
             visible: opacity > 0
             opacity: end.containsMouse || end.pressed ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: GlassTheme.hoverFade } }
+            Behavior on opacity { enabled: !GlassTheme.reduceMotion; NumberAnimation { duration: GlassTheme.hoverFade } }
         }
     }
     End { objectName: "StripRightEnd" }

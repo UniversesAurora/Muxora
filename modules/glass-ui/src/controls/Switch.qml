@@ -67,6 +67,7 @@ T.Switch {
     }
     SpringValue {
         id: tone
+        enabled: !GlassTheme.reduceMotion
         target: control.shownOn ? 1 : 0
         response: target ? 0.68 : 0.4
         tolerance: 0.001

@@ -978,6 +978,21 @@ private slots:
         QTest::keyClick(view, Qt::Key_Up);
         QTRY_VERIFY(manager.behavior().revealDelayMs > before);
     }
+
+    // With reduced motion (the test default), pointing out a setting row shows
+    // its highlight immediately at full opacity.
+    void reducedMotionHighlightsRowImmediately()
+    {
+        SettingsFixture f;
+        auto* page = f.open(); QVERIFY(page);
+        const auto id = QStringLiteral("window.revealDelayMs");
+        QVERIFY(controlOf(page, id));
+        auto* row = namedItem(page, QStringLiteral("SettingRow/") + id); QVERIFY(row);
+        auto* glow = row->property("glow").value<QQuickItem*>(); QVERIFY(glow);
+        QCOMPARE(glow->opacity(), 0.0);
+        QVERIFY(QMetaObject::invokeMethod(row, "pointOut"));
+        QCOMPARE(glow->opacity(), 1.0);
+    }
 };
 
 WINDOW_SYSTEM_TEST_MAIN(QuickSettingsTest, "quick-settings", Gui)

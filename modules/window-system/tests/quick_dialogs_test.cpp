@@ -768,6 +768,25 @@ private slots:
         QCOMPARE(accepted.value(QStringLiteral("octal")).toString(), QStringLiteral("4644"));
         QCOMPARE(accepted.value(QStringLiteral("suid")).toBool(), true);
     }
+
+    // With reduced motion (the test default), a dialog reaches its final
+    // visible state immediately without fading in.
+    void reducedMotionShowsDialogImmediately()
+    {
+        Workspace w;
+        QVERIFY(w.show());
+        DialogRequest request;
+        request.name = QStringLiteral("InstantDialog");
+        request.title = QStringLiteral("Form");
+        request.minimumSize = QSize(440, 0);
+        QVERIFY(w.manager.openDialog(w.window, std::move(request)));
+        QQuickWindow* dialog = nullptr;
+        QTRY_VERIFY((dialog = dialogWindow(QStringLiteral("InstantDialog"))));
+        const auto children = dialog->contentItem()->childItems();
+        QVERIFY(!children.isEmpty());
+        QCOMPARE(children.constFirst()->property("shown").toDouble(), 1.0);
+        QTRY_COMPARE(children.constFirst()->opacity(), 1.0);
+    }
 };
 
 WINDOW_SYSTEM_TEST_MAIN(QuickDialogsTest, "quick-dialogs", Gui)

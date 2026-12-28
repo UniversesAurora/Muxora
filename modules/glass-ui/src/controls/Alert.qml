@@ -68,13 +68,13 @@ T.Popup {
             property: "shown"
             from: 0
             to: 1
-            duration: control.attached ? Arrival.duration : 400
+            duration: GlassTheme.reduceMotion ? 0 : control.attached ? Arrival.duration : 400
         }
         NumberAnimation {
             property: "opacity"
             from: 0
             to: 1
-            duration: control.attached ? Arrival.fadeDuration : GlassTheme.reduceMotion ? 150 : 400
+            duration: GlassTheme.reduceMotion ? 0 : control.attached ? Arrival.fadeDuration : 400
         }
     }
     exit: Transition { NumberAnimation { properties: "shown,opacity"; to: 0; duration: control.attached ? Arrival.duration : 0 } }

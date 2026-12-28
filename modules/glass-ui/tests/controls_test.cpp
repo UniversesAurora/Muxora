@@ -36,6 +36,7 @@ private slots:
     void switchGoesWhereItIsDragged();
     void switchKnobStaysWithThePointer();
     void switchDoesNotSlideWithReducedMotion();
+    void reducedMotionSkipsMenuAlertAndSheetTransitions();
     void accentForegroundKeepsContrast();
     void barOfTheSliderReachesTheEnds();
     void trackOfTheSliderGoesAlongPastAnEnd();
@@ -341,6 +342,67 @@ void ControlsTest::switchDoesNotSlideWithReducedMotion()
     QCOMPARE(track->color(), onColor);
     QVERIFY(!between);
     QVERIFY(!colorBetween);
+}
+
+void ControlsTest::reducedMotionSkipsMenuAlertAndSheetTransitions()
+{
+    engine_->singletonInstance<QObject*>("GlassUi", "GlassTheme")->setProperty("reduceMotion", true);
+    load(R"(
+        property bool menuAnimated: false
+        property bool alertAnimated: false
+        property bool sheetAnimated: false
+        GlassBackdrop { id: back; anchors.fill: parent }
+        Menu {
+            id: menu; objectName: "menu"; backdrop: back
+            onOpacityChanged: if (opacity > 0 && opacity < 1) page.menuAnimated = true
+            MenuItem {
+                objectName: "first"; text: "First"
+                onBlinkingChanged: if (blinking) page.menuAnimated = true
+            }
+        }
+        Alert {
+            id: alert; objectName: "alert"; title: "?"; buttons: [{ text: "OK" }]
+            onOpacityChanged: if (opacity > 0 && opacity < 1) page.alertAnimated = true
+            onShownChanged: if (shown > 0 && shown < 1) page.alertAnimated = true
+        }
+        Sheet {
+            id: sheet; objectName: "sheet"
+            onOpacityChanged: if (opacity > 0 && opacity < 1) page.sheetAnimated = true
+            onShownChanged: if (shown > 0 && shown < 1) page.sheetAnimated = true
+            Label { text: "Body" }
+        }
+    )");
+
+    auto* menu = object("menu");
+    QVERIFY(QMetaObject::invokeMethod(menu, "popup", Q_ARG(QQuickItem*, view_->rootObject()), Q_ARG(qreal, 20), Q_ARG(qreal, 20)));
+    QTRY_VERIFY(menu->property("opened").toBool());
+    QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+    auto* first = item("first");
+    QVERIFY(first);
+    click(at(first, 0.5));
+    QVERIFY(!menu->property("visible").toBool());
+    QVERIFY(!view_->rootObject()->property("menuAnimated").toBool());
+
+    auto* alert = object("alert");
+    for (const bool attached : {false, true}) {
+        alert->setProperty("attached", attached);
+        QVERIFY(QMetaObject::invokeMethod(alert, "open"));
+        QVERIFY(alert->property("opened").toBool());
+        QCOMPARE(alert->property("opacity").toDouble(), 1.0);
+        QCOMPARE(alert->property("shown").toDouble(), 1.0);
+        QVERIFY(QMetaObject::invokeMethod(alert, "close"));
+        QVERIFY(!alert->property("visible").toBool());
+    }
+    QVERIFY(!view_->rootObject()->property("alertAnimated").toBool());
+
+    auto* sheet = object("sheet");
+    QVERIFY(QMetaObject::invokeMethod(sheet, "open"));
+    QVERIFY(sheet->property("opened").toBool());
+    QCOMPARE(sheet->property("opacity").toDouble(), 1.0);
+    QCOMPARE(sheet->property("shown").toDouble(), 1.0);
+    QVERIFY(QMetaObject::invokeMethod(sheet, "close"));
+    QVERIFY(!sheet->property("visible").toBool());
+    QVERIFY(!view_->rootObject()->property("sheetAnimated").toBool());
 }
 
 void ControlsTest::accentForegroundKeepsContrast()

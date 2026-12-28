@@ -6,8 +6,8 @@ import GlassUi
 // How alerts and sheets come to their window, of a share from 0 to 1 of the
 // way. For those in the window and those that are a window of their own.
 QtObject {
-    readonly property int duration: 267
-    readonly property int fadeDuration: 133
+    readonly property int duration: GlassTheme.reduceMotion ? 0 : 267
+    readonly property int fadeDuration: GlassTheme.reduceMotion ? 0 : 133
 
     // Of an alert, which grows past its size and settles.
     function alertScale(shown: real): real {

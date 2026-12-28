@@ -41,9 +41,9 @@ CardRow {
         SequentialAnimation on opacity {
             id: light
             running: false
-            NumberAnimation { to: 1; duration: 150 }
+            NumberAnimation { to: 1; duration: GlassTheme.reduceMotion ? 0 : 150 }
             PauseAnimation { duration: 700 }
-            NumberAnimation { to: 0; duration: 600 }
+            NumberAnimation { to: 0; duration: GlassTheme.reduceMotion ? 0 : 600 }
         }
     }
 

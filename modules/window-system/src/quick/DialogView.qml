@@ -15,14 +15,14 @@ Item {
     implicitHeight: body.implicitHeight + body.anchors.topMargin + body.anchors.bottomMargin
 
     // It comes as attached alerts and sheets do.
-    property real shown: 0
+    property real shown: GlassTheme.reduceMotion ? 1 : 0
     NumberAnimation on shown {
-        running: glass.ready
+        running: !GlassTheme.reduceMotion && glass.ready
         from: 0
         to: 1
         duration: Arrival.duration
     }
-    opacity: Math.min(1, shown * Arrival.duration / Arrival.fadeDuration)
+    opacity: GlassTheme.reduceMotion ? (glass.ready ? 1 : 0) : Math.min(1, shown * Arrival.duration / Arrival.fadeDuration)
     transform: [
         Scale {
             readonly property real size: alert.active ? Arrival.alertScale(root.shown) : 1

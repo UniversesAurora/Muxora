@@ -33,7 +33,7 @@ Item {
         borderColor: Qt.alpha(GlassTheme.accent, 0.7)
         visible: opacity > 0
         opacity: shown ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 120 } }
+        Behavior on opacity { enabled: !GlassTheme.reduceMotion; NumberAnimation { duration: 120 } }
     }
 
     Repeater {

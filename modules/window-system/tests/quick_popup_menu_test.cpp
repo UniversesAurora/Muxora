@@ -20,6 +20,7 @@
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QScreen>
 #include <QSignalSpy>
 #include <QTest>
@@ -337,6 +338,10 @@ private slots:
         PopupMenu menu; QSignalSpy closed(&menu, &PopupMenu::closed);
         QVERIFY(menu.open(window.contentItem(), window.mapToGlobal(QPoint(30, 40)), {action("item")}));
         QTRY_VERIFY(popup(&window));
+        auto* look = qmlEngine(popup(&window)->contentItem()->childItems().constFirst())->singletonInstance<QObject*>("GlassUi", "GlassTheme");
+        const auto still = look->property("reduceMotion");
+        look->setProperty("reduceMotion", false);
+        const auto restore = qScopeGuard([&] { look->setProperty("reduceMotion", still); });
         QTest::keyClick(&window, Qt::Key_Escape);
         QVERIFY(!menu.isOpen());
         QCOMPARE(input.keys, 0);
