@@ -299,11 +299,14 @@ void openFileProperties(WindowManager& windows, WindowId window, FileBrowser& br
                        << DialogField{.id = checksumResultField, .label = QCoreApplication::translate("Muxora", "Checksum result"), .kind = DialogField::Kind::Lines, .value = QString(), .readOnly = true, .shown = [](const QVariantMap& v) { return !v.value(checksumResultField).toString().isEmpty(); }, .action = [state](const QVariantMap&) { if (!state->checksumText.isEmpty()) QGuiApplication::clipboard()->setText(state->checksumText); }};
     }
 
-    if (!hasPermissions && !hasOwner) {
-        request.cancellable = false;
-        request.acceptText = QCoreApplication::translate("Muxora", "Close");
-    } else {
-        request.changed = [state, mixed](const QString& id, const QVariantMap& v) {
+    if (!state->filePaths.isEmpty() || hasPermissions) {
+        request.changed = [state, mixed, hasPermissions](const QString& id, const QVariantMap& v) {
+            if (id == checksumAlgorithmField) {
+                state->finishChecksum({}, false);
+                return;
+            }
+            if (!hasPermissions)
+                return;
             if (id == permissionsField) {
                 state->permissionsEdited = true;
                 const auto bits = parseOctal(v.value(permissionsField).toString());
@@ -318,6 +321,12 @@ void openFileProperties(WindowManager& windows, WindowId window, FileBrowser& br
             } else if (id == u"enters"_s)
                 state->permissionsEdited = state->entersEdited = true;
         };
+    }
+
+    if (!hasPermissions && !hasOwner) {
+        request.cancellable = false;
+        request.acceptText = QCoreApplication::translate("Muxora", "Close");
+    } else {
         if (hasPermissions)
             request.problem = [mixed](const QVariantMap& v) {
                 const QString text = v.value(permissionsField).toString();

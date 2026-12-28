@@ -513,6 +513,37 @@ private slots:
         QCOMPARE(read(u"server/pair_right/proj/keep.tmp"_s), "keep-excluded");
     }
 
+    // The result is of the way that is chosen, never of the one before.
+    void otherWayOfTheChecksumClearsItsResult()
+    {
+        const TabId localTab = show(LocalPlace::localId, u"here"_s);
+        QTRY_VERIFY(file(localTab, u"b.txt"_s));
+        page(localTab)->left()->select(row(localTab, u"b.txt"_s), 0);
+        QVERIFY(manager_->execute(u"files.properties"_s));
+        QQuickWindow* dlg = nullptr;
+        QTRY_VERIFY((dlg = dialog(u"FilePropertiesDialog"_s)) && dlg->activeFocusItem());
+
+        clickItem(itemNamed(dlg->contentItem(), u"checksumAlgorithmAction"_s));
+        const QString sha256 = QString::fromLatin1(QCryptographicHash::hash("from here", QCryptographicHash::Sha256).toHex());
+        auto* result = itemNamed(dlg->contentItem(), u"checksumResult"_s);
+        QVERIFY(result);
+        QTRY_COMPARE(result->property("text").toString(), sha256);
+        QVERIFY(itemNamed(dlg->contentItem(), u"checksumResultAction"_s)->isVisible());
+
+        // Switching to MD5 clears the previous SHA-256 result and hides Copy.
+        QQuickItem* algo = itemNamed(dlg->contentItem(), u"checksumAlgorithm"_s);
+        QVERIFY(algo);
+        QVERIFY(QMetaObject::invokeMethod(algo, "activated", Q_ARG(int, 0)));
+        QTRY_COMPARE(result->property("text").toString(), QString());
+        QVERIFY(!itemNamed(dlg->contentItem(), u"checksumResultAction"_s)->isVisible());
+
+        clickItem(itemNamed(dlg->contentItem(), u"checksumAlgorithmAction"_s));
+        const QString md5 = QString::fromLatin1(QCryptographicHash::hash("from here", QCryptographicHash::Md5).toHex());
+        QTRY_COMPARE(result->property("text").toString(), md5);
+        QTest::keyClick(dlg, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog(u"FilePropertiesDialog"_s));
+    }
+
     // Which machines a transfer is between, and whether it deletes the source. While
     // all are paused, a single one cannot go on.
     void transfersSayWhereTheyGoAndWaitWhileAllArePaused()
