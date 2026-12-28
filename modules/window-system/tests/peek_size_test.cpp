@@ -397,6 +397,29 @@ private slots:
         QTRY_COMPARE(extent(sizeOf(panel), direction), full - 30);
     }
 
+    void aPulledPanelStaysInsideASmallerWindow_data() { edgeRows(); }
+    void aPulledPanelStaysInsideASmallerWindow()
+    {
+        QFETCH(int, edge); const auto direction = Edge(edge);
+        Fixture f;
+        const auto tab = f.side(direction);
+        QVERIFY(f.show());
+        QPointer<quick::PeekItem> panel = f.open(tab); QVERIFY(panel);
+        QTRY_VERIFY(liesBesideTheBar(f.dock(), direction));
+        auto* view = f.view();
+        const auto before = view->size();
+        for (const auto& name : {QStringLiteral("PeekRightEdge"), QStringLiteral("PeekBottomEdge")}) {
+            auto* handle = handleOf(panel, name);
+            if (handle && handle->isVisible()) drag(view, handle, QPoint(200, 200));
+        }
+        QTRY_VERIFY(liesBesideTheBar(f.dock(), direction));
+        const auto pulled = sizeOf(panel);
+        view->resize(before - QSize(400, 300));
+        QTRY_VERIFY(liesBesideTheBar(f.dock(), direction));
+        view->resize(before);
+        QTRY_COMPARE(sizeOf(panel), pulled);
+    }
+
     void panelsLieInsideTheWindowBesideTheirBar_data() { edgeRows(); }
     // Of the first tab of a long bar as well as of the last one.
     void panelsLieInsideTheWindowBesideTheirBar()

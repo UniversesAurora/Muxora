@@ -246,25 +246,27 @@ void DockSurfaceItem::placePeek(bool leaps)
     QRectF place(QPointF(), manager_.peekSize(peekTab_, edge));
     if (pulledPeek_ && pulledSize_ != manager_.peekSizePolicy(peekTab_, edge)) pulledPeek_.reset();
     const auto within = [](double at, double least, double most) { return std::max(least, std::min(at, most)); };
+    QRectF area;
     if (bar.upright()) {
         const double from = room + gap;
-        place.setSize(place.size().boundedTo(QSizeF(width() - from - margin, height() - 2 * margin)).expandedTo(leastPeek));
+        area = {edge == Edge::Left ? from : margin, margin, width() - from - margin, height() - 2 * margin};
+        place.setSize(place.size().boundedTo(area.size()).expandedTo(leastPeek));
         place.moveTop(within(entry.y() - uiPixels(6), margin, height() - margin - place.height()));
         place.moveLeft(edge == Edge::Left ? from : width() - from - place.width());
-        // The names that come out push it aside.
-        if (pulledPeek_) {
-            place = *pulledPeek_;
-            if (edge == Edge::Left) place.moveLeft(std::max(place.x(), from));
-            else place.moveRight(std::min(place.right(), width() - from));
-        }
     } else {
         const bool below = overlay_->mapToScene(entry.center()).y() < window()->height() / 2.0;
         const double from = below ? std::max(margin, entry.bottom() + gap) : margin;
         const double to = below ? height() - margin : std::min(height() - margin, entry.top() - gap);
-        place.setSize(place.size().boundedTo(QSizeF(width() - 2 * gap, to - from)).expandedTo(leastPeek));
+        area = {gap, from, width() - 2 * gap, to - from};
+        place.setSize(place.size().boundedTo(area.size()).expandedTo(leastPeek));
         place.moveLeft(within(entry.x() - uiPixels(6), gap, width() - gap - place.width()));
         place.moveTop(below ? from : to - place.height());
-        if (pulledPeek_) place = *pulledPeek_;
+    }
+    // Names that come out of the bar, or a smaller window, push it aside.
+    if (pulledPeek_) {
+        place.setSize(pulledPeek_->size().boundedTo(area.size()).expandedTo(leastPeek));
+        place.moveLeft(within(pulledPeek_->x(), area.x(), area.right() - place.width()));
+        place.moveTop(within(pulledPeek_->y(), area.y(), area.bottom() - place.height()));
     }
     peek_->setSize(overlay_->size());
     peek_->setPlace(entry, place, leaps);
