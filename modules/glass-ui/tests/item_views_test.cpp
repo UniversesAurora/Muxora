@@ -174,11 +174,10 @@ private slots:
                     function hitsContent(x: real, y: real): bool {
                         return x >= 25 && x <= 75 && y >= 15 && y <= 75
                     }
-                    function contentBounds(): rect { return Qt.rect(25, 15, 50, 60) }
                     Rectangle { x: 25; y: 15; width: 50; height: 60; color: cell.chosen ? "blue" : "gray" }
                 }
-                onBandSelectionRequested: (indices, modifiers, start) => {
-                    page.picked = Array.from(indices)
+                onBandSelectionRequested: (ranges, modifiers, start) => {
+                    page.picked = Array.from(ranges)
                     page.lastModifiers = modifiers
                 }
                 onDragStarted: ++page.dragCount
@@ -205,7 +204,7 @@ private slots:
         move(blank + QPoint(40, 40));
         move(nearBottom);
         QTRY_VERIFY(grid->property("contentY").toDouble() > startY);
-        QTRY_VERIFY(view_->rootObject()->property("picked").toList().size() >= 6);
+        QTRY_VERIFY(view_->rootObject()->property("picked").toList().size() >= 2 * 2); // Rows.
         QCOMPARE(view_->rootObject()->property("lastModifiers").toInt(), int(Qt::ControlModifier));
         release(nearBottom);
     }
@@ -227,7 +226,7 @@ private slots:
                     TableColumn { title: "Size"; role: "size"; width: 100 }
                 ]
                 model: Array.from({length: 30}, (_, i) => ({name: "n" + i, size: i, chosen: i === 0}))
-                onBandSelectionRequested: indices => page.picked = Array.from(indices)
+                onBandSelectionRequested: ranges => page.picked = Array.from(ranges)
                 onDragStarted: ++page.dragCount
             }
         )");
@@ -252,8 +251,62 @@ private slots:
         move(blankOnRow1 + QPoint(0, 30));
         move(nearBottom);
         QTRY_VERIFY(table->property("contentY").toDouble() > startY);
-        QTRY_VERIFY(view_->rootObject()->property("picked").toList().size() >= 5);
+        QTRY_VERIFY(view_->rootObject()->property("picked").toList().value(1).toInt() >= 5);
         release(nearBottom);
+    }
+
+    void rubberBandTellsWhatItTouches_data()
+    {
+        QTest::addColumn<QString>("flow");
+        QTest::addColumn<QString>("touched");
+        QTest::newRow("rows") << u"FlowLeftToRight"_s << u"0,1,4,5"_s;
+        QTest::newRow("columns") << u"FlowTopToBottom"_s << u"0,1,3,4"_s;
+    }
+    // Four columns of three; the band goes over the two in each direction that
+    // are first.
+    void rubberBandTellsWhatItTouches()
+    {
+        QFETCH(QString, flow);
+        QFETCH(QString, touched);
+        load(u"property string touched\n" "ItemGrid { objectName: 'grid'; width: 420; height: 310; fillsWidth: false;"
+             " preferredCellWidth: 100; cellHeight: 100; contentInsetX: 10; contentInsetY: 10; flow: GridView.%1;"
+             " model: Array.from({length: 12}, (_, i) => ({name: 'f' + i, chosen: false})); selectedRole: 'chosen';"
+             " onBandSelectionRequested: ranges => page.touched = Array.from(ranges).join() }"_s.arg(flow).toUtf8());
+        auto* grid = item("grid");
+        QCOMPARE(grid->property("columns").toInt(), 4);
+        const QPoint corner = named(grid, u"GridItem/f0"_s)->mapToScene({0, 0}).toPoint();
+        press(corner - QPoint(4, 4));
+        move(corner + QPoint(150, 150));
+        QCOMPARE(view_->rootObject()->property("touched").toString(), touched);
+        move(corner + QPoint(205, 205)); // Not yet at what is in the next cell.
+        QCOMPARE(view_->rootObject()->property("touched").toString(), touched);
+        release(corner + QPoint(205, 205));
+    }
+
+    void escapeEndsARubberBandUntilTheNextPress_data()
+    {
+        QTest::addColumn<QString>("view");
+        QTest::newRow("table") << u"Table { columns: [TableColumn { title: 'Name'; role: 'name'; width: 100 }]"_s;
+        QTest::newRow("grid") << u"ItemGrid { preferredCellWidth: 100; cellHeight: 80"_s;
+    }
+    void escapeEndsARubberBandUntilTheNextPress()
+    {
+        QFETCH(QString, view);
+        load((u"property string log\n"_s + view + u"\nobjectName: 'view'; width: 400; height: 300;"
+             " model: Array.from({length: 4}, (_, i) => ({name: 'f' + i, chosen: false})); selectedRole: 'chosen';"
+             " onSelectionRequested: index => page.log += 'choose ' + index + ';';"
+             " onBandSelectionRequested: ranges => page.log += ranges.length + ';' }"_s).toUtf8());
+        const QPoint blank = item("view")->mapToScene({390, 290}).toPoint();
+        for (int i = 0; i < 2; ++i) { // The next one works again.
+            press(blank);
+            move(blank - QPoint(350, 200));
+            QCOMPARE(takeLog(), u"2;"_s);
+            key(Qt::Key_Escape);
+            QCOMPARE(takeLog(), u"0;"_s);
+            move(blank - QPoint(300, 220));
+            release(blank - QPoint(300, 220));
+            QCOMPARE(takeLog(), QString());
+        }
     }
 
     void tableHeaderMenuTogglesColumnsAndAutoFits()

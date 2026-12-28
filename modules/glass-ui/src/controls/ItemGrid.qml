@@ -27,7 +27,7 @@ FocusScope {
     property real cellHeight: 118 * unit
     // For FlowLeftToRight: evenly divides available width across columns.
     property bool fillsWidth: true
-    // Fallback content insets inside a cell for off-screen rubber-band math.
+    // What a rubber band does not touch at the edges of a cell.
     property real contentInsetX: 0
     property real contentInsetY: 0
     // What each cell draws: an ItemGridCell.
@@ -35,9 +35,10 @@ FocusScope {
 
     signal activated(index: int)
     signal selectionRequested(index: int, modifiers: int)
-    // Indices touched by a rubber-band drag. `start` is true on the first update
-    // so the model can snapshot its selection before applying Shift/Ctrl.
-    signal bandSelectionRequested(indices: list<int>, modifiers: int, start: bool)
+    // What a rubber band touches: the first and the last index of each part, in
+    // order. `start` is true on the first update so the model can snapshot its
+    // selection before applying Shift/Ctrl.
+    signal bandSelectionRequested(ranges: list<int>, modifiers: int, start: bool)
     signal dragStarted(index: int)
     signal typed(text: string)
 
@@ -79,34 +80,19 @@ FocusScope {
                        grid.cellWidth, grid.cellHeight)
     }
 
-    function cellIntersectsBand(idx: int, cellX: real, cellY: real): bool {
-        const tile = grid.itemAtIndex(idx)
-        let left = cellX + contentInsetX
-        let top = cellY + contentInsetY
-        let right = cellX + grid.cellWidth - contentInsetX
-        let bottom = cellY + grid.cellHeight - contentInsetY
-        if (tile) {
-            const bounds = tile.contentBounds()
-            left = cellX + bounds.x
-            top = cellY + bounds.y
-            right = left + bounds.width
-            bottom = top + bounds.height
-        }
-        return band.bandRight > left && band.bandLeft < right && band.bandBottom > top && band.bandTop < bottom
-    }
+    // By the place of the cells alone, so it is the same for those that have
+    // been scrolled out of sight.
     function updateBand(modifiers: int, start: bool) {
-        const indices = []
-        const range = (from, to, size, last) => [Math.max(0, Math.floor(from / size)), Math.min(last, Math.floor((to - 0.001) / size))]
-        const [left, right] = range(band.bandLeft, band.bandRight, grid.cellWidth, columns - 1)
-        const [top, bottom] = range(band.bandTop, band.bandBottom, grid.cellHeight, rows - 1)
-        for (let row = top; row <= bottom; ++row) {
-            for (let column = left; column <= right; ++column) {
-                const index = isVertical ? row * perLine + column : column * perLine + row
-                if (index < grid.count && cellIntersectsBand(index, column * grid.cellWidth, row * grid.cellHeight)) indices.push(index)
-            }
-        }
-        if (!isVertical) indices.sort((a, b) => a - b)
-        bandSelectionRequested(indices, modifiers, start)
+        const range = (from, to, size, inset, count) =>
+            [Math.max(0, Math.floor((from + inset) / size)), Math.min(count, Math.ceil((to - inset) / size)) - 1]
+        const across = range(band.bandLeft, band.bandRight, grid.cellWidth, contentInsetX, columns)
+        const down = range(band.bandTop, band.bandBottom, grid.cellHeight, contentInsetY, rows)
+        const [first, last] = isVertical ? down : across
+        const [from, to] = isVertical ? across : down
+        const ranges = []
+        for (let line = first; from <= to && line <= last && line * perLine + from < grid.count; ++line)
+            ranges.push(line * perLine + from, Math.min(grid.count - 1, line * perLine + to))
+        band.tell(ranges, modifiers, start)
     }
 
     implicitWidth: 400 * unit
@@ -222,6 +208,7 @@ FocusScope {
                 if (event.key === Qt.Key_Escape && band.active) {
                     band.stop()
                     mouseArea.banding = false
+                    mouseArea.dragging = true // Until it is released, nothing more is selected.
                     control.bandSelectionRequested([], Qt.ShiftModifier, false)
                     event.accepted = true
                     return
@@ -399,6 +386,7 @@ FocusScope {
                 view: grid
                 vertical: control.isVertical
                 onUpdated: control.updateBand(mouseArea.pressModifiers, false)
+                onTouches: (ranges, modifiers, start) => control.bandSelectionRequested(ranges, modifiers, start)
             }
 
             PointHandler {
@@ -439,10 +427,6 @@ FocusScope {
                 function hitsContent(x: real, y: real): bool {
                     const cell = content.item as ItemGridCell
                     return cell ? cell.hitsContent(x, y) : (x >= 0 && y >= 0 && x <= width && y <= height)
-                }
-                function contentBounds(): rect {
-                    const cell = content.item as ItemGridCell
-                    return cell ? cell.contentBounds() : Qt.rect(0, 0, width, height)
                 }
 
                 Loader {

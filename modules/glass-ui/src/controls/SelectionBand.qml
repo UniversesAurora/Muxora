@@ -13,6 +13,9 @@ Item {
     property point current // in content coordinates
     property point pointer // in view coordinates
     signal updated()
+    // Only when it is not the same as before: what follows may take long.
+    signal touches(ranges: list<int>, modifiers: int, start: bool)
+    property string told
 
     readonly property real unit: GlassTheme.unit
     readonly property real edge: 24 * unit
@@ -44,6 +47,12 @@ Item {
         current = clampContent(Qt.point(at.x + view.contentX, at.y + view.contentY))
     }
     function stop() { active = false }
+    function tell(ranges: var, modifiers: int, start: bool) {
+        const now = ranges.join()
+        if (!start && now === told) return
+        told = now
+        touches(ranges, modifiers, start)
+    }
 
     function scrollStep(pos: real, extent: real): real {
         if (pos < edge) return -Math.min(36 * unit, Math.max(4 * unit, (edge - pos) * 0.45))

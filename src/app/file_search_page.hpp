@@ -80,7 +80,7 @@ public:
     Q_INVOKABLE void stop();
     Q_INVOKABLE void sortBy(const QString& role);
     Q_INVOKABLE void select(int row, int how);
-    Q_INVOKABLE void selectBand(const QList<int>& rows, int modifiers, bool start);
+    Q_INVOKABLE void selectBand(const QList<int>& ranges, int modifiers, bool start);
     Q_INVOKABLE void selectAll() { setAllSelected(true); }
     Q_INVOKABLE void selectNone() { setAllSelected(false); }
 

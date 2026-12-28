@@ -366,7 +366,7 @@ void FileSearchPage::select(int row, int how)
     tellSelection();
 }
 
-void FileSearchPage::selectBand(const QList<int>& rows, int modifiers, bool start)
+void FileSearchPage::selectBand(const QList<int>& ranges, int modifiers, bool start)
 {
     if (start) {
         bandBase_.resize(entries_.size());
@@ -377,12 +377,14 @@ void FileSearchPage::selectBand(const QList<int>& rows, int modifiers, bool star
     selectedCount_ = 0;
     for (size_t i = 0; i < entries_.size(); ++i)
         selectedCount_ += (entries_[i].selected = (toggle || add) && i < bandBase_.size() && bandBase_[i] != 0);
-    for (const int row : rows) {
-        Q_ASSERT(row >= 0 && row < int(entries_.size()));
-        const bool next = !(toggle && !add && size_t(row) < bandBase_.size() && bandBase_[size_t(row)] != 0);
-        if (std::exchange(entries_[size_t(row)].selected, next) != next)
-            selectedCount_ += next ? 1 : -1;
-        current_ = anchor_ = row;
+    for (qsizetype i = 0; i < ranges.size(); i += 2) {
+        for (int row = ranges[i]; row <= ranges[i + 1]; ++row) {
+            Q_ASSERT(row >= 0 && row < int(entries_.size()));
+            const bool next = !(toggle && !add && size_t(row) < bandBase_.size() && bandBase_[size_t(row)] != 0);
+            if (std::exchange(entries_[size_t(row)].selected, next) != next)
+                selectedCount_ += next ? 1 : -1;
+        }
+        current_ = anchor_ = ranges[i + 1];
     }
     tellSelection();
 }

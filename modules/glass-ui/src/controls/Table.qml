@@ -50,9 +50,10 @@ FocusScope {
     // By the user; with `index` -1 beside the rows. Shift extends the selection to the row,
     // Ctrl adds or removes it, as elsewhere.
     signal selectionRequested(index: int, modifiers: int)
-    // Rows touched by a rubber-band drag. `start` is true on the first update
-    // so the model can snapshot its selection before applying Shift/Ctrl.
-    signal bandSelectionRequested(indices: list<int>, modifiers: int, start: bool)
+    // The first and the last row a rubber band touches, or nothing. `start` is
+    // true on the first update so the model can snapshot its selection before
+    // applying Shift/Ctrl.
+    signal bandSelectionRequested(ranges: list<int>, modifiers: int, start: bool)
     signal dragStarted(index: int)
     // What was typed without a pause.
     signal typed(text: string)
@@ -181,13 +182,10 @@ FocusScope {
         columnsEdited()
     }
     function updateBand(modifiers: int, start: bool) {
-        const indices = []
-        if (list.count > 0 && band.bandRight > inset && band.bandLeft < width - inset && band.bandBottom > band.bandTop) {
-            const first = Math.max(0, Math.floor(band.bandTop / rowHeight))
-            const last = Math.min(list.count - 1, Math.floor((band.bandBottom - 0.001) / rowHeight))
-            for (let i = first; i <= last; ++i) indices.push(i)
-        }
-        bandSelectionRequested(indices, modifiers, start)
+        const beside = band.bandRight <= inset || band.bandLeft >= width - inset
+        const first = Math.max(0, Math.floor(band.bandTop / rowHeight))
+        const last = Math.min(list.count, Math.ceil(band.bandBottom / rowHeight)) - 1
+        band.tell(beside || first > last ? [] : [first, last], modifiers, start)
     }
 
     implicitWidth: 400 * unit
@@ -587,6 +585,7 @@ FocusScope {
                 if (event.key === Qt.Key_Escape && band.active) {
                     band.stop()
                     bandMouse.banding = false
+                    bandMouse.dragging = true // Until it is released, nothing more is selected.
                     control.bandSelectionRequested([], Qt.ShiftModifier, false)
                     event.accepted = true
                     return
@@ -766,6 +765,7 @@ FocusScope {
                 view: list
                 vertical: true
                 onUpdated: control.updateBand(bandMouse.pressModifiers, false)
+                onTouches: (ranges, modifiers, start) => control.bandSelectionRequested(ranges, modifiers, start)
             }
 
             // Before a menu opens for what is chosen then. Qt asks for none

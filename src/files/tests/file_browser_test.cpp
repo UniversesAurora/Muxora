@@ -329,19 +329,19 @@ private slots:
         browser.selectBand({1, 2}, Qt::NoModifier, true);
         QCOMPARE(selected(browser), u"docs b"_s);
         // Shrinking band updates live without leaving earlier hits selected.
-        browser.selectBand({2}, Qt::NoModifier, false);
+        browser.selectBand({2, 2}, Qt::NoModifier, false);
         QCOMPARE(selected(browser), u"b"_s);
 
         // Shift adds to the snapshot taken at the start of the drag.
-        browser.selectBand({0, 4}, Qt::ShiftModifier, true);
+        browser.selectBand({0, 0, 4, 4}, Qt::ShiftModifier, true);
         QCOMPARE(selected(browser), u"Album b file10"_s);
-        browser.selectBand({4}, Qt::ShiftModifier, false);
+        browser.selectBand({4, 4}, Qt::ShiftModifier, false);
         QCOMPARE(selected(browser), u"b file10"_s);
 
         // Ctrl inverts against the snapshot; leaving an item restores its original state.
         browser.selectBand({2, 3}, Qt::ControlModifier, true);
         QCOMPARE(selected(browser), u"File9 file10"_s);
-        browser.selectBand({3}, Qt::ControlModifier, false);
+        browser.selectBand({3, 3}, Qt::ControlModifier, false);
         QCOMPARE(selected(browser), u"b File9 file10"_s);
     }
 

@@ -404,7 +404,7 @@ FocusScope {
             onActivated: index => view.browser.activate(index)
             onTyped: text => view.browser.find(text)
             onSelectionRequested: (index, modifiers) => listHost.handleSelection(index, modifiers)
-            onBandSelectionRequested: (indices, modifiers, start) => view.browser.selectBand(indices, modifiers, start)
+            onBandSelectionRequested: (ranges, modifiers, start) => view.browser.selectBand(ranges, modifiers, start)
             onDragStarted: listHost.startDrag()
             onColumnsEdited: view.saveColumns()
 
@@ -542,13 +542,6 @@ FocusScope {
                         && y >= nameText.y - 2 * view.unit && y <= nameText.y + Math.max(nameText.paintedHeight, 14 * view.unit) + 2 * view.unit
                     return inBox || inLabel
                 }
-                function contentBounds(): rect {
-                    const left = Math.min(boxX, pillX)
-                    const right = Math.max(boxX + boxSize, pillX + pillWidth)
-                    const top = boxY
-                    const bottom = nameText.y + Math.max(nameText.paintedHeight, 16 * view.unit) + 2 * view.unit
-                    return Qt.rect(left, top, right - left, bottom - top)
-                }
 
                 RoundRect {
                     x: cell.boxX
@@ -619,9 +612,6 @@ FocusScope {
                     return y >= 1 * view.unit && y <= height - 1 * view.unit
                         && x >= 6 * view.unit && x <= Math.max(compactLabel.x + 16 * view.unit, contentRight)
                 }
-                function contentBounds(): rect {
-                    return Qt.rect(2 * view.unit, 1 * view.unit, width - 4 * view.unit, height - 2 * view.unit)
-                }
 
                 RoundRect {
                     x: 2 * view.unit
@@ -690,7 +680,7 @@ FocusScope {
             onActivated: index => view.browser.activate(index)
             onTyped: text => view.browser.find(text)
             onSelectionRequested: (index, modifiers) => listHost.handleSelection(index, modifiers)
-            onBandSelectionRequested: (indices, modifiers, start) => view.browser.selectBand(indices, modifiers, start)
+            onBandSelectionRequested: (ranges, modifiers, start) => view.browser.selectBand(ranges, modifiers, start)
             onDragStarted: listHost.startDrag()
         }
 

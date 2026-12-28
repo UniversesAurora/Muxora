@@ -511,6 +511,7 @@ void FileBrowser::rearrange()
 // Nothing may happen to files that the user does not see.
 void FileBrowser::keepShownSelected()
 {
+    bandBase_.removeIf([this](const QByteArray& name) { return rowOf(name) < 0; });
     QSet<QByteArray> kept = selected_;
     kept.removeIf([this](const QByteArray& name) { return rowOf(name) < 0; });
     if (kept.size() < selected_.size())
@@ -677,26 +678,23 @@ void FileBrowser::select(int row, int how)
     setSelected(std::move(names));
 }
 
-void FileBrowser::selectBand(const QList<int>& rows, int modifiers, bool start)
+void FileBrowser::selectBand(const QList<int>& ranges, int modifiers, bool start)
 {
     if (start)
         bandBase_ = selected_;
     const bool toggle = (modifiers & Qt::ControlModifier) != 0;
     const bool add = (modifiers & Qt::ShiftModifier) != 0;
     selected_ = (toggle || add) ? bandBase_ : QSet<QByteArray>{};
-    QByteArray last;
-    for (const int row : rows) {
-        if (row < 0 || row >= int(shown_.size()))
-            continue;
-        const QByteArray& name = entries_[size_t(shown_[size_t(row)])].info.name;
-        if (toggle && !add && bandBase_.contains(name))
-            selected_.remove(name);
-        else
-            selected_.insert(name);
-        last = name;
+    for (qsizetype i = 0; i < ranges.size(); i += 2) {
+        for (int row = ranges[i]; row <= ranges[i + 1]; ++row) {
+            const QByteArray name = nameAt(row);
+            if (toggle && !add && bandBase_.contains(name))
+                selected_.remove(name);
+            else
+                selected_.insert(name);
+        }
+        current_ = anchor_ = nameAt(ranges[i + 1]);
     }
-    if (!last.isEmpty())
-        current_ = anchor_ = last;
     tellSelection();
 }
 

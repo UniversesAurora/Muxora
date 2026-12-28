@@ -104,9 +104,10 @@ public:
     [[nodiscard]] QList<FileInfo> selected() const; // In the order shown.
     [[nodiscard]] QList<FilePath> selectedPaths() const;
     Q_INVOKABLE void select(int row, int how);
-    // Applies a rubber-band selection over `rows`. `start` snapshots the
+    // Applies a rubber-band selection; `ranges` has the first and the last row
+    // of each part. `start` snapshots the
     // selection before Shift (add) or Ctrl (invert) adjustments.
-    Q_INVOKABLE void selectBand(const QList<int>& rows, int modifiers, bool start);
+    Q_INVOKABLE void selectBand(const QList<int>& ranges, int modifiers, bool start);
     Q_INVOKABLE void selectAll();
     Q_INVOKABLE void selectNone();
     void selectNames(const QSet<QByteArray>& names);
