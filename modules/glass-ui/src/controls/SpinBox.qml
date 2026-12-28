@@ -22,10 +22,25 @@ T.SpinBox {
     padding: 0
     leftPadding: 7 * GlassTheme.unit
     rightPadding: stepper.width + 4 * GlassTheme.unit + 7 * GlassTheme.unit
+    // Parses a whole or decimal number, allowing surrounding whitespace and an
+    // optional trailing `suffix`, rejecting any other trailing or mixed text.
+    function parseNumber(text: string, allowDecimal: bool): real {
+        let s = text.trim()
+        if (suffix !== "") {
+            const unit = suffix.trim()
+            if (s.endsWith(suffix)) s = s.slice(0, -suffix.length).trim()
+            else if (unit !== "" && s.endsWith(unit)) s = s.slice(0, -unit.length).trim()
+        }
+        const pattern = allowDecimal ? /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/ : /^[+-]?\d+$/
+        if (!pattern.test(s)) return NaN
+        const parsed = Number(s)
+        return isFinite(parsed) ? parsed : NaN
+    }
+
     textFromValue: (value, locale) => value + suffix
     valueFromText: (text, locale) => {
-        const number = parseInt(text.replace(suffix, ""))
-        return isNaN(number) ? value : number
+        const number = parseNumber(text, false)
+        return isNaN(number) ? value : Math.round(Math.min(to, Math.max(from, number)))
     }
     validator: null
     onValueModified: typing = false

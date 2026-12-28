@@ -73,6 +73,8 @@ private slots:
     void spinBoxReadsItsSuffix();
     void numberFieldEndsWithTheNumberItShows_data();
     void numberFieldEndsWithTheNumberItShows();
+    void numberInputsRejectInvalidText_data();
+    void numberInputsRejectInvalidText();
     void searchFieldIsEmptiedByEscape();
     void hintStaysInsideItsField();
     void textMenuTellsOfItsEdits_data();
@@ -1241,6 +1243,67 @@ void ControlsTest::numberFieldEndsWithTheNumberItShows()
     item("elsewhere")->forceActiveFocus();
     QCOMPARE(field->property("value").toDouble(), number);
     QCOMPARE(edited.last().first().toDouble(), number);
+}
+
+void ControlsTest::numberInputsRejectInvalidText_data()
+{
+    QTest::addColumn<QString>("text");
+    QTest::newRow("grouped thousands") << QStringLiteral("1,000");
+    QTest::newRow("wrong unit") << QStringLiteral("50MB");
+    QTest::newRow("trailing letters") << QStringLiteral("12abc");
+    QTest::newRow("scientific") << QStringLiteral("1e3");
+    QTest::newRow("decimal in integer") << QStringLiteral("12.5");
+}
+
+void ControlsTest::numberInputsRejectInvalidText()
+{
+    QFETCH(const QString, text);
+    load(R"(
+        NumberField { objectName: "field"; maximum: 5000; number: 1500; suffix: " KB/s" }
+        SpinBox { objectName: "spin"; y: 40; from: 0; to: 5000; value: 1200; suffix: " ms" }
+        NumberField { objectName: "decimal"; y: 80; decimals: 1; maximum: 10; number: 1.5 }
+        Item { objectName: "elsewhere"; focus: true })");
+    const auto pasteText = [&](QQuickItem* control, const QString& input) {
+        control->forceActiveFocus();
+        QVERIFY(QMetaObject::invokeMethod(control, "selectAll"));
+        QKeyEvent event(QEvent::KeyPress, Qt::Key_unknown, Qt::NoModifier, input);
+        QCoreApplication::sendEvent(view_.get(), &event);
+    };
+
+    auto* field = item("field");
+    QSignalSpy edited(field, SIGNAL(edited(double)));
+    pasteText(field, text);
+    QCOMPARE(edited.size(), 0);
+    item("elsewhere")->forceActiveFocus();
+    QCOMPARE(field->property("value").toInt(), 1500);
+    QCOMPARE(edited.size(), 0);
+    QCOMPARE(field->property("contentItem").value<QQuickItem*>()->property("text").toString(), QStringLiteral("1500 KB/s"));
+
+    pasteText(field, QStringLiteral("  250 KB/s  "));
+    QCOMPARE(edited.size(), 1);
+    QCOMPARE(edited.last().first().toDouble(), 250.0);
+    item("elsewhere")->forceActiveFocus();
+    QCOMPARE(field->property("value").toInt(), 250);
+
+    auto* spin = item("spin");
+    pasteText(spin, text);
+    key(Qt::Key_Return);
+    QCOMPARE(spin->property("value").toInt(), 1200);
+    QTRY_COMPARE(spin->property("contentItem").value<QQuickItem*>()->property("text").toString(), QStringLiteral("1200 ms"));
+
+    auto* decimal = item("decimal");
+    QSignalSpy decEdited(decimal, SIGNAL(edited(double)));
+    pasteText(decimal, QStringLiteral(" 2.5 "));
+    QCOMPARE(decEdited.size(), 1);
+    QCOMPARE(decEdited.last().first().toDouble(), 2.5);
+    item("elsewhere")->forceActiveFocus();
+    QCOMPARE(decimal->property("value").toInt(), 25);
+    decEdited.clear();
+    pasteText(decimal, QStringLiteral("2.5px"));
+    QCOMPARE(decEdited.size(), 0);
+    item("elsewhere")->forceActiveFocus();
+    QCOMPARE(decEdited.size(), 0);
+    QCOMPARE(decimal->property("value").toInt(), 25);
 }
 
 void ControlsTest::textMenuTellsOfItsEdits_data()

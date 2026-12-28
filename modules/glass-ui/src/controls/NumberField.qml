@@ -25,8 +25,8 @@ SpinBox {
     FontMetrics { id: metrics; font: control.font }
     textFromValue: (value, locale) => emptyText && value === from ? emptyText : (value / factor).toFixed(decimals) + suffix
     valueFromText: (text, locale) => {
-        if (emptyText && text === emptyText) return from
-        const parsed = parseFloat(text)
+        if (emptyText && text.trim() === emptyText) return from
+        const parsed = parseNumber(text, decimals > 0)
         return isNaN(parsed) ? value : Math.round(Math.min(maximum, Math.max(minimum, parsed)) * factor)
     }
     // While typing: the last number told, which is not always the one that the
@@ -38,7 +38,7 @@ SpinBox {
     }
     onValueModified: tell(value)
     onTyped: text => {
-        const typed = emptyText && text === emptyText ? minimum : parseFloat(text)
+        const typed = emptyText && text.trim() === emptyText ? minimum : parseNumber(text, decimals > 0)
         if (typed >= minimum && typed <= maximum) tell(Math.round(typed * factor))
     }
     onSettled: {
