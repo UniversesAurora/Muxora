@@ -172,6 +172,20 @@ private slots:
         QVERIFY(f.content()->hasFocus());
     }
 
+    void withAllTitlesHiddenTheButtonOpensTheMenus()
+    {
+        Fixture f;
+        f.show(1400);
+        const auto hidden = [&] { return f.manager.toolbarState(f.id, "menu")->hiddenItems; };
+        for (const auto* id : {"file", "view", "layout", "window", "tools", "help"})
+            QVERIFY(f.manager.setToolbarItemVisible(f.id, "menu", id, false));
+        QCOMPARE(hidden().size(), 6);
+        QTRY_VERIFY(f.menu()->folded());
+        QVERIFY(comesToRest(menuTitle(f.view, "MenuButton")));
+        click(f.view, menuTitle(f.view, "MenuButton"));
+        QTRY_VERIFY(dropRow(f.view, "tools"));
+    }
+
     // Chinese titles once showed only their first character. In another font
     // they get another width.
     void titlesHaveTheirWidth()

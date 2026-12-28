@@ -88,7 +88,8 @@ void MainMenu::refresh()
 
 QVector<MenuItemDescription> MainMenu::itemsFor(const QString& root) const
 {
-    if (root.isEmpty()) return shown_;
+    // With all titles hidden, the button is the only way to the menus.
+    if (root.isEmpty()) return shown_.isEmpty() ? items_ : shown_;
     for (const auto& item : shown_)
         if (item.id == root) return item.action.enabled ? item.children : QVector<MenuItemDescription>{};
     return {};

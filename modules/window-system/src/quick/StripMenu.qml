@@ -9,7 +9,7 @@ ToolGroup {
     required property StripItem strip
     readonly property MainMenu menu: strip.content as MainMenu
     readonly property real least: 32 * GlassTheme.unit
-    readonly property real natural: titles.implicitWidth
+    readonly property real natural: Math.max(least, titles.implicitWidth) // All titles may be hidden.
     readonly property list<double> steps: [least, natural]
     readonly property int keep: 3
     readonly property bool folded: strip.place.width < 40 * GlassTheme.unit
