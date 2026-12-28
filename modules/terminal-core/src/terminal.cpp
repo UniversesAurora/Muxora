@@ -188,7 +188,7 @@ public:
     void connectEvents();
     Frame read();
     void holdFrame();
-    void takeOver(QPointF position);
+    void takeOver(QPointF position, int shift);
     QString hyperlinkAt(int column, int row) const;
     std::optional<CommandMark::LineRange> finishOutput();
 
@@ -231,14 +231,14 @@ Frame Terminal::Private::read()
         highlighter->apply(frame);
     if (search) {
         search->advance(); // Or its matches would be those of an earlier frame.
-        marked.apply(frame, search->shown(size));
+        marked.apply(frame, search->shown(frame.columns, int(frame.rowCount())));
     }
     if (marking) {
         const auto place = marking->place();
         const qint64 row = place ? place->y - frame.firstRow : -1;
         frame.cursor = {};
-        if (row >= 0 && row < frame.rows.size()) {
-            const QList<Cell>& cells = frame.rows.at(row)->cells;
+        if (row >= 0 && row < frame.rowCount()) {
+            const QList<Cell>& cells = frame.row(row)->cells;
             frame.cursor = {.column = place->x, .row = int(row), .visible = true,
                             .wide = place->x < cells.size() && cells.at(place->x).columns == 2};
         }
@@ -247,12 +247,12 @@ Frame Terminal::Private::read()
 }
 
 // The pointer has selected something, or nothing.
-void Terminal::Private::takeOver(QPointF position)
+void Terminal::Private::takeOver(QPointF position, int shift)
 {
     held.reset();
     if (!marking)
         return;
-    const GhosttyPointCoordinate cell = shownCellAt(size, position);
+    const GhosttyPointCoordinate cell = shownCellAt(size, position, shift);
     if (selection.exists())
         marking->takeOver();
     else
@@ -266,8 +266,8 @@ void Terminal::Private::holdFrame()
     heldSince.start();
     // Soon the terminal only knows the links of the next picture.
     heldLinks.clear();
-    for (int y = 0; y < held->rows.size(); ++y) {
-        const Row& row = *held->rows.at(y);
+    for (int y = 0; y < held->rowCount(); ++y) {
+        const Row& row = *held->row(y);
         for (int x = 0; row.links && x < row.cells.size(); ++x) {
             if (row.cells.at(x).hyperlink)
                 heldLinks.insert({x, y}, hyperlinkAt(x, y));
@@ -637,16 +637,16 @@ void Terminal::scrollToPrompt(int count)
     d->held.reset();
 }
 
-void Terminal::pressSelection(QPointF position, qint64 timeNs, qint64 repeatIntervalNs)
+void Terminal::pressSelection(QPointF position, qint64 timeNs, qint64 repeatIntervalNs, int shift)
 {
-    d->selection.press(d->size, position, timeNs, repeatIntervalNs);
-    d->takeOver(position);
+    d->selection.press(d->size, position, timeNs, repeatIntervalNs, shift);
+    d->takeOver(position, shift);
 }
 
-void Terminal::dragSelection(QPointF position, bool rectangle)
+void Terminal::dragSelection(QPointF position, bool rectangle, int shift)
 {
-    d->selection.drag(d->size, position, rectangle);
-    d->takeOver(position);
+    d->selection.drag(d->size, position, rectangle, shift);
+    d->takeOver(position, shift);
 }
 
 void Terminal::releaseSelection()
@@ -659,10 +659,10 @@ int Terminal::selectionScroll() const
     return d->selection.scrollDirection();
 }
 
-void Terminal::scrollSelection(QPointF position, bool rectangle)
+void Terminal::scrollSelection(QPointF position, bool rectangle, int shift)
 {
-    d->selection.scroll(d->size, position, rectangle);
-    d->takeOver(position);
+    d->selection.scroll(d->size, position, rectangle, shift);
+    d->takeOver(position, 0);
 }
 
 void Terminal::selectAll()

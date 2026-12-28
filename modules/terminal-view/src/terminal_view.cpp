@@ -305,6 +305,7 @@ void TerminalView::updateMetrics()
     if (metrics.width != grid_.cellWidth || metrics.height != grid_.cellHeight) {
         // Columns follow; setting them to none makes updateGrid() see a change.
         grid_ = {0, 0, metrics.width, metrics.height};
+        shift_ = nextShift_ = 0;
     }
     updateGrid();
     update();
@@ -372,6 +373,8 @@ void TerminalView::updatePolish()
     const auto previousRange = range();
     frame_ = terminal_->takeFrame();
     shift_ = nextShift_ = frame_.rowBelow ? nextShift_ : 0; // Nothing comes after the end.
+    if (shift_ == 0)
+        frame_.rowBelow.reset(); // Nothing of it shows.
     const bool hadMarked = marking_.value_or(terminal_core::MarkSelection::None) != terminal_core::MarkSelection::None;
     updateMarking();
     if (hadMarked && marking_ == terminal_core::MarkSelection::None)
@@ -477,7 +480,8 @@ void TerminalView::updatePointer()
 void TerminalView::updateBlinking()
 {
     const int period = blinkPeriod();
-    if (period <= 0 || std::ranges::none_of(frame_.rows, [](const auto& row) { return row->blinks; })) {
+    const auto blinks = [](const auto& row) { return row && row->blinks; };
+    if (period <= 0 || !(std::ranges::any_of(frame_.rows, blinks) || blinks(frame_.rowBelow))) {
         blinkOn_ = true;
         blinkTimer_.stop();
     } else if (!blinkTimer_.isActive()) {
@@ -520,7 +524,7 @@ void TerminalView::timerEvent(QTimerEvent* event)
         const bool more = terminal_ && terminal_->access([this](Terminal& terminal) {
             if (terminal.selectionScroll() == 0)
                 return false;
-            terminal.scrollSelection(toTerminal(pointer_), rectangle_);
+            terminal.scrollSelection(toTerminal(pointer_), rectangle_, shift_);
             return true;
         });
         if (more)
@@ -667,7 +671,7 @@ void TerminalView::mousePressEvent(QMouseEvent* event)
     drag_ = Drag::Selection;
     const qint64 interval = QGuiApplication::styleHints()->mouseDoubleClickInterval();
     terminal_->access([&](Terminal& terminal) {
-        terminal.pressSelection(toTerminal(pointer_), qint64(event->timestamp()) * 1'000'000, interval * 1'000'000);
+        terminal.pressSelection(toTerminal(pointer_), qint64(event->timestamp()) * 1'000'000, interval * 1'000'000, shift_);
     });
     updateMarking();
     requestFrame();
@@ -690,7 +694,7 @@ void TerminalView::mouseMoveEvent(QMouseEvent* event)
     } else if (drag_ == Drag::Selection) {
         rectangle_ = event->modifiers() & Qt::AltModifier;
         const bool scrolls = terminal_->access([&](Terminal& terminal) {
-            terminal.dragSelection(toTerminal(pointer_), rectangle_);
+            terminal.dragSelection(toTerminal(pointer_), rectangle_, shift_);
             return terminal.selectionScroll() != 0;
         });
         updateMarking();

@@ -12,15 +12,20 @@ Highlighter::Highlighter(QList<HighlightRule> rules)
 void Highlighter::apply(Frame& frame)
 {
     const auto before = std::exchange(lines_, {});
-    for (qsizetype first = 0; first < frame.rows.size();) {
+    const qsizetype count = frame.rowCount();
+    for (qsizetype first = 0; first < count;) {
         qsizetype end = first + 1;
-        while (end < frame.rows.size() && frame.rows.at(end - 1)->wraps)
+        while (end < count && frame.row(end - 1)->wraps)
             ++end;
-        const Rows plain = frame.rows.sliced(first, end - first);
+        Rows plain;
+        plain.reserve(end - first);
+        for (qsizetype row = first; row < end; ++row)
+            plain.append(frame.row(row));
         Line line = before.value(plain.first().get());
         if (line.plain != plain)
             line = {plain, highlighted(plain, frame)};
-        std::ranges::copy(line.shown, frame.rows.begin() + first);
+        for (qsizetype row = first; row < end; ++row)
+            frame.row(row) = line.shown.at(row - first);
         lines_.insert(plain.first().get(), std::move(line));
         first = end;
     }

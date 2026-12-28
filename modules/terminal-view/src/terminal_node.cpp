@@ -118,7 +118,7 @@ void TerminalNode::updateImages(const Picture& picture)
     std::vector<Texture> previous = std::exchange(textures_, {});
     const CellMetrics& metrics = face_.metrics;
     const qreal ratio = face_.devicePixelRatio;
-    const qsizetype rows = picture.frame.rows.size() + (picture.cells.isEmpty() ? 0 : 1);
+    const qsizetype rows = picture.frame.rowCount();
     const QRectF cells(0, 0, picture.frame.columns * metrics.width, rows * metrics.height);
     for (const terminal_core::PlacedImage& placed : picture.frame.images) {
         const QRectF shown = placed.target & cells;
@@ -163,7 +163,7 @@ void TerminalNode::updateRows(const Picture& picture)
         backgrounds_.clear();
     }
     QList<std::shared_ptr<const Row>> wanted = picture.frame.rows;
-    if (!picture.cells.isEmpty())
+    if (picture.frame.rowBelow)
         wanted.append(picture.frame.rowBelow);
     std::vector<std::unique_ptr<Layer>> previous = std::exchange(rows_, {});
     rows_.resize(size_t(wanted.size()));
@@ -227,7 +227,7 @@ void TerminalNode::updateLink(const Picture& picture)
     const CellMetrics& metrics = face_.metrics;
     RowBuilder builder(*atlas_, face_, colors_);
     for (const Link::Cells& part : picture.link) {
-        const Row& row = *picture.frame.rows.at(part.row);
+        const Row& row = *picture.frame.row(part.row);
         for (int column = part.first; column <= part.last; ++column)
             builder.addRectangle({column * metrics.width, part.row * metrics.height + metrics.underline, metrics.width,
                                   metrics.lineWidth},
@@ -245,7 +245,7 @@ void TerminalNode::updateCursor(const Picture& picture)
         picture.origin + QPointF(0, cursor.row * metrics.height / face_.devicePixelRatio);
 
     RowBuilder builder(*atlas_, face_, colors_);
-    const Row* row = cursor.row < picture.frame.rows.size() ? picture.frame.rows.at(cursor.row).get() : nullptr;
+    const Row* row = cursor.row < picture.frame.rowCount() ? picture.frame.row(cursor.row).get() : nullptr;
     if (picture.cursorShown && row && cursor.column < row->cells.size()) {
         const ShownColors cell = shownColors(row->cells.at(cursor.column), Highlight::None, colors_);
         const Rgb color = picture.cursorColor ? picture.cursorColor : cell.foreground;

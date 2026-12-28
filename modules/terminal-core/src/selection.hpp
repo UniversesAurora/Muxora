@@ -13,7 +13,8 @@ inline constexpr std::u32string_view blanks{U"\0 \t", 3};
 inline constexpr std::u32string_view wordSeparators = U"'\"\u2502`|:;,()[]{}<>$";
 
 // Of what is shown, the nearest to pixels from the corner of its first cell.
-[[nodiscard]] GhosttyPointCoordinate shownCellAt(const Size& size, QPointF position);
+// With a `shift` that includes the row below; see Terminal::pressSelection().
+[[nodiscard]] GhosttyPointCoordinate shownCellAt(const Size& size, QPointF position, int shift = 0);
 
 // Selecting with a pointer: by character, word or line, depending on the
 // number of clicks, and on past the edge of the screen.
@@ -24,11 +25,11 @@ public:
     Selection(const Selection&) = delete;
     Selection& operator=(const Selection&) = delete;
 
-    void press(const Size& size, QPointF position, qint64 timeNs, qint64 repeatIntervalNs);
-    void drag(const Size& size, QPointF position, bool rectangle);
+    void press(const Size& size, QPointF position, qint64 timeNs, qint64 repeatIntervalNs, int shift);
+    void drag(const Size& size, QPointF position, bool rectangle, int shift);
     void release();
     [[nodiscard]] int scrollDirection() const;
-    void scroll(const Size& size, QPointF position, bool rectangle);
+    void scroll(const Size& size, QPointF position, bool rectangle, int shift);
     void selectAll();
     bool selectOutput();
     void clear();
@@ -39,7 +40,7 @@ public:
 private:
     using EventHandle = UniqueHandle<GhosttySelectionGestureEvent, ghostty_selection_gesture_event_free>;
 
-    void setPosition(GhosttySelectionGestureEvent event, const Size& size, QPointF position);
+    void setPosition(GhosttySelectionGestureEvent event, const Size& size, QPointF position, int shift);
     void apply(GhosttySelectionGestureEvent event);
 
     GhosttyTerminal terminal_;

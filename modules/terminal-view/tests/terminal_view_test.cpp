@@ -58,6 +58,7 @@ private slots:
     void opensLinks();
     void scrollsWithWheel();
     void standsBetweenTwoRows();
+    void interactsWithHalfShownRowBelow();
     void showsComposedText();
     void dropsNodesWhenHidden();
     void showsOutputFromAnotherThread();
@@ -833,6 +834,31 @@ void TerminalViewTest::standsBetweenTwoRows()
     (void)picture();
     QVERIFY(view_->atEnd());
     QCOMPARE(view_->pixelsBelow(), 0);
+}
+
+void TerminalViewTest::interactsWithHalfShownRowBelow()
+{
+    for (int i = 0; i < 40; ++i)
+        write("row" + QByteArray::number(i) + " tag\r\n");
+    (void)picture();
+    constexpr QRgb found = 0xff33aa55;
+    view_->setMatchColors(found, found, 0xffffffff);
+    view_->search({u"tag"_s});
+    QTRY_VERIFY(view_->searchProgress().complete);
+    const int rows = view_->gridSize().rows;
+    view_->scrollBy(-5 * view_->rowPixels() + view_->rowPixels() / 2);
+    const QImage shown = picture();
+
+    const QRectF match = view_->cellRectangle(6, rows, 3);
+    const qreal ratio = window_->effectiveDevicePixelRatio();
+    QVERIFY(count(shown.copy(QRect((match.topLeft() * ratio).toPoint(), QSize(qRound(match.width() * ratio), view_->rowPixels() / 2))), found) > 0);
+
+    const qint64 below = terminal_->access([](Terminal& terminal) { return terminal.frame().firstRow; }) + rows;
+    const qreal y = match.top() + 2;
+    QTest::mousePress(window_.get(), Qt::LeftButton, {}, QPointF(view_->cellRectangle(0, rows).left() + 1, y).toPoint());
+    QTest::mouseMove(window_.get(), QPointF(view_->cellRectangle(4, rows).right() - 1, y).toPoint());
+    QTest::mouseRelease(window_.get(), Qt::LeftButton, {}, QPointF(view_->cellRectangle(4, rows).right() - 1, y).toPoint());
+    QCOMPARE(terminal_->access([](Terminal& terminal) { return terminal.selectedText(); }), u"row%1"_s.arg(below));
 }
 
 void TerminalViewTest::showsComposedText()

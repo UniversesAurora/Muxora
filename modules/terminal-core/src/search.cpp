@@ -214,16 +214,16 @@ SearchProgress Search::progress() const
     return {count(), index < 0 ? -1 : count() - 1 - index, complete()};
 }
 
-QHash<int, QList<Match>> Search::shown(const Size& size) const
+QHash<int, QList<Match>> Search::shown(int columns, int rows) const
 {
     const qint64 top = gone_ + shownRow(terminal_);
     const qsizetype current = selected();
     QHash<int, QList<Match>> result;
-    for (qsizetype i = indexFrom({top, 0}); i < count() && at(i).first.row < top + size.rows; ++i) {
+    for (qsizetype i = indexFrom({top, 0}); i < count() && at(i).first.row < top + rows; ++i) {
         const auto& [first, last] = at(i);
         // One that begins above what is shown, or ends below, shows in part.
-        for (qint64 row = std::max(first.row, top); row <= std::min(last.row, top + size.rows - 1); ++row)
-            result[int(row - top)] << Match{row == first.row ? first.column : 0, row == last.row ? last.column : size.columns - 1, i == current};
+        for (qint64 row = std::max(first.row, top); row <= std::min(last.row, top + rows - 1); ++row)
+            result[int(row - top)] << Match{row == first.row ? first.column : 0, row == last.row ? last.column : columns - 1, i == current};
     }
     return result;
 }
@@ -232,7 +232,7 @@ void MarkedRows::apply(Frame& frame, const QHash<int, QList<Match>>& matches)
 {
     const auto before = std::exchange(rows_, {});
     for (auto match = matches.begin(); match != matches.end(); ++match) {
-        std::shared_ptr<const Row>& row = frame.rows[match.key()];
+        std::shared_ptr<const Row>& row = frame.row(match.key());
         auto marked = before.value(row.get()).second;
         if (!marked || marked->matches != *match) {
             Row changed = *row;

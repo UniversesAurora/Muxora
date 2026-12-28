@@ -52,20 +52,20 @@ Link linkOf(const QString& address, const QList<Position>& cells)
 Link linkAt(const terminal_core::Frame& frame, int column, int row,
             const std::function<QString(int column, int row)>& addressAt)
 {
-    if (row < 0 || row >= frame.rows.size() || column < 0 || column >= frame.rows.at(row)->cells.size())
+    if (row < 0 || row >= frame.rowCount() || column < 0 || column >= frame.row(row)->cells.size())
         return {};
     // The whole line, over all the rows it takes.
     int first = row;
-    while (first > 0 && frame.rows.at(first - 1)->wraps)
+    while (first > 0 && frame.row(first - 1)->wraps)
         --first;
     int last = row;
-    while (last + 1 < frame.rows.size() && frame.rows.at(last)->wraps)
+    while (last + 1 < frame.rowCount() && frame.row(last)->wraps)
         ++last;
     QString text;
     QList<Position> cells; // Of each character in the text.
     qsizetype at = 0;
     for (int y = first; y <= last; ++y) {
-        const auto& line = frame.rows.at(y)->cells;
+        const auto& line = frame.row(y)->cells;
         for (int x = 0; x < line.size(); ++x) {
             if (y == row && x == column)
                 at = cells.size();
@@ -77,7 +77,7 @@ Link linkAt(const terminal_core::Frame& frame, int column, int row,
     }
 
     const auto isLink = [&](qsizetype i) {
-        return frame.rows.at(cells.at(i).row)->cells.at(cells.at(i).column).hyperlink;
+        return frame.row(cells.at(i).row)->cells.at(cells.at(i).column).hyperlink;
     };
     if (isLink(at)) {
         const QString address = addressAt(column, row);

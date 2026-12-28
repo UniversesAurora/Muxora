@@ -191,6 +191,7 @@ private slots:
     void readsUpToAMatch();
     void sharesTerminalBetweenThreads();
     void keepsQuietHistorySmall();
+    void handlesRowBelowViewport();
 };
 
 // What was written again must look the same, also at another width.
@@ -2082,6 +2083,69 @@ void TerminalTest::keepsQuietHistorySmall()
     shared.access([](Terminal& terminal) { terminal.scrollToBottom(); });
     shared.notifyChanged();
     QTRY_VERIFY(memory() < looking);
+}
+
+void TerminalTest::handlesRowBelowViewport()
+{
+    Terminal terminal(screen(10, 3));
+    terminal.setHighlights({{QRegularExpression(u"match\\d+"_s), 0xff112233, 0xff445566}});
+    terminal.write("row0\r\n"
+                   "row1\r\n"
+                   "1234567mat"
+                   "ch3 tail\r\n"
+                   "match4 end\r\n"
+                   "row5");
+
+    // Highlight crosses the wrap boundary into rowBelow.
+    terminal.scrollToRow(0);
+    const Frame wrapped = terminal.frame();
+    QVERIFY(wrapped.rowBelow);
+    QCOMPARE(wrapped.rows.at(2)->cells.at(7).foreground, 0xff112233u);
+    QCOMPARE(wrapped.rowBelow->cells.at(0).foreground, 0xff112233u);
+    QCOMPARE(wrapped.rowBelow->cells.at(2).background, 0xff445566u);
+    QCOMPARE(wrapped.rowBelow->cells.at(4).foreground, 0u);
+
+    // Search match and highlight both apply to rowBelow.
+    terminal.scrollToRow(1);
+    terminal.search({u"match4"_s});
+    while (terminal.searchOn()) {}
+    const Frame shown = terminal.frame();
+    QVERIFY(shown.rowBelow);
+    QCOMPARE(shown.rowBelow->matches, (QList<Match>{{0, 5, false}}));
+    QCOMPARE(shown.rowBelow->cells.at(0).background, 0xff445566u);
+
+    // Without a pixel shift, rowBelow is hidden and pointer selection stays on the last viewport row.
+    terminal.pressSelection({1, 65}, 0, 1);
+    terminal.dragSelection({59, 65});
+    terminal.releaseSelection();
+    QCOMPARE(terminal.selectedText(), u"ch3 ta"_s);
+
+    // With a pixel shift, rowBelow is exposed and selectable without false downward autoscroll.
+    terminal.pressSelection({1, 65}, 1'000'000'000, 1, 10);
+    terminal.dragSelection({59, 65}, false, 10);
+    QCOMPARE(terminal.selectionScroll(), 0);
+    terminal.releaseSelection();
+    QCOMPARE(terminal.selectedText(), u"match4"_s);
+
+    // Downward autoscroll with a shift still finishes cleanly when rowBelow disappears at the bottom.
+    terminal.pressSelection({1, 25}, 2'000'000'000, 1, 10);
+    terminal.dragSelection({59, 75}, false, 10);
+    QCOMPARE(terminal.selectionScroll(), 1);
+    terminal.scrollSelection({59, 75}, false, 10);
+    terminal.scrollSelection({59, 75}, false, 10);
+    terminal.releaseSelection();
+    QCOMPARE(terminal.frame().firstRow, 3);
+    QVERIFY(terminal.selectedText().endsWith(u"row5"_s));
+
+    // Clicking the exposed rowBelow in marking mode places the mark cursor there.
+    terminal.scrollToRow(1);
+    terminal.startMarking();
+    terminal.pressSelection({25, 65}, 3'000'000'000, 0, 10);
+    terminal.releaseSelection();
+    const Cursor mark = terminal.frame().cursor;
+    QVERIFY(mark.visible);
+    QCOMPARE(mark.row, 3);
+    QCOMPARE(mark.column, 2);
 }
 
 QTEST_GUILESS_MAIN(TerminalTest)

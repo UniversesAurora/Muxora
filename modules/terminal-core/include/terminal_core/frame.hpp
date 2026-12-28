@@ -108,6 +108,11 @@ struct Frame {
     QList<std::shared_ptr<const Row>> rows;
     // Just out of sight, for a view that stands between two rows. None at the end.
     std::shared_ptr<const Row> rowBelow;
+
+    // Of all rows, with the one below.
+    [[nodiscard]] qsizetype rowCount() const { return rows.size() + (rowBelow ? 1 : 0); }
+    [[nodiscard]] const std::shared_ptr<const Row>& row(qsizetype index) const { return index < rows.size() ? rows.at(index) : rowBelow; }
+    [[nodiscard]] std::shared_ptr<const Row>& row(qsizetype index) { return index < rows.size() ? rows[index] : rowBelow; }
     Cursor cursor;
     Rgb foreground = 0;
     Rgb background = 0;

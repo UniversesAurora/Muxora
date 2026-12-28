@@ -50,6 +50,21 @@ private slots:
             cells += part.last - part.first + 1;
         QCOMPARE(cells, address.size());
     }
+
+    // Part of it shows while the view stands between two rows.
+    void findsLinkOnRowBelow()
+    {
+        Options options;
+        options.size = {20, 2, 8, 16};
+        Terminal terminal(options);
+        terminal.write("one\r\ntwo\r\nhttps:/" "/a.b/c\r\nfour");
+        terminal.scrollToRow(0);
+        const Frame frame = terminal.frame();
+        QVERIFY(frame.rowBelow);
+        const auto link = terminal_view::detail::linkAt(frame, 2, 2, [](int, int) { return QString(); });
+        QCOMPARE(link.address, u"https:/" "/a.b/c"_s);
+        QCOMPARE(link.cells, (QList<terminal_view::detail::Link::Cells>{{2, 0, 12}}));
+    }
 };
 
 QTEST_GUILESS_MAIN(LinkFinderTest)

@@ -6,11 +6,11 @@
 #include <vector>
 
 namespace terminal_core::detail {
-
-GhosttyPointCoordinate shownCellAt(const Size& size, QPointF position)
+GhosttyPointCoordinate shownCellAt(const Size& size, QPointF position, int shift)
 {
+    const int rows = size.rows + (shift > 0 ? 1 : 0);
     const int column = std::clamp(int(position.x() / size.cellWidth), 0, size.columns - 1);
-    const int row = std::clamp(int(position.y() / size.cellHeight), 0, size.rows - 1);
+    const int row = std::clamp(int(position.y() / size.cellHeight), 0, rows - 1);
     return {uint16_t(column), uint32_t(row)};
 }
 
@@ -40,11 +40,11 @@ Selection::~Selection()
     ghostty_selection_gesture_free(gesture_, terminal_);
 }
 
-void Selection::press(const Size& size, QPointF position, qint64 timeNs, qint64 repeatIntervalNs)
+void Selection::press(const Size& size, QPointF position, qint64 timeNs, qint64 repeatIntervalNs, int shift)
 {
     clear();
     selecting_ = true;
-    setPosition(press_.get(), size, position);
+    setPosition(press_.get(), size, position, shift);
     const auto time = uint64_t(timeNs);
     const auto interval = uint64_t(repeatIntervalNs);
     const double distance = size.cellWidth;
@@ -55,9 +55,9 @@ void Selection::press(const Size& size, QPointF position, qint64 timeNs, qint64 
     apply(press_.get());
 }
 
-void Selection::drag(const Size& size, QPointF position, bool rectangle)
+void Selection::drag(const Size& size, QPointF position, bool rectangle, int shift)
 {
-    setPosition(drag_.get(), size, position);
+    setPosition(drag_.get(), size, position, shift);
     const GhosttySelectionGestureGeometry geometry{uint32_t(size.columns), uint32_t(size.cellWidth), 0,
                                                    uint32_t(size.rows * size.cellHeight)};
     ghostty_selection_gesture_event_set(drag_.get(), GHOSTTY_SELECTION_GESTURE_EVENT_OPT_GEOMETRY, &geometry);
@@ -80,10 +80,10 @@ int Selection::scrollDirection() const
                                                                  : 0;
 }
 
-void Selection::scroll(const Size& size, QPointF position, bool rectangle)
+void Selection::scroll(const Size& size, QPointF position, bool rectangle, int shift)
 {
-    const GhosttyPointCoordinate cell = shownCellAt(size, position);
-    const GhosttySurfacePosition surface{position.x(), position.y()};
+    const GhosttyPointCoordinate cell = shownCellAt(size, position); // There may be no row below then.
+    const GhosttySurfacePosition surface{position.x(), position.y() - shift};
     const GhosttySelectionGestureGeometry geometry{uint32_t(size.columns), uint32_t(size.cellWidth), 0,
                                                    uint32_t(size.rows * size.cellHeight)};
     ghostty_selection_gesture_event_set(tick_.get(), GHOSTTY_SELECTION_GESTURE_EVENT_OPT_VIEWPORT, &cell);
@@ -133,14 +133,14 @@ QString Selection::text() const
     return textOf(terminal_, selection);
 }
 
-void Selection::setPosition(GhosttySelectionGestureEvent event, const Size& size, QPointF position)
+void Selection::setPosition(GhosttySelectionGestureEvent event, const Size& size, QPointF position, int shift)
 {
     GhosttyPoint point{};
     point.tag = GHOSTTY_POINT_TAG_VIEWPORT;
-    point.value.coordinate = shownCellAt(size, position);
+    point.value.coordinate = shownCellAt(size, position, shift);
     GhosttyGridRef cell{};
     ghostty_terminal_grid_ref(terminal_, point, &cell);
-    const GhosttySurfacePosition surface{position.x(), position.y()};
+    const GhosttySurfacePosition surface{position.x(), position.y() - shift};
     ghostty_selection_gesture_event_set(event, GHOSTTY_SELECTION_GESTURE_EVENT_OPT_REF, &cell);
     ghostty_selection_gesture_event_set(event, GHOSTTY_SELECTION_GESTURE_EVENT_OPT_POSITION, &surface);
 }

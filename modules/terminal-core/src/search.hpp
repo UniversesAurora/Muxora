@@ -31,7 +31,7 @@ public:
     std::optional<GhosttyPointCoordinate> select(bool newer, const std::optional<GhosttyPointCoordinate>& from = {});
     [[nodiscard]] SearchProgress progress() const;
     // By row of what the terminal shows, as of the last advance().
-    [[nodiscard]] QHash<int, QList<Match>> shown(const Size& size) const;
+    [[nodiscard]] QHash<int, QList<Match>> shown(int columns, int rows) const;
 
 private:
     struct Position {

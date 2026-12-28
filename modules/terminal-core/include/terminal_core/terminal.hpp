@@ -280,14 +280,16 @@ public:
     void scrollToPrompt(int count);
 
     // Selecting with a pointer, at pixels from the corner of the first cell.
+    // `shift`: by how many pixels the view has moved all rows up, so that a part
+    // of the row below shows, which must be there then.
     // Presses that follow each other within the interval select words, then
     // lines. A drag past the top or bottom wants to scroll on: while
     // selectionScroll() is not zero, call scrollSelection() from a timer.
-    void pressSelection(QPointF position, qint64 timeNs, qint64 repeatIntervalNs);
-    void dragSelection(QPointF position, bool rectangle = false);
+    void pressSelection(QPointF position, qint64 timeNs, qint64 repeatIntervalNs, int shift = 0);
+    void dragSelection(QPointF position, bool rectangle = false, int shift = 0);
     void releaseSelection();
     [[nodiscard]] int selectionScroll() const; // -1 up, 1 down.
-    void scrollSelection(QPointF position, bool rectangle = false);
+    void scrollSelection(QPointF position, bool rectangle = false, int shift = 0);
     void selectAll();
     // Of the last command. Returns false when there is none.
     bool selectOutput();
