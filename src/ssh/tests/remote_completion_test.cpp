@@ -290,9 +290,69 @@ private slots:
             .commandLine = CommandLine{.text = u"ls /etc/"_s, .integrated = true},
             .sources = CommandCompletion::Source::Paths,
         }).pending);
-        QCOMPARE(peer.transport().connection()->shells(), 1);
+        QTRY_COMPARE(server.shells(), 1);
         QCOMPARE(server.logins(), 1);
         Q_UNUSED(retryPath);
+    }
+
+    void completesQueuedJobAfterFirstJobFails()
+    {
+        if (SshTestServer::shellProgram().isEmpty())
+            QSKIP("No sh found through Git or PATH");
+
+        QTemporaryDir sshDir;
+        QTemporaryDir historyDir;
+        QTemporaryDir remoteHome;
+        QVERIFY(sshDir.isValid());
+        QVERIFY(historyDir.isValid());
+        QVERIFY(remoteHome.isValid());
+
+        // Exceed RemoteCompletion's 2 MiB output limit so the first queued job aborts its channel.
+        const QByteArray hugeLine = "echo " + QByteArray(8192, 'a') + '\n';
+        QVERIFY(writeBytes(remoteHome.filePath(u".bash_history"_s), hugeLine.repeated(300)));
+        QVERIFY(QDir(remoteHome.path()).mkpath(u"projects/muxora"_s));
+        QVERIFY(writeBytes(remoteHome.filePath(u"projects/README.md"_s), "hello\n"));
+
+        std::atomic<int> execCount = 0;
+        SshTestServer::Accepts accepts{"secret"};
+        accepts.shellDirectory = remoteHome.path();
+        accepts.execRequests = &execCount;
+        SshTestServer server(sshDir.filePath(u"host_key"_s), accepts);
+
+        ShellPeer peer(makeTarget(sshDir, server.port()));
+        QTRY_VERIFY(peer.output().contains("welcome"));
+
+        RemoteCompletion remote(std::chrono::milliseconds(150));
+        CommandCompletion completion(historyDir.path());
+        const auto session = completion.addSession(sessionOf(remote, peer.transport()));
+
+        // Queue remote history (fails on output overflow) and directory listing back to back on the same channel.
+        const CommandCompletion::Request req{
+            .commandLine = CommandLine{.text = u"cat projects/"_s, .integrated = true},
+            .sources = CommandCompletion::Sources(CommandCompletion::Source::RemoteHistory)
+                | CommandCompletion::Source::Paths,
+        };
+        QVERIFY(completion.complete(session, req).pending);
+        QTRY_VERIFY_WITH_TIMEOUT(!completion.complete(session, req).pending, 15'000);
+
+        const auto paths = completion.complete(session, {
+            .commandLine = req.commandLine,
+            .sources = CommandCompletion::Source::Paths,
+        });
+        QVERIFY(paths.notice.isEmpty());
+        QCOMPARE(textsOf(paths.candidates), (QStringList{u"muxora/"_s, u"README.md"_s}));
+
+        const auto hist = completion.complete(session, {
+            .commandLine = CommandLine{.text = {}, .integrated = true},
+            .sources = CommandCompletion::Source::RemoteHistory,
+            .manual = true,
+        });
+        QVERIFY(hist.candidates.isEmpty());
+        QCOMPARE(execCount.load(), 2);
+
+        peer.transport().write("still-alive\r");
+        QTRY_VERIFY(peer.output().contains("[still-alive]"));
+        QVERIFY(!peer.ended().has_value());
     }
 
     void worksBehindJumpHost()

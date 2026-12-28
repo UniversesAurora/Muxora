@@ -153,7 +153,7 @@ public:
         closeChannel(true);
     }
 
-    bool enqueue(Job job)
+    bool enqueue(Job& job)
     {
         {
             const std::scoped_lock lock(mutex_);
@@ -580,11 +580,11 @@ void RemoteCompletion::State::dispatch(const std::shared_ptr<SshConnection>& con
                 ++it;
         }
         if (const auto existing = channels.value(connection.get()).lock()) {
-            if (existing->enqueue(std::move(job)))
+            if (existing->enqueue(job))
                 return;
         }
         created = std::make_shared<AuxChannel>(shared_from_this(), connection, job.hostKey);
-        (void)created->enqueue(std::move(job));
+        (void)created->enqueue(job);
         channels.insert(connection.get(), created);
     }
     connection->add(std::move(created));
