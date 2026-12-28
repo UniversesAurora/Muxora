@@ -162,6 +162,7 @@ Page {
                 width: 150
                 minimumWidth: 60
                 fills: true
+                shown: table.room > 360
             },
             TableColumn {
                 title: qsTranslate("Muxora", "Action")
@@ -208,6 +209,7 @@ Page {
                 width: 150
                 minimumWidth: 60
                 fills: true
+                shown: table.room > 360
             }
         ]
     }

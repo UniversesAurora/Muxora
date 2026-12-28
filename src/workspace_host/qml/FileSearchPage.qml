@@ -191,6 +191,7 @@ Page {
                 fills: true
                 cell: TableCell {
                     id: cell
+                    label.elide: Text.ElideMiddle
                     leading: FileIcon {
                         anchors.verticalCenter: parent.verticalCenter
                         name: cell.entry?.name ?? ""
@@ -213,6 +214,7 @@ Page {
                 minimumWidth: 100
                 fills: true
                 secondary: true
+                shown: table.room > 230
                 cell: TableCell {
                     label.elide: Text.ElideMiddle
                 }
@@ -223,6 +225,7 @@ Page {
                 width: 90
                 secondary: true
                 alignRight: true
+                shown: table.room > 470
                 cell: TableCell { text: entry?.size === undefined ? "--" : root.search.sizeText(entry.size) }
             },
             TableColumn {
@@ -230,6 +233,7 @@ Page {
                 role: "modified"
                 width: 152
                 secondary: true
+                shown: table.room > 380
                 cell: TableCell { text: entry?.modified === undefined ? "--" : root.search.timeText(entry.modified) }
             }
         ]

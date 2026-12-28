@@ -109,7 +109,7 @@ FocusScope {
             else fixed += column.width
         }
         const share = filling > 0 ? Math.max(0, room - fixed) / filling : 0
-        return shown.map(column => unit * (column.fills ? Math.max(column.minimumWidth, share * column.width) : column.width))
+        return shown.map(column => unit * (column.fills ? Math.max(Math.min(column.minimumWidth, room), share * column.width) : column.width))
     }
     // Moves the line after a column. Everything beyond the next one stays.
     function moveLine(index: int, by: real) {

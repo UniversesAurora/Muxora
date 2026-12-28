@@ -13,7 +13,9 @@ FocusScope {
     readonly property var places: page.places
     readonly property string placeName: places.find(place => place.value === browser.place)?.text ?? ""
     readonly property bool narrow: width < 480 * unit
-    property bool searching: false // In a narrow one, in place of the title.
+    // In a narrow one, in place of the title.
+    property bool asked: false
+    readonly property bool searching: narrow && (asked || browser.filter !== "")
     readonly property string mode: side === 0 ? page.leftView : page.rightView
     readonly property bool isDetails: mode === "details"
     readonly property bool isLargeIcons: mode === "largeIcons"
@@ -122,24 +124,26 @@ FocusScope {
         title: view.searching ? "" : view.browser.names[view.browser.names.length - 1] ?? ""
         subtitle: {
             if (view.searching) return ""
-            let amount
-            if (view.browser.busy) {
-                amount = qsTranslate("Muxora", "Working…")
+            const parts = [] // The first tells most.
+            if (view.browser.filterProblem) {
+                parts.push(view.browser.filterProblem)
+            } else if (view.browser.busy) {
+                parts.push(qsTranslate("Muxora", "Working…"))
             } else if (view.browser.selectedCount > 0) {
-                amount = qsTranslate("Muxora", "%1, %2")
-                    .arg(qsTranslate("Muxora", "%n selected", "", view.browser.selectedCount))
-                    .arg(view.formatSize(view.browser.selectedSize, view.sizeFormat))
+                parts.push(qsTranslate("Muxora", "%n selected", "", view.browser.selectedCount), view.formatSize(view.browser.selectedSize, view.sizeFormat))
             } else {
                 const items = view.activeView.count
-                const count = qsTranslate("Muxora", "%n items", "", items)
-                amount = items > 0
-                    ? qsTranslate("Muxora", "%1, %2").arg(count).arg(view.formatSize(view.browser.shownSize, view.sizeFormat))
-                    : count
+                parts.push(qsTranslate("Muxora", "%n items", "", items))
+                if (items > 0) parts.push(view.formatSize(view.browser.shownSize, view.sizeFormat))
                 const hidden = view.browser.hiddenCount + view.browser.filteredCount
-                if (hidden > 0)
-                    amount = qsTranslate("Muxora", "%1, %2").arg(amount).arg(qsTranslate("Muxora", "%n hidden", "", hidden))
+                if (hidden > 0) parts.push(qsTranslate("Muxora", "%n hidden", "", hidden))
             }
-            return view.placeName ? view.placeName + " — " + amount : amount
+            const amounts = parts.map((part, last) => parts.slice(0, last + 1).reduce((all, one) => qsTranslate("Muxora", "%1, %2").arg(all).arg(one))).reverse()
+            if (!view.placeName) return amounts.join("\u009c")
+            // Text shows the first of these that it has room for. This computer
+            // is what one takes it for when nothing is said.
+            const texts = amounts.map(amount => view.placeName + " — " + amount)
+            return (view.browser.place === "local" ? texts.concat(amounts) : texts.concat(view.placeName)).join("\u009c")
         }
         leading: ToolGroup {
             id: way
@@ -320,7 +324,7 @@ FocusScope {
                 icon.name: "search"
                 tip: qsTranslate("Muxora", "Filter")
                 onClicked: {
-                    view.searching = true
+                    view.asked = true
                     filter.forceActiveFocus(Qt.OtherFocusReason)
                 }
             }
@@ -333,13 +337,18 @@ FocusScope {
             placeholderText: qsTranslate("Muxora", "Filter")
             function follow() {
                 if (text !== view.browser.filter) text = view.browser.filter
-                if (view.browser.filter === "" && !activeFocus) view.searching = false
+                if (view.browser.filter === "" && !activeFocus) view.asked = false
             }
             onTextEdited: view.browser.filter = text
-            onActiveFocusChanged: if (!activeFocus && text === "") view.searching = false
+            onActiveFocusChanged: if (!activeFocus && text === "") view.asked = false
             Keys.onEscapePressed: {
                 if (clearable) empty()
                 view.activeView.forceActiveFocus()
+            }
+            // Where there is no line below the title to say it.
+            ToolTip {
+                visible: view.searching && view.browser.filterProblem !== ""
+                text: view.browser.filterProblem
             }
             Keys.onDownPressed: view.activeView.forceActiveFocus()
             onAccepted: view.activeView.forceActiveFocus()
@@ -424,6 +433,7 @@ FocusScope {
                         id: cell
                         readonly property bool renamingHere: renameField.active && (cell.entry?.name ?? "") === renameField.originalName
                         label.visible: !renamingHere
+                        label.elide: Text.ElideMiddle
                         leading: FileIcon {
                             anchors.verticalCenter: parent.verticalCenter
                             name: cell.entry?.name ?? ""
@@ -786,7 +796,7 @@ FocusScope {
             x: 8 * view.unit
             anchors.verticalCenter: parent.verticalCenter
             controlSize: GlassTheme.Small
-            width: Math.min(implicitWidth, 0.45 * view.width)
+            width: Math.min(implicitWidth, Math.max(72 * view.unit, 0.45 * view.width))
             Accessible.name: qsTranslate("Muxora", "Computer")
             model: view.places
             textRole: "text"
