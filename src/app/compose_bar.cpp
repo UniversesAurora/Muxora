@@ -117,7 +117,7 @@ QList<TerminalPane*> ComposeBar::receivers(Target target) const
         panes = terminalsOf(windows_, workspace_, allTabs(model));
         break;
     }
-    panes.removeIf([](const TerminalPane* pane) { return !pane->session().running() || pane->view().marking(); });
+    panes.removeIf([](const TerminalPane* pane) { return !pane->session().acceptsInput() || pane->view().marking(); });
     return panes;
 }
 

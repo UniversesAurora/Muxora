@@ -358,7 +358,7 @@ local response = muxora.http.request({
 | `terminal.cell(pane, row, col)` | 单元格字符、`width`、前景／背景（默认时为 `'foreground'`／`'background'`，显式颜色为 `#rrggbb`）、粗体／斜体／下划线／删除线等样式及 `hyperlink`；越界返回 `nil`。 |
 | `terminal.region(pane, { row, col, rows, cols })` ／ `terminal.selection(pane)` | 矩形区域文本；当前选区文本（无选区时为空字符串）。 |
 | `terminal.find(pane, pattern, { regex, case, from })` | 在历史和屏幕中查找，返回 `{ row, col, end_row, end_col, text }` 列表（`end_col` 为末字符之后一列）。 |
-| `terminal.send(pane, text)` ／ `terminal.send_keys(pane, keys)` ／ `terminal.paste(pane, text)` | 直接发送文本；按终端当前键盘协议编码按键序列（按键写法同 `keymap.set`）；粘贴文本（自动遵守括号粘贴模式）。 |
+| `terminal.send(pane, text)` ／ `terminal.send_keys(pane, keys)` ／ `terminal.paste(pane, text)` | 直接发送文本；按终端当前键盘协议编码按键序列（按键写法同 `keymap.set`）；粘贴文本（自动遵守括号粘贴模式）。返回是否接收（未连接、重连中或传文件时返回 `false`）。 |
 | `terminal.clear(pane)` ／ `terminal.scroll(pane, lines)` | 清空回滚历史与屏幕，只留光标所在的行并移到第一行（全屏程序运行时不清）；按行数滚动视口（负数为向上翻看历史）。 |
 | `terminal.on_output(pane, fn, { pattern })` | 订阅新完成的行（给出正则 `pattern` 时在会话工作线程过滤），按 100 ms 合并回调 `{ pane, lines, text, dropped_batches }`，返回订阅 ID。 |
 | `terminal.on_command(pane, fn)` ／ `terminal.on_title` ／ `terminal.on_cwd` ／ `terminal.on_bell` ／ `terminal.on_exit` ／ `terminal.off(id)` | 订阅 Shell 集成（OSC 133）命令结束（`{ pane, command, exit_code, duration_ms, output }`）、标题、工作目录、响铃、进程退出或终端关闭；`off` 取消订阅。`exit_code` 只在 Shell 报告了时才有；`output`（`{ from, to }`，可直接给 `terminal.text`）只在有输出、且回调开始时还能读到时才有，清屏、改变列数、被历史淘汰或全屏程序占着屏幕时没有；终端被关闭时 `on_exit` 的 `closed` 为 `true`。 |

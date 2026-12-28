@@ -442,9 +442,14 @@ void TerminalSession::setBroadcasting(bool broadcasting)
     broadcasting_ = broadcasting;
 }
 
+bool TerminalSession::acceptsInput() const
+{
+    return running_ && !retrying_ && transferring_.load() == ActiveTransfer::None;
+}
+
 std::optional<terminal_core::CommandLine> TerminalSession::commandLine(bool manual) const
 {
-    if (!running_ || retrying_ || connecting_ || transferring_.load() != ActiveTransfer::None || broadcasting_)
+    if (!acceptsInput() || connecting_ || broadcasting_)
         return std::nullopt;
     return terminal_->access([manual](const Terminal& terminal) { return terminal.commandLine(manual); });
 }

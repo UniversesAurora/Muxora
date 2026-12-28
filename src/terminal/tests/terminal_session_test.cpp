@@ -161,6 +161,26 @@ private slots:
             {u"uptime"_s, QString(), 0},
         }));
     }
+
+    void acceptsInputWhileItReachesTheProgram()
+    {
+        Harness h;
+        h.session->setRetry([](int) { return true; });
+        QVERIFY(!h.session->acceptsInput());
+        h.startAndOpen();
+        QVERIFY(h.session->acceptsInput());
+
+        h.program->callbacks.received("rz\r**\x18" "B00000000000000\r\x8a\x11");
+        QVERIFY(!h.session->acceptsInput());
+
+        h.program->callbacks.ended({std::nullopt, u"Connection lost"_s, TransportEnd::Network::Lost});
+        QTRY_VERIFY(h.session->retrying());
+        QVERIFY(!h.session->acceptsInput());
+        h.session->start({80, 24, 8, 16});
+        QVERIFY(!h.session->acceptsInput()); // Until it is connected.
+        h.program->callbacks.opened();
+        QTRY_VERIFY(h.session->acceptsInput());
+    }
 };
 
 QTEST_GUILESS_MAIN(TerminalSessionTest)

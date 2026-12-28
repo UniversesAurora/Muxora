@@ -268,13 +268,15 @@ struct TerminalApi::Private {
 
     static ScriptResult write(TerminalPane &pane, const std::function<void(Terminal &)> &input) {
         start(pane);
+        if (!pane.session().acceptsInput())
+            return success(false);
         pane.view().stopMarking();
         pane.session().terminal()->access([&](Terminal &terminal) {
             terminal.scrollToBottom();
             input(terminal);
         });
         pane.session().terminal()->notifyChanged();
-        return success(pane.session().running());
+        return success(pane.session().acceptsInput());
     }
 
     ScriptResult list() const {

@@ -325,6 +325,17 @@ private slots:
         QTRY_VERIFY(endpoints_.value(pane)->pane->view().hasActiveFocus());
     }
 
+    // What is sent there would be lost.
+    void leavesOutATerminalThatTransfersFiles()
+    {
+        const PaneId pane = openTerminal(window_, {u"Terminal"_s, u"terminal.local"_s});
+        endpoints_.value(pane)->callbacks.received("rz\r**\x18" "B00000000000000\r\x8a\x11");
+        ComposeBar bar(*manager_, *workspace_, window_, sent_);
+        QCOMPARE(bar.count(ComposeBar::Current), 0);
+        QVERIFY(!bar.send(u"lost"_s));
+        QCOMPARE(endpoints_.value(pane)->received, QByteArray());
+    }
+
 private:
     void waitStarted(PaneId pane)
     {

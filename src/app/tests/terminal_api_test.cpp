@@ -757,6 +757,17 @@ private slots:
         QTRY_COMPARE(endpoints_.value(other)->sent(), "failed"_ba);
     }
 
+    void tellsWhenNothingWasSent()
+    {
+        const PaneId pane = openFakeTerminal();
+        endpoints_.value(pane)->feedOutput("rz\r**\x18" "B00000000000000\r\x8a\x11"); // Files come.
+        const auto sent = evalLua(QStringLiteral("local pane = %1 return muxora.terminal.send(pane, 'a'), muxora.terminal.send_keys(pane, 'enter'), "
+                                                 "muxora.terminal.paste(pane, 'b')").arg(luaQuote(uuidText(pane))));
+        QVERIFY2(sent.ok, qPrintable(sent.error));
+        QCOMPARE(sent.values, (QVariantList{false, false, false}));
+        QCOMPARE(endpoints_.value(pane)->takeSent(), QByteArray());
+    }
+
     // The next one may have written much before the callback for the first runs.
     void readsTheOutputOfACommandThatScrolledAway()
     {

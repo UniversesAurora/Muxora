@@ -159,7 +159,7 @@ void TerminalPane::paste()
     view_->stopMarking(); // It is as good as typing.
     unconfirmed_.clear();
     for (const auto& pane : QList<QPointer<TerminalPane>>{this} + companions_) {
-        if (!pane || !pane->session_->running() || pane->view_->marking())
+        if (!pane || !pane->session_->acceptsInput() || pane->view_->marking())
             continue;
         const PasteResult result = pane->session_->terminal()->access([&](Terminal& terminal) {
             terminal.scrollToBottom();
