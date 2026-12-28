@@ -653,6 +653,35 @@ private slots:
         QCOMPARE(f.content(firstTab), first.data()); QCOMPARE(f.content(newerTab), newer.data());
         QVERIFY(manager.model().validate());
     }
+
+    // In fullscreen, Escape closes an open sidebar peek panel first; only a
+    // second Escape exits fullscreen.
+    void escapeClosesPeekBeforeExitingFullscreen()
+    {
+        Fixture f;
+        auto& manager = *f.manager;
+        const auto id = f.window();
+        manager.addTab(id, {QStringLiteral("Main")});
+        const auto side = manager.addTab(id, {QStringLiteral("Side")});
+        QVERIFY(manager.moveTabToEdge(side, Edge::Left));
+        QVERIFY(f.show(id));
+        auto* view = f.view(id);
+        auto* dock = f.dock(id);
+        QVERIFY(view && dock);
+
+        QVERIFY(manager.setViewMode(id, ViewMode::WindowFullscreen));
+        QTRY_COMPARE(manager.viewMode(id), ViewMode::WindowFullscreen);
+        QVERIFY(manager.activateTab(side));
+        QTRY_COMPARE(dock->peekTab(), side);
+        QTRY_VERIFY(shown(dock->peek()));
+
+        QTest::keyClick(view, Qt::Key_Escape);
+        QTRY_VERIFY(!dock->peek());
+        QCOMPARE(manager.viewMode(id), ViewMode::WindowFullscreen);
+
+        QTest::keyClick(view, Qt::Key_Escape);
+        QTRY_COMPARE(manager.viewMode(id), ViewMode::Normal);
+    }
 };
 
 WINDOW_SYSTEM_TEST_MAIN(FocusModeTest, "focus-mode", Gui)

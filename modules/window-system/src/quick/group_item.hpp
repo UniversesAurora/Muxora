@@ -98,6 +98,7 @@ public:
 
     [[nodiscard]] QRect pageRectGlobal() const;
     [[nodiscard]] QRect barRectGlobal() const override;
+    [[nodiscard]] bool rowsOpen() const;
 
     // Lets the name of a tab or folder be changed in its place. False where
     // the bar does not show it.

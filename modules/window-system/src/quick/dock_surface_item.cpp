@@ -287,6 +287,12 @@ void DockSurfaceItem::resizePeek(const QRectF& place)
     placePeek(true);
 }
 
+bool DockSurfaceItem::takesEscape() const
+{
+    return (peek_ && !(menu_ && menu_->isOpen()))
+        || std::ranges::any_of(groups_, [](const GroupItem* group) { return group && group->rowsOpen(); });
+}
+
 bool DockSurfaceItem::eventFilter(QObject* watched, QEvent* event)
 {
     if (peek_ && watched == window() && !(menu_ && menu_->isOpen())) {

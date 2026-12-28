@@ -102,6 +102,8 @@ QRect GroupItem::barRectGlobal() const
     return bar && bar->isVisible() ? globalRect(bar) : QRect{};
 }
 
+bool GroupItem::rowsOpen() const { return view_->property("rowsOpen").toBool(); }
+
 bool GroupItem::startNaming(QUuid id)
 {
     const int number = tabs()->number(id);

@@ -33,6 +33,7 @@
 #include <QCursor>
 #include <QElapsedTimer>
 #include <QGuiApplication>
+#include <QKeyEvent>
 #include <QPointer>
 #include <QScopeGuard>
 #include <QScreen>
@@ -227,6 +228,7 @@ public:
     }
     void noteToolbarKind() { toolbarKind_ = manager_.model().window(id_)->kind; }
     ToolbarEditor* toolbarEditor() const { return toolbars_; }
+    [[nodiscard]] bool toolbarDragging() const { return toolbars_->dragging(); }
     [[nodiscard]] quick::PanelOrigin panelOrigin() const { return toolbars_->panelOrigin(); }
     void setToolbarCommit(std::function<void(const QJsonObject&, const QJsonObject&)> commit)
     {
@@ -711,6 +713,29 @@ struct QuickWorkspace::Private final : WindowPresenter {
             if (const auto value = item->property("windowSystemContextKeys"); value.isValid()) declared.append(value.toMap());
         for (const auto& map : std::views::reverse(declared)) keys.insert(map);
         return keys;
+    }
+    bool capturesKey(WindowId id, const QKeyEvent& event) const override
+    {
+        const auto* window = windows.value(id).data();
+        if (!window) return false;
+        const bool plainEscape = event.key() == Qt::Key_Escape && event.modifiers() == Qt::NoModifier;
+        if (plainEscape && (window->dock->takesEscape() || window->toolbarDragging())) return true;
+        auto* focus = window->activeFocusItem();
+        if (plainEscape && focus && focus->property("clearable").toBool()) return true;
+        const QKeyCombination pressed(event.modifiers() & ~Qt::KeypadModifier, Qt::Key(event.key()));
+        for (auto* item = focus; item; item = item->parentItem()) {
+            const auto value = item->property("windowSystemKeyCapture");
+            if (!value.isValid()) continue;
+            if (value.metaType().id() == QMetaType::Bool) {
+                if (value.toBool()) return true;
+                continue;
+            }
+            for (const auto& text : value.toStringList()) {
+                const QKeySequence sequence = QKeySequence::fromString(text, QKeySequence::PortableText);
+                if (sequence.count() == 1 && sequence[0] == pressed) return true;
+            }
+        }
+        return false;
     }
     QHash<GroupId, QRect> groupRects(WindowId id) const override
     {

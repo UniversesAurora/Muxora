@@ -14,6 +14,12 @@ Page {
     readonly property bool narrow: width < 560 * unit
     property bool listShown: true // While narrow.
     readonly property bool searching: search.text.trim().length > 0
+    readonly property list<string> windowSystemKeyCapture: {
+        const keys = []
+        if (back.enabled) keys.push("Alt+Left")
+        if (!narrow && page.canGoForward) keys.push("Alt+Right")
+        return keys
+    }
 
     function open(index: int) {
         page.open(index)
@@ -43,8 +49,8 @@ Page {
             listShown = true
             search.forceActiveFocus(Qt.ShortcutFocusReason)
             search.selectAll()
-        } else if (event.matches(StandardKey.Back)) back.click()
-        else if (event.matches(StandardKey.Forward)) page.goForward()
+        } else if (event.matches(StandardKey.Back) && back.enabled) back.click()
+        else if (event.matches(StandardKey.Forward) && !narrow && page.canGoForward) page.goForward()
         else event.accepted = false
     }
     TapHandler { acceptedButtons: Qt.BackButton; onTapped: back.click() }
@@ -133,6 +139,7 @@ Page {
         Listing {
             id: found
             objectName: "SettingsResults"
+            readonly property list<string> windowSystemKeyCapture: ["Escape"]
             visible: root.searching
             model: root.page.results
             currentIndex: -1

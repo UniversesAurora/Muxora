@@ -87,6 +87,9 @@ public:
     // The context keys the focused item and the items around it declare, see
     // WindowManager::contextKeys(); empty while the window has no focus.
     [[nodiscard]] virtual QVariantMap focusContextKeys(WindowId window) const = 0;
+    // Whether the window's active overlay or focused page handles this key
+    // before window-level shortcuts run.
+    [[nodiscard]] virtual bool capturesKey(WindowId /*window*/, const QKeyEvent& /*event*/) const { return false; }
     // Global rectangles of the window's visible groups and of the tab's
     // visible panes, which directional navigation picks neighbours from.
     [[nodiscard]] virtual QHash<GroupId, QRect> groupRects(WindowId window) const = 0;

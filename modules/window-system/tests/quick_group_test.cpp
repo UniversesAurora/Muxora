@@ -1414,6 +1414,49 @@ private slots:
         QTRY_VERIFY(page->hasActiveFocus());
     }
 
+    // In fullscreen, Escape collapses expanded multiline tab rows before
+    // exiting fullscreen.
+    void escapeCollapsesExpandedTabRowsBeforeExitingFullscreen()
+    {
+        WorkspaceFixture f;
+        auto appearance = f.manager.tabAppearance();
+        appearance.joinToolbars = false;
+        appearance.multiline = true;
+        appearance.showAllRows = false;
+        appearance.rowExpansion = TabRowExpansion::Overlay;
+        appearance.minimumTabWidth = 400;
+        QVERIFY(f.manager.setTabAppearance(appearance));
+
+        const auto window = f.openWindow({700, 420});
+        TabId first;
+        for (int index = 0; index < 12; ++index) {
+            const auto tab = f.addTab(window, QStringLiteral("Tab %1").arg(index));
+            if (index == 0) first = tab;
+        }
+        const auto groupId = f.manager.model().groupForTab(first);
+        auto* view = f.activateView(window);
+        QVERIFY(view);
+        QVERIFY(f.manager.setViewMode(window, ViewMode::WindowFullscreen));
+        QTRY_COMPARE(f.manager.viewMode(window), ViewMode::WindowFullscreen);
+
+        GroupItem* group = nullptr;
+        QQuickItem* strip = nullptr;
+        QQuickItem* rowsButton = nullptr;
+        QTRY_VERIFY(f.dock(window) && (group = f.dock(window)->group(groupId))
+                    && (strip = groupControl(view, group, QStringLiteral("TabStrip")))
+                    && (rowsButton = groupControl(view, group, QStringLiteral("TabRowsButton")))
+                    && rowsButton->isVisible());
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, sceneCenter(rowsButton));
+        QTRY_VERIFY(strip->property("open").toBool());
+
+        QTest::keyClick(view, Qt::Key_Escape);
+        QTRY_VERIFY(!strip->property("open").toBool());
+        QCOMPARE(f.manager.viewMode(window), ViewMode::WindowFullscreen);
+
+        QTest::keyClick(view, Qt::Key_Escape);
+        QTRY_COMPARE(f.manager.viewMode(window), ViewMode::Normal);
+    }
+
     // Folding and unfolding a vertical tab bar only changes tabStripIconsOnly;
     // groups using the default width keep tabStripWidth == 0 and keep following
     // tabs.verticalTabWidth.

@@ -979,6 +979,69 @@ private slots:
         QTRY_VERIFY(manager.behavior().revealDelayMs > before);
     }
 
+    // Settings navigation (Alt+Left/Right) wins over split-pane focus while
+    // history exists, and search/results Escape wins over fullscreen exit.
+    void settingsKeysWinOverWindowShortcuts()
+    {
+        SettingsFixture f(QSize(1240, 640));
+        auto& manager = *f.manager;
+        auto* leftPage = f.open(); QVERIFY(leftPage);
+        auto* view = leftPage->window();
+        const auto tab = f.tab(leftPage);
+        const auto firstPane = manager.model().tab(tab)->activePane;
+        QVERIFY(manager.execute(QStringLiteral("pane.split.right"), {}, f.window));
+        const auto secondPane = manager.model().tab(tab)->activePane;
+        QVERIFY(secondPane != firstPane);
+        QQuickItem* rightPage = nullptr;
+        QTRY_VERIFY((rightPage = f.workspace->content(secondPane)) && rightPage->width() >= 560);
+
+        auto* rightModel = pageModel(rightPage);
+        QCOMPARE(currentPage(rightModel), QStringLiteral("application"));
+        QQuickItem* tabsItem = nullptr;
+        QTRY_VERIFY((tabsItem = namedItem(rightPage, QStringLiteral("SettingsPage/tabs"))));
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, centre(tabsItem));
+        QTRY_COMPARE(currentPage(rightModel), QStringLiteral("tabs"));
+        QCOMPARE(manager.context(f.window).pane, secondPane);
+
+        QTest::keyClick(view, Qt::Key_Left, Qt::AltModifier);
+        QTRY_COMPARE(currentPage(rightModel), QStringLiteral("application"));
+        QCOMPARE(manager.context(f.window).pane, secondPane);
+
+        QTest::keyClick(view, Qt::Key_Right, Qt::AltModifier);
+        QTRY_COMPARE(currentPage(rightModel), QStringLiteral("tabs"));
+        QCOMPARE(manager.context(f.window).pane, secondPane);
+
+        QTest::keyClick(view, Qt::Key_Left, Qt::AltModifier);
+        QTRY_COMPARE(currentPage(rightModel), QStringLiteral("application"));
+        QVERIFY(!rightModel->canGoBack());
+        QTest::keyClick(view, Qt::Key_Left, Qt::AltModifier);
+        QTRY_COMPARE(manager.context(f.window).pane, firstPane);
+
+        QVERIFY(manager.setViewMode(f.window, ViewMode::WindowFullscreen));
+        QTRY_COMPARE(manager.viewMode(f.window), ViewMode::WindowFullscreen);
+        auto* search = namedItem(leftPage, QStringLiteral("SettingsSearch"));
+        auto* results = namedItem(leftPage, QStringLiteral("SettingsResults"));
+        QVERIFY(search && results);
+        search->forceActiveFocus(Qt::ShortcutFocusReason);
+        QTRY_VERIFY(search->hasActiveFocus());
+        search->setProperty("text", QStringLiteral("sticky"));
+        QTRY_VERIFY(results->isVisible());
+        QTest::keyClick(view, Qt::Key_Down);
+        QTRY_VERIFY(results->hasActiveFocus());
+
+        QTest::keyClick(view, Qt::Key_Escape);
+        QTRY_VERIFY(search->hasActiveFocus());
+        QCOMPARE(manager.viewMode(f.window), ViewMode::WindowFullscreen);
+        QCOMPARE(search->property("text").toString(), QStringLiteral("sticky"));
+
+        QTest::keyClick(view, Qt::Key_Escape);
+        QTRY_VERIFY(search->property("text").toString().isEmpty());
+        QCOMPARE(manager.viewMode(f.window), ViewMode::WindowFullscreen);
+
+        QTest::keyClick(view, Qt::Key_Escape);
+        QTRY_COMPARE(manager.viewMode(f.window), ViewMode::Normal);
+    }
+
     // With reduced motion (the test default), pointing out a setting row shows
     // its highlight immediately at full opacity.
     void reducedMotionHighlightsRowImmediately()

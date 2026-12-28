@@ -21,6 +21,7 @@ Item {
     // page moves aside.
     readonly property rect backgroundArea: Qt.rect(-place.x, 0, card.width, card.height)
     readonly property Item barArea: strip.item?.area ?? sheet.item
+    readonly property bool rowsOpen: strip.item?.escapeOpen ?? false
     readonly property size around: Qt.size(group.width - frame.width + sideRest, group.height - frame.height + barRest)
     width: group.width
     height: group.height

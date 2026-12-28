@@ -115,6 +115,8 @@ public:
     PopupMenu* showMenu(const QVector<MenuItemDescription>& items, const CommandContext& context, const QRect& trigger, TabBarOwner* bar);
     // Whether the menu for a new tab is open.
     [[nodiscard]] bool showsKinds() const { return std::ranges::any_of(groups_, [](const GroupItem* group) { return group && group->busy(); }); }
+    // Whether an open peek panel or expanded tab rows claim Escape before window shortcuts.
+    [[nodiscard]] bool takesEscape() const;
 
 signals:
     void kindsClosed();

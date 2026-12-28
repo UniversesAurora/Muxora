@@ -1056,6 +1056,7 @@ bool WindowManager::dispatchShortcutKey(QKeyEvent* key, WindowId windowId, QObje
         return QKeySequence(keys[0], keys[1], keys[2], keys[3]);
     };
     const bool continuing = !d->pendingKeys.isEmpty();
+    if (!continuing && d->presenter && d->presenter->capturesKey(windowId, *key)) return false;
     const auto ctx = continuing ? d->keyContext : context(windowId);
     // Looked up at most once per stroke, and only for a key that has bindings.
     std::optional<QVariantMap> keys;

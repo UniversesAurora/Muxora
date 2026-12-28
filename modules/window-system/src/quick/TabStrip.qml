@@ -201,7 +201,8 @@ Item {
         interval: 400
         onTriggered: root.open = false
     }
-    Shortcut { sequence: "Escape"; enabled: root.open && root.lies && !bar.dragging; onActivated: root.open = false }
+    readonly property bool escapeOpen: open && lies && !bar.dragging
+    Shortcut { sequence: "Escape"; enabled: root.escapeOpen; onActivated: root.open = false }
     // A press anywhere else closes them too, and still does what it does.
     MouseArea {
         // It stays there while the bar leaves the window, as in WindowContents.
