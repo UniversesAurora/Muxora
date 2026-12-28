@@ -93,6 +93,9 @@ FileCopy::Result FileCopy::settle(FileSystem& target, bool* inPlace, FileError* 
         *error = {FileError::Kind::Exists, QCoreApplication::translate("Muxora", "There is a folder with this name.")};
         return Result::Failed;
     }
+    if (*inPlace)
+        return Result::Done; // It is what this one has written so far.
+    // Asked again each time it goes on: the target may have changed meanwhile.
     switch (whenExists) {
     case WhenExists::Ask:
         return Result::Exists;
@@ -118,19 +121,25 @@ FileCopy::Result FileCopy::settle(FileSystem& target, bool* inPlace, FileError* 
     case WhenExists::Continue:
         if (targetInfo->size >= sourceInfo->size) // A larger one is no part of it.
             return Result::Skipped;
-        if (!part || part->file != to) {
-            if (part && !target.remove(part->file, false, error))
-                return Result::Failed;
-            part = {to, targetInfo->size, sourceInfo->size, sourceInfo->modified};
-        }
+        if (!dropPart(target, error))
+            return Result::Failed;
+        part = {to, targetInfo->size, sourceInfo->size, sourceInfo->modified};
         *inPlace = true;
         return Result::Done;
     case WhenExists::Replace:
         break;
     }
-    whenExists = WhenExists::Replace; // It is decided, whatever the target looks like when this goes on.
-    *inPlace |= targetInfo->kind == FileInfo::Kind::Link; // Which it stays.
-    return Result::Done;
+    *inPlace = targetInfo->kind == FileInfo::Kind::Link; // Which it stays.
+    return !*inPlace || dropPart(target, error) ? Result::Done : Result::Failed;
+}
+
+// What has been written beside the target is of no use when that is written itself.
+bool FileCopy::dropPart(FileSystem& target, FileError* error)
+{
+    if (part && !target.remove(part->file, false, error) && error->kind != FileError::Kind::NotFound)
+        return false;
+    part.reset();
+    return true;
 }
 
 FileCopy::Result FileCopy::move(FileSystem& source, FileSystem& target, bool inPlace, const Options& options,

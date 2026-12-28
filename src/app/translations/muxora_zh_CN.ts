@@ -3529,6 +3529,10 @@ It is remembered, and you are warned should it ever change.</source>
         <translation>读取过程中文件被修改了。</translation>
     </message>
     <message>
+        <source>This is a link to a folder, which can be copied but not moved.</source>
+        <translation>这是指向文件夹的链接，可以复制，不能移动。</translation>
+    </message>
+    <message>
         <source>A folder cannot be copied into itself.</source>
         <translation>不能把文件夹复制到它自己里面。</translation>
     </message>

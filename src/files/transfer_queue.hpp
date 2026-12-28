@@ -116,6 +116,7 @@ private:
         bool listed = false; // See FileCopy::Options; only until the first try.
         bool newDirectory = false;
         QByteArray relative; // Relative folder below the root, for masks.
+        bool copied = false; // Only the original is still to be deleted.
     };
     struct Item;
     struct Work;

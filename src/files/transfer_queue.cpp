@@ -5,6 +5,7 @@
 
 #include <QDateTime>
 #include <QJsonObject>
+#include <QUuid>
 #include <map>
 
 using namespace Qt::StringLiterals;
@@ -160,6 +161,16 @@ private:
         if (!source)
             return work.stop.stop_requested() ? FileCopy::Result::Stopped : FileCopy::Result::Failed;
         if (work.task.kind == Task::Kind::Root) {
+            if (item.deleteSource) {
+                const std::optional<FileInfo> chosen = source->stat(copy.from, false, error);
+                if (!chosen)
+                    return FileCopy::Result::Failed;
+                // To go through it would delete the files of the other folder.
+                if (chosen->leadsToDirectory) {
+                    *error = {FileError::Kind::Other, QCoreApplication::translate("Muxora", "This is a link to a folder, which can be copied but not moved.")};
+                    return FileCopy::Result::Failed;
+                }
+            }
             const std::optional<FileInfo> info = source->stat(copy.from, true, error);
             if (!info)
                 return FileCopy::Result::Failed;
@@ -275,19 +286,49 @@ private:
             work.running->bytes = done;
             queue_.tell();
         };
-        const FileCopy::Result result = work.task.copy.run(source, target, options, work.stop, error);
-        if (result != FileCopy::Result::Done || !item.deleteSource)
-            return result;
-        return removeOriginal(item, work.task.copy, source, target, error) ? FileCopy::Result::Done : FileCopy::Result::Failed;
+        if (!work.task.copied) {
+            const FileCopy::Result result = work.task.copy.run(source, target, options, work.stop, error);
+            if (result != FileCopy::Result::Done || !item.deleteSource)
+                return result;
+            work.task.copied = true;
+        }
+        return removeOriginal(item, work.task, source, target, error) ? FileCopy::Result::Done : FileCopy::Result::Failed;
+    }
+
+    // Two sessions, or a share and its folder, can lead to the same file. Then
+    // what is put beside the one is beside the other too. The original itself
+    // is not touched for this: the connection may be gone at any time.
+    static std::optional<bool> sameFile(FileSystem& source, const FilePath& from, FileSystem& target, const FilePath& to, FileError* error)
+    {
+        const std::optional<FilePath> written = target.resolve(to, error);
+        if (!written)
+            return {};
+        const auto key = [&](const FilePath& path) { return source.nameKey(target.nameKey(path.name())); };
+        if (key(from) != key(*written))
+            return false;
+        const QByteArray name = QUuid::createUuid().toByteArray(QUuid::WithoutBraces) + ".filepart";
+        const FilePath mark = written->parent().child(name);
+        const auto writer = target.write(mark, FileSystem::Open::New, 0, error);
+        if (!writer || !writer->finish(error))
+            return {};
+        const bool seen = source.stat(from.parent().child(name), false, error).has_value();
+        const bool known = seen || error->kind == FileError::Kind::NotFound;
+        FileError none;
+        target.remove(mark, false, &none);
+        return known ? std::optional(seen) : std::nullopt;
     }
 
     // Only once the copy is there for certain, and nobody has changed the original meanwhile.
-    static bool removeOriginal(const Item& item, const FileCopy& copy, FileSystem& source, FileSystem& target, FileError* error)
+    static bool removeOriginal(const Item& item, Task& task, FileSystem& source, FileSystem& target, FileError* error)
     {
+        const FileCopy& copy = task.copy;
         const std::optional<FileInfo> written = target.stat(copy.to, true, error);
-        if (!written)
+        if (!written) {
+            task.copied = error->kind != FileError::Kind::NotFound;
             return false;
+        }
         if (written->size != copy.sourceInfo->size) {
+            task.copied = false;
             *error = {FileError::Kind::Other, QCoreApplication::translate("Muxora", "The copied file does not match the original; the original was kept.")};
             return false;
         }
@@ -295,19 +336,15 @@ private:
         if (!now)
             return error->kind == FileError::Kind::NotFound;
         if (now->size != copy.sourceInfo->size || now->modified != copy.sourceInfo->modified) {
+            task.copied = false;
             *error = {FileError::Kind::Other, QCoreApplication::translate("Muxora", "The original changed before it could be deleted and was kept.")};
             return false;
         }
-        // Two sessions, or a share and its folder, can lead to the same file. Then the copy goes when the original does.
         if (copy.targetInfo) {
-            const std::optional<FilePath> aside = freeName(source, copy.from, error);
-            if (!aside || !source.rename(copy.from, *aside, false, error))
+            const std::optional<bool> same = sameFile(source, copy.from, target, copy.to, error);
+            if (!same)
                 return false;
-            FileError gone;
-            const bool other = target.stat(copy.to, true, &gone).has_value();
-            if (!source.rename(*aside, copy.from, false, error))
-                return false;
-            if (!other) {
+            if (*same) {
                 *error = {FileError::Kind::Other, QCoreApplication::translate("Muxora", "This is the same file.")};
                 return false;
             }

@@ -50,6 +50,7 @@ struct FileCopy {
 
 private:
     Result settle(FileSystem& target, bool* inPlace, FileError* error);
+    bool dropPart(FileSystem& target, FileError* error);
     Result move(FileSystem& source, FileSystem& target, bool inPlace, const Options& options, const std::stop_token& stop, FileError* error);
     std::unique_ptr<FileWriter> begin(FileSystem& target, FileError* error);
     bool putInPlace(FileSystem& target, FileError* error);

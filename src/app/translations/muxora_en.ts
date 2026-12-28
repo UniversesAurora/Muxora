@@ -3540,6 +3540,10 @@ It is remembered, and you are warned should it ever change.</translation>
         <translation>The file was changed while it was read.</translation>
     </message>
     <message>
+        <source>This is a link to a folder, which can be copied but not moved.</source>
+        <translation>This is a link to a folder, which can be copied but not moved.</translation>
+    </message>
+    <message>
         <source>A folder cannot be copied into itself.</source>
         <translation>A folder cannot be copied into itself.</translation>
     </message>

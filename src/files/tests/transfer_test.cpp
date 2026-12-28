@@ -1,5 +1,6 @@
 #include "files/local_files.hpp"
 #include "files/transfer_queue.hpp"
+#include "folder_link.hpp"
 
 #include <QDir>
 #include <QDirIterator>
@@ -205,12 +206,8 @@ private slots:
         std::ranges::reverse(content_);
         put(u"from/b"_s, content_);
         FileCopy other{path(u"from/b"_s), one.to};
-        for (FileCopy* copy : {&one, &other}) {
-            std::stop_source stop;
-            FileCopy::Options options;
-            options.progress = [&](quint64 done, quint64) { done > 300'000 && stop.request_stop(); };
-            QCOMPARE(copy->run(files_, files_, options, stop.get_token(), &error_), Result::Stopped);
-        }
+        for (FileCopy* copy : {&one, &other})
+            QCOMPARE(runHalf(*copy), Result::Stopped);
         QCOMPARE(one.run(files_, files_, {}, {}, &error_), Result::Done);
         QVERIFY(get(u"to/a"_s) == get(u"from/a"_s));
         QCOMPARE(other.run(files_, files_, {}, {}, &error_), Result::Exists);
@@ -225,14 +222,41 @@ private slots:
     {
         put(u"from/a"_s, content_);
         FileCopy copy = copyOf("a");
-        std::stop_source stop;
-        FileCopy::Options options;
-        options.progress = [&](quint64 done, quint64) { done > 300'000 && stop.request_stop(); };
-        QCOMPARE(copy.run(files_, files_, options, stop.get_token(), &error_), Result::Stopped);
+        QCOMPARE(runHalf(copy), Result::Stopped);
         put(u"to/a"_s, content_.first(1000));
         copy.whenExists = WhenExists::Continue;
         QCOMPARE(copy.run(files_, files_, {}, {}, &error_), Result::Done);
         QVERIFY(get(u"to/a"_s) == content_);
+        QCOMPARE(names(u"to"_s), QStringList{u"a"_s});
+    }
+
+    // What the user has said is asked of the target there is when it goes on.
+    void decidesAgainWhenItGoesOn()
+    {
+        put(u"from/a"_s, content_);
+        put(u"to/a"_s, "old");
+        QVERIFY(files_.setModified(path(u"to/a"_s), aLongTimeAgo, &error_));
+        FileCopy copy = copyOf("a");
+        copy.whenExists = WhenExists::ReplaceOlder;
+        QCOMPARE(runHalf(copy), Result::Stopped);
+        put(u"to/a"_s, "newer");
+        QVERIFY(files_.setModified(path(u"to/a"_s), QDateTime::currentSecsSinceEpoch() + 100, &error_));
+        QCOMPARE(copy.run(files_, files_, {}, {}, &error_), Result::Skipped);
+        QCOMPARE(get(u"to/a"_s), "newer");
+        QCOMPARE(names(u"to"_s), QStringList{u"a"_s});
+    }
+
+    void goesOnThroughALinkThatHasAppeared()
+    {
+        put(u"from/a"_s, content_);
+        put(u"other"_s, QByteArray(content_.size(), 'x'));
+        FileCopy copy = copyOf("a");
+        copy.whenExists = WhenExists::Replace;
+        QCOMPARE(runHalf(copy), Result::Stopped);
+        if (!files_.makeLink(path(u"to/a"_s), path(u"other"_s), &error_))
+            QSKIP("Links to files need a permission here");
+        QCOMPARE(copy.run(files_, files_, {}, {}, &error_), Result::Done);
+        QVERIFY(get(u"other"_s) == content_);
         QCOMPARE(names(u"to"_s), QStringList{u"a"_s});
     }
 
@@ -619,8 +643,7 @@ private slots:
         QVERIFY(!QFileInfo::exists(directory_->filePath(u"from/retry"_s)));
     }
 
-    // Source is never deleted if it changed while being read or if the verified target size differs.
-    void deleteSourceKeepsSourceOnChangeOrSizeMismatch()
+    void deleteSourceKeepsAFileThatChanges()
     {
         put(u"from/changing.txt"_s, content_);
         const auto changingSource = std::make_shared<Place>(u"changing"_s);
@@ -644,6 +667,62 @@ private slots:
         QTRY_COMPARE(state(queue, id), State::Failed);
         QVERIFY(QFileInfo::exists(directory_->filePath(u"from/changing.txt"_s)));
         QCOMPARE(get(u"from/changing.txt"_s).size(), content_.size() + 5);
+    }
+
+    // It would delete the files of a folder the user did not choose.
+    void doesNotMoveWhatALinkLeadsTo()
+    {
+        put(u"other/file"_s, "kept");
+        QVERIFY(linkFolder(directory_->filePath(u"from/link"_s), directory_->filePath(u"other"_s)));
+        TransferQueue queue;
+        queue.setThreads(1);
+        TransferQueue::Request move = request({u"from/link"_s});
+        move.deleteSource = true;
+        const quint64 id = queue.add(move);
+        QTRY_COMPARE(state(queue, id), State::Failed);
+        QCOMPARE(get(u"other/file"_s), "kept");
+    }
+
+    // The original keeps its name to the end, and a copy that is there is
+    // neither made nor asked about again.
+    void deletesTheOriginalAfterTheConnectionWasLost()
+    {
+        struct Files : LocalFiles {
+            int left = 1;
+            bool rename(const FilePath&, const FilePath&, bool, FileError* error) override
+            {
+                *error = {Kind::Lost, u"gone"_s};
+                return false;
+            }
+            bool trash(const FilePath& path, FileError* error) override
+            {
+                if (left-- > 0) {
+                    *error = {Kind::Lost, u"gone"_s};
+                    return false;
+                }
+                return remove(path, false, error);
+            }
+        };
+        put(u"from/a"_s, content_);
+        put(u"to/a"_s, "old");
+        QVERIFY(files_.setModified(path(u"to/a"_s), aLongTimeAgo, &error_));
+        TransferQueue queue;
+        queue.setThreads(1);
+        TransferQueue::Request move = request({u"from/a"_s});
+        const auto source = std::make_shared<Place>(u"source"_s);
+        source->files = [files = std::make_shared<Files>()](FileError*) { return files; };
+        move.source = source;
+        move.deleteSource = true;
+        move.whenExists = WhenExists::ReplaceOlder;
+        const quint64 id = queue.add(move);
+        QTRY_COMPARE(state(queue, id), State::Failed);
+        QCOMPARE(names(u"from"_s), QStringList{u"a"_s});
+        queue.resume(id);
+        QTRY_COMPARE(state(queue, id), State::Done);
+        QVERIFY(get(u"to/a"_s) == content_);
+        QCOMPARE(names(u"to"_s), QStringList{u"a"_s});
+        QVERIFY(names(u"from"_s).isEmpty());
+        QCOMPARE(queue.status(id)->skipped, 0);
     }
 
     // The same folder by way of two sessions: what is moved onto itself must not be lost.
@@ -749,6 +828,13 @@ private slots:
 
 private:
     [[nodiscard]] FilePath path(const QString& name) const { return LocalFiles::path(directory_->filePath(name)); }
+    Result runHalf(FileCopy& copy)
+    {
+        std::stop_source stop;
+        FileCopy::Options options;
+        options.progress = [&](quint64 done, quint64) { done > 300'000 && stop.request_stop(); };
+        return copy.run(files_, files_, options, stop.get_token(), &error_);
+    }
     [[nodiscard]] FileCopy copyOf(const QByteArray& name) const
     {
         return {path(u"from"_s).child(name), path(u"to"_s).child(name)};
