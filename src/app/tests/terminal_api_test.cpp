@@ -57,6 +57,12 @@ struct FakeEndpoint {
             current.ended(end);
     }
 
+    QByteArray sent()
+    {
+        const std::lock_guard lock(mutex);
+        return sentToProgram;
+    }
+
     QByteArray takeSent()
     {
         const std::lock_guard lock(mutex);
@@ -706,6 +712,37 @@ private slots:
         QVERIFY(scripting_->reload());
         QTRY_COMPARE(reloaded.size(), 1);
         QTRY_COMPARE(scripting_->host()->runtime()->retainedCallbacks(), 0);
+    }
+
+    // Without a pane it is the current one of the window the script came from,
+    // and never one of another window.
+    void staysInItsWindowWhileItWaits()
+    {
+        const PaneId first = openFakeTerminal(), second = openFakeTerminal();
+        const WindowId otherWindow = manager_->createWindow(WindowKind::Workbench, {u"Other"_s, QSize(800, 500)});
+        const PaneId other = manager_->model().tab(manager_->addTab(otherWindow, {u"Other"_s, u"terminal.local"_s}))->activePane;
+        QCoreApplication::sendPostedEvents(workspace_.get(), QEvent::MetaCall);
+        endpoints_.value(other)->pane->setSize(TerminalPane::unseenSize);
+        QVERIFY(manager_->activateTab(manager_->model().tabForPane(first)));
+
+        QVERIFY(scripting_->host()->run(QStringLiteral(R"lua(
+            local other = %1
+            assert(muxora.terminal.expect(other, '^one$', 30000))
+            muxora.terminal.send(nil, 'current')
+            assert(muxora.terminal.expect(other, '^two$', 30000))
+            local ok = pcall(muxora.terminal.send, nil, 'gone')
+            muxora.terminal.send(other, ok and 'sent' or 'failed')
+        )lua").arg(luaQuote(uuidText(other))), u"@test"_s, manager_->context(window_)));
+        QTRY_COMPARE(scripting_->host()->runtime()->suspendedJobs(), 1);
+        QVERIFY(manager_->activateTab(manager_->model().tabForPane(second)));
+        endpoints_.value(other)->feedOutput("one\r\n");
+        QTRY_COMPARE(endpoints_.value(second)->sent(), "current"_ba);
+        QCOMPARE(endpoints_.value(first)->sent(), QByteArray());
+
+        QTRY_COMPARE(scripting_->host()->runtime()->suspendedJobs(), 1);
+        QVERIFY(manager_->requestCloseWindow(window_));
+        endpoints_.value(other)->feedOutput("two\r\n");
+        QTRY_COMPARE(endpoints_.value(other)->sent(), "failed"_ba);
     }
 
     // The next one may have written much before the callback for the first runs.

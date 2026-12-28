@@ -209,12 +209,13 @@ struct TerminalApi::Private {
     quint64 lastId = 0;
     QThreadPool readers; // The last here: it waits for its threads, which use the rest.
 
-    // The one the script was started for, else the one with the focus.
-    PaneId currentPane(const QVariantMap &context) const {
-        const PaneId pane(context.value(u"pane"_s).toString());
-        return manager.model().tabForPane(pane).isNull()
-            ? manager.context(WindowId(context.value(u"window"_s).toString())).pane
-            : pane;
+    // The active one of the window where the script was started, like
+    // muxora.context(). None once that is closed, instead of another window's.
+    std::optional<PaneId> currentPane(const QVariantMap &context) const {
+        const WindowId window(context.value(u"window"_s).toString());
+        if (!window.isNull() && !manager.model().window(window))
+            return std::nullopt;
+        return manager.context(window).pane;
     }
 
     TerminalPane *terminalIn(PaneId pane) const {
@@ -737,22 +738,31 @@ ScriptResult TerminalApi::invoke(const QString &method, QVariantList args, const
         return d->list();
     if (name == u"off")
         return success(d->off(args.value(0).toString()));
-    PaneId id = d->currentPane(context);
-    if (name == u"current")
-        return success(d->terminalIn(id) ? QVariant(idText(id)) : QVariant());
+    if (name == u"current") {
+        const auto current = d->currentPane(context);
+        if (!current)
+            return failure(QCoreApplication::translate("Muxora", "Source window no longer exists."));
+        return success(d->terminalIn(*current) ? QVariant(idText(*current)) : QVariant());
+    }
     const auto found = methods.constFind(name);
     if (found == methods.cend())
         return failure(QCoreApplication::translate("Muxora", "Unknown script service: %1").arg(method));
     // The pane may be left out where nobody could take the next one for it.
+    std::optional<PaneId> id;
     if (args.value(0).isNull() || isText(args[0])) {
         const QVariant pane = args.isEmpty() ? QVariant() : args.takeFirst();
         if (!pane.isNull())
             id = PaneId(pane.toString());
     }
-    TerminalPane *terminal = d->terminalIn(id);
+    if (!id) {
+        id = d->currentPane(context);
+        if (!id)
+            return failure(QCoreApplication::translate("Muxora", "Source window no longer exists."));
+    }
+    TerminalPane *terminal = d->terminalIn(*id);
     if (!terminal)
         return failure(QCoreApplication::translate("Muxora", "There is no such terminal."));
-    if (auto result = (d.get()->*found->method)(*terminal, id, args))
+    if (auto result = (d.get()->*found->method)(*terminal, *id, args))
         return *std::move(result);
     return failure(QCoreApplication::translate("Muxora", "%1 needs other arguments: %2").arg(method, u"pane, "_s + found->arguments));
 }

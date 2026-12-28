@@ -4719,6 +4719,10 @@ They are kept in %2</translation>
         <translation>Scripts can have at most %1 terminal subscriptions.</translation>
     </message>
     <message>
+        <source>Source window no longer exists.</source>
+        <translation>Source window no longer exists.</translation>
+    </message>
+    <message>
         <source>There is no such terminal.</source>
         <translation>There is no such terminal.</translation>
     </message>

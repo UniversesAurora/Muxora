@@ -4705,6 +4705,10 @@ They are kept in %2</source>
         <translation>脚本最多可以有 %1 个终端订阅。</translation>
     </message>
     <message>
+        <source>Source window no longer exists.</source>
+        <translation>来源窗口已不存在。</translation>
+    </message>
+    <message>
         <source>There is no such terminal.</source>
         <translation>没有这个终端。</translation>
     </message>
