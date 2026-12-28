@@ -24,6 +24,7 @@ private slots:
     void showsWhatIsBehindItsNewPlace();
     void liesOverOtherGlass();
     void showsTheVeilOverItsBackdrop();
+    void brightnessChangesGlassWithoutAPress();
     void letsThroughWhatItsBackdropDoesNotCover();
     void backdropIsOnlyUsedByVisibleGlass();
     void groupDrawsItsMembersWhereTheyAre();
@@ -140,6 +141,22 @@ void GlassTest::showsTheVeilOverItsBackdrop()
     QVERIFY(isRed(at(view_.get(), {100, 100})));
     item("glass")->setProperty("veil", QColor(Qt::blue));
     QVERIFY(isBlue(at(view_.get(), {100, 100})));
+}
+
+void GlassTest::brightnessChangesGlassWithoutAPress()
+{
+    load("Glass { objectName: 'glass'; x: 50; y: 50; width: 100; height: 100; radius: 20; backdrop: scenery; dark: true }");
+    item("left")->setProperty("color", QColor("#808080"));
+    auto* glass = item("glass");
+    const int plainDark = qGray(at(view_.get(), {100, 100}).rgb());
+    glass->setProperty("brightness", 0.12);
+    QVERIFY(qGray(at(view_.get(), {100, 100}).rgb()) > plainDark + 5);
+
+    glass->setProperty("dark", false);
+    glass->setProperty("brightness", 0.0);
+    const int plainLight = qGray(at(view_.get(), {100, 100}).rgb());
+    glass->setProperty("brightness", -0.08);
+    QVERIFY(qGray(at(view_.get(), {100, 100}).rgb()) < plainLight - 5);
 }
 
 void GlassTest::letsThroughWhatItsBackdropDoesNotCover()

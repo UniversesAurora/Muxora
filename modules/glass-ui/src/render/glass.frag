@@ -307,8 +307,7 @@ void main()
         vec3 glass = straight(color);
         if (bright > 0.0)
             glass = saturate(mix(glass, apply(highlightMatrix, glass), bright));
-        if (lightStyle.x + glares[0].w + glares[1].w > 0.0)
-            glass = mix(glass, lit(glass), coverage);
+        glass = mix(glass, lit(glass), coverage);
         // Nothing to brighten: as light over whatever shows through.
         float light = min(bright, 1.0) * max(highlightMatrix[0].w, 0.0) * (1.0 - color.a);
         color = vec4(glass * color.a + light, color.a + light);
