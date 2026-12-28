@@ -103,6 +103,7 @@ private slots:
     void removingAnItemWhileDetailIsOpenUpdatesTheSheet();
     void statusStripMovesToTopRowAndRestoresFromLayout();
     void emptyCommandItemsPreserveVisibilityPreferences();
+    void focusedCommandItemShowsFocusRingWithoutHover();
 };
 
 // The strip's context menu offers "显示哪些内容" with each status item checked
@@ -538,6 +539,37 @@ void StatusBarTest::emptyCommandItemsPreserveVisibilityPreferences()
     QTRY_VERIFY(f.part(window, QStringLiteral("running")) && f.part(window, QStringLiteral("running"))->isVisible());
     QVERIFY(manager.setStatusItemText(QStringLiteral("running"), {}));
     QTRY_VERIFY(!f.part(window, QStringLiteral("running")));
+}
+
+// Keyboard focus on a command status item shows its focus ring even when the
+// pointer is not hovering over the item.
+void StatusBarTest::focusedCommandItemShowsFocusRingWithoutHover()
+{
+    Fixture f;
+    auto& manager = *f.manager;
+    const auto window = manager.createWindow();
+    manager.addTab(window, {QStringLiteral("First")});
+    QVERIFY(manager.commands().add({QStringLiteral("test.status"), QStringLiteral("Status"), {}, {}, {},
+        [](const CommandContext&) { return true; }}));
+    QVERIFY(manager.registerStatusItem({QStringLiteral("running"), QStringLiteral("Running"), {}, QStringLiteral("test.status")}));
+    auto* view = f.show(window);
+    QVERIFY(view);
+    QQuickItem* item = nullptr;
+    QTRY_VERIFY((item = f.part(window, QStringLiteral("running"))) && item->isVisible());
+    QVERIFY(comesToRest(f.bar(window)));
+
+    QTest::mouseMove(view, QPoint(10, 10));
+    QTRY_VERIFY(!item->property("hovered").toBool());
+    item->forceActiveFocus(Qt::TabFocusReason);
+    QTRY_VERIFY(item->property("visualFocus").toBool());
+
+    auto* ring = namedItem(item, QStringLiteral("StatusPartFocusRing"));
+    QVERIFY(ring);
+    for (auto* node = ring; node; node = node->parentItem()) {
+        QVERIFY(node->isVisible());
+        QVERIFY(node->opacity() > 0);
+        if (node == item) break;
+    }
 }
 
 WINDOW_SYSTEM_TEST_MAIN(StatusBarTest, "status-bar", Gui)

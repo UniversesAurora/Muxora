@@ -89,17 +89,21 @@ ToolGroup {
                             text: part.tip || (part.cut ? part.title : "")
                         }
                         background: Item {
-                            RoundRect {
+                            Item {
                                 anchors.fill: parent
                                 anchors.margins: 4 * GlassTheme.unit
                                 anchors.leftMargin: -7 * GlassTheme.unit
                                 anchors.rightMargin: -7 * GlassTheme.unit
-                                radius: height / 2
-                                color: GlassTheme.ink(part.down ? 0.14 : 0.08)
-                                visible: opacity > 0
-                                opacity: part.command && part.hovered ? 1 : 0
-                                Behavior on opacity { NumberAnimation { duration: GlassTheme.hoverFade } }
+                                RoundRect {
+                                    anchors.fill: parent
+                                    radius: height / 2
+                                    color: GlassTheme.ink(part.down ? 0.14 : 0.08)
+                                    visible: opacity > 0
+                                    opacity: part.command && part.hovered ? 1 : 0
+                                    Behavior on opacity { NumberAnimation { duration: GlassTheme.hoverFade } }
+                                }
                                 FocusRing {
+                                    objectName: "StatusPartFocusRing"
                                     shown: part.visualFocus
                                     cornerRadius: height / 2
                                 }
