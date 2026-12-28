@@ -268,7 +268,9 @@ private slots:
         QTRY_VERIFY((field = itemNamed(content(tab), u"FilesRenameField"_s)) && field->hasActiveFocus());
         QCOMPARE(field->property("selectedText").toString(), u"b"_s);
 
-        // Duplicate name keeps the editor open and explains why.
+        // Duplicate name keeps the editor open and explains why, also when the other is not shown.
+        page(tab)->left()->setFilter(u"b.txt"_s);
+        QTRY_COMPARE(page(tab)->left()->rowCount(), 1);
         type(window(), u"other"_s);
         QTest::keyClick(window(), Qt::Key_Return);
         QVERIFY(field->isVisible());
@@ -279,6 +281,7 @@ private slots:
         QTRY_VERIFY(!field->isVisible());
         QVERIFY(file(tab, u"b.txt"_s));
         QTRY_VERIFY(itemNamed(content(tab), u"FilesList"_s)->hasActiveFocus());
+        page(tab)->left()->setFilter({});
 
         // Refreshing the folder mid-rename does not interrupt editing; blur commits it.
         QTest::keyClick(window(), Qt::Key_F2);

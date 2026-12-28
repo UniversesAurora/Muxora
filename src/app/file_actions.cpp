@@ -36,10 +36,8 @@ QSet<QByteArray> knownKeys(const FileBrowser& browser)
     const bool server = browser.place()->isServer();
     const LocalFiles local;
     QSet<QByteArray> keys;
-    for (int row = 0; row < browser.rowCount(); ++row) {
-        const QByteArray name = browser.data(browser.index(row), FileBrowser::FileNameRole).toByteArray();
+    for (const QByteArray& name : browser.allNames())
         keys.insert(server ? name : local.nameKey(name));
-    }
     return keys;
 }
 
@@ -184,7 +182,7 @@ void FilesPage::moveTo()
             return;
         const QString raw = values.value(destinationField).toString().trimmed();
         const bool createMissing = values.value(createFoldersField).toBool();
-        side->change([copy, place, folder, paths, raw, createMissing](FileSystem& files, const std::stop_token& stop, FileError* error) {
+        side->change(place, [copy, place, folder, paths, raw, createMissing](FileSystem& files, const std::stop_token& stop, FileError* error) {
             auto dest = resolvePath(*place, files, raw, folder, !createMissing, error);
             if (!dest) {
                 if (error->kind == FileError::Kind::NotFound)
@@ -248,7 +246,7 @@ void FilesPage::moveToOther()
             return;
         }
         if (self && self->sides_[size_t(side)])
-            self->moveInPlace(*self->sides_[size_t(side)], paths, targetFolder);
+            self->moveInPlace(*self->sides_[size_t(side)], sourcePlace, paths, targetFolder);
     };
     services_.windows.openDialog(window(), std::move(request));
 }
@@ -303,7 +301,7 @@ void FilesPage::editLink()
                 if (!side)
                     return;
                 const FilePath target = place->path(values.value(targetField).toString());
-                side->change([linkPath, target](FileSystem& files, const std::stop_token&, FileError* error) {
+                side->change(place, [linkPath, target](FileSystem& files, const std::stop_token&, FileError* error) {
                     return replaceLink(files, linkPath, target, error);
                 },
                              linkPath.name());

@@ -173,7 +173,7 @@ void FilesPage::pasteMime(const QMimeData* data)
         return;
     const Files files = filesFrom(data->urls(), data->data(dragType));
     if (files.place && !files.paths.isEmpty()) {
-        put(files, browser(), browser().folder());
+        put(files, browser(), browser().place(), browser().folder());
         if (files.cut)
             QGuiApplication::clipboard()->clear();
         return;

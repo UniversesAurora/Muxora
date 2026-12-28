@@ -139,7 +139,7 @@ public:
     void reveal(const QString& placeId, const FilePath& target);
 
 signals:
-    void changed(const muxora::FileBrowser* from); // Files, by the user.
+    void changed(const QString& place, const muxora::FileBrowser* from); // Files, by the user.
     void sidesChanged();
     void placesChanged();
     void activeChanged();
@@ -173,8 +173,9 @@ private:
     [[nodiscard]] window_system::WindowId window() const;
     [[nodiscard]] Files filesFrom(const QList<QUrl>& urls, const QByteArray& ours) const;
     void dropIntoFolder(int side, const FilePath& folder, const QList<QUrl>& urls, const QByteArray& ours);
-    void put(const Files& files, FileBrowser& target, const FilePath& folder);
-    void moveInPlace(FileBrowser& target, const QList<FilePath>& paths, const FilePath& folder);
+    // `target` does it, and shows the folder; `place` is where that is.
+    void put(const Files& files, FileBrowser& target, const std::shared_ptr<FilePlace>& place, const FilePath& folder);
+    void moveInPlace(FileBrowser& target, const std::shared_ptr<FilePlace>& place, const QList<FilePath>& paths, const FilePath& folder);
     static bool moveEntries(FileSystem& files, const std::shared_ptr<FilePlace>& place, const QList<FilePath>& paths,
                             const FilePath& folder, const std::function<quint64(TransferQueue::Request)>& copy,
                             const std::stop_token& stop, FileError* error);

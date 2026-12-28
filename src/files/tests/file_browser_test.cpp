@@ -31,6 +31,7 @@ struct Files : LocalFiles {
     bool list(const FilePath& directory, const std::function<bool(QList<FileInfo>)>& take, FileError* error) override
     {
         if (losses->fetch_sub(1) > 0) {
+            LocalFiles::list(directory, take, error); // It got as far as this.
             *error = {FileError::Kind::Lost, u"lost"_s};
             return false;
         }
@@ -297,6 +298,19 @@ private slots:
         QCOMPARE(browser.folder(), place_->start);
     }
 
+    void aLateAddressDoesNotLeadAwayFromWhereTheUserWent()
+    {
+        FileBrowser browser(place_, {});
+        QTRY_COMPARE(browser.rowCount(), 5);
+        QSignalSpy failed(&browser, &FileBrowser::changeFailed);
+        browser.openAddress(u"docs/deep"_s);
+        browser.openAddress(u"not there"_s);
+        browser.open(place_->start.child("Album"));
+        QTRY_VERIFY(!browser.busy());
+        QCOMPARE(browser.folder(), place_->start.child("Album"));
+        QVERIFY(failed.isEmpty());
+    }
+
     void selectsAsListsDo()
     {
         FileBrowser browser(place_, {});
@@ -353,12 +367,38 @@ private slots:
             return files.makeDirectory(path, error);
         };
         QSignalSpy failed(&browser, &FileBrowser::changeFailed);
-        browser.change(make, "new");
+        browser.change(place_, make, "new");
         QTRY_COMPARE(selected(browser), u"new"_s);
         QVERIFY(failed.isEmpty());
-        browser.change(make);
+        browser.change(place_, make);
         QTRY_COMPARE(failed.size(), 1);
         QVERIFY(!failed[0][0].toString().isEmpty());
+
+        // A question may be answered when another computer is shown already.
+        browser.setPlace(std::make_shared<MemoryPlace>());
+        QSignalSpy changed(&browser, &FileBrowser::changed);
+        browser.change(place_, [path = place_->start.child("late")](FileSystem& files, const std::stop_token&, FileError* error) {
+            return files.makeDirectory(path, error);
+        });
+        QTRY_COMPARE(changed.size(), 1);
+        QCOMPARE(changed[0][0].toString(), place_->id());
+        QVERIFY(QFileInfo(directory_->filePath(u"late"_s)).isDir());
+    }
+
+    // What is done with a file takes its path from the folder.
+    void knowsTheFolderBeforeItShowsFiles()
+    {
+        const auto place = std::make_shared<MemoryPlace>();
+        place->setEntries(FilePath{"/root"}, {makeFile("a")});
+        FileBrowser browser(place, {});
+        QList<FilePath> folders;
+        connect(&browser, &FileBrowser::modelReset, this, [&] {
+            if (browser.rowCount() > 0)
+                folders << browser.folder();
+        });
+        QTRY_VERIFY(!browser.busy());
+        QVERIFY(!folders.isEmpty());
+        QCOMPARE(folders.first(), FilePath{"/root"});
     }
 
     void localPathRoleIsOnlyPopulatedForLocalPlaces()
@@ -382,6 +422,10 @@ private slots:
         *place_->losses = 1;
         FileBrowser browser(place_, {});
         QTRY_COMPARE(browser.rowCount(), 5);
+        *place_->losses = 1;
+        browser.refresh();
+        QTRY_VERIFY(!browser.busy());
+        QCOMPARE(browser.rowCount(), 5); // Each once.
         *place_->losses = 1000;
         browser.refresh();
         QTRY_COMPARE(browser.problem(), u"lost"_s);
@@ -616,7 +660,7 @@ private slots:
 
         // After a file operation replaces selection and one of the saved files is gone.
         QVERIFY(QFile::remove(directory_->filePath(u"b"_s)));
-        browser.change([path = place_->start.child("created")](FileSystem& files, const std::stop_token&, FileError* error) {
+        browser.change(place_, [path = place_->start.child("created")](FileSystem& files, const std::stop_token&, FileError* error) {
             return files.makeDirectory(path, error);
         }, "created");
         QTRY_COMPARE(selected(browser), u"created"_s);

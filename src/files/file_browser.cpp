@@ -225,6 +225,7 @@ QStringList FileBrowser::names() const
 
 void FileBrowser::go(const FilePath& folder, const QByteArray& select)
 {
+    ++wayChanges_;
     folder_ = folder;
     selected_.clear();
     savedSelection_.clear();
@@ -257,9 +258,9 @@ void FileBrowser::activate(int row)
 }
 
 // `work` gets no files when there is no way to them.
-void FileBrowser::inBackground(std::function<void(FileSystem*, const std::stop_token&, FileError)> work)
+void FileBrowser::inBackground(const std::shared_ptr<FilePlace>& place, std::function<void(FileSystem*, const std::stop_token&, FileError)> work)
 {
-    jobs_.add([place = place_, work = std::move(work)](const std::stop_token& stop) {
+    jobs_.add([place, work = std::move(work)](const std::stop_token& stop) {
         FileError error;
         const std::shared_ptr<FileSystem> files = place->open(stop, &error);
         work(files.get(), stop, error);
@@ -273,7 +274,8 @@ void FileBrowser::openAddress(const QString& text)
         return;
     ++changes_;
     emit stateChanged();
-    inBackground([self = QPointer(this), place = place_, address, folder = folder_](FileSystem* files, const std::stop_token&, FileError error) {
+    inBackground(place_, [self = QPointer(this), place = place_, address, folder = folder_, way = ++wayChanges_](FileSystem* files, const std::stop_token&,
+                                                                                                                 FileError error) {
         std::optional<FilePath> path;
         std::optional<FileInfo> info;
         if (files) {
@@ -281,12 +283,14 @@ void FileBrowser::openAddress(const QString& text)
             if (path)
                 info = files->stat(*path, true, &error);
         }
-        QMetaObject::invokeMethod(qApp, [self, address, path, info, error] {
+        QMetaObject::invokeMethod(qApp, [self, place, address, path, info, error, way] {
             if (!self)
                 return;
             --self->changes_;
-            if (!info)
-                emit self->changeFailed((path ? self->place_->text(*path) : address) + u": "_s + error.text);
+            if (self->wayChanges_ != way)
+                ; // The user has gone somewhere else meanwhile.
+            else if (!info)
+                emit self->changeFailed((path ? place->text(*path) : address) + u": "_s + error.text);
             else if (info->kind == FileInfo::Kind::Directory)
                 self->open(*path);
             else
@@ -333,9 +337,18 @@ void FileBrowser::list(const FilePath& folder, bool keepsOld)
             files = place->open(stop, &error);
             if (!files)
                 break;
+            part.clear();
+            links.clear();
+            replaces = true;
             if (where.bytes.isEmpty()) {
-                if (const auto home = files->home(&error))
+                if (const auto home = files->home(&error)) {
                     where = *home;
+                    // Before any file, as each is taken to be in that folder.
+                    tell([where](FileBrowser& browser) {
+                        browser.folder_ = browser.way_[browser.position_] = where;
+                        emit browser.folderChanged();
+                    });
+                }
             }
             QElapsedTimer waited;
             qint64 next = 0;
@@ -354,7 +367,7 @@ void FileBrowser::list(const FilePath& folder, bool keepsOld)
                 }
                 return !stop.stop_requested();
             }, &error);
-            if (!listed && (error.kind != FileError::Kind::Lost || !replaces))
+            if (!listed && error.kind != FileError::Kind::Lost)
                 break;
         }
         if (stop.stop_requested())
@@ -371,9 +384,9 @@ void FileBrowser::list(const FilePath& folder, bool keepsOld)
             return;
         }
         show();
-        tell([files, where](FileBrowser& browser) {
+        tell([files](FileBrowser& browser) {
             browser.files_ = files;
-            browser.found(where);
+            browser.found();
         });
         // Each takes as long as the list itself, so this comes afterwards.
         QSet<QByteArray> folders;
@@ -420,13 +433,9 @@ void FileBrowser::take(std::vector<Entry> entries, bool replaces)
     emit viewChanged();
 }
 
-// The list is there, of what was meant by `folder`.
-void FileBrowser::found(const FilePath& folder)
+// The list is there.
+void FileBrowser::found()
 {
-    if (folder_ != folder) {
-        folder_ = way_[position_] = folder;
-        emit folderChanged();
-    }
     keepShownSelected();
     const QByteArray wanted = std::exchange(selectNext_, {});
     int row = wanted.isEmpty() ? -1 : rowOf(wanted);
@@ -819,20 +828,29 @@ void FileBrowser::find(const QString& start)
     }
 }
 
-void FileBrowser::change(Change change, const QByteArray& select)
+QByteArrayList FileBrowser::allNames() const
+{
+    QByteArrayList names;
+    names.reserve(qsizetype(entries_.size()));
+    for (const Entry& entry : entries_)
+        names << entry.info.name;
+    return names;
+}
+
+void FileBrowser::change(const std::shared_ptr<FilePlace>& place, Change change, const QByteArray& select)
 {
     if (!selected_.isEmpty())
         savedSelection_ = selected_; // Of which some may be gone afterwards.
     ++changes_;
     emit stateChanged();
-    inBackground([self = QPointer(this), change = std::move(change), select, folder = folder_](FileSystem* files, const std::stop_token& stop,
-                                                                                              FileError error) {
+    inBackground(place, [self = QPointer(this), id = place->id(), change = std::move(change), select, folder = folder_](FileSystem* files, const std::stop_token& stop,
+                                                                                                                       FileError error) {
         const bool done = files && change(*files, stop, &error);
-        QMetaObject::invokeMethod(qApp, [self, done, error, select, folder] {
+        QMetaObject::invokeMethod(qApp, [self, id, done, error, select, folder] {
             if (!self)
                 return;
             --self->changes_;
-            if (self->folder_ == folder) {
+            if (self->placeId() == id && self->folder_ == folder) {
                 if (done)
                     self->selectNext_ = select;
                 self->refresh(); // Something may have been done before it failed.
@@ -840,7 +858,7 @@ void FileBrowser::change(Change change, const QByteArray& select)
             if (!done && !error.text.isEmpty())
                 emit self->changeFailed(error.text);
             emit self->stateChanged();
-            emit self->changed();
+            emit self->changed(id);
         });
     });
 }

@@ -95,6 +95,8 @@ public:
     Q_INVOKABLE void sortBy(int column);
 
     [[nodiscard]] int current() const; // -1: none.
+    [[nodiscard]] int rowOf(const QByteArray& name) const; // -1: not shown.
+    [[nodiscard]] QByteArrayList allNames() const; // Also of those that are not shown.
     [[nodiscard]] int selectedCount() const { return int(selected_.size()); }
     [[nodiscard]] quint64 selectedSize() const;
     [[nodiscard]] quint64 shownSize() const { return shownSize_; }
@@ -123,9 +125,10 @@ public:
     Q_INVOKABLE void find(const QString& start);
 
     // Changes files in the background, then shows the folder again with
-    // `select` selected.
+    // `select` selected. `place` is where the files are that are meant: by the
+    // time the user has answered a question this may show another computer.
     using Change = std::function<bool(FileSystem& files, const std::stop_token& stop, FileError* error)>;
-    void change(Change change, const QByteArray& select = {});
+    void change(const std::shared_ptr<FilePlace>& place, Change change, const QByteArray& select = {});
 
 signals:
     void folderChanged();
@@ -133,7 +136,7 @@ signals:
     void selectionChanged();
     void viewChanged();
     void activated(const muxora::FilePath& file);
-    void changed(); // By change(), at least in part.
+    void changed(const QString& place); // By change(), at least in part.
     void changeFailed(const QString& text);
     void besideFound(const QStringList& names, int current); // For openBeside().
 
@@ -150,7 +153,7 @@ private:
     void go(const FilePath& folder, const QByteArray& select = {}); // Without a place in the way.
     void list(const FilePath& folder, bool keepsOld);
     void take(std::vector<Entry> entries, bool replaces);
-    void found(const FilePath& folder);
+    void found();
     void arrange();
     void rearrange(); // For what is shown and in which order; the files are the same.
     void keepShownSelected();
@@ -158,18 +161,18 @@ private:
     void setSelected(QSet<QByteArray> names);
     void tellSelection();
     [[nodiscard]] bool isFolder(const FileInfo& info) const;
-    [[nodiscard]] int rowOf(const QByteArray& name) const;
     [[nodiscard]] const QByteArray& nameAt(int row) const;
     [[nodiscard]] QStringView extensionOf(const Entry& entry) const;
     [[nodiscard]] QString typeOf(const Entry& entry) const;
     void fetchLinkTargets();
-    void inBackground(std::function<void(FileSystem* files, const std::stop_token& stop, FileError error)> work);
+    void inBackground(const std::shared_ptr<FilePlace>& place, std::function<void(FileSystem* files, const std::stop_token& stop, FileError error)> work);
 
     std::shared_ptr<FilePlace> place_;
     std::shared_ptr<FileSystem> files_; // Holds the connection for as long as this is shown.
     FilePath folder_;
     QList<FilePath> way_;
     int position_ = -1;
+    int wayChanges_ = 0; // How often the user went somewhere.
 
     std::vector<Entry> entries_; // Sorted.
     std::vector<int> shown_;     // Of those.

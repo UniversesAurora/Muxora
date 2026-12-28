@@ -345,7 +345,7 @@ void openFileProperties(WindowManager& windows, WindowId window, FileBrowser& br
                 }
             }
             if (anyChange)
-                side->change([paths, change](FileSystem& files, const std::stop_token& stop, FileError* error) {
+                side->change(state->place, [paths, change](FileSystem& files, const std::stop_token& stop, FileError* error) {
                     return forEach(paths, stop, error, [&](const FilePath& p, FileError* problem) { return changePermissions(files, p, change, stop, problem); });
                 });
         };

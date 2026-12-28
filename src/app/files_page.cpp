@@ -149,7 +149,7 @@ void FilesPage::addSide(int side, const QString& id, const FilePath& folder)
         onFolderChanged(from == sides_[1].get() ? 1 : 0);
     });
     connect(browser.get(), &FileBrowser::changeFailed, this, &FilesPage::tell);
-    connect(browser.get(), &FileBrowser::changed, this, [this, from = browser.get()] { emit changed(from); });
+    connect(browser.get(), &FileBrowser::changed, this, [this, from = browser.get()](const QString& place) { emit changed(place, from); });
     connect(browser.get(), &FileBrowser::activated, this, [this, from = browser.get()](const FilePath& file) { services_.open(from->place(), file, false); });
 }
 
@@ -230,7 +230,7 @@ QVariantList FilesPage::columns() const
 void FilesPage::setColumns(const QVariantList& columns)
 {
     if (services_.saveColumns)
-        services_.saveColumns(normalizeColumns(columns));
+        services_.saveColumns(columns);
 }
 
 QString FilesPage::sortRoleFor(int column) const
@@ -273,12 +273,7 @@ QVariantMap FilesPage::beginRename(int side)
 
 int FilesPage::renamedRow(int side) const
 {
-    const FileBrowser& target = *sides_[size_t(side)];
-    for (int row = 0; row < target.rowCount(); ++row) {
-        if (target.data(target.index(row), FileBrowser::FileNameRole).toByteArray() == renaming_[size_t(side)].name())
-            return row;
-    }
-    return -1;
+    return sides_[size_t(side)]->rowOf(renaming_[size_t(side)].name());
 }
 
 QString FilesPage::renameProblem(int side, const QString& name) const
@@ -295,8 +290,7 @@ QString FilesPage::renameProblem(int side, const QString& name) const
     if (wanted.contains('/') || wanted == "." || wanted == ".." || (!server && local.nameFor(wanted) != wanted))
         return QCoreApplication::translate("Muxora", "A file cannot have this name.");
     const auto key = [&](const QByteArray& bytes) { return server ? bytes : local.nameKey(bytes); };
-    for (int row = 0; row < target.rowCount(); ++row) {
-        const QByteArray other = target.data(target.index(row), FileBrowser::FileNameRole).toByteArray();
+    for (const QByteArray& other : target.allNames()) {
         if (other != old && key(other) == key(wanted))
             return QCoreApplication::translate("Muxora", "A file with this name already exists.");
     }
@@ -313,7 +307,7 @@ void FilesPage::finishRename(int side, const QString& name)
     const LocalFiles local;
     // Where case makes no difference the new name is there already.
     const bool onlyCase = !target.place()->isServer() && local.nameKey(from.name()) == local.nameKey(to.name());
-    target.change([from, to, onlyCase](FileSystem& files, const std::stop_token&, FileError* error) {
+    target.change(target.place(), [from, to, onlyCase](FileSystem& files, const std::stop_token&, FileError* error) {
         return files.rename(from, to, onlyCase, error);
     }, to.name());
 }
@@ -426,16 +420,16 @@ void FilesPage::dropIntoFolder(int side, const FilePath& folder, const QList<QUr
 {
     FileBrowser& target = *sides_[size_t(side)];
     Files files = filesFrom(urls, ours);
-    if (!files.place || files.paths.isEmpty() || files.paths.contains(folder)
+    if (!files.place || files.paths.isEmpty()
         || (files.place->id() == target.placeId()
-            && (files.paths.first().parent() == folder
+            && (files.paths.contains(folder) || files.paths.first().parent() == folder
                 || std::ranges::any_of(files.paths, [&](const FilePath& p) { return folder.bytes.startsWith(p.bytes + '/'); }))))
         return; // Let go where it was, or inside itself.
     // As Explorer does it. The drag itself only says what other programs may do.
     const bool copies = QGuiApplication::queryKeyboardModifiers() & Qt::ControlModifier;
     files.cut = !copies && files.place->id() == target.placeId() && !ours.isEmpty();
     if (!files.cut) {
-        put(files, target, folder);
+        put(files, target, target.place(), folder);
         return;
     }
     DialogRequest request;
@@ -443,27 +437,27 @@ void FilesPage::dropIntoFolder(int side, const FilePath& folder, const QList<QUr
     request.title = QCoreApplication::translate("Muxora", "Move files");
     request.text = QCoreApplication::translate("Muxora", "Move %n items to %1?", nullptr, int(files.paths.size())).arg(target.place()->text(folder));
     request.acceptText = QCoreApplication::translate("Muxora", "Move");
-    request.accepted = [self = QPointer(this), side, files, folder](const QVariantMap&) {
+    request.accepted = [self = QPointer(this), side, files, place = target.place(), folder](const QVariantMap&) {
         if (self && self->sides_[size_t(side)])
-            self->put(files, *self->sides_[size_t(side)], folder);
+            self->put(files, *self->sides_[size_t(side)], place, folder);
     };
     services_.windows.openDialog(window(), std::move(request));
 }
 
-void FilesPage::put(const Files& files, FileBrowser& target, const FilePath& folder)
+void FilesPage::put(const Files& files, FileBrowser& target, const std::shared_ptr<FilePlace>& place, const FilePath& folder)
 {
-    if (!files.cut || files.place->id() != target.placeId()) {
-        copy(files, target.place(), folder);
+    if (!files.cut || files.place->id() != place->id()) {
+        copy(files, place, folder);
         if (files.cut)
             tell(QCoreApplication::translate("Muxora", "Copied to another computer. The originals stay where they are."));
         return;
     }
-    moveInPlace(target, files.paths, folder);
+    moveInPlace(target, place, files.paths, folder);
 }
 
-void FilesPage::moveInPlace(FileBrowser& target, const QList<FilePath>& paths, const FilePath& folder)
+void FilesPage::moveInPlace(FileBrowser& target, const std::shared_ptr<FilePlace>& place, const QList<FilePath>& paths, const FilePath& folder)
 {
-    target.change([copy = services_.copy, place = target.place(), paths, folder](FileSystem& files, const std::stop_token& stop, FileError* error) {
+    target.change(place, [copy = services_.copy, place, paths, folder](FileSystem& files, const std::stop_token& stop, FileError* error) {
         return moveEntries(files, place, paths, folder, copy, stop, error);
     });
 }
@@ -604,10 +598,10 @@ void FilesPage::askForName(const QString& title, const QString& name, std::funct
         return wanted.contains('/') || wanted == "." || wanted == ".." || (!server && LocalFiles().nameFor(wanted) != wanted)
             ? QCoreApplication::translate("Muxora", "A file cannot have this name.") : QString();
     };
-    request.accepted = [side = QPointer(&browser()), folder = browser().folder(), entered, make = std::move(make)](const QVariantMap& values) {
+    request.accepted = [side = QPointer(&browser()), place = browser().place(), folder = browser().folder(), entered, make = std::move(make)](const QVariantMap& values) {
         const QByteArray name = entered(values).toUtf8();
         if (side)
-            side->change([make, path = folder.child(name)](FileSystem& files, const std::stop_token&, FileError* error) { return make(files, path, error); }, name);
+            side->change(place, [make, path = folder.child(name)](FileSystem& files, const std::stop_token&, FileError* error) { return make(files, path, error); }, name);
     };
     services_.windows.openDialog(window(), std::move(request));
 }
@@ -648,12 +642,12 @@ void FilesPage::makeLink()
         const QString name = values.value(nameField).toString();
         return !name.isEmpty() && !name.contains(u'/') && !values.value(targetField).toString().isEmpty();
     };
-    request.accepted = [side = QPointer(&browser()), folder = browser().folder()](const QVariantMap& values) {
+    request.accepted = [side = QPointer(&browser()), place = browser().place(), folder = browser().folder()](const QVariantMap& values) {
         if (!side)
             return;
         const QByteArray name = values.value(nameField).toString().toUtf8();
-        const FilePath target = side->place()->path(values.value(targetField).toString());
-        side->change([link = folder.child(name), target](FileSystem& files, const std::stop_token&, FileError* error) { return files.makeLink(link, target, error); }, name);
+        const FilePath target = place->path(values.value(targetField).toString());
+        side->change(place, [link = folder.child(name), target](FileSystem& files, const std::stop_token&, FileError* error) { return files.makeLink(link, target, error); }, name);
     };
     services_.windows.openDialog(window(), std::move(request));
 }
@@ -666,13 +660,12 @@ void FilesPage::rename()
 void FilesPage::askToRemove(bool trash)
 {
     confirmDeleteFiles(services_.windows, window(), joinedNames(browser().selected()), trash,
-                       [side = QPointer(&browser()), paths = browser().selectedPaths()](bool useTrash) {
+                       [side = QPointer(&browser()), place = browser().place(), paths = browser().selectedPaths()](bool useTrash) {
                            if (!side)
                                return;
-                           side->change([paths, useTrash](FileSystem& files, const std::stop_token& stop, FileError* error) {
-                               return std::ranges::all_of(paths, [&](const FilePath& path) {
-                                   return useTrash ? !stop.stop_requested() && files.trash(path, error)
-                                                   : removeTree(files, path, stop, error);
+                           side->change(place, [paths, useTrash](FileSystem& files, const std::stop_token& stop, FileError* error) {
+                               return forEach(paths, stop, error, [&](const FilePath& path, FileError* problem) {
+                                   return useTrash ? files.trash(path, problem) : removeTree(files, path, stop, problem);
                                });
                            });
                        });
