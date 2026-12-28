@@ -13,7 +13,7 @@ TextField {
     property bool over: false
     function begin() {
         forceActiveFocus(Qt.PopupFocusReason)
-        selectAll()
+        if (text === name) selectAll() // Not what was typed since.
     }
     function end(takes: bool) {
         if (over || !bar) return
