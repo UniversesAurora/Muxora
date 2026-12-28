@@ -8,6 +8,7 @@
 #include <QQuickItem>
 #include <QQuickView>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QStyleHints>
 #include <QTemporaryDir>
@@ -1634,6 +1635,11 @@ void ControlsTest::windowButtonActsWhereItIsReleased()
 
 void ControlsTest::whatHasABarFollowsAWheelHoweverFastItTurns()
 {
+    // With what the user has set, the list could be too short for so many turns.
+    constexpr int lines = 3;
+    QStyleHints* hints = QGuiApplication::styleHints();
+    const auto restore = qScopeGuard([hints, before = hints->wheelScrollLines()] { hints->setWheelScrollLines(before); });
+    hints->setWheelScrollLines(lines);
     load(R"(
     ListView {
         objectName: "list"
@@ -1645,7 +1651,6 @@ void ControlsTest::whatHasABarFollowsAWheelHoweverFastItTurns()
     })");
     auto* list = item("list");
     const auto place = [&] { return list->property("contentY").toDouble(); };
-    const int lines = QGuiApplication::styleHints()->wheelScrollLines();
     for (int i = 0; i < 60; ++i)
         QTest::wheelEvent(view_.get(), QPointF(100, 100), {0, -120});
     QTRY_COMPARE(place(), 60 * lines * 100 / 3.0);
