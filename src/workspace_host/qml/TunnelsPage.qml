@@ -43,6 +43,8 @@ Page {
     function change(name: string, value: var) {
         const next = Object.assign({}, draft)
         next[name] = value
+        if (name === "server")
+            next.serverReference = ""
         if (name === "kind") { // Others may be on the server too.
             next.password = value === "remote"
             next.thisComputer = false
@@ -407,7 +409,7 @@ Page {
                             readonly property string value: root.draft.server ?? ""
                             Binding on text { value: server.value; when: !server.activeFocus; restoreMode: Binding.RestoreNone }
                             onEditingFinished: if (text !== value) root.change("server", text)
-                            onPicked: text => root.change("server", text)
+                            onPicked: text => { if (text !== value) root.change("server", text) }
                         }
                     }
                 }

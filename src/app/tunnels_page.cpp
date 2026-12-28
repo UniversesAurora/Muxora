@@ -178,6 +178,7 @@ QVariantMap TunnelsPage::settings(const QString& id) const
     return {{u"id"_s, id},
             {u"name"_s, tunnel.name},
             {u"server"_s, serverName(tunnel)},
+            {u"serverReference"_s, tunnel.server},
             {u"kind"_s, id.isEmpty() ? u"local"_s : kindOf(tunnel)},
             {u"address"_s, forward.address},
             {u"port"_s, forward.port ? QString::number(forward.port) : QString()},
@@ -200,9 +201,12 @@ QString TunnelsPage::save(const QVariantMap& settings)
         return {};
     }
     Tunnel tunnel = tunnels_.store().tunnels().value(id);
-    const QString server = catalog_.referenceTo(text(u"server"_s));
+    const QString serverText = text(u"server"_s);
+    const QString kept = text(u"serverReference"_s);
+    const auto keptServer = kept.isEmpty() ? std::nullopt : catalog_.find(kept);
+    const QString server = keptServer && keptServer->name == serverText ? kept : catalog_.referenceTo(serverText);
     if (const auto found = catalog_.find(server); !found || !std::holds_alternative<SshTarget>(found->target)) {
-        emit failed(QCoreApplication::translate("Muxora", "This is not the address of a server: %1").arg(text(u"server"_s)));
+        emit failed(QCoreApplication::translate("Muxora", "This is not the address of a server: %1").arg(serverText));
         return {};
     }
     const QString kind = text(u"kind"_s);

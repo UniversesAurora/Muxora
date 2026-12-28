@@ -827,6 +827,27 @@ private slots:
         QTRY_COMPARE(probeServer.connections(), 0);
     }
 
+    // Renaming a tunnel keeps its original server reference even when a session
+    // and an OpenSSH host share the same display name.
+    void renamingTunnelKeepsServerReferenceWhenNamesCollide()
+    {
+        QString error;
+        const QString sessionId = ssh_->catalog().sessions().add(
+            u"box"_s, SshTarget{.host = u"other.example"_s, .port = 2222}, &error);
+        QVERIFY2(!sessionId.isEmpty(), qPrintable(error));
+
+        const QString hostRef = SessionCatalog::hostReference(u"box"_s);
+        Tunnel tunnel{.name = u"Portal"_s, .server = hostRef, .forward = {.port = 18080, .route = {.host = u"127.0.0.1"_s, .port = 80}}};
+        QVERIFY2(ssh_->tunnels().store().save(tunnel, &error), qPrintable(error));
+
+        const TabId tab = manager_->addTab(window_, {u"Tunnels"_s, u"tunnels"_s, {}});
+        QTRY_VERIFY(content(tab));
+        click(tab, u"TableRow/Portal"_s);
+        fill(tab, u"TunnelName"_s, u"Renamed"_s);
+        QTRY_VERIFY(itemNamed(content(tab), u"TableRow/Renamed"_s));
+        QCOMPARE(ssh_->tunnels().store().tunnels()[tunnel.id].server, hostRef);
+    }
+
     // One can go on meanwhile, only not make another.
     void newKeyIsMadeInTheBackground()
     {
