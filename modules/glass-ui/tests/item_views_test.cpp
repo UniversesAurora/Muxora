@@ -209,6 +209,60 @@ private slots:
         release(nearBottom);
     }
 
+    // A folder can be read again while the button is down: the row that was
+    // pressed is another one then, or none.
+    void aPressMeansNothingOnceTheItemIsGone()
+    {
+        load(R"(
+            property var picked: []
+            property int dragCount: 0
+            property var entries: Array.from({length: 4}, (_, i) => ({name: "n" + i, chosen: i === 3}))
+            Table {
+                objectName: "table"
+                width: 300; height: 200
+                rowHeight: 24
+                selectedRole: "chosen"
+                draggable: true
+                columns: [TableColumn { title: "Name"; role: "name"; width: 200; fills: true }]
+                model: page.entries
+                onSelectionRequested: index => page.picked.push(index)
+                onDragStarted: ++page.dragCount
+            }
+            ItemGrid {
+                objectName: "grid"
+                y: 200
+                width: 500; height: 100
+                preferredCellWidth: 100
+                cellHeight: 90
+                selectedRole: "chosen"
+                draggable: true
+                delegate: ItemGridCell {}
+                model: page.entries
+                onSelectionRequested: index => page.picked.push(index)
+                onDragStarted: ++page.dragCount
+            }
+        )");
+        QQuickItem* page = view_->rootObject();
+        const QVariant all = page->property("entries");
+        for (const auto& [view, name] : {std::pair("table", u"TableRow/n3"_s), std::pair("grid", u"GridItem/n3"_s)}) {
+            for (const bool drags : {false, true}) {
+                QQuickItem* last = named(item(view), name);
+                QVERIFY(last);
+                const QPoint point = centerOf(last);
+                press(point);
+                page->setProperty("entries", all.toList().first(2));
+                QTRY_VERIFY(!named(item(view), name));
+                if (drags)
+                    move(point + QPoint(30, 0));
+                release(point);
+                page->setProperty("entries", all);
+                QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+            }
+        }
+        QCOMPARE(page->property("picked").toList(), QVariantList());
+        QCOMPARE(page->property("dragCount").toInt(), 0);
+    }
+
     void tableRubberBandStartsBesideNameAndScrolls()
     {
         load(R"(

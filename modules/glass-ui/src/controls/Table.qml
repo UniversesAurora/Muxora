@@ -666,13 +666,18 @@ FocusScope {
                 anchors.fill: parent
                 preventStealing: true
                 property point pressAt
-                property int pressRow: -1
+                property Item pressedItem: null
+                property bool onRow: false
                 property int pressModifiers: Qt.NoModifier
                 property bool onItem: false
                 property bool waits: false
                 property bool dragging: false
                 property bool banding: false
                 property bool doubleActivated: false
+
+                // -1 once it is gone, as when the model was reset. It has no parent
+                // from then on, but lives until the events are through.
+                function pressedIndex(): int { return pressedItem?.parent ? pressedItem.index : -1 }
 
                 onPressed: mouse => {
                     list.forceActiveFocus(Qt.MouseFocusReason)
@@ -685,7 +690,8 @@ FocusScope {
                     const at = list.contentItem.mapFromItem(list, mouse.x, mouse.y)
                     const idx = list.indexAt(at.x, at.y)
                     const row = idx >= 0 ? list.itemAtIndex(idx) : null
-                    pressRow = row ? row.index : -1
+                    pressedItem = row
+                    onRow = row !== null
                     if (!row) {
                         onItem = false
                     } else if (!control.bandSelectable) {
@@ -708,10 +714,10 @@ FocusScope {
                         return
                     }
                     if (Math.hypot(mouse.x - pressAt.x, mouse.y - pressAt.y) < Application.styleHints.startDragDistance) return
-                    if (onItem && pressRow >= 0) {
-                        if (!control.draggable) return
+                    if (onItem) {
+                        if (!control.draggable || pressedIndex() < 0) return
                         dragging = true
-                        control.dragStarted(pressRow)
+                        control.dragStarted(pressedIndex())
                     } else if (control.bandSelectable) {
                         banding = true
                         band.start(pressAt)
@@ -733,11 +739,11 @@ FocusScope {
                         dragging = false
                         return
                     }
-                    if (waits && pressRow >= 0) {
-                        control.selectionRequested(pressRow, Qt.NoModifier)
-                    } else if (!onItem && pressRow >= 0) {
-                        list.choose(pressRow, pressModifiers)
-                    } else if (pressRow < 0 && !pressModifiers) {
+                    if (waits && pressedIndex() >= 0) {
+                        control.selectionRequested(pressedIndex(), Qt.NoModifier)
+                    } else if (!onItem && pressedIndex() >= 0) {
+                        list.choose(pressedIndex(), pressModifiers)
+                    } else if (!onRow && !pressModifiers) {
                         list.choose(-1, Qt.NoModifier)
                     }
                 }
@@ -797,6 +803,7 @@ FocusScope {
                 Accessible.name: control.shown.map(column => entry?.[column.role] ?? "").filter(text => text !== "").join(", ")
                 Accessible.selected: chosen
                 Accessible.onPressAction: control.activated(index)
+                ListView.onPooled: if (bandMouse.pressedItem === row) bandMouse.pressedItem = null
 
                 function cellNaturalWidth(colIndex: int): real { return rowCells.cellNaturalWidth(colIndex) }
                 function firstCellRight(): real { return rowCells.firstCellRight() }

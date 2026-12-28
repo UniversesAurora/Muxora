@@ -289,13 +289,17 @@ FocusScope {
                 anchors.fill: parent
                 preventStealing: true
                 property point pressAt
-                property int pressIndex: -1
+                property Item pressedItem: null
                 property int pressModifiers: Qt.NoModifier
                 property bool onItem: false
                 property bool waits: false
                 property bool dragging: false
                 property bool banding: false
                 property bool doubleActivated: false
+
+                // -1 once it is gone, as when the model was reset. It has no parent
+                // from then on, but lives until the events are through.
+                function pressedIndex(): int { return pressedItem?.parent ? pressedItem.index : -1 }
 
                 onPressed: mouse => {
                     grid.forceActiveFocus(Qt.MouseFocusReason)
@@ -308,7 +312,7 @@ FocusScope {
                     const at = grid.contentItem.mapFromItem(grid, mouse.x, mouse.y)
                     const idx = grid.indexAt(at.x, at.y)
                     const tile = idx >= 0 ? grid.itemAtIndex(idx) : null
-                    pressIndex = tile ? tile.index : -1
+                    pressedItem = tile
                     if (tile) {
                         const local = tile.mapFromItem(grid, mouse.x, mouse.y)
                         onItem = tile.chosen || tile.hitsContent(local.x, local.y)
@@ -328,10 +332,10 @@ FocusScope {
                         return
                     }
                     if (Math.hypot(mouse.x - pressAt.x, mouse.y - pressAt.y) < Application.styleHints.startDragDistance) return
-                    if (onItem && pressIndex >= 0) {
-                        if (!control.draggable) return
+                    if (onItem) {
+                        if (!control.draggable || pressedIndex() < 0) return
                         dragging = true
-                        control.dragStarted(pressIndex)
+                        control.dragStarted(pressedIndex())
                     } else if (control.bandSelectable) {
                         banding = true
                         band.start(pressAt)
@@ -353,8 +357,8 @@ FocusScope {
                         dragging = false
                         return
                     }
-                    if (waits && pressIndex >= 0) {
-                        control.selectionRequested(pressIndex, Qt.NoModifier)
+                    if (waits && pressedIndex() >= 0) {
+                        control.selectionRequested(pressedIndex(), Qt.NoModifier)
                     } else if (!onItem && !pressModifiers) {
                         grid.choose(-1, Qt.NoModifier)
                     }
@@ -423,6 +427,7 @@ FocusScope {
                 Accessible.name: String(entry?.[control.nameRole] ?? "")
                 Accessible.selected: chosen
                 Accessible.onPressAction: control.activated(index)
+                GridView.onPooled: if (mouseArea.pressedItem === tile) mouseArea.pressedItem = null
 
                 function hitsContent(x: real, y: real): bool {
                     const cell = content.item as ItemGridCell
