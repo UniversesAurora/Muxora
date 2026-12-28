@@ -278,7 +278,7 @@ void TerminalSession::start(const Size& size)
         return;
     retryTimer_.stop();
     waiting_ = false;
-    connecting_ = false;
+    connecting_ = true;
     {
         const std::lock_guard lock(postedMutex_);
         reportedHost_.clear();
@@ -344,6 +344,8 @@ void TerminalSession::start(const Size& size)
         running_ = transport_ != nullptr;
         if (running_) {
             protocol_ = transport_->protocol();
+            if (protocol_ == TerminalTransport::Protocol::Local)
+                connecting_ = false;
             transport_->setText(input_.options());
         }
         input_.setOptions(input_.options()); // Without the rest of what was before.

@@ -54,6 +54,8 @@ public:
     [[nodiscard]] bool running() const { return running_; }
     // Whether input reaches the program now (not disconnected, reconnecting or transferring files).
     [[nodiscard]] bool acceptsInput() const;
+    // Whether a remote transport is still establishing its connection.
+    [[nodiscard]] bool connecting() const { return connecting_; }
     // Actual protocol of the current or last transport; nullopt before the first connection.
     [[nodiscard]] std::optional<TerminalTransport::Protocol> protocol() const { return protocol_; }
 

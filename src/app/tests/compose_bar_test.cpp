@@ -54,6 +54,7 @@ class ComposeBarTest final : public QObject {
 private slots:
     void init()
     {
+        deferOpen_ = false;
         endpoints_.clear();
         sent_.clear();
         manager_ = std::make_unique<WindowManager>();
@@ -69,9 +70,9 @@ private slots:
                                                              : TerminalTransport::Protocol::Local;
             auto* pane = new TerminalPane(std::make_unique<TerminalSession>(
                 terminal_core::Options(),
-                [endpoint, protocol](const terminal_core::Size&, TerminalTransport::Callbacks callbacks, QString*) {
+                [this, endpoint, protocol](const terminal_core::Size&, TerminalTransport::Callbacks callbacks, QString*) {
                     endpoint->callbacks = std::move(callbacks);
-                    if (endpoint->callbacks.opened)
+                    if (!deferOpen_ && endpoint->callbacks.opened)
                         endpoint->callbacks.opened();
                     return std::make_unique<FakeProgram>(*endpoint, protocol);
                 }));
@@ -336,6 +337,34 @@ private slots:
         QCOMPARE(endpoints_.value(pane)->received, QByteArray());
     }
 
+    // Connecting SSH terminals are excluded from the compose bar while direct
+    // terminal input still reaches the transport during login.
+    void skipsConnectingTerminals()
+    {
+        deferOpen_ = true;
+        const PaneId pane = openTerminal(window_, {u"Server"_s, u"terminal.ssh"_s});
+        Endpoint& endpoint = *endpoints_.value(pane);
+        QVERIFY(endpoint.pane->session().connecting());
+        QVERIFY(endpoint.pane->session().acceptsInput());
+
+        ComposeBar bar(*manager_, *workspace_, window_, sent_);
+        QCOMPARE(bar.count(ComposeBar::Current), 0);
+        QCOMPARE(bar.count(ComposeBar::Ssh), 0);
+        QVERIFY(!bar.send(u"ls"_s));
+        QCOMPARE(endpoint.received, QByteArray());
+
+        endpoint.pane->session().terminal()->access([](terminal_core::Terminal& terminal) { terminal.sendText(u"pw"_s); });
+        QCOMPARE(endpoint.received, "pw"_ba);
+
+        endpoint.received.clear();
+        endpoint.callbacks.opened();
+        QVERIFY(!endpoint.pane->session().connecting());
+        QCOMPARE(bar.count(ComposeBar::Current), 1);
+        QCOMPARE(bar.count(ComposeBar::Ssh), 1);
+        QVERIFY(bar.send(u"ls"_s));
+        QCOMPARE(endpoint.received, "ls\r"_ba);
+    }
+
 private:
     void waitStarted(PaneId pane)
     {
@@ -380,6 +409,7 @@ private:
     QHash<PaneId, std::shared_ptr<Endpoint>> endpoints_;
     WindowId window_;
     QStringList sent_;
+    bool deferOpen_ = false;
 };
 
 QTEST_MAIN(ComposeBarTest)
