@@ -127,6 +127,7 @@ private:
     [[nodiscard]] QList<FilePath> selectedPaths() const;
     void save();
     void clearResults();
+    void sort();
     void setAllSelected(bool selected);
     void tellSelection();
     void askToRemove(bool trash);

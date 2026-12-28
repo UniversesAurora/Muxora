@@ -3,7 +3,7 @@
 namespace muxora {
 
 std::optional<quint64> searchFiles(FileSystem& files, const FilePath& directory,
-                                   const std::function<void(const QByteArray& path, const FileInfo& info)>& take,
+                                   const std::function<bool(const QByteArray& path, const FileInfo& info)>& take,
                                    const std::function<void()>& folderDone, const std::stop_token& stop, FileError* error)
 {
     quint64 skipped = 0;
@@ -14,9 +14,8 @@ std::optional<quint64> searchFiles(FileSystem& files, const FilePath& directory,
         const bool listed = files.list({folder.isEmpty() ? directory.bytes : directory.child(folder).bytes}, [&](const QList<FileInfo>& entries) {
             for (const FileInfo& info : entries) {
                 const QByteArray path = folder.isEmpty() ? info.name : folder + '/' + info.name;
-                if (info.kind == FileInfo::Kind::Directory)
+                if (take(path, info) && info.kind == FileInfo::Kind::Directory)
                     folders.insert(waiting, path);
-                take(path, info);
             }
             return !stop.stop_requested();
         }, error);

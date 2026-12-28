@@ -193,7 +193,8 @@ void FileSearchPage::start()
     emit stateChanged();
 
     searchJob_->add([self = QPointer(this), run = std::weak_ptr(searchJob_), place = place_,
-                     rawFolder = folderText_.trimmed(), fallbackRoot = root_, masks = *masks](const std::stop_token& stop) {
+                     // What was not typed may have bytes that no text can give back.
+                     rawFolder = folderText_ == rootText_ ? QString() : folderText_.trimmed(), fallbackRoot = root_, masks = *masks](const std::stop_token& stop) {
         const auto onUi = [&](auto fn) {
             QMetaObject::invokeMethod(qApp, [self, run, fn = std::move(fn)]() mutable {
                 if (self && !run.expired())
@@ -218,7 +219,6 @@ void FileSearchPage::start()
         const QDateTime now = QDateTime::currentDateTime();
         const bool wantFiles = masks.includesAny(false) || !masks.includesAny(true);
         const bool wantFolders = masks.includesAny(true) || !masks.includesAny(false);
-        QSet<QByteArray> excludedFolders;
         std::vector<Entry> batch;
         batch.reserve(256);
         QElapsedTimer timer;
@@ -241,52 +241,53 @@ void FileSearchPage::start()
                 const qsizetype slash = relPath.lastIndexOf('/');
                 const QByteArray folderBytes = slash < 0 ? QByteArray() : relPath.first(slash);
                 const bool isDir = info.kind == FileInfo::Kind::Directory;
-                if (!folderBytes.isEmpty() && excludedFolders.contains(folderBytes)) {
-                    if (isDir)
-                        excludedFolders.insert(relPath);
-                    return;
-                }
                 const quint64 itemSize = info.kind == FileInfo::Kind::File ? info.size : 0;
                 const FileMasks::Item item{.name = QString::fromUtf8(slash < 0 ? relPath : relPath.sliced(slash + 1)),
                                            .folder = QString::fromUtf8(folderBytes), .isFolder = isDir,
                                            .size = itemSize, .modified = info.modified};
-                if (isDir && masks.excludes(item, now)) {
-                    excludedFolders.insert(relPath);
-                    return;
-                }
+                if (isDir && masks.excludes(item, now))
+                    return false;
                 if ((isDir ? wantFolders : wantFiles) && masks.matches(item, now)) {
                     batch.push_back({relPath, slash + 1, itemSize, info.modified, info.kind, info.leadsToDirectory, false});
                     if (batch.size() >= batchLimit || timer.elapsed() >= batchIntervalMs)
                         flush();
-                } }, [&] { if (!batch.empty() && timer.elapsed() >= batchIntervalMs) flush(); }, stop, &error);
+                }
+                return true; }, [&] { if (!batch.empty() && timer.elapsed() >= batchIntervalMs) flush(); }, stop, &error);
 
         if (stop.stop_requested())
             return;
         flush();
         onUi([skipped, text = error.text](FileSearchPage& p) {
-            p.searchJob_.reset();
             if (skipped)
                 p.skippedFolders_ = *skipped;
             else
                 p.error_ = text;
-            emit p.stateChanged();
+            p.stop();
         });
     });
 }
 
 void FileSearchPage::stop()
 {
-    if (std::exchange(searchJob_, nullptr)) emit stateChanged();
+    if (!std::exchange(searchJob_, nullptr))
+        return;
+    if (!sortRole_.isEmpty())
+        sort(); // What was found since the user chose the order came last.
+    emit stateChanged();
 }
 
 void FileSearchPage::sortBy(const QString& role)
 {
     if (role.isEmpty())
         return;
-    const bool desc = role == sortRole_ ? !sortDescending_ : (role == u"size"_s || role == u"modified"_s);
+    sortDescending_ = role == sortRole_ ? !sortDescending_ : (role == u"size"_s || role == u"modified"_s);
     sortRole_ = role;
-    sortDescending_ = desc;
     emit sortChanged();
+    sort();
+}
+
+void FileSearchPage::sort()
+{
     if (entries_.size() < 2)
         return;
 
@@ -298,7 +299,7 @@ void FileSearchPage::sortBy(const QString& role)
     nameKeys.reserve(count);
     for (const Entry& e : entries_)
         nameKeys.push_back(collator.sortKey(QString::fromUtf8(e.name())));
-    const bool byFolder = role == u"folder"_s, bySize = role == u"size"_s, byModified = role == u"modified"_s;
+    const bool byFolder = sortRole_ == u"folder"_s, bySize = sortRole_ == u"size"_s, byModified = sortRole_ == u"modified"_s;
     if (byFolder) {
         folderKeys.reserve(count);
         QHash<QByteArray, QCollatorSortKey> cache;
@@ -312,7 +313,7 @@ void FileSearchPage::sortBy(const QString& role)
     }
     std::vector<size_t> order(count);
     std::iota(order.begin(), order.end(), 0);
-    const auto by = [desc](const auto& l, const auto& r) { return desc ? r < l : l < r; };
+    const auto by = [desc = sortDescending_](const auto& l, const auto& r) { return desc ? r < l : l < r; };
     std::ranges::stable_sort(order, [&](size_t a, size_t b) {
         if (bySize && entries_[a].size != entries_[b].size)
             return by(entries_[a].size, entries_[b].size);
@@ -471,12 +472,13 @@ void FileSearchPage::askToRemove(bool trash)
                                    else if (firstError.isEmpty())
                                        firstError = oneError.text;
                                }
-                               QMetaObject::invokeMethod(qApp, [self, removed, firstError] {
+                               QMetaObject::invokeMethod(qApp, [self, place, removed, firstError] {
                                    if (!self)
                                        return;
                                    if (!removed.isEmpty()) {
-                                       self->removeDeleted(removed);
-                                       self->services_.refreshPlace(self->placeId_);
+                                       if (self->placeId_ == place->id())
+                                           self->removeDeleted(removed);
+                                       self->services_.refreshPlace(place->id());
                                    }
                                    if (!firstError.isEmpty())
                                        self->services_.windows.setStatus(self->window(), firstError);

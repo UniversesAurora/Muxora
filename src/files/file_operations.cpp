@@ -94,7 +94,7 @@ std::optional<TreeSize> sizeOfTree(FileSystem& files, const FilePath& path, cons
     add(*info);
     if (info->kind != FileInfo::Kind::Directory)
         return size;
-    const auto skipped = searchFiles(files, path, [&](const QByteArray&, const FileInfo& found) { add(found); }, [&] { progress(size); }, stop, error);
+    const auto skipped = searchFiles(files, path, [&](const QByteArray&, const FileInfo& found) { add(found); return true; }, [&] { progress(size); }, stop, error);
     if (!skipped)
         return {};
     size.skipped = *skipped;

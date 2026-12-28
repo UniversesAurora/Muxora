@@ -394,7 +394,10 @@ private slots:
 
         searchPage->setMask(u"note"_s);
         searchPage->start();
+        searchPage->sortBy(u"name"_s);
+        searchPage->sortBy(u"name"_s); // From the end.
         QTRY_VERIFY(!searchPage->busy() && searchPage->foundCount() == 2);
+        QCOMPARE(searchPage->data(searchPage->index(0), FileSearchPage::NameRole).toString(), u"special_note.txt"_s); // Those found afterwards, too.
         searchPage->sortBy(u"name"_s);
         QCOMPARE(searchPage->data(searchPage->index(0), FileSearchPage::NameRole).toString(), u"b_note.txt"_s);
         QCOMPARE(searchPage->data(searchPage->index(1), FileSearchPage::NameRole).toString(), u"special_note.txt"_s);

@@ -170,10 +170,17 @@ private slots:
         Files files;
         FileError error;
         QByteArrayList found;
-        const auto take = [&](const QByteArray& path, const FileInfo&) { found << path; };
+        const auto take = [&](const QByteArray& path, const FileInfo&) {
+            found << path;
+            return true;
+        };
         QCOMPARE(searchFiles(files, top_, take, [] {}, {}, &error), 0u);
         std::ranges::sort(found);
         QCOMPARE(found, (QByteArrayList{"a", "below", "below/b", "below/link"}));
+
+        files.listed.clear();
+        QCOMPARE(searchFiles(files, top_, [](const QByteArray&, const FileInfo&) { return false; }, [] {}, {}, &error), 0u);
+        QCOMPARE(files.listed, QByteArrayList{"top"}); // Goes only where it is told to.
 
         files.listErrors["below"] = {FileError::Kind::Lost, u"lost"_s};
         QVERIFY(!searchFiles(files, top_, take, [] {}, {}, &error));
