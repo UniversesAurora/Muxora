@@ -94,15 +94,18 @@ void FolderSync::apply(const QList<CompareStep>& steps)
     TransferQueue::Request toRight{.source = left_.place, .target = right_.place, .to = right_.folder, .whenExists = WhenExists::Replace};
     TransferQueue::Request toLeft{.source = right_.place, .target = left_.place, .to = left_.folder, .whenExists = WhenExists::Replace};
     QList<FilePath> onLeft, onRight;
+    const auto below = [](const FilePath& path, const Side& side) { return path.bytes.sliced(side.folder.child({}).bytes.size()); };
     for (const CompareStep& step : steps) {
         switch (step.action) {
         case Action::CopyRight:
             toRight.from << step.leftPath;
             toRight.as << step.rightPath;
+            toRight.below << below(step.leftPath, left_);
             break;
         case Action::CopyLeft:
             toLeft.from << step.rightPath;
             toLeft.as << step.leftPath;
+            toLeft.below << below(step.rightPath, right_);
             break;
         case Action::RemoveRight: onRight << step.rightPath; break;
         case Action::RemoveLeft: onLeft << step.leftPath; break;

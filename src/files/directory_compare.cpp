@@ -74,15 +74,58 @@ std::optional<QList<CompareStep>> compareDirectories(
         }
     }
     const QDateTime now = masks ? QDateTime::currentDateTime() : QDateTime();
+    const auto excluded = [&](const FileInfo& entry, const QString& folder) {
+        return masks && !masks->matches({.name = QString::fromUtf8(entry.name), .folder = folder, .isFolder = entry.kind == Kind::Directory,
+                                         .size = entry.kind == Kind::File ? entry.size : 0, .modified = entry.modified}, now);
+    };
     const QByteArray base = options.relative.endsWith('/') ? options.relative.chopped(1) : options.relative;
+    const auto belowBase = [&](const QByteArray& sub) {
+        return !masks ? QString() : QString::fromUtf8(base.isEmpty() ? sub : sub.isEmpty() ? base : base + '/' + sub);
+    };
     QList<Folder> folders{{from, to, {}}};
     QList<CompareStep> steps;
+    // Removes a folder that only one side has, but not what is left out in it:
+    // then each of the others goes by itself. Tells whether all of it goes.
+    const std::function<std::optional<bool>(const CompareStep&)> removeFolder = [&](const CompareStep& step) -> std::optional<bool> {
+        const bool onLeft = step.action == Action::RemoveLeft;
+        const FilePath& path = onLeft ? step.leftPath : step.rightPath;
+        QList<FileInfo> entries;
+        if (progress)
+            progress(path);
+        if (!(onLeft ? left : right).list(path, [&](QList<FileInfo> batch) {
+                entries.append(std::move(batch));
+                return !stop.stop_requested();
+            }, error) || stop.stop_requested())
+            return {};
+        const QString folder = belowBase(step.path);
+        const qsizetype before = steps.size();
+        bool all = true;
+        for (const FileInfo& entry : entries) {
+            if (excluded(entry, folder)) {
+                all = false;
+                continue;
+            }
+            CompareStep inner{step.action, step.path + '/' + entry.name, step.leftPath.child(entry.name), step.rightPath.child(entry.name), {}, {}};
+            (onLeft ? inner.left : inner.right) = entry;
+            if (entry.kind == Kind::Directory) {
+                const std::optional<bool> whole = removeFolder(inner);
+                if (!whole)
+                    return {};
+                all &= *whole;
+            } else {
+                steps.append(inner);
+            }
+        }
+        if (all) {
+            steps.resize(before);
+            steps.append(step);
+        }
+        return all;
+    };
     while (!folders.isEmpty()) {
         const Folder folder = folders.takeLast();
         const QByteArray sub = folder.prefix.endsWith('/') ? folder.prefix.chopped(1) : folder.prefix;
-        const QString relativeFolder = masks
-            ? QString::fromUtf8(base.isEmpty() ? sub : sub.isEmpty() ? base : base + '/' + sub)
-            : QString();
+        const QString relativeFolder = belowBase(sub);
         std::map<QByteArray, Pair> pairs;
         std::set<QByteArray> skipped; // What is there cannot be compared, but is not missing either.
         const auto read = [&](FileSystem& files, FileSystem& other, const FilePath& path, auto side) {
@@ -116,12 +159,9 @@ std::optional<QList<CompareStep>> compareDirectories(
                     skipped.insert(key);
                     continue;
                 }
-                if (masks) {
-                    const QString name = QString::fromUtf8(entry.name);
-                    const bool isDir = entry.kind == Kind::Directory;
-                    const quint64 itemSize = entry.kind == Kind::File ? entry.size : 0;
-                    if (!masks->matches({.name = name, .folder = relativeFolder, .isFolder = isDir, .size = itemSize, .modified = entry.modified}, now))
-                        continue;
+                if (excluded(entry, relativeFolder)) {
+                    skipped.insert(key); // The mask may go by the size, which can differ on the other side.
+                    continue;
                 }
                 auto& slot = pairs[key].*side;
                 if (slot) {
@@ -150,7 +190,12 @@ std::optional<QList<CompareStep>> compareDirectories(
                 if (options.below)
                     folders.append(Folder{onLeft, onRight, path + '/'});
             } else if (const auto action = pair.difference(options)) {
-                steps.append(CompareStep{*action, path, onLeft, onRight, a, b});
+                const CompareStep step{*action, path, onLeft, onRight, a, b};
+                const bool removes = *action == Action::RemoveLeft || *action == Action::RemoveRight;
+                if (!masks || !removes || (a ? a : b)->kind != Kind::Directory)
+                    steps.append(step);
+                else if (!removeFolder(step))
+                    return {};
             }
         }
     }

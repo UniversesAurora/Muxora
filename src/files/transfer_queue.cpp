@@ -531,6 +531,7 @@ quint64 TransferQueue::add(const Request& request)
     for (qsizetype i = 0; i < request.from.size(); ++i) {
         const bool named = !request.as.isEmpty();
         item->tasks.push_back({Task::Kind::Root, {request.from[i], named ? request.as[i] : request.to, request.whenExists}, named});
+        item->tasks.back().relative = request.below.value(i);
     }
     items_.push_back(item);
     ++changes_;

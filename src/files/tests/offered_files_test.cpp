@@ -1,12 +1,12 @@
 #include "files/local_files.hpp"
 #include "platform/windows/offered_files.hpp"
+#include "folder_link.hpp"
 
 #include <qt_windows.h>
 #include <shlobj.h>
 
 #include <QDir>
 #include <QFile>
-#include <QProcess>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -64,9 +64,7 @@ private slots:
     void linksDoNotLeadInACircle()
     {
         put(u"from/folder/file"_s, "text");
-        const QString link = QDir::toNativeSeparators(directory_->filePath(u"from/folder/round"_s));
-        QProcess::execute(u"cmd"_s, {u"/c"_s, u"mklink"_s, u"/J"_s, link, QDir::toNativeSeparators(directory_->filePath(u"from"_s))});
-        QVERIFY(QFileInfo::exists(link));
+        QVERIFY(linkFolder(directory_->filePath(u"from/folder/round"_s), directory_->filePath(u"from"_s)));
         dropAll({"folder"});
         QTRY_COMPARE(read(u"to/folder/file"_s), "text");
         QVERIFY(!QFileInfo::exists(directory_->filePath(u"to/folder/round"_s)));

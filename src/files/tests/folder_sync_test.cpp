@@ -1,3 +1,4 @@
+#include "files/file_masks.hpp"
 #include "files/folder_sync.hpp"
 #include "files/local_files.hpp"
 
@@ -34,7 +35,10 @@ private slots:
         queue_ = std::make_unique<TransferQueue>();
         queue_->setThreads(2);
         sync_ = std::make_unique<FolderSync>(FolderSync::Side{std::make_shared<LocalPlace>(), path(u"here"_s)}, FolderSync::Side{std::make_shared<ServerPlace>(), path(u"there"_s)},
-                                             *queue_, [this](const TransferQueue::Request& request) { return queue_->add(request); });
+                                             *queue_, [this](TransferQueue::Request request) {
+                                                 request.mask = mask_;
+                                                 return queue_->add(request);
+                                             });
     }
     void cleanup()
     {
@@ -109,8 +113,14 @@ private slots:
         put(u"here/sub/a.o"_s, "skip-sub-o");
         put(u"here/sub/a.txt"_s, "keep-sub-txt");
         put(u"here/sub/skip/ignored.txt"_s, "skip-dir");
-        QVERIFY(sync_->keep({.by = CompareOptions::By::Either, .exclude = u"sub/*.o; sub/skip/"_s}));
+        put(u"here/new/c.o"_s, "skip-in-a-folder-that-is-missing-there");
+        put(u"here/new/c.txt"_s, "keep-new-txt");
+        const QString exclude = u"sub/*.o; sub/skip/; new/*.o"_s;
+        mask_ = FileMasks::asExclude(exclude);
+        QVERIFY(sync_->keep({.by = CompareOptions::By::Either, .exclude = exclude}));
         QTRY_COMPARE(read(u"there/other.o"_s), "keep-root-o");
+        QTRY_COMPARE(read(u"there/new/c.txt"_s), "keep-new-txt");
+        QVERIFY(!QFile::exists(name(u"there/new/c.o"_s)));
         QTRY_COMPARE(read(u"there/sub/a.txt"_s), "keep-sub-txt");
         QVERIFY(!QFile::exists(name(u"there/sub/a.o"_s)));
         QVERIFY(!QFile::exists(name(u"there/sub/skip"_s)));
@@ -137,6 +147,7 @@ private:
         return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
     }
 
+    QString mask_; // As the program adds it to each transfer.
     std::unique_ptr<QTemporaryDir> directory_;
     std::unique_ptr<TransferQueue> queue_;
     std::unique_ptr<FolderSync> sync_;

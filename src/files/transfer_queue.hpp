@@ -30,6 +30,7 @@ public:
         bool keepTimes = true;
         bool deleteSource = false;
         QString mask;              // FileMasks syntax for folder contents; empty: all.
+        QByteArrayList below;      // Where each of them is below the folder the paths in the mask start at, unless there.
         qint64 bytesPerSecond = 0; // Limit for this transfer; 0: none beyond the queue's.
     };
     enum class State { Waiting, Running, Paused, Asking, Retrying, Failed, Done };

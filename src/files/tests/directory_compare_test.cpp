@@ -1,10 +1,10 @@
 #include "files/directory_compare.hpp"
 #include "files/local_files.hpp"
+#include "folder_link.hpp"
 
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QProcess>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -46,13 +46,7 @@ private slots:
     {
         QTemporaryDir a, b, elsewhere;
         QVERIFY(QDir(b.path()).mkpath(u"link/folder"_s) && QDir(b.path()).mkpath(u"extra"_s));
-        const QString link = a.filePath(u"link"_s);
-#ifdef Q_OS_WIN
-        QProcess::execute(u"cmd"_s, {u"/c"_s, u"mklink"_s, u"/J"_s, QDir::toNativeSeparators(link), QDir::toNativeSeparators(elsewhere.path())});
-#else
-        QFile::link(elsewhere.path(), link);
-#endif
-        QVERIFY(QFileInfo::exists(link));
+        QVERIFY(linkFolder(a.filePath(u"link"_s), elsewhere.path()));
         LocalFiles files;
         FileError error;
         const auto steps = compareDirectories(files, files, LocalFiles::path(a.path()), LocalFiles::path(b.path()),
@@ -173,6 +167,34 @@ private slots:
         QVERIFY2(subSteps.has_value(), qPrintable(error.text));
         QCOMPARE(subSteps->size(), 1);
         QCOMPARE(subSteps->first().path, "a.cpp");
+    }
+
+    // What is left out stays, wherever it is and whichever side it is left out on.
+    void removesNothingThatIsLeftOut()
+    {
+        QTemporaryDir a, b;
+        const auto put = [](const QTemporaryDir& root, const QString& name, qsizetype size) {
+            QVERIFY(QDir().mkpath(QFileInfo(root.filePath(name)).path()));
+            QFile file(root.filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write(QByteArray(size, 'x')) == size);
+        };
+        put(b, u"mixed/keep.bak"_s, 1);
+        put(b, u"mixed/other"_s, 1);
+        put(b, u"mixed/all/of/it"_s, 1);
+        put(b, u"plain/file"_s, 1);
+        put(a, u"big.log"_s, 2000);
+        put(b, u"big.log"_s, 500);
+        LocalFiles files;
+        FileError error;
+        const auto steps = compareDirectories(files, files, LocalFiles::path(a.path()), LocalFiles::path(b.path()),
+                                              {.removeExtra = true, .exclude = u"*.bak; *.log>1K"_s}, {}, {}, &error);
+        QVERIFY2(steps, qPrintable(error.text));
+        QByteArrayList removed;
+        for (const CompareStep& step : *steps) {
+            QCOMPARE(step.action, Action::RemoveRight);
+            removed << step.path;
+        }
+        QCOMPARE(removed, (QByteArrayList{"mixed/all", "mixed/other", "plain"}));
     }
 };
 
