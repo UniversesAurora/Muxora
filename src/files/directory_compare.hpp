@@ -31,4 +31,12 @@ struct CompareStep {
     FileSystem& left, FileSystem& right, FilePath from, FilePath to, CompareOptions options,
     const std::stop_token& stop, const std::function<void(const FilePath&)>& progress, FileError* error);
 
+// What to remove from a folder without touching anything matched by `exclude`
+// (same syntax as CompareOptions::exclude; `relative` is the folder's path
+// below the sync root). Returns the folder itself when nothing inside is
+// excluded, otherwise the allowed items below it, or nullopt on error or stop.
+[[nodiscard]] std::optional<QList<FilePath>> folderRemovals(
+    FileSystem& files, const FilePath& folder, const QByteArray& relative, const QString& exclude,
+    const std::stop_token& stop, FileError* error);
+
 } // namespace muxora

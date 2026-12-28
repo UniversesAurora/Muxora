@@ -1502,6 +1502,13 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Comparison</translation>
     </message>
     <message numerus="yes">
+        <source>This also deletes %n items, including folder contents. On a server this cannot be undone.</source>
+        <translation>
+            <numerusform>This also deletes %n item, including folder contents. On a server this cannot be undone.</numerusform>
+            <numerusform>This also deletes %n items, including folder contents. On a server this cannot be undone.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>This also deletes %n items. On a server this cannot be undone.</source>
         <translation>
             <numerusform>This also deletes %n item. On a server this cannot be undone.</numerusform>

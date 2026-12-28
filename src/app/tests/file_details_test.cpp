@@ -3,9 +3,11 @@
 // Nothing here may touch the clipboard: it is shared with the user.
 #include "compare_page.hpp"
 #include "file_actions.hpp"
+#include "file_properties.hpp"
 #include "file_search_page.hpp"
 #include "files_setup.hpp"
 #include "page_items.hpp"
+#include "transfers_page.hpp"
 
 #include "../../files/local_files.hpp"
 #include "../../ssh/tests/ssh_test_server.hpp"
@@ -23,12 +25,15 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSaveFile>
+#include <QScopeGuard>
 #include <QSet>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QUrl>
 #include <algorithm>
+#include <atomic>
 #include <memory>
+#include <semaphore>
 
 using namespace Qt::StringLiterals;
 using namespace muxora;
@@ -486,6 +491,26 @@ private slots:
         QVERIFY(cmp);
         cmp->compare();
         QTRY_VERIFY(!cmp->busy() && cmp->rowCount() == 0);
+
+        // Changing a folder Copy to Delete in ComparePage still preserves files matched by files.exclude.
+        QVERIFY(QDir(directory_->path()).mkpath(u"here/empty_left"_s));
+        put(u"server/pair_right/proj/main.cpp"_s, "code");
+        put(u"server/pair_right/proj/keep.tmp"_s, "keep-excluded");
+        const TabId deleteTab = manager_->addTab(window_, {u"Comparison"_s, ComparePage::contentType,
+            {{u"leftPlace"_s, LocalPlace::localId}, {u"leftFolder"_s, LocalFiles::path(directory_->filePath(u"here/empty_left"_s)).encoded()},
+             {u"rightPlace"_s, u"box"_s}, {u"rightFolder"_s, FilePath{"/pair_right"}.encoded()}}});
+        auto* deleteCmp = content(deleteTab)->property("comparison").value<ComparePage*>();
+        QVERIFY(deleteCmp);
+        deleteCmp->setDirection(int(CompareOptions::Direction::ToLeft));
+        deleteCmp->compare();
+        QTRY_VERIFY(!deleteCmp->busy() && deleteCmp->rowCount() == 1);
+        deleteCmp->change(0); // CopyLeft -> RemoveRight.
+        deleteCmp->apply();
+        QQuickWindow* confirm = nullptr;
+        QTRY_VERIFY((confirm = dialog(u"SyncDialog"_s)) && confirm->activeFocusItem());
+        QTest::keyClick(confirm, Qt::Key_Return);
+        QTRY_VERIFY(!QFileInfo::exists(directory_->filePath(u"server/pair_right/proj/main.cpp"_s)));
+        QCOMPARE(read(u"server/pair_right/proj/keep.tmp"_s), "keep-excluded");
     }
 
     // Batch transfer completion sends one system notification only when Muxora is

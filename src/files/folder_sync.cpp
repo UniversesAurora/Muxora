@@ -89,11 +89,15 @@ void FolderSync::compare(const CompareOptions& options)
     });
 }
 
-void FolderSync::apply(const QList<CompareStep>& steps)
+void FolderSync::apply(const QList<CompareStep>& steps, const QString& exclude)
 {
+    struct Removal {
+        FilePath path;
+        QByteArray relative;
+    };
     TransferQueue::Request toRight{.source = left_.place, .target = right_.place, .to = right_.folder, .whenExists = WhenExists::Replace};
     TransferQueue::Request toLeft{.source = right_.place, .target = left_.place, .to = left_.folder, .whenExists = WhenExists::Replace};
-    QList<FilePath> onLeft, onRight;
+    QList<Removal> onLeft, onRight;
     const auto below = [](const FilePath& path, const Side& side) { return path.bytes.sliced(side.folder.child({}).bytes.size()); };
     for (const CompareStep& step : steps) {
         switch (step.action) {
@@ -107,8 +111,8 @@ void FolderSync::apply(const QList<CompareStep>& steps)
             toLeft.as << step.leftPath;
             toLeft.below << below(step.rightPath, right_);
             break;
-        case Action::RemoveRight: onRight << step.rightPath; break;
-        case Action::RemoveLeft: onLeft << step.leftPath; break;
+        case Action::RemoveRight: onRight << Removal{step.rightPath, below(step.rightPath, right_)}; break;
+        case Action::RemoveLeft: onLeft << Removal{step.leftPath, below(step.leftPath, left_)}; break;
         case Action::Conflict: break;
         }
     }
@@ -116,14 +120,26 @@ void FolderSync::apply(const QList<CompareStep>& steps)
         if (!request.from.isEmpty())
             copying_ << copy_(request);
     }
-    for (const auto& [side, paths] : {std::pair(left_, onLeft), std::pair(right_, onRight)}) {
-        if (paths.isEmpty())
+    for (const auto& [side, removals] : {std::pair(left_, onLeft), std::pair(right_, onRight)}) {
+        if (removals.isEmpty())
             continue;
-        jobs_.add([self = QPointer(this), place = side.place, paths](const std::stop_token& stop) {
+        jobs_.add([self = QPointer(this), place = side.place, removals, exclude](const std::stop_token& stop) {
             FileError error;
             const auto files = place->open(stop, &error);
-            const bool done = files && std::ranges::all_of(paths, [&](const FilePath& path) {
+            const auto removePath = [&](const FilePath& path) {
                 return place->isServer() ? removeTree(*files, path, stop, &error) : !stop.stop_requested() && files->trash(path, &error);
+            };
+            const bool hasExclude = !FileMasks::asExclude(exclude).isEmpty();
+            const bool done = files && std::ranges::all_of(removals, [&](const Removal& item) {
+                if (!hasExclude)
+                    return removePath(item.path);
+                const auto info = files->stat(item.path, false, &error);
+                if (!info)
+                    return error.kind == FileError::Kind::NotFound;
+                if (info->kind != FileInfo::Kind::Directory)
+                    return removePath(item.path);
+                const auto targets = folderRemovals(*files, item.path, item.relative, exclude, stop, &error);
+                return targets && std::ranges::all_of(*targets, removePath);
             });
             QMetaObject::invokeMethod(qApp, [self, done, text = error.text] {
                 if (!self)
@@ -138,6 +154,7 @@ void FolderSync::apply(const QList<CompareStep>& steps)
 
 bool FolderSync::keep(const CompareOptions& options)
 {
+    stopKeeping();
     options_ = options;
     const FilePath& folder = source(options).folder;
     tree_ = std::make_unique<WatchedTree>(LocalFiles::native(folder));
@@ -167,6 +184,7 @@ bool FolderSync::keep(const CompareOptions& options)
 void FolderSync::stopKeeping()
 {
     tree_.reset();
+    looking_.reset();
     settle_.stop();
     changed_.clear();
     all_ = false;
@@ -176,12 +194,12 @@ void FolderSync::stopKeeping()
 // differ, and be sent again beside itself.
 void FolderSync::keepUp()
 {
-    if (!tree_ || (changed_.isEmpty() && !all_) || looking_ > 0 || !copying_.isEmpty() || settle_.isActive())
+    if (!tree_ || (changed_.isEmpty() && !all_) || looking_ || !copying_.isEmpty() || settle_.isActive())
         return;
-    ++looking_;
+    looking_ = std::make_shared<BackgroundJobs>();
     const bool toLeft = options_.direction == Direction::ToLeft;
-    jobs_.add([self = QPointer(this), source = source(options_), target = toLeft ? left_ : right_, options = options_, toLeft,
-               all = std::exchange(all_, false), changed = std::exchange(changed_, {})](const std::stop_token& stop) {
+    looking_->add([self = QPointer(this), run = std::weak_ptr(looking_), source = source(options_), target = toLeft ? left_ : right_, options = options_, toLeft,
+                   all = std::exchange(all_, false), changed = std::exchange(changed_, {})](const std::stop_token& stop) {
         FileError error;
         const auto from = source.place->open(stop, &error);
         const auto to = from ? target.place->open(stop, &error) : nullptr;
@@ -213,7 +231,7 @@ void FolderSync::keepUp()
             return false;
         };
         for (const FilePath& folder : all ? QSet{source.folder} : changed) {
-            if (!done)
+            if (!done || stop.stop_requested())
                 break;
             if (excludedFolder(segmentsOf(folder)))
                 continue;
@@ -234,13 +252,13 @@ void FolderSync::keepUp()
             if (found)
                 steps += *found;
         }
-        QMetaObject::invokeMethod(qApp, [self, steps, all, changed, done, text = error.text] {
-            if (!self)
+        if (stop.stop_requested())
+            return;
+        QMetaObject::invokeMethod(qApp, [self, run, steps, all, changed, done, text = error.text, exclude = options.exclude] {
+            if (!self || run.expired())
                 return;
-            --self->looking_;
-            if (!self->tree_)
-                return;
-            self->apply(steps);
+            self->looking_.reset();
+            self->apply(steps, exclude);
             if (!done) {
                 self->all_ |= all; // With the next change.
                 self->changed_ += changed;

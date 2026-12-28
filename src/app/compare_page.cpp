@@ -204,13 +204,20 @@ void ComparePage::ask(const QString& text, const QString& accept, std::function<
 
 void ComparePage::apply()
 {
-    const auto removes = std::ranges::count_if(rows_, [](const Row& row) {
-        return row.wanted && (row.step.action == Action::RemoveRight || row.step.action == Action::RemoveLeft);
-    });
+    int removes = 0;
+    bool removesFolder = false;
+    for (const Row& row : rows_) {
+        if (!row.wanted || (row.step.action != Action::RemoveRight && row.step.action != Action::RemoveLeft))
+            continue;
+        ++removes;
+        removesFolder |= isFolder(row.step.left) || isFolder(row.step.right);
+    }
     if (removes == 0)
         applyNow();
     else
-        ask(QCoreApplication::translate("Muxora", "This also deletes %n items. On a server this cannot be undone.", nullptr, int(removes)),
+        ask(removesFolder
+                ? QCoreApplication::translate("Muxora", "This also deletes %n items, including folder contents. On a server this cannot be undone.", nullptr, removes)
+                : QCoreApplication::translate("Muxora", "This also deletes %n items. On a server this cannot be undone.", nullptr, removes),
             QCoreApplication::translate("Muxora", "Carry out"), [this] { applyNow(); });
 }
 
@@ -222,7 +229,7 @@ void ComparePage::applyNow()
             steps << step;
     }
     clear();
-    sync_->apply(steps);
+    sync_->apply(steps, windows_.settings().value(u"files.exclude"_s).toString());
     tell(QCoreApplication::translate("Muxora", "Under way. The list of transfers shows how far it is."));
 }
 

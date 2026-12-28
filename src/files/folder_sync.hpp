@@ -28,7 +28,7 @@ public:
 
     // The steps as they are to be done; those with a conflict are left out.
     // Copies are for the queue. What is removed here goes to the recycle bin.
-    void apply(const QList<CompareStep>& steps);
+    void apply(const QList<CompareStep>& steps, const QString& exclude = {});
 
     [[nodiscard]] const Side& left() const { return left_; }
     [[nodiscard]] const Side& right() const { return right_; }
@@ -62,7 +62,7 @@ private:
     QSet<FilePath> changed_; // Folders of the source, without those in them,
     bool all_ = false;       // or everything.
     QSet<quint64> copying_;
-    int looking_ = 0;
+    std::shared_ptr<BackgroundJobs> looking_;
 
     BackgroundJobs jobs_; // The last one, to go first.
 };

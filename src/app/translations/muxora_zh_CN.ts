@@ -1495,6 +1495,12 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>比较</translation>
     </message>
     <message numerus="yes">
+        <source>This also deletes %n items, including folder contents. On a server this cannot be undone.</source>
+        <translation>
+            <numerusform>同时会删除 %n 项（包括文件夹里的内容），服务器上的删除后不能恢复。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>This also deletes %n items. On a server this cannot be undone.</source>
         <translation>
             <numerusform>同时会删除 %n 项，服务器上的删除后不能恢复。</numerusform>

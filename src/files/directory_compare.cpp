@@ -53,7 +53,105 @@ struct Pair {
     }
 };
 
+struct Removable {
+    FilePath path;
+    QByteArray sub; // Relative to the folder passed to collectRemovals.
+    FileInfo info;
+};
+
+std::optional<std::optional<FileMasks>> parseExclude(const QString& exclude, FileError* error)
+{
+    const QString pattern = FileMasks::asExclude(exclude);
+    if (pattern.isEmpty())
+        return std::optional<FileMasks>{};
+    QString maskError;
+    const auto masks = FileMasks::parse(pattern, &maskError);
+    if (!masks) {
+        *error = {FileError::Kind::Other, maskError};
+        return std::nullopt;
+    }
+    return masks;
+}
+
+bool isExcluded(const FileMasks& masks, const FileInfo& entry, const QString& folder, const QDateTime& now)
+{
+    return !masks.matches({.name = QString::fromUtf8(entry.name), .folder = folder,
+                           .isFolder = entry.kind == Kind::Directory,
+                           .size = entry.kind == Kind::File ? entry.size : 0,
+                           .modified = entry.modified}, now);
+}
+
+// Removes a folder without touching anything matched by `masks`: tells whether
+// the whole folder can go, otherwise `out` holds the allowed items below it.
+std::optional<bool> collectRemovals(FileSystem& files, const FilePath& path, const QByteArray& relative, const QByteArray& sub,
+                                    const FileMasks& masks, const QDateTime& now, const std::stop_token& stop,
+                                    const std::function<void(const FilePath&)>& progress, QList<Removable>& out, FileError* error)
+{
+    QList<FileInfo> entries;
+    if (progress)
+        progress(path);
+    if (!files.list(path, [&](QList<FileInfo> batch) {
+            entries.append(std::move(batch));
+            return !stop.stop_requested();
+        }, error) || stop.stop_requested())
+        return {};
+    const QString folder = QString::fromUtf8(relative);
+    const qsizetype before = out.size();
+    bool all = true;
+    for (const FileInfo& entry : entries) {
+        if (isExcluded(masks, entry, folder, now)) {
+            all = false;
+            continue;
+        }
+        const FilePath childPath = path.child(entry.name);
+        const QByteArray childRelative = relative.isEmpty() ? entry.name : relative + '/' + entry.name;
+        const QByteArray childSub = sub.isEmpty() ? entry.name : sub + '/' + entry.name;
+        if (entry.kind == Kind::Directory) {
+            const std::optional<bool> whole = collectRemovals(files, childPath, childRelative, childSub, masks, now, stop, progress, out, error);
+            if (!whole)
+                return {};
+            if (*whole)
+                out.append({childPath, childSub, entry});
+            all &= *whole;
+        } else {
+            out.append({childPath, childSub, entry});
+        }
+    }
+    if (all)
+        out.resize(before);
+    return all;
+}
+
 } // namespace
+
+std::optional<QList<FilePath>> folderRemovals(
+    FileSystem& files, const FilePath& folder, const QByteArray& relative, const QString& exclude,
+    const std::stop_token& stop, FileError* error)
+{
+    Q_ASSERT(error);
+    const auto parsed = parseExclude(exclude, error);
+    if (!parsed)
+        return {};
+    if (!*parsed)
+        return QList<FilePath>{folder};
+    const QDateTime now = QDateTime::currentDateTime();
+    const QByteArray cleanRel = relative.endsWith('/') ? relative.chopped(1) : relative;
+    const qsizetype slash = cleanRel.lastIndexOf('/');
+    const QString parentFolder = slash < 0 ? QString() : QString::fromUtf8(cleanRel.first(slash));
+    if (isExcluded(**parsed, FileInfo{.name = folder.name(), .kind = Kind::Directory}, parentFolder, now))
+        return QList<FilePath>{};
+    QList<Removable> items;
+    const auto whole = collectRemovals(files, folder, cleanRel, {}, **parsed, now, stop, {}, items, error);
+    if (!whole)
+        return {};
+    if (*whole)
+        return QList<FilePath>{folder};
+    QList<FilePath> paths;
+    paths.reserve(items.size());
+    for (const Removable& item : items)
+        paths << item.path;
+    return paths;
+}
 
 std::optional<QList<CompareStep>> compareDirectories(
     FileSystem& left, FileSystem& right, FilePath from, FilePath to, CompareOptions options,
@@ -64,64 +162,23 @@ std::optional<QList<CompareStep>> compareDirectories(
         FilePath right;
         QByteArray prefix;
     };
-    std::optional<FileMasks> masks;
-    if (const QString pattern = FileMasks::asExclude(options.exclude); !pattern.isEmpty()) {
-        QString maskError;
-        masks = FileMasks::parse(pattern, &maskError);
-        if (!masks) {
-            *error = {FileError::Kind::Other, maskError};
-            return {};
-        }
-    }
+    const auto parsed = parseExclude(options.exclude, error);
+    if (!parsed)
+        return {};
+    const std::optional<FileMasks>& masks = *parsed;
     const QDateTime now = masks ? QDateTime::currentDateTime() : QDateTime();
     const auto excluded = [&](const FileInfo& entry, const QString& folder) {
-        return masks && !masks->matches({.name = QString::fromUtf8(entry.name), .folder = folder, .isFolder = entry.kind == Kind::Directory,
-                                         .size = entry.kind == Kind::File ? entry.size : 0, .modified = entry.modified}, now);
+        return masks && isExcluded(*masks, entry, folder, now);
     };
     const QByteArray base = options.relative.endsWith('/') ? options.relative.chopped(1) : options.relative;
+    const auto joinRelative = [&](const QByteArray& sub) {
+        return base.isEmpty() ? sub : sub.isEmpty() ? base : base + '/' + sub;
+    };
     const auto belowBase = [&](const QByteArray& sub) {
-        return !masks ? QString() : QString::fromUtf8(base.isEmpty() ? sub : sub.isEmpty() ? base : base + '/' + sub);
+        return !masks ? QString() : QString::fromUtf8(joinRelative(sub));
     };
     QList<Folder> folders{{from, to, {}}};
     QList<CompareStep> steps;
-    // Removes a folder that only one side has, but not what is left out in it:
-    // then each of the others goes by itself. Tells whether all of it goes.
-    const std::function<std::optional<bool>(const CompareStep&)> removeFolder = [&](const CompareStep& step) -> std::optional<bool> {
-        const bool onLeft = step.action == Action::RemoveLeft;
-        const FilePath& path = onLeft ? step.leftPath : step.rightPath;
-        QList<FileInfo> entries;
-        if (progress)
-            progress(path);
-        if (!(onLeft ? left : right).list(path, [&](QList<FileInfo> batch) {
-                entries.append(std::move(batch));
-                return !stop.stop_requested();
-            }, error) || stop.stop_requested())
-            return {};
-        const QString folder = belowBase(step.path);
-        const qsizetype before = steps.size();
-        bool all = true;
-        for (const FileInfo& entry : entries) {
-            if (excluded(entry, folder)) {
-                all = false;
-                continue;
-            }
-            CompareStep inner{step.action, step.path + '/' + entry.name, step.leftPath.child(entry.name), step.rightPath.child(entry.name), {}, {}};
-            (onLeft ? inner.left : inner.right) = entry;
-            if (entry.kind == Kind::Directory) {
-                const std::optional<bool> whole = removeFolder(inner);
-                if (!whole)
-                    return {};
-                all &= *whole;
-            } else {
-                steps.append(inner);
-            }
-        }
-        if (all) {
-            steps.resize(before);
-            steps.append(step);
-        }
-        return all;
-    };
     while (!folders.isEmpty()) {
         const Folder folder = folders.takeLast();
         const QByteArray sub = folder.prefix.endsWith('/') ? folder.prefix.chopped(1) : folder.prefix;
@@ -192,10 +249,25 @@ std::optional<QList<CompareStep>> compareDirectories(
             } else if (const auto action = pair.difference(options)) {
                 const CompareStep step{*action, path, onLeft, onRight, a, b};
                 const bool removes = *action == Action::RemoveLeft || *action == Action::RemoveRight;
-                if (!masks || !removes || (a ? a : b)->kind != Kind::Directory)
+                if (!masks || !removes || (a ? a : b)->kind != Kind::Directory) {
                     steps.append(step);
-                else if (!removeFolder(step))
-                    return {};
+                } else {
+                    const bool removeOnLeft = *action == Action::RemoveLeft;
+                    QList<Removable> items;
+                    const auto whole = collectRemovals(removeOnLeft ? left : right, removeOnLeft ? onLeft : onRight,
+                                                       joinRelative(path), {}, *masks, now, stop, progress, items, error);
+                    if (!whole)
+                        return {};
+                    if (*whole) {
+                        steps.append(step);
+                    } else {
+                        for (const Removable& item : items) {
+                            CompareStep inner{*action, path + '/' + item.sub, onLeft.child(item.sub), onRight.child(item.sub), {}, {}};
+                            (removeOnLeft ? inner.left : inner.right) = item.info;
+                            steps.append(std::move(inner));
+                        }
+                    }
+                }
             }
         }
     }

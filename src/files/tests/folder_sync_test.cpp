@@ -4,9 +4,12 @@
 
 #include <QDir>
 #include <QFile>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <atomic>
+#include <semaphore>
 
 using namespace muxora;
 using namespace Qt::StringLiterals;
@@ -130,6 +133,127 @@ private slots:
         put(u"here/sub/b.txt"_s, "incremental");
         QTRY_COMPARE(read(u"there/sub/b.txt"_s), "incremental");
         QVERIFY(!QFile::exists(name(u"there/sub/b.o"_s)));
+    }
+
+    // Manually flipping a folder copy to delete still preserves files matched by
+    // files.exclude, and a directory read error aborts deleting that folder.
+    void applyRespectsExcludeOnChangedFolderDeleteAndAbortsOnReadError()
+    {
+        put(u"there/project/main.cpp"_s, "code");
+        put(u"there/project/important.bak"_s, "keep");
+        put(u"there/project/sub/a.txt"_s, "sub");
+        put(u"there/project/pathonly.o"_s, "keep-path");
+        const QString exclude = u"*.bak; project/*.o"_s;
+        QSignalSpy compared(sync_.get(), &FolderSync::compared);
+        sync_->compare({.direction = CompareOptions::Direction::ToLeft, .exclude = exclude});
+        QTRY_COMPARE(compared.size(), 1);
+        auto steps = compared.first().first().value<QList<CompareStep>>();
+        QCOMPARE(steps.size(), 1);
+        QCOMPARE(steps[0].action, Action::CopyLeft);
+        steps[0].action = Action::RemoveRight;
+
+        QSignalSpy removed(sync_.get(), &FolderSync::removed);
+        sync_->apply(steps, exclude);
+        QTRY_COMPARE(removed.size(), 1);
+        QVERIFY(!QFile::exists(name(u"there/project/main.cpp"_s)));
+        QVERIFY(!QFile::exists(name(u"there/project/sub"_s)));
+        QCOMPARE(read(u"there/project/important.bak"_s), "keep");
+        QCOMPARE(read(u"there/project/pathonly.o"_s), "keep-path");
+
+        // A read error in a subdirectory prevents deleting anything in that folder.
+        put(u"there/broken/ok.txt"_s, "safe");
+        put(u"there/broken/bad/inner.txt"_s, "inner");
+        struct FailingFiles final : LocalFiles {
+            bool list(const FilePath& directory, const std::function<bool(QList<FileInfo>)>& take, FileError* error) override
+            {
+                if (directory.name() == "bad") {
+                    *error = {FileError::Kind::Denied, u"denied"_s};
+                    return false;
+                }
+                return LocalFiles::list(directory, take, error);
+            }
+        };
+        struct FailingPlace final : FilePlace {
+            QString id() const override { return u"failing"_s; }
+            bool isServer() const override { return true; }
+            std::shared_ptr<FileSystem> open(const std::stop_token&, FileError*) override { return std::make_shared<FailingFiles>(); }
+        };
+        FolderSync guarded({std::make_shared<LocalPlace>(), path(u"here"_s)}, {std::make_shared<FailingPlace>(), path(u"there"_s)},
+                           *queue_, [this](const TransferQueue::Request& req) { return queue_->add(req); });
+        QSignalSpy failed(&guarded, &FolderSync::failed);
+        QSignalSpy done(&guarded, &FolderSync::removed);
+        guarded.apply({{.action = Action::RemoveRight, .path = "broken", .leftPath = path(u"here/broken"_s), .rightPath = path(u"there/broken"_s)}},
+                      u"*.bak"_s);
+        QTRY_COMPARE(done.size(), 1);
+        QCOMPARE(failed.size(), 1);
+        QCOMPARE(read(u"there/broken/ok.txt"_s), "safe");
+        QCOMPARE(read(u"there/broken/bad/inner.txt"_s), "inner");
+    }
+
+    // Stopping keeping cancels and discards an in-flight comparison round even
+    // if keeping is restarted immediately with different options.
+    void stopKeepingDropsInFlightComparisonEvenWhenRestarted()
+    {
+        put(u"here/from_left.txt"_s, "left");
+        put(u"there/only_right.txt"_s, "right");
+        struct Gate {
+            std::atomic<bool> blockNext{true};
+            std::atomic<bool> stoppedByCancel{false};
+            std::atomic<bool> firstDone{false};
+            std::binary_semaphore entered{0};
+            std::binary_semaphore proceed{0};
+        };
+        auto gate = std::make_shared<Gate>();
+        struct BlockingFiles final : LocalFiles {
+            std::shared_ptr<Gate> gate;
+            bool list(const FilePath& directory, const std::function<bool(QList<FileInfo>)>& take, FileError* error) override
+            {
+                if (gate->blockNext.exchange(false)) {
+                    gate->entered.release();
+                    gate->proceed.acquire();
+                    const bool cont = take({});
+                    gate->stoppedByCancel = !cont;
+                    gate->firstDone = true;
+                    if (!cont)
+                        return false;
+                }
+                return LocalFiles::list(directory, take, error);
+            }
+        };
+        struct BlockingPlace final : FilePlace {
+            std::shared_ptr<Gate> gate;
+            QString id() const override { return u"blocking"_s; }
+            bool isServer() const override { return true; }
+            std::shared_ptr<FileSystem> open(const std::stop_token&, FileError*) override
+            {
+                auto files = std::make_shared<BlockingFiles>();
+                files->gate = gate;
+                return files;
+            }
+        };
+        auto rightPlace = std::make_shared<BlockingPlace>();
+        rightPlace->gate = gate;
+        FolderSync watched({std::make_shared<LocalPlace>(), path(u"here"_s)}, {rightPlace, path(u"there"_s)},
+                           *queue_, [this](const TransferQueue::Request& req) { return queue_->add(req); });
+        bool released = false;
+        const auto release = qScopeGuard([&] {
+            if (!std::exchange(released, true))
+                gate->proceed.release();
+        });
+
+        QVERIFY(watched.keep({.direction = CompareOptions::Direction::ToRight, .by = CompareOptions::By::Either, .removeExtra = true}));
+        gate->entered.acquire();
+        watched.stopKeeping();
+        QVERIFY(watched.keep({.direction = CompareOptions::Direction::ToLeft, .by = CompareOptions::By::Either, .removeExtra = false}));
+        released = true;
+        gate->proceed.release();
+
+        QTRY_COMPARE(read(u"here/only_right.txt"_s), "right");
+        QTRY_VERIFY(gate->firstDone.load());
+        QCoreApplication::processEvents();
+        QVERIFY(gate->stoppedByCancel.load());
+        QCOMPARE(read(u"there/only_right.txt"_s), "right");
+        QVERIFY(!QFile::exists(name(u"there/from_left.txt"_s)));
     }
 
 private:
