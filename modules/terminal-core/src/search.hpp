@@ -22,9 +22,9 @@ public:
 
     // Takes notice of what was written, and looks on. False once all is seen.
     bool advance();
-    // Looks through all at once. The first and the last cell of each match,
-    // from the oldest.
-    [[nodiscard]] QList<std::pair<GhosttyPointCoordinate, GhosttyPointCoordinate>> all();
+    // Looks from a row on at once, without advance(). The first and the last
+    // cell of each match, from the oldest.
+    [[nodiscard]] QList<std::pair<GhosttyPointCoordinate, GhosttyPointCoordinate>> all(qint64 firstRow, qsizetype most) const;
     // The next match from the one that was gone to last, or from a cell of the
     // terminal. From there it may not be known yet, as long as advance() has
     // more to do. Returns where it begins.
@@ -48,7 +48,7 @@ private:
     void lookAhead();
     void lookBack();
     [[nodiscard]] bool complete() const { return !screenChanged_ && end_ == settled_ && begin_ == gone_; }
-    void look(qint64 firstRow, qint64 endRow, std::deque<Found>& found, bool before);
+    void look(qint64 firstRow, qint64 endRow, std::deque<Found>& found, bool before) const;
     // Of the line that the row belongs to.
     [[nodiscard]] qint64 firstRowOf(qint64 row, qint64 limit) const;
     [[nodiscard]] qsizetype count() const { return qsizetype(history_.size() + screen_.size()); }

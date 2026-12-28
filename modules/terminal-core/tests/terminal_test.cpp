@@ -4,6 +4,7 @@
 
 #include <QThreadPool>
 #include <QtTest>
+#include <limits>
 
 using namespace terminal_core;
 using namespace Qt::StringLiterals;
@@ -138,6 +139,7 @@ private slots:
     void findsText();
     void findsPatterns_data();
     void findsPatterns();
+    void findsFromRowAndStopsAtLimit();
     void keepsSearching();
     void marksWhatWasFound();
     void highlightsWhatMatches();
@@ -860,6 +862,22 @@ void TerminalTest::findsPatterns()
     while (terminal.searchOn()) {}
     QCOMPARE(terminal.searchProgress().found, found);
     QCOMPARE(terminal.selectMatch(), found > 0);
+}
+
+void TerminalTest::findsFromRowAndStopsAtLimit()
+{
+    Terminal terminal(screen(10, 3));
+    terminal.write("012345wordend abcdef\r\nline2\r\nline3\r\nline4\r\n");
+    const qint64 second = 1 - terminal.bufferSize().historyRows; // "end abcdef"
+    // It is read with the line it belongs to, but a match has to begin there.
+    QVERIFY(terminal.find({.text = u"^end"_s, .regularExpression = true}, second, 10).isEmpty());
+    QVERIFY(terminal.find({.text = u"wordend"_s}, second, 10).isEmpty());
+    const QList<FoundText> found = terminal.find({.text = u"abc|line"_s, .regularExpression = true}, second, 3);
+    QCOMPARE(found.size(), 3);
+    QCOMPARE(found.first().row, second);
+    QCOMPARE(found.first().column, 4);
+    QCOMPARE(found.last().row, second + 2);
+    QVERIFY(terminal.find({.text = u"line"_s}, std::numeric_limits<qint64>::max(), 5).isEmpty());
 }
 
 // Whatever has happened to it, a search goes on with what there is.

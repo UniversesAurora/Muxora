@@ -799,12 +799,9 @@ QList<FoundText> Terminal::find(const SearchPattern& pattern, qint64 firstRow, q
         return {};
     GhosttyTerminal t = d->terminal.get();
     const qint64 history = historyRows(t);
+    const qint64 from = std::clamp(firstRow, -history, qint64(d->size.rows)) + history;
     QList<FoundText> result;
-    for (const auto& [first, last] : Search(t, expression).all()) {
-        if (first.y - history < firstRow)
-            continue;
-        if (result.size() == most)
-            break;
+    for (const auto& [first, last] : Search(t, expression).all(from, most)) {
         const GhosttyGridRef end = cellAt(t, last.x, last.y);
         GhosttyCell cell = 0;
         GhosttyCellWide wide = GHOSTTY_CELL_WIDE_NARROW;

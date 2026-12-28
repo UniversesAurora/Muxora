@@ -1,6 +1,7 @@
 #include "search.hpp"
 
 #include <algorithm>
+#include <ranges>
 #include <utility>
 
 namespace terminal_core::detail {
@@ -59,7 +60,7 @@ qint64 Search::firstRowOf(qint64 row, qint64 limit) const
     return row;
 }
 
-void Search::look(qint64 firstRow, qint64 endRow, std::deque<Found>& found, bool before)
+void Search::look(qint64 firstRow, qint64 endRow, std::deque<Found>& found, bool before) const
 {
     const int columns = get<uint16_t>(terminal_, GHOSTTY_TERMINAL_DATA_COLS);
     std::deque<Found> added;
@@ -103,16 +104,21 @@ bool Search::advance()
     return !complete();
 }
 
-QList<std::pair<GhosttyPointCoordinate, GhosttyPointCoordinate>> Search::all()
+QList<std::pair<GhosttyPointCoordinate, GhosttyPointCoordinate>> Search::all(qint64 firstRow, qsizetype most) const
 {
-    while (advance()) { }
-    const auto point = [this](const Position& position) {
-        return GhosttyPointCoordinate{uint16_t(position.column), uint32_t(position.row - gone_)};
-    };
+    const qint64 end = qint64(get<size_t>(terminal_, GHOSTTY_TERMINAL_DATA_TOTAL_ROWS));
+    std::deque<Found> found;
+    for (qint64 row = firstRow < end ? firstRowOf(firstRow, 0) : end; row < end && qsizetype(found.size()) < most;) {
+        const qint64 next = end - row > rowsPerStep ? firstRowOf(row + rowsPerStep, row + 1) : end;
+        look(row, next, found, false);
+        while (!found.empty() && found.front().first.row < firstRow) // The line may begin above.
+            found.pop_front();
+        row = next;
+    }
     QList<std::pair<GhosttyPointCoordinate, GhosttyPointCoordinate>> result;
-    result.reserve(count());
-    for (qsizetype i = 0; i < count(); ++i)
-        result.append({point(at(i).first), point(at(i).last)});
+    const auto point = [](const Position& position) { return GhosttyPointCoordinate{uint16_t(position.column), uint32_t(position.row)}; };
+    for (const Found& each : found | std::views::take(most))
+        result.append({point(each.first), point(each.last)});
     return result;
 }
 
