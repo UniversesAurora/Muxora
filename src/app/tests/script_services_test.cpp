@@ -713,6 +713,8 @@ void ScriptServicesTest::appRunEnforcesValidationTimeoutConcurrencyAndOutputLimi
     QTest::newRow("unknown-option-shared-with-launch") << QStringLiteral("unknown-option");
     QTest::newRow("non-string-arg") << QStringLiteral("non-string-arg");
     QTest::newRow("too-many-args") << QStringLiteral("too-many-args");
+    QTest::newRow("missing-program") << QStringLiteral("missing-program");
+    QTest::newRow("invalid-cwd") << QStringLiteral("invalid-cwd");
     QTest::newRow("timeout-kills-child") << QStringLiteral("timeout");
     QTest::newRow("output-over-16-mib") << QStringLiteral("oversize-output");
     QTest::newRow("concurrency-limit-8") << QStringLiteral("concurrency");
@@ -755,6 +757,22 @@ void ScriptServicesTest::appRunEnforcesValidationTimeoutConcurrencyAndOutputLimi
         )lua");
         QVERIFY2(reply.ok, qPrintable(reply.error));
         QCOMPARE(reply.values, QVariantList{true});
+        return;
+    }
+    if (mode == QStringLiteral("missing-program") || mode == QStringLiteral("invalid-cwd")) {
+        const QString program =
+            mode == QStringLiteral("missing-program") ? dir.filePath("no-such-program.exe") : childProgram();
+        const QString cwd =
+            mode == QStringLiteral("invalid-cwd") ? dir.filePath("no-such-directory") : dir.path();
+        // timeout_ms exceeds evaluate()'s wait so hanging until timeout would fail the state checks below.
+        const auto reply = evaluate(
+            setup.host(),
+            QStringLiteral("return muxora.app.run({ program = [=[%1]=], cwd = [=[%2]=], timeout_ms = 30000 })")
+                .arg(QDir::fromNativeSeparators(program), QDir::fromNativeSeparators(cwd)));
+        QVERIFY(!reply.ok);
+        QVERIFY(!reply.error.isEmpty());
+        QCOMPARE(setup.services()->runningProcessCount(), 0);
+        QCOMPARE(setup.host()->runtime()->suspendedJobs(), 0);
         return;
     }
     if (mode == QStringLiteral("timeout")) {

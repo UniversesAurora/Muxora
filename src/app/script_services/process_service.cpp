@@ -150,14 +150,6 @@ lua_runtime::ScriptResult ProcessService::invoke(const QVariantList &args) {
             [this, jobId] { readChannel(jobId, QProcess::StandardOutput); });
     connect(process, &QProcess::readyReadStandardError, this,
             [this, jobId] { readChannel(jobId, QProcess::StandardError); });
-    connect(process, &QProcess::errorOccurred, this, [this, jobId](QProcess::ProcessError error) {
-        if (error != QProcess::FailedToStart)
-            return;
-        const auto found = processes_.find(jobId);
-        if (found == processes_.end() || !found->process)
-            return;
-        failProcess(jobId, found->process->errorString());
-    });
     connect(process, &QProcess::finished, this,
             [this, jobId](int exitCode, QProcess::ExitStatus exitStatus) {
                 finishProcess(jobId, exitCode, exitStatus);
@@ -167,6 +159,16 @@ lua_runtime::ScriptResult ProcessService::invoke(const QVariantList &args) {
     });
     timer->start(request.timeoutMs);
     process->start(QIODevice::ReadOnly);
+    // Some systems tell right away that it could not start, and others later.
+    if (process->error() == QProcess::FailedToStart) {
+        const QString message = process->errorString();
+        cancel(jobId);
+        return failure(message);
+    }
+    connect(process, &QProcess::errorOccurred, this, [this, jobId, process](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            failProcess(jobId, process->errorString());
+    });
     return lua_runtime::ScriptResult::deferred();
 }
 
