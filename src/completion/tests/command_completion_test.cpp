@@ -44,6 +44,12 @@ bool writeFile(const QString& path, const QByteArray& bytes = {})
     return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
 }
 
+QByteArray readFile(const QString& path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
 QString seedBrokenHostFile(const QTemporaryDir& dir, const QString& host)
 {
     {
@@ -476,6 +482,62 @@ private slots:
             .commandLine = CommandLine{.text = u"git"_s, .integrated = true},
             .sources = CommandCompletion::Source::History,
         }).candidates.isEmpty());
+    }
+
+    void clearingHistoryDropsPreviousCommand_data()
+    {
+        QTest::addColumn<bool>("clearAll");
+        QTest::newRow("single host") << false;
+        QTest::newRow("all hosts") << true;
+    }
+
+    void clearingHistoryDropsPreviousCommand()
+    {
+        QFETCH(bool, clearAll);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        {
+            CommandCompletion completion(dir.path(), 100, [] { return utcAt(50'000); });
+            const auto session = completion.addSession({.host = [] { return u"ssh:alpha"_s; }});
+            QVERIFY(completion.record(session, u"curl -H 'Authorization: Bearer secret-token' https://example.com"_s,
+                                      u"/work"_s, 0, utcAt(10'000)));
+            if (clearAll)
+                completion.clearHistory();
+            else
+                completion.clearHostHistory(u"ssh:alpha"_s);
+            QVERIFY(completion.record(session, u"ls"_s, u"/work"_s, 0, utcAt(20'000)));
+        }
+
+        const QStringList files = QDir(dir.path()).entryList({u"host-*.json"_s}, QDir::Files);
+        QCOMPARE(files.size(), 1);
+        const QByteArray content = readFile(dir.filePath(files.first()));
+        QVERIFY(content.contains("ls"));
+        QVERIFY(!content.contains("secret-token"));
+    }
+
+    void switchingHostDropsPreviousCommand()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        {
+            QString host = u"ssh:alpha"_s;
+            CommandCompletion completion(dir.path(), 100, [] { return utcAt(50'000); });
+            const auto session = completion.addSession({.host = [&host] { return host; }});
+            QVERIFY(completion.record(session, u"curl -H 'Authorization: Bearer host-a-secret' https://example.com"_s,
+                                      u"/work"_s, 0, utcAt(10'000)));
+            host = u"ssh:beta"_s;
+            QVERIFY(completion.record(session, u"uptime"_s, u"/work"_s, 0, utcAt(20'000)));
+        }
+
+        bool foundBeta = false;
+        for (const QString& name : QDir(dir.path()).entryList({u"host-*.json"_s}, QDir::Files)) {
+            const QByteArray content = readFile(dir.filePath(name));
+            if (content.contains("uptime")) {
+                foundBeta = true;
+                QVERIFY(!content.contains("host-a-secret"));
+            }
+        }
+        QVERIFY(foundBeta);
     }
 };
 

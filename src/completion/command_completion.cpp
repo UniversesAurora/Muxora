@@ -934,6 +934,8 @@ CommandCompletion::Result CommandCompletion::complete(SessionId id, const Reques
 
 void CommandCompletion::clearHistory()
 {
+    for (SessionState& session : sessions_)
+        session.previousCommand.clear();
     if (history_)
         history_->clearAll();
     else
@@ -944,6 +946,10 @@ void CommandCompletion::clearHostHistory(const QString& host)
 {
     if (host.isEmpty())
         return;
+    for (SessionState& session : sessions_) {
+        if (resolveHost(session) == host)
+            session.previousCommand.clear();
+    }
     if (history_)
         history_->clear(host);
     else
@@ -976,6 +982,7 @@ QString CommandCompletion::resolveHost(SessionState& state)
     const QString current = state.config.host ? state.config.host() : QString();
     if (current != state.lastKnownHost) {
         const QString old = std::exchange(state.lastKnownHost, current);
+        state.previousCommand.clear();
         if (!old.isEmpty())
             releaseHostIfUnused(old);
     }
