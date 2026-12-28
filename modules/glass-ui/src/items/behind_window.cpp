@@ -20,20 +20,25 @@ public:
 
     void resize(QRhi* rhi, const QSize& pixels)
     {
-        if (texture_ && texture_->pixelSize() == pixels)
+        if (const auto& latest = next_ ? next_ : texture_; latest && latest->pixelSize() == pixels)
             return;
-        texture_.reset(rhi->newTexture(QRhiTexture::BGRA8, pixels));
-        texture_->create();
+        next_.reset(rhi->newTexture(QRhiTexture::BGRA8, pixels));
+        next_->create();
     }
 
     bool updateTexture() override
     {
-        filled_ = capture && texture_ && capture->copy(texture_.get(), origin);
-        return filled_;
+        // What was there stays until there is something new: on another screen
+        // the capture begins again, and its first picture takes a while.
+        if (!capture || !capture->copy(next_ ? next_.get() : texture_.get(), origin))
+            return false;
+        if (next_)
+            texture_ = std::move(next_);
+        return true;
     }
 
     qint64 comparisonKey() const override { return texture_ ? qint64(texture_->globalResourceId()) : 0; }
-    QRhiTexture* rhiTexture() const override { return filled_ ? texture_.get() : nullptr; }
+    QRhiTexture* rhiTexture() const override { return texture_.get(); }
     QSize textureSize() const override { return texture_ ? texture_->pixelSize() : QSize(); }
     bool hasAlphaChannel() const override { return true; }
     bool hasMipmaps() const override { return false; }
@@ -43,7 +48,7 @@ public:
 
 private:
     std::unique_ptr<QRhiTexture, Release> texture_;
-    bool filled_ = false;
+    std::unique_ptr<QRhiTexture, Release> next_; // of another size, until it is filled
 };
 
 class BehindWindow::Provider final : public QSGTextureProvider {
