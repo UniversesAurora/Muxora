@@ -25,13 +25,15 @@ void followWheel(terminal_view::TerminalView& view)
 {
     auto* wheel = new glass_ui::WheelMotion(&view);
     auto at = std::make_shared<int>(0); // in device pixels
+    // It moves by the pixels of a window, and may have none in between.
+    QObject::connect(&view, &QQuickItem::windowChanged, wheel, &glass_ui::WheelMotion::stop);
     QObject::connect(wheel, &glass_ui::WheelMotion::moved, &view, [&view, at](double to) {
         const int next = qRound(to * view.window()->effectiveDevicePixelRatio());
         view.scrollBy(next - std::exchange(*at, next));
     });
     QObject::connect(&view, &terminal_view::TerminalView::wheelTurned, wheel, [&view, wheel, at](int rows) {
         if (!wheel->running())
-            *at = 0;
+            *at = int(view.pixelsAbove() % view.rowPixels()); // It may have been stopped between two rows.
         const double ratio = view.window()->effectiveDevicePixelRatio();
         const double row = view.rowPixels() / ratio;
         wheel->setStill(QGuiApplication::styleHints()->accessibility()->motionPreference() == Qt::MotionPreference::ReducedMotion);

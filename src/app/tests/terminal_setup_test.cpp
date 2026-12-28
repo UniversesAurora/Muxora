@@ -6,6 +6,7 @@
 #include "terminal_histories.hpp"
 #include "terminal_scroll_bar.hpp"
 #include "terminal_setup.hpp"
+#include "test_environment.hpp"
 
 #include "terminal/terminal_pane.hpp"
 
@@ -247,6 +248,27 @@ private slots:
         const QPoint bottom(from.x(), qFloor(bar()->mapToScene({0, bar()->height()}).y()) - 1);
         QTest::mouseClick(window, Qt::LeftButton, {}, bottom);
         QTRY_VERIFY(view.atEnd());
+    }
+
+    // The view has no window then, and the program crashed.
+    void anotherTabMayComeWhileTheWheelScrolls()
+    {
+        SystemAnimations animations;
+        auto& view = terminal(tab_)->view();
+        terminal(tab_)->session().terminal()->write(QByteArray("line\r\n").repeated(200));
+        QTRY_VERIFY(view.scrollable());
+        const auto turn = [&] { QTest::wheelEvent(view.window(), view.mapToScene(view.boundingRect().center()), {0, 120}); };
+        for (int i = 0; i < 4; ++i)
+            turn();
+        open();
+        QTRY_VERIFY(!view.window());
+        const qint64 below = view.pixelsBelow();
+
+        QVERIFY(manager_->activateTab(tab_));
+        QTRY_VERIFY(view.window() && view.isVisible());
+        turn();
+        QTRY_VERIFY(view.pixelsBelow() > below);
+        QTRY_COMPARE(view.pixelsBelow() % view.rowPixels(), 0);
     }
 
     void findsText()
