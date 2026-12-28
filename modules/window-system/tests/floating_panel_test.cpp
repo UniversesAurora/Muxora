@@ -461,6 +461,41 @@ private slots:
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QVERIFY(!retained); QVERIFY(!firstBar); QVERIFY(!secondBar); QVERIFY(!secondContent);
     }
+
+    // Shortcut badges stay within half of the row's content width, hiding whole
+    // badges that do not fit so the command title always keeps room.
+    void longShortcutsStayWithinHalfRowAndLeaveRoomForTitle()
+    {
+        Fixture f;
+        Command command;
+        command.id = QStringLiteral("host.manykeys");
+        command.title = QStringLiteral("Long command title for narrow command palette");
+        command.category = QStringLiteral("tools");
+        command.execute = [](const CommandContext&) { return true; };
+        command.bindings = {
+            {QKeySequence(QStringLiteral("Ctrl+Alt+Shift+A"))},
+            {QKeySequence(QStringLiteral("Ctrl+Alt+Shift+C"))},
+            {QKeySequence(QStringLiteral("Ctrl+Alt+Shift+E"))},
+            {QKeySequence(QStringLiteral("Ctrl+Alt+Shift+G"))},
+        };
+        QVERIFY(f.manager->commands().add(std::move(command)));
+        QVERIFY(f.show());
+        f.view()->resize(440, 600);
+        QTRY_COMPARE(f.view()->width(), 440);
+        QPointer<QQuickItem> palette = f.palette();
+        QVERIFY(palette);
+        type(f.view(), QStringLiteral("host.manykeys"));
+        auto* row = f.row(palette, QStringLiteral("host.manykeys"));
+        QVERIFY(row);
+        auto* title = namedItem(row, QStringLiteral("PanelRowTitle"));
+        auto* keys = namedItem(row, QStringLiteral("PanelRowKeys"));
+        QVERIFY(title && keys);
+        QVERIFY(title->width() > 0);
+        QVERIFY(keys->width() <= (row->width() - title->x()) / 2.0 + 1.0);
+        QVERIFY(title->x() + title->width() <= keys->x() + 0.5);
+
+        QVERIFY(keys->width() > 0);
+    }
 };
 
 WINDOW_SYSTEM_TEST_MAIN(FloatingPanelTest, "floating-panel", Gui)

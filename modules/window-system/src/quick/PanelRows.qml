@@ -44,6 +44,7 @@ Item {
         verticalAlignment: Text.AlignVCenter
     }
     // It ends before the edge, where the corners would cut a selected row.
+    FontMetrics { id: metrics; font: GlassTheme.fontOf(GlassTheme.Small) }
     ListView {
         id: list
         objectName: "PanelList"
@@ -76,12 +77,20 @@ Item {
             required property var modelData
             objectName: "PanelRow/" + modelData.id
             readonly property bool current: index === root.panel.current
+            // As many as fit in half of the row: the title says more.
+            readonly property var shownKeys: {
+                let room = (width - titles.x - 32 * GlassTheme.unit) / 2
+                return modelData.keys.filter(key => (room -= metrics.advanceWidth(key) + 18 * GlassTheme.unit) >= 0)
+            }
             readonly property color ink: modelData.enabled ? GlassTheme.label : GlassTheme.disabledLabel
             width: ListView.view.width
             height: list.rowHeight
+            enabled: modelData.enabled
             Accessible.role: Accessible.ListItem
             Accessible.name: modelData.title
+            Accessible.description: [modelData.detail, ...modelData.keys].filter(part => part).join(", ")
             Accessible.selected: current
+            Accessible.onPressAction: root.panel.activate(row.index)
 
             RoundRect {
                 anchors.fill: parent
@@ -102,9 +111,11 @@ Item {
                 size: 20 * GlassTheme.unit
             }
             Column {
+                id: titles
+                objectName: "PanelRowTitle"
                 anchors.verticalCenter: parent.verticalCenter
                 x: list.symbols ? symbol.x + symbol.width + 12 * GlassTheme.unit : symbol.x
-                width: keys.x - x - 12 * GlassTheme.unit
+                width: keys.x - x - (keys.width > 0 ? 12 * GlassTheme.unit : 0)
                 spacing: 1 * GlassTheme.unit
                 Text {
                     width: parent.width
@@ -126,11 +137,12 @@ Item {
             }
             Row {
                 id: keys
+                objectName: "PanelRowKeys"
                 anchors.verticalCenter: parent.verticalCenter
                 x: parent.width - width - 20 * GlassTheme.unit
                 spacing: 6 * GlassTheme.unit
                 Repeater {
-                    model: row.modelData.keys
+                    model: row.shownKeys
                     RoundRect {
                         required property string modelData
                         implicitWidth: label.implicitWidth + 12 * GlassTheme.unit

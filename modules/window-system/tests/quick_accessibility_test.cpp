@@ -246,6 +246,65 @@ private slots:
         QVERIFY(!workspace);
         QTRY_VERIFY(!view);
     }
+
+    // Command palette rows report disabled state, expose category and shortcut
+    // in their accessible description, and support pressAction.
+    void commandPaletteRowsReportStateDescriptionAndAction()
+    {
+        WindowManager manager;
+        QuickWorkspace workspace(manager);
+        workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+        const auto window = manager.createWindow();
+        manager.addTab(window, {QStringLiteral("First")});
+
+        int enabledRuns = 0, disabledRuns = 0;
+        const QKeySequence enabledKeys(QStringLiteral("Ctrl+Alt+E"));
+        const QKeySequence disabledKeys(QStringLiteral("Ctrl+Alt+D"));
+        QVERIFY(manager.commands().add({QStringLiteral("host.enabled"), QStringLiteral("Enabled action"), QStringLiteral("tools"),
+            enabledKeys, {}, [&](const CommandContext&) { ++enabledRuns; return true; }}));
+        QVERIFY(manager.commands().add({QStringLiteral("host.disabled"), QStringLiteral("Disabled action"), QStringLiteral("view"),
+            disabledKeys, [](const CommandContext&) { return false; }, [&](const CommandContext&) { ++disabledRuns; return true; }}));
+
+        QTRY_VERIFY(workspace.window(window));
+        auto* view = workspace.window(window);
+        view->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(view));
+
+        manager.showCommandPalette(window);
+        QPointer<QQuickItem> palette;
+        QTRY_VERIFY((palette = commandPanel(QStringLiteral("CommandPalette"))));
+        QTRY_VERIFY(namedItem(palette, QStringLiteral("PanelSearch")) && namedItem(palette, QStringLiteral("PanelSearch"))->hasActiveFocus());
+        for (const char ch : QByteArrayLiteral("host.")) QTest::keyClick(view, ch);
+
+        QQuickItem* enabledRow = nullptr;
+        QQuickItem* disabledRow = nullptr;
+        QTRY_VERIFY((enabledRow = namedItem(palette, QStringLiteral("PanelRow/host.enabled")))
+                    && (disabledRow = namedItem(palette, QStringLiteral("PanelRow/host.disabled"))));
+
+        auto* enabledAcc = QAccessible::queryAccessibleInterface(enabledRow);
+        auto* disabledAcc = QAccessible::queryAccessibleInterface(disabledRow);
+        QVERIFY(enabledAcc && disabledAcc);
+        QVERIFY(!enabledAcc->state().disabled);
+        QVERIFY(disabledAcc->state().disabled);
+
+        const QString enabledDesc = enabledAcc->text(QAccessible::Description);
+        const QString disabledDesc = disabledAcc->text(QAccessible::Description);
+        const QString enabledKeyText = enabledKeys.toString(QKeySequence::NativeText);
+        const QString disabledKeyText = disabledKeys.toString(QKeySequence::NativeText);
+        QVERIFY(enabledDesc.contains(enabledKeyText) && enabledDesc.size() > enabledKeyText.size());
+        QVERIFY(disabledDesc.contains(disabledKeyText) && disabledDesc.size() > disabledKeyText.size());
+
+        QVERIFY(enabledAcc->actionInterface() && disabledAcc->actionInterface());
+        QVERIFY(enabledAcc->actionInterface()->actionNames().contains(QAccessibleActionInterface::pressAction()));
+        disabledAcc->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+        QCoreApplication::processEvents();
+        QCOMPARE(disabledRuns, 0);
+        QVERIFY(palette && palette->isVisible());
+
+        enabledAcc->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+        QTRY_COMPARE(enabledRuns, 1);
+        QTRY_VERIFY(!palette);
+    }
 };
 
 WINDOW_SYSTEM_TEST_MAIN(QuickAccessibilityTest, "quick-accessibility", Gui)
