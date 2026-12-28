@@ -1575,6 +1575,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>新建密钥…</translation>
     </message>
     <message>
+        <source>Creating key…</source>
+        <translation>正在生成密钥…</translation>
+    </message>
+    <message>
         <source>Import…</source>
         <translation>导入…</translation>
     </message>
@@ -3401,12 +3405,12 @@ It is remembered, and you are warned should it ever change.</source>
         <translation>已完成</translation>
     </message>
     <message>
-        <source>%1 of %2 copied</source>
-        <translation>%1／%2</translation>
-    </message>
-    <message>
         <source>Deletes source when done</source>
         <translation>传完删除源文件</translation>
+    </message>
+    <message>
+        <source>%1 of %2 copied</source>
+        <translation>%1／%2</translation>
     </message>
     <message>
         <source>%1 of %2 files</source>
@@ -3445,12 +3449,12 @@ It is remembered, and you are warned should it ever change.</source>
         <translation>没有传输</translation>
     </message>
     <message>
-        <source>Pause</source>
-        <translation>暂停</translation>
-    </message>
-    <message>
         <source>Resume all transfers first</source>
         <translation>请先恢复全部传输</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>暂停</translation>
     </message>
     <message>
         <source>Cancel or remove</source>
@@ -3667,6 +3671,14 @@ It is remembered, and you are warned should it ever change.</source>
         <translation>%2 中已存在“%1”。</translation>
     </message>
     <message>
+        <source>Delete %1?</source>
+        <translation>删除 %1？</translation>
+    </message>
+    <message>
+        <source>Delete for good (otherwise move to the recycle bin)</source>
+        <translation>永久删除（否则移到回收站）</translation>
+    </message>
+    <message>
         <source>Both folders are the same.</source>
         <translation>两侧是同一个文件夹。</translation>
     </message>
@@ -3685,14 +3697,6 @@ Each original file is deleted after it is copied. This cannot be undone.</source
         <translation>将 %1 移到 %2？
 
 每个原文件会在复制完成后删除，且无法恢复。</translation>
-    </message>
-    <message>
-        <source>Delete %1?</source>
-        <translation>删除 %1？</translation>
-    </message>
-    <message>
-        <source>Delete for good (otherwise move to the recycle bin)</source>
-        <translation>永久删除（否则移到回收站）</translation>
     </message>
     <message>
         <source>Move %1 to %2?

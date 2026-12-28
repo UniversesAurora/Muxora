@@ -1584,6 +1584,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>New key…</translation>
     </message>
     <message>
+        <source>Creating key…</source>
+        <translation>Creating key…</translation>
+    </message>
+    <message>
         <source>Import…</source>
         <translation>Import…</translation>
     </message>
@@ -3412,12 +3416,12 @@ It is remembered, and you are warned should it ever change.</translation>
         <translation>Done</translation>
     </message>
     <message>
-        <source>%1 of %2 copied</source>
-        <translation>%1 of %2 copied</translation>
-    </message>
-    <message>
         <source>Deletes source when done</source>
         <translation>Deletes source when done</translation>
+    </message>
+    <message>
+        <source>%1 of %2 copied</source>
+        <translation>%1 of %2 copied</translation>
     </message>
     <message>
         <source>%1 of %2 files</source>
@@ -3456,12 +3460,12 @@ It is remembered, and you are warned should it ever change.</translation>
         <translation>No transfers</translation>
     </message>
     <message>
-        <source>Pause</source>
-        <translation>Pause</translation>
-    </message>
-    <message>
         <source>Resume all transfers first</source>
         <translation>Resume all transfers first</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Pause</translation>
     </message>
     <message>
         <source>Cancel or remove</source>
@@ -3679,6 +3683,14 @@ It is remembered, and you are warned should it ever change.</translation>
         <translation>“%1” already exists in %2.</translation>
     </message>
     <message>
+        <source>Delete %1?</source>
+        <translation>Delete %1?</translation>
+    </message>
+    <message>
+        <source>Delete for good (otherwise move to the recycle bin)</source>
+        <translation>Delete for good (otherwise move to the recycle bin)</translation>
+    </message>
+    <message>
         <source>Both folders are the same.</source>
         <translation>Both folders are the same.</translation>
     </message>
@@ -3697,14 +3709,6 @@ Each original file is deleted after it is copied. This cannot be undone.</source
         <translation>Move %1 to %2?
 
 Each original file is deleted after it is copied. This cannot be undone.</translation>
-    </message>
-    <message>
-        <source>Delete %1?</source>
-        <translation>Delete %1?</translation>
-    </message>
-    <message>
-        <source>Delete for good (otherwise move to the recycle bin)</source>
-        <translation>Delete for good (otherwise move to the recycle bin)</translation>
     </message>
     <message>
         <source>Move %1 to %2?

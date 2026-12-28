@@ -24,8 +24,9 @@ Page {
         ToolGroup {
             ToolButton {
                 objectName: "KeyNew"
+                enabled: !root.keys.generating
                 icon.name: "add"
-                tip: qsTranslate("Muxora", "New key…")
+                tip: root.keys.generating ? qsTranslate("Muxora", "Creating key…") : qsTranslate("Muxora", "New key…")
                 onClicked: root.keys.create()
             }
             ToolButton {
@@ -170,7 +171,8 @@ Page {
         title: qsTranslate("Muxora", "No private keys")
         detail: qsTranslate("Muxora", "With one you log in without a password.")
         Button {
-            text: qsTranslate("Muxora", "New key…")
+            enabled: !root.keys.generating
+            text: root.keys.generating ? qsTranslate("Muxora", "Creating key…") : qsTranslate("Muxora", "New key…")
             onClicked: root.keys.create()
         }
     }

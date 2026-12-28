@@ -1,5 +1,6 @@
 #pragma once
 
+#include "common/background_jobs.hpp"
 #include "sessions/session_catalog.hpp"
 #include "sessions/session_keys.hpp"
 
@@ -7,12 +8,14 @@
 #include <window_system/window_manager.hpp>
 
 #include <QVariantMap>
+#include <memory>
 
 namespace muxora {
 
 // The private keys as the page in the workspace shows and manages them.
 class KeysPage final : public glass_ui::ListModel {
     Q_OBJECT
+    Q_PROPERTY(bool generating READ generating NOTIFY generatingChanged)
 
 public:
     KeysPage(window_system::WindowManager& windows, SessionCatalog& catalog, QObject* parent = nullptr);
@@ -29,6 +32,7 @@ public:
     [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override;
     [[nodiscard]] QHash<int, QByteArray> roleNames() const override;
 
+    [[nodiscard]] bool generating() const { return generateJob_ != nullptr; }
     Q_INVOKABLE void read(); // The files may have changed since.
     [[nodiscard]] Q_INVOKABLE int rowOf(const QString& reference) const; // -1: not there.
     // Those that ask do so in a dialog. For a key by its reference.
@@ -38,6 +42,9 @@ public:
     Q_INVOKABLE void move(const QString& reference);
     Q_INVOKABLE void rename(const QString& reference);
     Q_INVOKABLE void remove(const QString& reference);
+
+signals:
+    void generatingChanged();
 
 private:
     [[nodiscard]] const SessionKeys::Key* find(const QString& reference) const;
@@ -52,6 +59,7 @@ private:
     SessionCatalog& catalog_;
     QList<SessionKeys::Key> keys_;
     QHash<QUuid, KeyVault::Use> uses_; // By other programs.
+    std::shared_ptr<BackgroundJobs> generateJob_;
 };
 
 } // namespace muxora

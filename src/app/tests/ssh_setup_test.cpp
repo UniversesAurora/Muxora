@@ -4,6 +4,7 @@
 #include "keys_page.hpp"
 #include "page_items.hpp"
 #include "session_restore.hpp"
+#include "sessions_page.hpp"
 #include "ssh_setup.hpp"
 #include "startup_requests.hpp"
 
@@ -18,6 +19,7 @@
 
 #include <QFile>
 #include <QJsonArray>
+#include <QKeyEvent>
 #include <QNetworkProxy>
 #include <QQuickWindow>
 #include <QSignalSpy>
@@ -823,6 +825,35 @@ private slots:
 
         QVERIFY(manager_->execute(u"terminal.disconnectAll"_s));
         QTRY_COMPARE(probeServer.connections(), 0);
+    }
+
+    // One can go on meanwhile, only not make another.
+    void newKeyIsMadeInTheBackground()
+    {
+        QVERIFY(manager_->execute(u"ssh.keys"_s));
+        const TabId page = manager_->context().tab;
+        QTRY_VERIFY(content(page));
+        auto* keysPage = qobject_cast<KeysPage*>(content(page)->property("keys").value<QObject*>());
+        QVERIFY(keysPage);
+
+        click(page, u"KeyNew"_s);
+        QQuickWindow* editor = nullptr;
+        QTRY_VERIFY((editor = dialog(u"NewKeyDialog"_s)) && editor->activeFocusItem());
+        type(editor, u"async_key"_s);
+        QKeyEvent acceptKey(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+        QCoreApplication::sendEvent(editor, &acceptKey);
+
+        // Before queued completion runs, generation is active and New Key is disabled.
+        QVERIFY(keysPage->generating());
+        QVERIFY(!itemNamed(content(page), u"KeyNew"_s)->isEnabled());
+        keysPage->create();
+        QVERIFY(!dialog(u"NewKeyDialog"_s));
+
+        QTRY_VERIFY(!keysPage->generating());
+        QTRY_VERIFY(itemNamed(content(page), u"TableRow/async_key"_s));
+        QVERIFY(itemNamed(content(page), u"KeyNew"_s)->isEnabled());
+        QVERIFY(QFile::exists(directory_->filePath(u"async_key"_s)));
+        QVERIFY(manager_->closeTab(page));
     }
 
 private:

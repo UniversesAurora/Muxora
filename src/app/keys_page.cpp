@@ -151,6 +151,8 @@ void KeysPage::add(const QVariantMap& values, const SshKey& key)
 
 void KeysPage::create()
 {
+    if (generating())
+        return;
     using Algorithm = SshKey::Algorithm;
     DialogRequest request;
     request.name = u"NewKeyDialog"_s;
@@ -173,9 +175,25 @@ void KeysPage::create()
         return same ? QString() : QCoreApplication::translate("Muxora", "The passphrases differ.");
     };
     request.accepted = [self = QPointer(this)](const QVariantMap& values) {
-        if (self)
-            self->add(values, SshKey::generate(Algorithm(values.value(kindField).toInt()), values.value(commentField).toString().trimmed(),
-                                               values.value(passphraseField).toString().toUtf8()));
+        if (!self || self->generating())
+            return;
+        const auto algorithm = Algorithm(values.value(kindField).toInt());
+        const QString comment = values.value(commentField).toString().trimmed();
+        const QByteArray passphrase = values.value(passphraseField).toString().toUtf8();
+        self->generateJob_ = std::make_shared<BackgroundJobs>();
+        emit self->generatingChanged();
+        self->generateJob_->add([self, run = std::weak_ptr(self->generateJob_), values, algorithm, comment, passphrase](const std::stop_token& stop) {
+            SshKey key = SshKey::generate(algorithm, comment, passphrase);
+            if (stop.stop_requested())
+                return;
+            QMetaObject::invokeMethod(qApp, [self, run, values, key = std::move(key)] {
+                if (!self || run.expired())
+                    return;
+                self->generateJob_.reset();
+                emit self->generatingChanged();
+                self->add(values, key);
+            }, Qt::QueuedConnection);
+        });
     };
     windows_.openDialog(windows_.context().window, std::move(request));
 }
