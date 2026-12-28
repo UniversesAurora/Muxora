@@ -511,15 +511,8 @@ async function main() {
         throw new Error(`Fig autocomplete src/ directory not found: ${srcDir}`);
     }
 
-    fs.mkdirSync(output, { recursive: true });
     const allowedSpecs = new Set(COMMANDS);
-    for (const entry of fs.readdirSync(output)) {
-        if (entry.endsWith(".json") && !allowedSpecs.has(entry.slice(0, -5))) {
-            fs.unlinkSync(path.join(output, entry));
-        }
-    }
-
-    let totalBytes = 0;
+    const outputs = [];
     for (const command of COMMANDS) {
         const directFile = path.join(srcDir, `${command}.ts`);
         const indexFile = path.join(srcDir, command, "index.ts");
@@ -535,8 +528,12 @@ async function main() {
             throw new Error(`Spec '${command}' could not be represented as static JSON`);
         }
         converted.name = command;
+        outputs.push({ command, json: `${JSON.stringify(converted)}\n` });
+    }
 
-        const json = `${JSON.stringify(converted)}\n`;
+    fs.mkdirSync(output, { recursive: true });
+    let totalBytes = 0;
+    for (const { command, json } of outputs) {
         const destination = path.join(output, `${command}.json`);
         fs.writeFileSync(destination, json, "utf8");
         const bytes = Buffer.byteLength(json, "utf8");
@@ -544,6 +541,14 @@ async function main() {
         console.log(`${command.padEnd(18)} ${String(bytes).padStart(8)} B`);
     }
     console.log(`${"TOTAL".padEnd(18)} ${String(totalBytes).padStart(8)} B (${COMMANDS.length} commands)`);
+
+    const extra = fs
+        .readdirSync(output)
+        .filter((entry) => entry.endsWith(".json") && !allowedSpecs.has(entry.slice(0, -5)))
+        .sort();
+    if (extra.length > 0) {
+        console.warn(`Extra JSON files in ${output} (left untouched): ${extra.join(", ")}`);
+    }
 }
 
 await main();
