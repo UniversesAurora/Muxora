@@ -155,8 +155,10 @@ private:
     void list(const FilePath& folder, bool keepsOld);
     void take(std::vector<Entry> entries, bool replaces);
     void found();
-    void arrange();
-    void rearrange(); // For what is shown and in which order; the files are the same.
+    void sortEntries();
+    void filterEntries();
+    void arrange() { sortEntries(); filterEntries(); }
+    void rearrange(bool resort = true); // For what is shown and in which order; the files are the same.
     void keepShownSelected();
     void selectWhere(const std::function<bool(const Entry&)>& meant, bool select);
     void setSelected(QSet<QByteArray> names);
@@ -204,6 +206,7 @@ private:
     QByteArray selectNext_; // Once the list is there.
 
     QList<FilePath> beside_;
+    quint64 besideRequest_ = 0;
 
     QTimer idle_;
     BackgroundJobs jobs_;

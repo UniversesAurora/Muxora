@@ -229,6 +229,73 @@ private slots:
         QCOMPARE(browser.folder(), place_->start.child("Album"));
     }
 
+    // Only the last findBeside() request emits besideFound() and populates openBeside().
+    void findBesideAcceptsOnlyTheLastRequest()
+    {
+        struct Gate {
+            std::atomic<bool> blockFirst{true};
+            std::binary_semaphore entered{0};
+            std::binary_semaphore proceed{0};
+            std::shared_ptr<MemoryState> memory = std::make_shared<MemoryState>();
+        };
+        auto gate = std::make_shared<Gate>();
+        gate->memory->folders.insert(FilePath{"/"}, {makeFolder("a"), makeFolder("b")});
+        gate->memory->folders.insert(FilePath{"/a"}, {makeFolder("x"), makeFolder("y")});
+        gate->memory->folders.insert(FilePath{"/a/x"}, {makeFolder("leaf")});
+        gate->memory->folders.insert(FilePath{"/a/x/leaf"}, {});
+        gate->memory->folders.insert(FilePath{"/b"}, {});
+
+        struct SlowBesideFiles final : MemoryFiles {
+            std::shared_ptr<Gate> gate;
+            bool list(const FilePath& directory, const std::function<bool(QList<FileInfo>)>& take, FileError* error) override
+            {
+                if (directory == FilePath{"/a"} && gate->blockFirst.exchange(false)) {
+                    gate->entered.release();
+                    gate->proceed.acquire();
+                }
+                return MemoryFiles::list(directory, take, error);
+            }
+        };
+        struct SlowBesidePlace final : FilePlace {
+            std::shared_ptr<Gate> gate;
+            QString id() const override { return u"slow-beside"_s; }
+            bool isServer() const override { return true; }
+            QString text(const FilePath& path) const override { return path.text(); }
+            FilePath path(const QString& text) const override { return {text.toUtf8()}; }
+            std::shared_ptr<FileSystem> open(const std::stop_token&, FileError*) override
+            {
+                auto files = std::make_shared<SlowBesideFiles>();
+                files->state = gate->memory;
+                files->gate = gate;
+                return files;
+            }
+        };
+        auto place = std::make_shared<SlowBesidePlace>();
+        place->gate = gate;
+        FileBrowser browser(place, FilePath{"/a/x/leaf"});
+        QTRY_VERIFY(!browser.busy());
+
+        bool released = false;
+        const auto release = qScopeGuard([&] {
+            if (!std::exchange(released, true))
+                gate->proceed.release();
+        });
+        QSignalSpy found(&browser, &FileBrowser::besideFound);
+        browser.findBeside(1); // Lists /a (blocks).
+        gate->entered.acquire();
+        browser.findBeside(2); // Supersedes with /.
+        released = true;
+        gate->proceed.release();
+
+        QTRY_COMPARE(found.size(), 1);
+        QCoreApplication::processEvents();
+        QCOMPARE(found.size(), 1);
+        QCOMPARE(found[0][0].toStringList(), QStringList({u"a"_s, u"b"_s}));
+        QCOMPARE(found[0][1].toInt(), 0);
+        browser.openBeside(1);
+        QCOMPARE(browser.folder(), FilePath{"/b"});
+    }
+
     void findsTheWayBack()
     {
         FileBrowser browser(place_, {});

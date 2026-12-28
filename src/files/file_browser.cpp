@@ -154,7 +154,8 @@ void FileBrowser::findBeside(int levels)
     FilePath self = folder_;
     while (levels-- > 0)
         self = self.parent();
-    jobs_.add([browser = QPointer(this), place = place_, from = folder_, self, hidden = showsHidden_](const std::stop_token& stop) {
+    const quint64 request = ++besideRequest_;
+    jobs_.add([browser = QPointer(this), place = place_, from = folder_, self, hidden = showsHidden_, request](const std::stop_token& stop) {
         struct Found {
             QCollatorSortKey key;
             QString name;
@@ -194,8 +195,8 @@ void FileBrowser::findBeside(int levels)
         if (stop.stop_requested())
             return;
         std::ranges::sort(found, [](const Found& a, const Found& b) { return a.key < b.key; });
-        QMetaObject::invokeMethod(qApp, [browser, place, from, self, found = std::move(found), listed, error] {
-            if (!browser || browser->place_ != place || browser->folder_ != from)
+        QMetaObject::invokeMethod(qApp, [browser, place, from, self, request, found = std::move(found), listed, error] {
+            if (!browser || browser->besideRequest_ != request || browser->place_ != place || browser->folder_ != from)
                 return;
             if (!listed) {
                 emit browser->changeFailed(place->text(self.parent()) + u": "_s + error.text);
@@ -226,6 +227,7 @@ QStringList FileBrowser::names() const
 void FileBrowser::go(const FilePath& folder, const QByteArray& select)
 {
     ++wayChanges_;
+    ++besideRequest_;
     folder_ = folder;
     selected_.clear();
     savedSelection_.clear();
@@ -450,7 +452,7 @@ void FileBrowser::found()
         tellSelection();
 }
 
-void FileBrowser::arrange()
+void FileBrowser::sortEntries()
 {
     const QCollator collator = nameOrder();
     const auto less = [&, this](const Entry& a, const Entry& b) {
@@ -485,6 +487,10 @@ void FileBrowser::arrange()
         return a.key < b.key;
     };
     std::ranges::stable_sort(entries_, less);
+}
+
+void FileBrowser::filterEntries()
+{
     shown_.clear();
     rows_.clear();
     shownSize_ = 0;
@@ -507,10 +513,12 @@ void FileBrowser::arrange()
     }
 }
 
-void FileBrowser::rearrange()
+void FileBrowser::rearrange(bool resort)
 {
     beginResetModel();
-    arrange();
+    if (resort)
+        sortEntries();
+    filterEntries();
     endResetModel();
     keepShownSelected();
     emit viewChanged();
@@ -536,7 +544,7 @@ void FileBrowser::setFilter(const QString& filter)
     filterProblem_.clear();
     if (isMask(filter_))
         masks_ = FileMasks::parse(filter_, &filterProblem_);
-    rearrange();
+    rearrange(false);
 }
 
 void FileBrowser::setShowsHidden(bool shows)
@@ -544,7 +552,7 @@ void FileBrowser::setShowsHidden(bool shows)
     if (showsHidden_ == shows)
         return;
     showsHidden_ = shows;
-    rearrange();
+    rearrange(false);
 }
 
 void FileBrowser::setWantsLinkTargets(bool wants)
