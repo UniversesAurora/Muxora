@@ -14,7 +14,8 @@ Item {
     property point pointer // in view coordinates
     signal updated()
     // Only when it is not the same as before: what follows may take long.
-    signal touches(ranges: list<int>, modifiers: int, start: bool)
+    signal touches(ranges: list<int>, modifiers: int, start: bool, current: int)
+    signal canceled()
     property string told
 
     readonly property real unit: GlassTheme.unit
@@ -46,12 +47,24 @@ Item {
         pointer = at
         current = clampContent(Qt.point(at.x + view.contentX, at.y + view.contentY))
     }
-    function stop() { active = false }
-    function tell(ranges: var, modifiers: int, start: bool) {
-        const now = ranges.join()
+    function stop() {
+        if (!active) return
+        // Resets Qt's index-tracking state before highlightFollowsCurrentItem turns back on.
+        if (vertical) view.contentY = view.contentY
+        else view.contentX = view.contentX
+        active = false
+        told = ""
+    }
+    function cancel() {
+        if (!active) return
+        canceled()
+        stop()
+    }
+    function tell(ranges: var, modifiers: int, start: bool, current: int) {
+        const now = ranges.join() + ":" + current
         if (!start && now === told) return
         told = now
-        touches(ranges, modifiers, start)
+        touches(ranges, modifiers, start, current)
     }
 
     function scrollStep(pos: real, extent: real): real {

@@ -80,7 +80,8 @@ public:
     Q_INVOKABLE void stop();
     Q_INVOKABLE void sortBy(const QString& role);
     Q_INVOKABLE void select(int row, int how);
-    Q_INVOKABLE void selectBand(const QList<int>& ranges, int modifiers, bool start);
+    Q_INVOKABLE void selectBand(const QList<int>& ranges, int modifiers, bool start, int current = -1);
+    Q_INVOKABLE void cancelBand();
     Q_INVOKABLE void selectAll() { setAllSelected(true); }
     Q_INVOKABLE void selectNone() { setAllSelected(false); }
 
@@ -145,6 +146,8 @@ private:
 
     std::vector<Entry> entries_;
     std::vector<uint8_t> bandBase_;
+    int bandCurrent_ = -1;
+    int bandAnchor_ = -1;
     int current_ = -1;
     int anchor_ = -1;
     int selectedCount_ = 0;

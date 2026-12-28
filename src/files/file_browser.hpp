@@ -107,9 +107,10 @@ public:
     [[nodiscard]] QList<FilePath> selectedPaths() const;
     Q_INVOKABLE void select(int row, int how);
     // Applies a rubber-band selection; `ranges` has the first and the last row
-    // of each part. `start` snapshots the
-    // selection before Shift (add) or Ctrl (invert) adjustments.
-    Q_INVOKABLE void selectBand(const QList<int>& ranges, int modifiers, bool start);
+    // of each part. `start` snapshots the selection before Shift (add) or
+    // Ctrl (invert) adjustments; `current` is the row at the dragged end, or -1.
+    Q_INVOKABLE void selectBand(const QList<int>& ranges, int modifiers, bool start, int current = -1);
+    Q_INVOKABLE void cancelBand();
     Q_INVOKABLE void selectAll();
     Q_INVOKABLE void selectNone();
     void selectNames(const QSet<QByteArray>& names);
@@ -196,6 +197,8 @@ private:
     QSet<QByteArray> selected_;
     QSet<QByteArray> savedSelection_;
     QSet<QByteArray> bandBase_;
+    QByteArray bandCurrent_;
+    QByteArray bandAnchor_;
     QByteArray current_;
     QByteArray anchor_; // Where a range starts.
     QByteArray selectNext_; // Once the list is there.

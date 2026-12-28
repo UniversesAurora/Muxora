@@ -39,7 +39,7 @@ Rectangle {
                     leading: Symbol {
                         name: cell.entry?.symbol ?? "file"
                         y: (parent.height - height) / 2
-                        color: cell.accented ? "white" : GlassTheme.accent
+                        color: cell.accented ? GlassTheme.accentLabel : GlassTheme.accent
                     }
                 }
             },

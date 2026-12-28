@@ -415,7 +415,8 @@ FocusScope {
             onActivated: index => view.browser.activate(index)
             onTyped: text => view.browser.find(text)
             onSelectionRequested: (index, modifiers) => listHost.handleSelection(index, modifiers)
-            onBandSelectionRequested: (ranges, modifiers, start) => view.browser.selectBand(ranges, modifiers, start)
+            onBandSelectionRequested: (ranges, modifiers, start, current) => view.browser.selectBand(ranges, modifiers, start, current)
+            onBandSelectionCanceled: view.browser.cancelBand()
             onDragStarted: listHost.startDrag()
             onColumnsEdited: view.saveColumns()
 
@@ -692,7 +693,8 @@ FocusScope {
             onActivated: index => view.browser.activate(index)
             onTyped: text => view.browser.find(text)
             onSelectionRequested: (index, modifiers) => listHost.handleSelection(index, modifiers)
-            onBandSelectionRequested: (ranges, modifiers, start) => view.browser.selectBand(ranges, modifiers, start)
+            onBandSelectionRequested: (ranges, modifiers, start, current) => view.browser.selectBand(ranges, modifiers, start, current)
+            onBandSelectionCanceled: view.browser.cancelBand()
             onDragStarted: listHost.startDrag()
         }
 

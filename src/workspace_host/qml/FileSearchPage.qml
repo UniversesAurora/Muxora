@@ -156,7 +156,8 @@ Page {
             if (index < 0) root.search.selectNone()
             else root.search.select(index, modifiers & Qt.ShiftModifier ? 2 : modifiers & Qt.ControlModifier ? 1 : 0)
         }
-        onBandSelectionRequested: (ranges, modifiers, start) => root.search.selectBand(ranges, modifiers, start)
+        onBandSelectionRequested: (ranges, modifiers, start, current) => root.search.selectBand(ranges, modifiers, start, current)
+        onBandSelectionCanceled: root.search.cancelBand()
         Keys.onPressed: event => {
             if (event.key === Qt.Key_A && (event.modifiers & Qt.ControlModifier)) {
                 root.search.selectAll()

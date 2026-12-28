@@ -52,8 +52,9 @@ FocusScope {
     signal selectionRequested(index: int, modifiers: int)
     // The first and the last row a rubber band touches, or nothing. `start` is
     // true on the first update so the model can snapshot its selection before
-    // applying Shift/Ctrl.
-    signal bandSelectionRequested(ranges: list<int>, modifiers: int, start: bool)
+    // applying Shift/Ctrl; `current` is the row at the dragged end, or -1.
+    signal bandSelectionRequested(ranges: list<int>, modifiers: int, start: bool, current: int)
+    signal bandSelectionCanceled()
     signal dragStarted(index: int)
     // What was typed without a pause.
     signal typed(text: string)
@@ -62,7 +63,7 @@ FocusScope {
     // Emitted after any user edit to column visibility, order or width.
     signal columnsEdited()
 
-    function showRow(index: int) { list.positionViewAtIndex(index, ListView.Contain) }
+    function showRow(index: int) { if (!band.active) list.positionViewAtIndex(index, ListView.Contain) }
     function showBeginning() { list.positionViewAtBeginning() }
     // The row at a point of the table, or -1.
     function rowAt(x: real, y: real): int {
@@ -185,7 +186,8 @@ FocusScope {
         const beside = band.bandRight <= inset || band.bandLeft >= width - inset
         const first = Math.max(0, Math.floor(band.bandTop / rowHeight))
         const last = Math.min(list.count, Math.ceil(band.bandBottom / rowHeight)) - 1
-        band.tell(beside || first > last ? [] : [first, last], modifiers, start)
+        if (beside || first > last) band.tell([], modifiers, start, -1)
+        else band.tell([first, last], modifiers, start, band.current.y < band.origin.y ? first : last)
     }
 
     implicitWidth: 400 * unit
@@ -541,6 +543,7 @@ FocusScope {
             focus: true
             activeFocusOnTab: true
             currentIndex: -1
+            highlightFollowsCurrentItem: !band.active
             keyNavigationEnabled: false
             reuseItems: true
             highlightMoveDuration: 0
@@ -583,10 +586,9 @@ FocusScope {
             }
             Keys.onPressed: event => {
                 if (event.key === Qt.Key_Escape && band.active) {
-                    band.stop()
+                    band.cancel()
                     bandMouse.banding = false
                     bandMouse.dragging = true // Until it is released, nothing more is selected.
-                    control.bandSelectionRequested([], Qt.ShiftModifier, false)
                     event.accepted = true
                     return
                 }
@@ -595,25 +597,30 @@ FocusScope {
                     return
                 }
                 if (event.modifiers & Qt.ControlModifier) {
+                    const move = index => control.selectedRole ? moveFocusOnly(index) : select(index, Qt.NoModifier)
                     switch (event.key) {
                     case Qt.Key_Up:
-                        moveFocusOnly(currentIndex < 0 ? 0 : currentIndex - 1)
+                        if (!control.selectedRole && currentIndex === 0) {
+                            event.accepted = false
+                            return
+                        }
+                        move(currentIndex < 0 ? 0 : currentIndex - 1)
                         event.accepted = true
                         return
                     case Qt.Key_Down:
-                        moveFocusOnly(currentIndex < 0 ? 0 : currentIndex + 1)
+                        move(currentIndex < 0 ? 0 : currentIndex + 1)
                         event.accepted = true
                         return
                     case Qt.Key_Home:
-                        moveFocusOnly(0)
+                        move(0)
                         event.accepted = true
                         return
                     case Qt.Key_End:
-                        moveFocusOnly(count - 1)
+                        move(count - 1)
                         event.accepted = true
                         return
                     case Qt.Key_Space:
-                        if (currentIndex >= 0 && currentIndex < count) {
+                        if (control.selectedRole && currentIndex >= 0 && currentIndex < count) {
                             choose(currentIndex, Qt.ControlModifier)
                             event.accepted = true
                             return
@@ -749,9 +756,8 @@ FocusScope {
                 }
                 onCanceled: {
                     if (banding) {
-                        band.stop()
+                        band.cancel()
                         banding = false
-                        control.bandSelectionRequested([], Qt.ShiftModifier, false)
                     }
                     dragging = false
                 }
@@ -771,7 +777,8 @@ FocusScope {
                 view: list
                 vertical: true
                 onUpdated: control.updateBand(bandMouse.pressModifiers, false)
-                onTouches: (ranges, modifiers, start) => control.bandSelectionRequested(ranges, modifiers, start)
+                onTouches: (ranges, modifiers, start, current) => control.bandSelectionRequested(ranges, modifiers, start, current)
+                onCanceled: control.bandSelectionCanceled()
             }
 
             // Before a menu opens for what is chosen then. Qt asks for none

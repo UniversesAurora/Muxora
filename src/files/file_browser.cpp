@@ -687,10 +687,13 @@ void FileBrowser::select(int row, int how)
     setSelected(std::move(names));
 }
 
-void FileBrowser::selectBand(const QList<int>& ranges, int modifiers, bool start)
+void FileBrowser::selectBand(const QList<int>& ranges, int modifiers, bool start, int current)
 {
-    if (start)
+    if (start) {
         bandBase_ = selected_;
+        bandCurrent_ = current_;
+        bandAnchor_ = anchor_;
+    }
     const bool toggle = (modifiers & Qt::ControlModifier) != 0;
     const bool add = (modifiers & Qt::ShiftModifier) != 0;
     selected_ = (toggle || add) ? bandBase_ : QSet<QByteArray>{};
@@ -702,8 +705,17 @@ void FileBrowser::selectBand(const QList<int>& ranges, int modifiers, bool start
             else
                 selected_.insert(name);
         }
-        current_ = anchor_ = nameAt(ranges[i + 1]);
     }
+    if (!ranges.isEmpty())
+        current_ = anchor_ = nameAt(current >= 0 ? current : ranges.last());
+    tellSelection();
+}
+
+void FileBrowser::cancelBand()
+{
+    selected_ = bandBase_;
+    current_ = bandCurrent_;
+    anchor_ = bandAnchor_;
     tellSelection();
 }
 

@@ -5,6 +5,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QHash>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -12,6 +13,7 @@
 #include <QTimeZone>
 #include <atomic>
 #include <mutex>
+#include <semaphore>
 
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
@@ -357,6 +359,18 @@ private slots:
         QCOMPARE(selected(browser), u"File9 file10"_s);
         browser.selectBand({3, 3}, Qt::ControlModifier, false);
         QCOMPARE(selected(browser), u"b File9 file10"_s);
+
+        // Band current follows the dragged end, and cancelling restores selection, current and anchor.
+        browser.select(1, FileBrowser::Only);
+        QCOMPARE(browser.current(), 1);
+        browser.selectBand({2, 4}, Qt::NoModifier, true, 2);
+        QCOMPARE(selected(browser), u"b File9 file10"_s);
+        QCOMPARE(browser.current(), 2);
+        browser.cancelBand();
+        QCOMPARE(selected(browser), u"docs"_s);
+        QCOMPARE(browser.current(), 1);
+        browser.select(3, FileBrowser::Range);
+        QCOMPARE(selected(browser), u"docs b File9"_s);
     }
 
     void showsWhatWasChanged()

@@ -37,8 +37,9 @@ FocusScope {
     signal selectionRequested(index: int, modifiers: int)
     // What a rubber band touches: the first and the last index of each part, in
     // order. `start` is true on the first update so the model can snapshot its
-    // selection before applying Shift/Ctrl.
-    signal bandSelectionRequested(ranges: list<int>, modifiers: int, start: bool)
+    // selection before applying Shift/Ctrl; `current` is the item at the dragged end, or -1.
+    signal bandSelectionRequested(ranges: list<int>, modifiers: int, start: bool, current: int)
+    signal bandSelectionCanceled()
     signal dragStarted(index: int)
     signal typed(text: string)
 
@@ -58,7 +59,7 @@ FocusScope {
         ? Math.max(1, Math.floor(Math.max(1, width - 2 * inset) / columns))
         : Math.max(1, Math.round(preferredCellWidth))
 
-    function showItem(index: int) { grid.positionViewAtIndex(index, GridView.Contain) }
+    function showItem(index: int) { if (!band.active) grid.positionViewAtIndex(index, GridView.Contain) }
     function showRow(index: int) { showItem(index) }
     function showBeginning() { grid.positionViewAtBeginning() }
     // The item whose content lies at a point of this control, or -1.
@@ -92,7 +93,14 @@ FocusScope {
         const ranges = []
         for (let line = first; from <= to && line <= last && line * perLine + from < grid.count; ++line)
             ranges.push(line * perLine + from, Math.min(grid.count - 1, line * perLine + to))
-        band.tell(ranges, modifiers, start)
+        let lead = -1
+        if (ranges.length > 0) {
+            const atEndLine = isVertical ? band.current.y >= band.origin.y : band.current.x >= band.origin.x
+            const atEndInLine = isVertical ? band.current.x >= band.origin.x : band.current.y >= band.origin.y
+            const lineAt = atEndLine ? ranges.length - 2 : 0
+            lead = ranges[atEndInLine ? lineAt + 1 : lineAt]
+        }
+        band.tell(ranges, modifiers, start, lead)
     }
 
     implicitWidth: 400 * unit
@@ -141,6 +149,7 @@ FocusScope {
             focus: true
             activeFocusOnTab: true
             currentIndex: -1
+            highlightFollowsCurrentItem: !band.active
             keyNavigationEnabled: false
             reuseItems: true
             highlightMoveDuration: 0
@@ -206,10 +215,9 @@ FocusScope {
 
             Keys.onPressed: event => {
                 if (event.key === Qt.Key_Escape && band.active) {
-                    band.stop()
+                    band.cancel()
                     mouseArea.banding = false
                     mouseArea.dragging = true // Until it is released, nothing more is selected.
-                    control.bandSelectionRequested([], Qt.ShiftModifier, false)
                     event.accepted = true
                     return
                 }
@@ -226,12 +234,18 @@ FocusScope {
                     case Qt.Key_Home:
                     case Qt.Key_End: {
                         const target = targetFor(event.key)
-                        if (target >= 0) moveFocusOnly(target)
+                        if (target >= 0) {
+                            if (control.selectedRole) moveFocusOnly(target)
+                            else {
+                                choose(target, Qt.NoModifier)
+                                grid.positionViewAtIndex(target, GridView.Contain)
+                            }
+                        }
                         event.accepted = true
                         return
                     }
                     case Qt.Key_Space:
-                        if (currentIndex >= 0 && currentIndex < count) {
+                        if (control.selectedRole && currentIndex >= 0 && currentIndex < count) {
                             choose(currentIndex, Qt.ControlModifier)
                             event.accepted = true
                             return
@@ -365,9 +379,8 @@ FocusScope {
                 }
                 onCanceled: {
                     if (banding) {
-                        band.stop()
+                        band.cancel()
                         banding = false
-                        control.bandSelectionRequested([], Qt.ShiftModifier, false)
                     }
                     dragging = false
                 }
@@ -390,7 +403,8 @@ FocusScope {
                 view: grid
                 vertical: control.isVertical
                 onUpdated: control.updateBand(mouseArea.pressModifiers, false)
-                onTouches: (ranges, modifiers, start) => control.bandSelectionRequested(ranges, modifiers, start)
+                onTouches: (ranges, modifiers, start, current) => control.bandSelectionRequested(ranges, modifiers, start, current)
+                onCanceled: control.bandSelectionCanceled()
             }
 
             PointHandler {

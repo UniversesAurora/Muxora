@@ -162,6 +162,7 @@ void FileSearchPage::clearResults()
     beginResetModel();
     entries_.clear();
     bandBase_.clear();
+    bandCurrent_ = bandAnchor_ = -1;
     current_ = anchor_ = -1;
     selectedCount_ = 0;
     endResetModel();
@@ -367,12 +368,14 @@ void FileSearchPage::select(int row, int how)
     tellSelection();
 }
 
-void FileSearchPage::selectBand(const QList<int>& ranges, int modifiers, bool start)
+void FileSearchPage::selectBand(const QList<int>& ranges, int modifiers, bool start, int current)
 {
     if (start) {
         bandBase_.resize(entries_.size());
         for (size_t i = 0; i < entries_.size(); ++i)
             bandBase_[i] = entries_[i].selected;
+        bandCurrent_ = current_;
+        bandAnchor_ = anchor_;
     }
     const bool toggle = (modifiers & Qt::ControlModifier) != 0, add = (modifiers & Qt::ShiftModifier) != 0;
     selectedCount_ = 0;
@@ -385,8 +388,22 @@ void FileSearchPage::selectBand(const QList<int>& ranges, int modifiers, bool st
             if (std::exchange(entries_[size_t(row)].selected, next) != next)
                 selectedCount_ += next ? 1 : -1;
         }
-        current_ = anchor_ = ranges[i + 1];
     }
+    if (!ranges.isEmpty()) {
+        const int lead = current >= 0 ? current : ranges.last();
+        Q_ASSERT(lead >= 0 && lead < int(entries_.size()));
+        current_ = anchor_ = lead;
+    }
+    tellSelection();
+}
+
+void FileSearchPage::cancelBand()
+{
+    selectedCount_ = 0;
+    for (size_t i = 0; i < entries_.size(); ++i)
+        selectedCount_ += (entries_[i].selected = i < bandBase_.size() && bandBase_[i] != 0);
+    current_ = bandCurrent_ < int(entries_.size()) ? bandCurrent_ : -1;
+    anchor_ = bandAnchor_ < int(entries_.size()) ? bandAnchor_ : -1;
     tellSelection();
 }
 

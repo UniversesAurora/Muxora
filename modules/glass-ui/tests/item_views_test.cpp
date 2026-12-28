@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include <QAccessible>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -349,18 +350,104 @@ private slots:
         load((u"property string log\n"_s + view + u"\nobjectName: 'view'; width: 400; height: 300;"
              " model: Array.from({length: 4}, (_, i) => ({name: 'f' + i, chosen: false})); selectedRole: 'chosen';"
              " onSelectionRequested: index => page.log += 'choose ' + index + ';';"
-             " onBandSelectionRequested: ranges => page.log += ranges.length + ';' }"_s).toUtf8());
+             " onBandSelectionRequested: ranges => page.log += ranges.length + ';';"
+             " onBandSelectionCanceled: page.log += 'cancel;' }"_s).toUtf8());
         const QPoint blank = item("view")->mapToScene({390, 290}).toPoint();
         for (int i = 0; i < 2; ++i) { // The next one works again.
             press(blank);
             move(blank - QPoint(350, 200));
             QCOMPARE(takeLog(), u"2;"_s);
             key(Qt::Key_Escape);
-            QCOMPARE(takeLog(), u"0;"_s);
+            QCOMPARE(takeLog(), u"cancel;"_s);
             move(blank - QPoint(300, 220));
             release(blank - QPoint(300, 220));
             QCOMPARE(takeLog(), QString());
         }
+    }
+
+    void rubberBandCurrentFollowsDraggedEndAndOwnsScroll_data()
+    {
+        QTest::addColumn<QString>("view");
+        QTest::newRow("table") << u"Table { rowHeight: 24; columns: [TableColumn { title: 'Name'; role: 'name'; width: 100 }, TableColumn { title: 'Size'; role: 'size'; width: 100 }]"_s;
+        QTest::newRow("grid") << u"ItemGrid { preferredCellWidth: 100; cellHeight: 50; delegate: ItemGridCell { function hitsContent(x: real, y: real): bool { return x >= 30 && x <= 70 && y >= 15 && y <= 35 } }"_s;
+    }
+    void rubberBandCurrentFollowsDraggedEndAndOwnsScroll()
+    {
+        QFETCH(QString, view);
+        load((u"property int lead: -1\nproperty var ranges: []\n"_s + view + u"\nobjectName: 'view'; width: 340; height: 160;"
+             " model: Array.from({length: 40}, (_, i) => ({name: 'n' + i, size: i, chosen: false})); selectedRole: 'chosen';"
+             " onBandSelectionRequested: (ranges, modifiers, start, current) => { page.ranges = Array.from(ranges); page.lead = current; currentIndex = current; showRow(current) } }"_s).toUtf8());
+        auto* target = item("view");
+        QVERIFY(QMetaObject::invokeMethod(target, "showRow", Q_ARG(int, 30)));
+        QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+        const double startY = target->property("contentY").toDouble();
+        QVERIFY(startY > 200);
+
+        const int topY = target->property("headerHeight").toInt() + 4;
+        const QPoint blank = target->mapToScene({336, 152}).toPoint();
+        const QPoint topEdge = target->mapToScene({50, double(topY)}).toPoint();
+        press(blank);
+        move(blank - QPoint(40, 30));
+        move(topEdge);
+        QTRY_VERIFY(target->property("contentY").toDouble() < startY - 40);
+        const QVariantList ranges = view_->rootObject()->property("ranges").toList();
+        QVERIFY(ranges.size() >= 2);
+        QCOMPARE(view_->rootObject()->property("lead").toInt(), ranges.first().toInt());
+
+        // Changing currentIndex or calling showRow for an off-screen item during banding must not jump scroll.
+        const double yDuringBand = target->property("contentY").toDouble();
+        target->setProperty("currentIndex", 39);
+        QVERIFY(QMetaObject::invokeMethod(target, "showRow", Q_ARG(int, 39)));
+        QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+        QVERIFY(target->property("contentY").toDouble() <= yDuringBand);
+
+        release(topEdge);
+        QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+        QVERIFY(target->property("contentY").toDouble() <= yDuringBand);
+    }
+
+    void singleSelectCtrlArrowsMoveSelection_data()
+    {
+        QTest::addColumn<QString>("view");
+        QTest::addColumn<int>("stepDown");
+        QTest::addColumn<int>("lastIndex");
+        QTest::newRow("table") << u"Table { columns: [TableColumn { title: 'Name'; role: 'name'; width: 120 }]\nmodel: Array.from({length: 5}, (_, i) => ({name: 'n' + i}))"_s << 1 << 4;
+        QTest::newRow("grid") << u"ItemGrid { preferredCellWidth: 100; cellHeight: 80; model: Array.from({length: 9}, (_, i) => ({name: 'n' + i}))"_s << 3 << 8;
+    }
+    void singleSelectCtrlArrowsMoveSelection()
+    {
+        QFETCH(QString, view);
+        QFETCH(int, stepDown);
+        QFETCH(int, lastIndex);
+        load((u"property string log\n"_s + view + u"\nobjectName: 'view'; width: 340; height: 260;"
+             " onSelectionRequested: (index, modifiers) => page.log += index + ';' }"_s).toUtf8());
+        auto* target = item("view");
+        target->forceActiveFocus();
+
+        key(Qt::Key_Down);
+        QCOMPARE(target->property("currentIndex").toInt(), 0);
+        QCOMPARE(takeLog(), u"0;"_s);
+
+        // In single-select mode, Ctrl+navigation moves selection and emits selectionRequested.
+        key(Qt::Key_Down, Qt::ControlModifier);
+        QCOMPARE(target->property("currentIndex").toInt(), stepDown);
+        QCOMPARE(takeLog(), QString::number(stepDown) + u';');
+
+        key(Qt::Key_Up, Qt::ControlModifier);
+        QCOMPARE(target->property("currentIndex").toInt(), 0);
+        QCOMPARE(takeLog(), u"0;"_s);
+
+        key(Qt::Key_End, Qt::ControlModifier);
+        QCOMPARE(target->property("currentIndex").toInt(), lastIndex);
+        QCOMPARE(takeLog(), QString::number(lastIndex) + u';');
+
+        key(Qt::Key_Home, Qt::ControlModifier);
+        QCOMPARE(target->property("currentIndex").toInt(), 0);
+        QCOMPARE(takeLog(), u"0;"_s);
+
+        // Ctrl+Space only toggles selection in multi-select mode.
+        key(Qt::Key_Space, Qt::ControlModifier);
+        QCOMPARE(takeLog(), QString());
     }
 
     void tableHeaderMenuTogglesColumnsAndAutoFits()
