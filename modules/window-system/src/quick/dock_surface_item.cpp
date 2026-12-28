@@ -130,6 +130,7 @@ void DockSurfaceItem::answer(EdgeBarItem& bar, TabBarOwner::Ask what, TabId tab,
         break;
     case TabBarOwner::DoubleClick: manager_.pinTab(tab, true); break;
     case TabBarOwner::Close:
+    case TabBarOwner::CloseByKey:
     case TabBarOwner::MiddleClick: manager_.closeTab(tab); break;
     case TabBarOwner::Menu:
         if (!group.isNull()) showContextMenu(CommandMenuSurface::Tab, group, tab, where.topLeft(), &bar);
@@ -570,6 +571,9 @@ void DockSurfaceItem::answer(GroupId group, TabBarOwner::Ask what, QUuid item, Q
         if (model.isTabSticky(item) && guardsMiddleClick(manager_.tabAppearance().preventStickyClose)) break;
         [[fallthrough]];
     case TabBarOwner::Close: manager_.closeTab(item); break;
+    case TabBarOwner::CloseByKey:
+        if (!keepStickyTabOnKeyboardClose(manager_, item)) manager_.closeTab(item);
+        break;
     case TabBarOwner::Unpin: manager_.setTabSticky(item, false); break;
     case TabBarOwner::FoldFolder:
         if (folder) {

@@ -150,6 +150,7 @@ void TabBarTest::init()
                 onChosen: tab => { page.asked += "choose "; Qt.callLater(() => current = tab) }
                 onCloseWanted: tab => { page.asked += "close "; tabs.remove(page.indexOf(tab)) }
                 onMiddleClicked: tab => closeWanted(tab)
+                onDeletePressed: tab => closeWanted(tab)
                 onMenuWanted: tab => page.asked += "menu " + tab + " "
                 onFolderClicked: tab => page.asked += "fold " + tab
                 onDropped: (tab, before, pinned, folder) => {

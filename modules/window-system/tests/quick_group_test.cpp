@@ -1413,6 +1413,52 @@ private slots:
         QTRY_VERIFY(!group->busy());
         QTRY_VERIFY(page->hasActiveFocus());
     }
+
+    // Pressing Delete on a focused tab bar follows tabs.preventStickyClose just
+    // like Ctrl+W.
+    void tabBarDeleteRespectsStickyCloseProtection_data()
+    {
+        QTest::addColumn<StickyTabCloseGuard>("guard");
+        QTest::newRow("keyboard-and-mouse") << StickyTabCloseGuard::KeyboardAndMouse;
+        QTest::newRow("keyboard") << StickyTabCloseGuard::Keyboard;
+        QTest::newRow("mouse") << StickyTabCloseGuard::Mouse;
+        QTest::newRow("never") << StickyTabCloseGuard::Never;
+    }
+
+    void tabBarDeleteRespectsStickyCloseProtection()
+    {
+        QFETCH(StickyTabCloseGuard, guard);
+        const bool blockKeys = guard == StickyTabCloseGuard::KeyboardAndMouse || guard == StickyTabCloseGuard::Keyboard;
+
+        WorkspaceFixture f;
+        auto appearance = f.manager.tabAppearance();
+        appearance.preventStickyClose = guard;
+        QVERIFY(f.manager.setTabAppearance(appearance));
+
+        const auto window = f.openWindow({800, 420});
+        const auto sticky = f.addTab(window, QStringLiteral("Sticky"));
+        const auto regular = f.addTab(window, QStringLiteral("Regular"));
+        QVERIFY(f.manager.setTabSticky(sticky, true));
+        QVERIFY(f.manager.activateTab(sticky));
+        const auto groupId = f.manager.model().groupForTab(sticky);
+
+        auto* view = f.activateView(window);
+        QVERIFY(view);
+        GroupItem* group = nullptr;
+        QQuickItem* bar = nullptr;
+        QTRY_VERIFY(f.dock(window) && (group = f.dock(window)->group(groupId))
+                    && (bar = tabBarOf(view, group)) && settledTab(view, group, sticky));
+        bar->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(bar->hasActiveFocus());
+
+        QTest::keyClick(view, Qt::Key_Delete);
+        if (blockKeys) {
+            QTRY_COMPARE(f.manager.model().group(groupId)->activeTab, regular);
+            QVERIFY(f.manager.model().tab(sticky));
+        } else {
+            QTRY_VERIFY(!f.manager.model().tab(sticky));
+        }
+    }
 };
 
 WINDOW_SYSTEM_TEST_MAIN(QuickGroupTest, "quick-group", Gui)

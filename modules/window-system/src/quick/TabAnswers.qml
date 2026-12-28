@@ -13,6 +13,7 @@ Item {
         target: root.bar
         function onChosen(tab: int) { root.owner.ask(TabBarOwner.Choose, tab) }
         function onCloseWanted(tab: int) { root.owner.ask(TabBarOwner.Close, tab) }
+        function onDeletePressed(tab: int) { root.owner.ask(TabBarOwner.CloseByKey, tab) }
         function onMiddleClicked(tab: int) { root.owner.ask(TabBarOwner.MiddleClick, tab) }
         function onDoubleClicked(tab: int) { root.owner.ask(TabBarOwner.DoubleClick, tab) }
         function onUnpinWanted(tab: int) { root.owner.ask(TabBarOwner.Unpin, tab) }

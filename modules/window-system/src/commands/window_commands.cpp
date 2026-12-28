@@ -14,6 +14,23 @@
 #include <limits>
 
 namespace window_system {
+bool keepStickyTabOnKeyboardClose(WindowManager& manager, TabId tab)
+{
+    const auto& model = manager.model();
+    if (!model.isTabSticky(tab) || !guardsShortcut(manager.tabAppearance().preventStickyClose)) return false;
+    const auto groupId = model.groupForTab(tab);
+    const auto* group = model.group(groupId);
+    QVector<TabId> candidates = group ? group->tabs.mid(group->stickyTabs) : QVector<TabId>{};
+    if (group)
+        for (const auto other : model.orderedTabs(group->windowId)) {
+            const auto* owner = model.group(model.groupForTab(other));
+            if (owner && owner->id != groupId && owner->location != GroupLocation::AutoHide && !model.isTabSticky(other))
+                candidates << other;
+        }
+    if (!candidates.isEmpty()) manager.activateTab(candidates.first());
+    return true;
+}
+
 void WindowManager::registerWindowCommands()
 {
     registerTabPresentationCommands(this);
@@ -130,18 +147,7 @@ void WindowManager::registerWindowCommands()
     // tab open and shows the first tab that is not sticky instead, in its
     // group first. Menus, the palette and the tab's own controls still close.
     const auto shortcutKeepsSticky = [this](TabId tab) {
-        if (!d->dispatchingShortcut || !d->model.isTabSticky(tab) || !guardsShortcut(d->appearance.preventStickyClose)) return false;
-        const auto groupId = d->model.groupForTab(tab);
-        const auto* group = d->model.group(groupId);
-        QVector<TabId> candidates = group ? group->tabs.mid(group->stickyTabs) : QVector<TabId>{};
-        if (group)
-            for (const auto other : d->model.orderedTabs(group->windowId)) {
-                const auto* owner = d->model.group(d->model.groupForTab(other));
-                if (owner && owner->id != groupId && owner->location != GroupLocation::AutoHide && !d->model.isTabSticky(other))
-                    candidates << other;
-            }
-        if (!candidates.isEmpty()) activateTab(candidates.first());
-        return true;
+        return d->dispatchingShortcut && keepStickyTabOnKeyboardClose(*this, tab);
     };
     add("workspace.closeTab", QCoreApplication::translate("WindowSystem", "Close current tab"), "file", QKeySequence("Ctrl+W"),
         [this, shortcutKeepsSticky](const CommandContext& c) { return shortcutKeepsSticky(c.tab) || closeTab(c.tab); }, hasTab, "workspace.closeTabs.others");

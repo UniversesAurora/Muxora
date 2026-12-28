@@ -62,6 +62,7 @@ Item {
 
     signal chosen(tab: int)
     signal closeWanted(tab: int)
+    signal deletePressed(tab: int)
     signal middleClicked(tab: int)
     signal doubleClicked(tab: int) // where they are snug
     signal unpinWanted(tab: int)
@@ -81,7 +82,7 @@ Item {
         const tab = by !== 0 ? flow.tabBeside(current, by) : 0
         event.accepted = true
         if (tab !== 0) chosen(tab)
-        else if (event.key === Qt.Key_Delete) closeWanted(current)
+        else if (event.key === Qt.Key_Delete) deletePressed(current)
         else if (event.key === Qt.Key_F2) naming = current
         else if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier)) {
             const pill = flow.pill

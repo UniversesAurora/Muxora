@@ -30,7 +30,7 @@ class TabBarOwner : public QQuickItem {
     Q_PROPERTY(bool busy READ busy WRITE setBusy NOTIFY busyChanged FINAL)
 public:
     enum Ask {
-        Choose, Close, MiddleClick, DoubleClick, Unpin, FoldFolder, NewInFolder, // a tab or folder
+        Choose, Close, CloseByKey, MiddleClick, DoubleClick, Unpin, FoldFolder, NewInFolder, // a tab or folder
         Menu, // the same or none, at a place
         NewTab, Kinds, TabList, UnpinCurrent, UnpinAll, // from a button
         Detach // a tab or folder that is still held

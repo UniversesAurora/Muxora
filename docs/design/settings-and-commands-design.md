@@ -84,7 +84,7 @@ VS Code 的用户设置使用 JSONC，允许注释和尾逗号；窗口位置和
 | `tabs.colors` | 整体替换预设数组，缺省使用内置颜色。 |
 | `tabs.maximumStickyTabWidth` | [置顶单独一行](tab-strip-design.md#32-置顶单独一行)时标签最宽多少，单位 `px`，默认 `200`，`40–400`。 |
 | `tabs.stickyTabsOnSeparateRow` | 默认 `false`，对应 VS Code 的 `workbench.editor.pinnedTabsOnSeparateRow`。只用于横向标签栏。 |
-| `tabs.preventStickyClose` | 哪些关闭方式不关置顶标签，对应 VS Code 的 `workbench.editor.preventPinnedEditorClose`：`keyboardAndMouse`（默认）、`keyboard`、`mouse`、`never`。按键指从快捷键执行的关闭当前标签（`workspace.closeTab`），以及会连带关闭标签的关闭窗格（`pane.close`，标签只剩这一个窗格时）；被拦下时和 VS Code 一样切到本组第一个未置顶的标签，本组没有就切到同一窗口其他组的第一个未置顶标签，都没有就什么也不做。鼠标指中键点击。菜单、命令面板、标签列表的关闭按钮、API 和 Lua 照常关闭。Lua 的 `tabs.set_appearance` 中取值写作 `keyboard_and_mouse`、`keyboard`、`mouse`、`never`，`settings` 接口与配置文件一致。 |
+| `tabs.preventStickyClose` | 哪些关闭方式不关置顶标签，对应 VS Code 的 `workbench.editor.preventPinnedEditorClose`：`keyboardAndMouse`（默认）、`keyboard`、`mouse`、`never`。按键指从快捷键执行的关闭当前标签（`workspace.closeTab`）、标签栏聚焦时按 `Delete` 关闭当前标签，以及会连带关闭标签的关闭窗格（`pane.close`，标签只剩这一个窗格时）；被拦下时和 VS Code 一样切到本组第一个未置顶的标签，本组没有就切到同一窗口其他组的第一个未置顶标签，都没有就什么也不做。鼠标指中键点击。菜单、命令面板、标签列表的关闭按钮、API 和 Lua 照常关闭。Lua 的 `tabs.set_appearance` 中取值写作 `keyboard_and_mouse`、`keyboard`、`mouse`、`never`，`settings` 接口与配置文件一致。 |
 
 置顶标签的几项在设置页“标签”里单独的“置顶标签”一组。
 
