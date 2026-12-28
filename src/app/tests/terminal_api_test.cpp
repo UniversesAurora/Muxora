@@ -708,6 +708,19 @@ private slots:
         QTRY_COMPARE(scripting_->host()->runtime()->retainedCallbacks(), 0);
     }
 
+    // The next one may have written much before the callback for the first runs.
+    void readsTheOutputOfACommandThatScrolledAway()
+    {
+        const PaneId pane = openFakeTerminal();
+        const auto subscribed = evalLua(QStringLiteral("local pane, outputs = %1, {} muxora.terminal.on_command(pane, function(event) "
+                                                       "outputs[#outputs + 1] = table.concat(muxora.terminal.text(pane, event.output), ',') end) "
+                                                       "_G.outputs = outputs").arg(luaQuote(uuidText(pane))));
+        QVERIFY2(subscribed.ok, qPrintable(subscribed.error));
+        endpoints_.value(pane)->feedOutput("\x1b]133;A\x07$ \x1b]133;B\x07one\r\n\x1b]133;C\x07" "1\r\n2\r\n\x1b]133;D;0\x07"
+                                           + QByteArray("more\r\n").repeated(60));
+        QTRY_COMPARE(evalLua(u"return outputs[1]"_s).values, QVariantList{u"1,2"_s});
+    }
+
 private:
     PaneId openFakeTerminal()
     {

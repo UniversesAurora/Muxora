@@ -135,6 +135,8 @@ public:
 
     void resize(const Size& newSize)
     {
+        if (newSize.columns != size.columns)
+            counted.cell.reset(); // Lines take other rows then.
         size = newSize;
         if (marking)
             marking->hold(false);
@@ -191,6 +193,7 @@ public:
     void takeOver(QPointF position, int shift);
     QString hyperlinkAt(int column, int row) const;
     std::optional<CommandMark::LineRange> finishOutput();
+    std::optional<qint64> firstCounted() const;
 
     Events events;
     Listener listener;
@@ -204,6 +207,10 @@ public:
     Selection selection;
     PromptInput promptInput;
     CursorPlace outputStart; // Of the command that runs, if any.
+    struct { // The last row of the last output, and its number. All others are counted from it.
+        TrackedCell cell;
+        qint64 number = 0;
+    } counted;
     CursorPlace readEnd; // Of what came before the last input, or was found by readTo().
     CursorPlace lookedEnd; // By readTo(), without a match.
     qsizetype imageBytes;
@@ -303,7 +310,18 @@ std::optional<CommandMark::LineRange> Terminal::Private::finishOutput()
     const qint64 last = end.first - (end.second == 0);
     if (last < first)
         return std::nullopt;
-    return CommandMark::LineRange{first - historyRows(t), last - historyRows(t)};
+    // When the last output is gone, so are all before it: any higher number will do.
+    const qint64 top = firstCounted().value_or(counted.number + 1);
+    track(counted.cell, t, pointAt(0, last));
+    counted.number = top + last;
+    return CommandMark::LineRange{top + first, top + last};
+}
+
+// The number of the oldest row there is.
+std::optional<qint64> Terminal::Private::firstCounted() const
+{
+    const auto point = pointOf(counted.cell);
+    return point ? std::optional(counted.number - point->y) : std::nullopt;
 }
 
 void Terminal::Private::connectEvents()
@@ -581,6 +599,7 @@ void Terminal::clear()
     if (at.row > 0)
         erase += "\x1b[H\x1b[" + QByteArray::number(at.row) + "M";
     write(erase + "\x1b[1;" + QByteArray::number(at.column + 1) + "H");
+    d->counted.cell.reset();
     scrollToBottom();
 }
 
@@ -812,6 +831,15 @@ QList<FoundText> Terminal::find(const SearchPattern& pattern, qint64 firstRow, q
                        textOf(t, {cellAt(t, first.x, first.y), end, false})});
     }
     return result;
+}
+
+std::optional<CommandMark::LineRange> Terminal::rowsNow(const CommandMark::LineRange& output) const
+{
+    const auto top = d->firstCounted();
+    if (!top || output.from < *top || alternateScreen())
+        return std::nullopt;
+    const qint64 screen = *top + historyRows(d->terminal.get());
+    return CommandMark::LineRange{output.from - screen, output.to - screen};
 }
 
 std::optional<UnreadMatch> Terminal::readTo(const QList<QRegularExpression>& patterns, bool again)

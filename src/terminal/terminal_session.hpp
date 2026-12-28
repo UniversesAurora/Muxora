@@ -27,7 +27,7 @@ struct FinishedCommand {
     QString directory;           // Where it began, as far as reported.
     std::optional<int> exitCode; // When reported.
     qint64 durationMs = 0;
-    std::optional<terminal_core::CommandMark::LineRange> output; // As of its end.
+    std::optional<terminal_core::CommandMark::LineRange> output; // See Terminal::rowsNow().
     bool broadcast = false; // Typed into several terminals at once.
 
     friend bool operator==(const FinishedCommand&, const FinishedCommand&) = default;

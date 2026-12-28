@@ -189,6 +189,7 @@ private slots:
     void capturesExecutedCommandLine();
     void tellsWhereACommandWrote_data();
     void tellsWhereACommandWrote();
+    void tracksCommandOutputAcrossScrollingAndEviction();
     void clearsAllButTheRowOfTheCursor();
     void readsUpToAMatch();
     void sharesTerminalBetweenThreads();
@@ -2010,8 +2011,58 @@ void TerminalTest::tellsWhereACommandWrote()
     Terminal terminal(screen(10, 4), events);
     terminal.write(start + output + end);
     QCOMPARE(marks.size(), lines.isEmpty() ? 0 : 1);
-    if (!lines.isEmpty())
-        QCOMPARE(terminal.rowTexts(marks.constFirst().output->from, marks.constFirst().output->to), lines);
+    if (!lines.isEmpty()) {
+        const auto relative = terminal.rowsNow(*marks.constFirst().output);
+        QVERIFY(relative.has_value());
+        QCOMPARE(terminal.rowTexts(relative->from, relative->to), lines);
+    }
+}
+
+void TerminalTest::tracksCommandOutputAcrossScrollingAndEviction()
+{
+    Options options = screen(20, 4);
+    options.historyLines = 200;
+    CommandMark::LineRange output;
+    Events events;
+    events.commandMark = [&](const CommandMark& mark) { output = mark.output.value_or(output); };
+    Terminal terminal(options, events);
+    const auto run = [&](const QByteArray& lines) {
+        terminal.write("\x1b]133;A\x07$ \x1b]133;B\x07run\r\n\x1b]133;C\x07" + lines + "\x1b]133;D;0\x07");
+        return output;
+    };
+    const auto textOf = [&](const CommandMark::LineRange& of) {
+        const auto rows = terminal.rowsNow(of);
+        return rows ? terminal.rowTexts(rows->from, rows->to) : QStringList();
+    };
+    const QStringList written{u"one"_s, u"two"_s};
+
+    const auto first = run("one\r\ntwo\r\n");
+    const auto second = run(QByteArray("more\r\n").repeated(30));
+    QCOMPARE(textOf(first), written);
+    QCOMPARE(textOf(second), QStringList(30, u"more"_s));
+    terminal.resize({20, 8, 10, 20});
+    QCOMPARE(textOf(first), written);
+    terminal.write("\x1b[?1049h");
+    QCOMPARE(textOf(first), QStringList());
+    terminal.write("\x1b[?1049l");
+    QCOMPARE(textOf(first), written);
+
+    terminal.write(QByteArray("more\r\n").repeated(6000)); // The oldest go many at a time.
+    QCOMPARE(textOf(first), QStringList());
+    const auto third = run("one\r\n");
+    QCOMPARE(textOf(third), QStringList{u"one"_s});
+    QCOMPARE(textOf(first), QStringList());
+    terminal.clear();
+    QCOMPARE(textOf(third), QStringList());
+    const auto fourth = run("one\r\n");
+    terminal.resize({30, 8, 10, 20}); // Lines may take fewer rows.
+    QCOMPARE(textOf(fourth), QStringList());
+    const auto fifth = run("one\r\n");
+    terminal.write("\x1b[3J\x1b[2J");
+    QVERIFY(!textOf(fifth).contains(u"$ run"_s));
+    const auto sixth = run("one\r\n");
+    terminal.reset();
+    QCOMPARE(textOf(sixth), QStringList());
 }
 
 void TerminalTest::clearsAllButTheRowOfTheCursor()

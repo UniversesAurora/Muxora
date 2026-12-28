@@ -82,8 +82,9 @@ struct ProgramStatus {
 // A step of a command, reported by the shell's integration (OSC 133).
 struct CommandMark {
     enum class Kind : quint8 { PromptStart, InputStart, OutputStart, CommandEnd };
+    // Rows by numbers that stay theirs while they scroll; see Terminal::rowsNow().
     struct LineRange {
-        qint64 from = 0; // 0 is the top of the screen, negative is scrollback history.
+        qint64 from = 0;
         qint64 to = 0;
 
         friend bool operator==(const LineRange&, const LineRange&) = default;
@@ -313,6 +314,9 @@ public:
     [[nodiscard]] std::optional<CellContent> cell(qint64 row, int column) const;
     // The oldest first, from a row on.
     [[nodiscard]] QList<FoundText> find(const SearchPattern& pattern, qint64 firstRow, qsizetype most) const;
+    // Where the output of a command is now, in rows like above. Nothing once
+    // some of it is gone, or while a program has the other screen.
+    [[nodiscard]] std::optional<CommandMark::LineRange> rowsNow(const CommandMark::LineRange& output) const;
 
     // For waiting until the program writes something: looks for the first line
     // with a match in what it has written since the last input, up to the

@@ -503,7 +503,7 @@ struct TerminalApi::Private {
             if (finished.exitCode)
                 event.insert(u"exit_code"_s, *finished.exitCode);
             if (finished.output)
-                event.insert(u"output"_s, QVariantMap{{u"from"_s, finished.output->from}, {u"to"_s, finished.output->to}});
+                event.insert(u"output"_s, QVariant::fromValue(*finished.output));
             return event;
         });
     }
@@ -582,7 +582,16 @@ struct TerminalApi::Private {
     void sendEvent(Subscription &subscription) {
         if (subscription.job || subscription.events.isEmpty())
             return;
-        if (run(subscription, subscription.events.head()))
+        QVariantMap event = subscription.events.head();
+        // The rows as the callback finds them: more may have been written meanwhile.
+        if (const QVariant output = event.take(u"output"_s); output.isValid() && subscription.terminal) {
+            const auto rows = subscription.terminal->session().terminal()->access([&](const Terminal &terminal) {
+                return terminal.rowsNow(output.value<terminal_core::CommandMark::LineRange>());
+            });
+            if (rows)
+                event.insert(u"output"_s, QVariantMap{{u"from"_s, rows->from}, {u"to"_s, rows->to}});
+        }
+        if (run(subscription, event))
             subscription.events.dequeue();
         else if (!batches.isActive())
             batches.start(); // Tries again.
