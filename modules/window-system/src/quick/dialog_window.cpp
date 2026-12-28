@@ -143,6 +143,7 @@ bool DialogWindow::resizable() const
     return std::any_of(request_.fields.begin(), request_.fields.end(), [](const auto& field) { return field.kind == DialogField::Kind::Lines; });
 }
 
+bool DialogWindow::destructive() const { return request_.destructive || (request_.destructiveWhen && request_.destructiveWhen(values_)); }
 bool DialogWindow::acceptable() const { return problem().isEmpty() && (!request_.acceptable || request_.acceptable(values_)); }
 QString DialogWindow::problem() const { return request_.problem ? request_.problem(values_) : QString(); }
 QString DialogWindow::note() const { return request_.note ? request_.note(values_) : QString(); }
@@ -271,6 +272,8 @@ bool DialogWindow::eventFilter(QObject* watched, QEvent* event)
             // Together with others it is a key to record.
             if (qobject_cast<KeySequenceCapture*>(focus) && (key->modifiers() & ~Qt::KeypadModifier)) return false;
             if (focus && focus->inherits("QQuickTextEdit") && !(key->modifiers() & Qt::ControlModifier)) return false;
+            // A focused push button runs itself on plain Enter instead of accepting the dialog.
+            if (focus && focus->inherits("QQuickButton") && !(key->modifiers() & ~Qt::KeypadModifier)) return false;
             accept();
             return true;
         }

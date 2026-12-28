@@ -25,7 +25,7 @@ class DialogWindow final : public QObject {
     // Whether it only asks something, with at most a few words to type.
     Q_PROPERTY(bool question READ question CONSTANT)
     Q_PROPERTY(bool resizable READ resizable CONSTANT)
-    Q_PROPERTY(bool destructive READ destructive CONSTANT)
+    Q_PROPERTY(bool destructive READ destructive NOTIFY valuesChanged)
     // {id, label, kind ("text", "password", "lines", "integer", "check",
     // "choice", "keys", "info"), value, minimum, maximum, suffix, emptyText, choices, readOnly}
     Q_PROPERTY(QVariantList fields READ fields CONSTANT)
@@ -48,7 +48,7 @@ public:
     QString text() const { return request_.text; }
     bool question() const;
     bool resizable() const;
-    bool destructive() const { return request_.destructive; }
+    bool destructive() const;
     QVariantList fields() const { return fields_; }
     QVariantMap values() const { return values_; }
     QVariantMap actionTexts() const { return actionTexts_; }

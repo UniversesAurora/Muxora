@@ -25,6 +25,14 @@ T.Button {
 
     PressHold { id: hold }
 
+    Keys.onPressed: event => {
+        if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+            && (event.modifiers & ~Qt.KeypadModifier) === Qt.NoModifier) {
+            event.accepted = true
+            if (!event.isAutoRepeat || control.autoRepeat) control.click()
+        }
+    }
+
     contentItem: ButtonFace {
         button: control
         glass: pane.item as Glass

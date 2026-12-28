@@ -769,6 +769,104 @@ private slots:
         QCOMPARE(accepted.value(QStringLiteral("suid")).toBool(), true);
     }
 
+    // Pressing Enter while focus is on a button activates that button instead
+    // of unconditionally accepting the dialog; Enter in a field still accepts.
+    void enterActivatesFocusedButton_data()
+    {
+        QTest::addColumn<QString>("kind");
+        QTest::newRow("question-cancel") << QStringLiteral("question");
+        QTest::newRow("form-cancel") << QStringLiteral("form");
+        QTest::newRow("inline-action") << QStringLiteral("inline");
+    }
+
+    void enterActivatesFocusedButton()
+    {
+        QFETCH(QString, kind);
+        Workspace w;
+        QVERIFY(w.show());
+        bool accepted = false;
+        int finished = 0;
+        int actions = 0;
+        DialogRequest request;
+        request.name = QStringLiteral("ButtonEnterDialog");
+        request.title = QStringLiteral("Confirm");
+        request.text = QStringLiteral("Proceed?");
+        if (kind == QStringLiteral("form")) {
+            request.minimumSize = QSize(440, 0);
+            request.fields = {{.id = QStringLiteral("name"), .label = QStringLiteral("Name"), .kind = DialogField::Kind::Text, .value = QStringLiteral("a")}};
+        } else if (kind == QStringLiteral("inline")) {
+            request.fields = {{.id = QStringLiteral("name"), .label = QStringLiteral("Name"), .kind = DialogField::Kind::Text, .value = QStringLiteral("a"),
+                               .actionText = QStringLiteral("Run"), .action = [&](const QVariantMap&) { ++actions; }}};
+        }
+        request.accepted = [&](const QVariantMap&) { accepted = true; };
+        request.finished = [&] { ++finished; };
+        QVERIFY(w.manager.openDialog(w.window, std::move(request)));
+        QQuickWindow* dialog = nullptr;
+        QTRY_VERIFY((dialog = dialogWindow(QStringLiteral("ButtonEnterDialog"))));
+        QVERIFY(QTest::qWaitForWindowActive(dialog));
+
+        const QString targetName = kind == QStringLiteral("inline") ? QStringLiteral("nameAction") : QStringLiteral("DialogCancel");
+        auto* button = namedItem(dialog->contentItem(), targetName);
+        QVERIFY(button);
+        button->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(button->hasActiveFocus());
+        QTest::keyClick(dialog, Qt::Key_Return);
+
+        if (kind == QStringLiteral("inline")) {
+            QTRY_COMPARE(actions, 1);
+            QVERIFY(!accepted && finished == 0);
+            QVERIFY(dialogWindow(QStringLiteral("ButtonEnterDialog")));
+            auto* field = namedItem(dialog->contentItem(), QStringLiteral("name"));
+            QVERIFY(field);
+            field->forceActiveFocus(Qt::TabFocusReason);
+            QTRY_VERIFY(field->hasActiveFocus());
+            QTest::keyClick(dialog, Qt::Key_Return);
+            QTRY_COMPARE(finished, 1);
+            QVERIFY(accepted);
+            return;
+        }
+        QTRY_COMPARE(finished, 1);
+        QVERIFY(!accepted);
+    }
+
+    // destructiveWhen updates the accept button's destructive state as fields
+    // change without recreating the button.
+    void destructiveWhenTracksFieldValues_data()
+    {
+        QTest::addColumn<bool>("form");
+        QTest::newRow("question") << false;
+        QTest::newRow("form") << true;
+    }
+
+    void destructiveWhenTracksFieldValues()
+    {
+        QFETCH(bool, form);
+        Workspace w;
+        QVERIFY(w.show());
+        DialogRequest request;
+        request.name = QStringLiteral("DestructiveToggleDialog");
+        request.title = QStringLiteral("Delete");
+        request.text = QStringLiteral("Delete item?");
+        if (form) request.minimumSize = QSize(440, 0);
+        request.fields = {{.id = QStringLiteral("forGood"), .label = QStringLiteral("Delete permanently"), .kind = DialogField::Kind::Check, .value = false}};
+        request.destructiveWhen = [](const QVariantMap& values) { return values.value(QStringLiteral("forGood")).toBool(); };
+        QVERIFY(w.manager.openDialog(w.window, std::move(request)));
+        QQuickWindow* dialog = nullptr;
+        QTRY_VERIFY((dialog = dialogWindow(QStringLiteral("DestructiveToggleDialog"))));
+        QVERIFY(QTest::qWaitForWindowActive(dialog));
+
+        const QPointer<QQuickItem> accept = namedItem(dialog->contentItem(), QStringLiteral("DialogAccept"));
+        auto* toggle = namedItem(dialog->contentItem(), QStringLiteral("forGood"));
+        QVERIFY(accept && toggle);
+        QVERIFY(!accept->property("destructive").toBool());
+
+        QTest::mouseClick(dialog, Qt::LeftButton, {}, centre(toggle));
+        QTRY_VERIFY(accept && accept->property("destructive").toBool());
+
+        QTest::mouseClick(dialog, Qt::LeftButton, {}, centre(toggle));
+        QTRY_VERIFY(accept && !accept->property("destructive").toBool());
+    }
+
     // With reduced motion (the test default), a dialog reaches its final
     // visible state immediately without fading in.
     void reducedMotionShowsDialogImmediately()

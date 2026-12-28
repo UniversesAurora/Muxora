@@ -99,8 +99,9 @@ Item {
             title: root.dialog.title
             message: root.dialog.text
             acceptable: root.dialog.acceptable
+            destructive: root.dialog.destructive
             buttons: root.dialog.cancellable
-                ? [{ name: "DialogAccept", text: root.dialog.acceptText, destructive: root.dialog.destructive },
+                ? [{ name: "DialogAccept", text: root.dialog.acceptText },
                    { name: "DialogCancel", text: root.dialog.cancelText, cancel: true }]
                 : [{ name: "DialogAccept", text: root.dialog.acceptText }]
             onChosen: index => index === 0 ? root.dialog.accept() : root.dialog.reject()

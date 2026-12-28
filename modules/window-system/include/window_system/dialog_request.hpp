@@ -47,6 +47,8 @@ struct DialogRequest {
     QString acceptText; // Empty: OK.
     QString cancelText; // Empty: Cancel.
     bool destructive = false; // Accepting deletes something.
+    // Like `destructive`, when that depends on the current field values.
+    std::function<bool(const QVariantMap& values)> destructiveWhen;
     bool cancellable = true; // False: only the accept button.
     // It has to be answered: nothing but accepting closes it, and until then
     // no window of the program takes input.

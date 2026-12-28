@@ -635,16 +635,8 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Delete files</translation>
     </message>
     <message>
-        <source>Move %1 to the recycle bin?</source>
-        <translation>Move %1 to the recycle bin?</translation>
-    </message>
-    <message>
         <source>Delete %1? This cannot be undone.</source>
         <translation>Delete %1? This cannot be undone.</translation>
-    </message>
-    <message>
-        <source>Delete for good, not to the recycle bin</source>
-        <translation>Delete for good, not to the recycle bin</translation>
     </message>
     <message>
         <source>Properties of %1</source>
@@ -3686,6 +3678,14 @@ Each original file is deleted after it is copied. This cannot be undone.</source
         <translation>Move %1 to %2?
 
 Each original file is deleted after it is copied. This cannot be undone.</translation>
+    </message>
+    <message>
+        <source>Delete %1?</source>
+        <translation>Delete %1?</translation>
+    </message>
+    <message>
+        <source>Delete for good (otherwise move to the recycle bin)</source>
+        <translation>Delete for good (otherwise move to the recycle bin)</translation>
     </message>
     <message>
         <source>Move %1 to %2?

@@ -11,6 +11,8 @@ FocusScope {
     property var buttons: []
     // Whether the first button can be pressed.
     property bool acceptable: true
+    // Whether the first button deletes something; it may change meanwhile.
+    property bool destructive: false
     default property alias fields: fieldColumn.data
     signal chosen(int index)
 
@@ -86,7 +88,7 @@ FocusScope {
                     text: modelData.text
                     highlighted: index === 0
                     enabled: index > 0 || root.acceptable
-                    destructive: modelData.destructive === true
+                    destructive: (index === 0 && root.destructive) || modelData.destructive === true
                     onClicked: root.press(index)
                 }
             }

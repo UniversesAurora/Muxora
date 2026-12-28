@@ -54,13 +54,15 @@ void confirmDeleteFiles(WindowManager& windows, WindowId window, const QString& 
     DialogRequest request;
     request.name = u"DeleteFilesDialog"_s;
     request.title = QCoreApplication::translate("Muxora", "Delete files");
-    request.text = trash ? QCoreApplication::translate("Muxora", "Move %1 to the recycle bin?").arg(what)
+    request.text = trash ? QCoreApplication::translate("Muxora", "Delete %1?").arg(what)
                          : QCoreApplication::translate("Muxora", "Delete %1? This cannot be undone.").arg(what);
     request.acceptText = QCoreApplication::translate("Muxora", "Delete");
     request.destructive = !trash;
     const QString forGood = u"DeleteForGood"_s;
-    if (trash)
-        request.fields = {{.id = forGood, .label = QCoreApplication::translate("Muxora", "Delete for good, not to the recycle bin"), .kind = DialogField::Kind::Check}};
+    if (trash) {
+        request.fields = {{.id = forGood, .label = QCoreApplication::translate("Muxora", "Delete for good (otherwise move to the recycle bin)"), .kind = DialogField::Kind::Check}};
+        request.destructiveWhen = [forGood](const QVariantMap& values) { return values.value(forGood).toBool(); };
+    }
     request.accepted = [confirmed = std::move(confirmed), forGood, trash](const QVariantMap& values) {
         confirmed(trash && !values.value(forGood).toBool());
     };

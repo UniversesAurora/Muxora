@@ -633,16 +633,8 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>删除文件</translation>
     </message>
     <message>
-        <source>Move %1 to the recycle bin?</source>
-        <translation>把 %1 移到回收站？</translation>
-    </message>
-    <message>
         <source>Delete %1? This cannot be undone.</source>
         <translation>删除 %1？删除后不能恢复。</translation>
-    </message>
-    <message>
-        <source>Delete for good, not to the recycle bin</source>
-        <translation>永久删除，不放进回收站</translation>
     </message>
     <message>
         <source>Properties of %1</source>
@@ -3675,6 +3667,14 @@ Each original file is deleted after it is copied. This cannot be undone.</source
         <translation>将 %1 移到 %2？
 
 每个原文件会在复制完成后删除，且无法恢复。</translation>
+    </message>
+    <message>
+        <source>Delete %1?</source>
+        <translation>删除 %1？</translation>
+    </message>
+    <message>
+        <source>Delete for good (otherwise move to the recycle bin)</source>
+        <translation>永久删除（否则移到回收站）</translation>
     </message>
     <message>
         <source>Move %1 to %2?

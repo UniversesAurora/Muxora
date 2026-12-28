@@ -385,10 +385,11 @@ private slots:
             QTRY_VERIFY(window->activeFocusItem());
             for (const char c : text)
                 QTest::keyClick(window, c);
-            QTest::keyClick(window, Qt::Key_Tab);
         };
         fill("Mine");
+        QTest::keyClick(window, Qt::Key_Tab);
         fill("cmd.exe /d /k set MINE");
+        QTest::keyClick(window, Qt::Key_Tab);
         fill(QDir::fromNativeSeparators(systemRoot_).toLatin1());
         QTest::keyClick(window, Qt::Key_Return);
         QTRY_COMPARE(terminals_->creationMenu().size(), before.size() + 2);
