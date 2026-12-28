@@ -30,6 +30,7 @@ private slots:
     void everythingFollowsTheWidthOfTheBarAtOnce();
     void draggedTabGoesWhereItIsDropped_data();
     void draggedTabGoesWhereItIsDropped();
+    void closingAnotherTabWhileDraggingKeepsValidState();
     void tabPressedToASliverTakesNoClick();
     void draggedTabJoinsAFolderBetweenItsTabs_data();
     void draggedTabJoinsAFolderBetweenItsTabs();
@@ -118,6 +119,7 @@ void TabBarTest::init()
                 for (let i = 0; i <= count; ++i) tabs.append(row(next++, false, head, i === 0))
             }
             function addAt(index) { tabs.insert(index, row(next, false, 0, false)); return next++ }
+            function remove(tab) { tabs.remove(indexOf(tab)) }
             function indexOf(tab) {
                 for (let i = 0; i < tabs.count; ++i) if (tabs.get(i).tabId === tab) return i
             }
@@ -315,6 +317,28 @@ void TabBarTest::draggedTabGoesWhereItIsDropped()
     move(to);
     release(to);
     QTRY_COMPARE(this->order(), order);
+}
+
+void TabBarTest::closingAnotherTabWhileDraggingKeepsValidState()
+{
+    flow_->setLeastWidth(40);
+    QMetaObject::invokeMethod(view_->rootObject(), "addFolder", QVariant(2));
+    waitUntilStill();
+
+    // Drag the very last tab (8) while an earlier tab (3) closes asynchronously.
+    take(8);
+    QVERIFY(flow_->dragging());
+    QVERIFY(tab(8)->inFolder());
+
+    QMetaObject::invokeMethod(view_->rootObject(), "remove", QVariant(3));
+    QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+    QVERIFY(flow_->dragging());
+    QVERIFY(tab(8)->inFolder());
+    QVERIFY(tab(8)->folderEnds());
+
+    release(middleOf(8));
+    QTRY_VERIFY(!flow_->dragging());
+    QCOMPARE(order(), "12.45678");
 }
 
 void TabBarTest::tabPressedToASliverTakesNoClick()

@@ -455,7 +455,10 @@ void TabFlow::movePill()
 void TabFlow::tellStates()
 {
     const auto quiet = [&](const Tab* tab) { return tab->item->tabId() != current_ && !tab->item->hovered() && tab != held_; };
-    const auto folderOf = [&](const Tab* tab) { return tab == held_ ? folderAt(laidOut_, slot_) : tab->item->folder(); };
+    // Not at slot_: when others have closed during the drag, that may be past the end.
+    const auto held = std::ranges::find(laidOut_, held_);
+    const int heldFolder = held == laidOut_.end() ? 0 : folderAt(laidOut_, int(held - laidOut_.begin()));
+    const auto folderOf = [&](const Tab* tab) { return tab == held_ ? heldFolder : tab->item->folder(); };
     for (const auto& one : all_) {
         const Tab* tab = one.get();
         TabItem::State state;
