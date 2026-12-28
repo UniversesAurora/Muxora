@@ -107,6 +107,7 @@ private slots:
     void tabListMenuUsesContentSymbols();
     void paneSymbolOverridesContentSymbolAndIsNotSaved();
     void tabCreationMenuCarriesAndUpdatesCommandIcons();
+    void fileMenuBeginsWithNewTabsAndEndsWithExit();
 };
 
 void MenuDescriptionsTest::applicationTreeUsesSemanticGroupsAndCoversEveryCommand()
@@ -238,7 +239,6 @@ void MenuDescriptionsTest::contributionsFollowTheirPathOrderAndCategory()
     const auto tree = describeApplicationMenu(CommandMenuSurface::Application, &manager, window);
     const auto* diagnostics = menuAt(tree, {"view", "诊断"}); QVERIFY(diagnostics);
     QCOMPARE(ids(diagnostics->children), (QStringList{"extension.first", "extension.last"}));
-    QVERIFY(!menuAt(tree, {"file", "extensions"}));
     QCOMPARE(ids(menuAt(tree, {"view", "extensions"})->children), QStringList{"host.other"});
     const auto* custom = menuAt(tree, {"extensions", "远程管理"}); QVERIFY(custom);
     QVERIFY(custom->action.visible);
@@ -689,6 +689,37 @@ void MenuDescriptionsTest::tabCreationMenuCarriesAndUpdatesCommandIcons()
     QTRY_COMPARE(changed.count(), 1);
     menu = describeTabCreationMenu(&manager, window, group);
     QCOMPARE(menu.at(0).iconName, QStringLiteral("rocket"));
+}
+
+void MenuDescriptionsTest::fileMenuBeginsWithNewTabsAndEndsWithExit()
+{
+    WindowManager manager;
+    const auto run = [](const CommandContext&) { return true; };
+    QVERIFY(manager.commands().add({"layout.save", "Save", "file", {}, {}, run, {"file"}, 40}));
+    QVERIFY(manager.commands().add({"application.exit", "Exit", "file", {}, {}, run, {"file"}, 100}));
+    QVERIFY(manager.commands().add({"host.term", "New terminal", "file", {}, {}, run, {"file", "newTab"}, 1}));
+    const auto window = manager.createWindow();
+    manager.addTab(window, TabOptions{"One", "label", {}});
+
+    const auto visibleEntries = [](const QVector<MenuItemDescription>& items) {
+        QStringList result;
+        for (const auto& item : items)
+            if (item.action.visible)
+                result.append(item.kind == MenuItemDescription::Kind::Separator ? QStringLiteral("---") : item.id);
+        return result;
+    };
+
+    auto tree = describeApplicationMenu(CommandMenuSurface::Application, &manager, window);
+    verifySeparators(tree);
+    QCOMPARE(visibleEntries(menuAt(tree, {"file"})->children),
+        (QStringList{"file.newTab", "window.new", "---", "layout.save", "---", "workspace.closeTab", "window.close", "---", "application.exit"}));
+
+    // Adding an unpathed file command reveals file.extensions right before Exit.
+    QVERIFY(manager.commands().add({"script.fileTool", "Script file tool", "file", {}, {}, run}));
+    tree = describeApplicationMenu(CommandMenuSurface::Application, &manager, window);
+    verifySeparators(tree);
+    QCOMPARE(visibleEntries(menuAt(tree, {"file"})->children),
+        (QStringList{"file.newTab", "window.new", "---", "layout.save", "---", "workspace.closeTab", "window.close", "---", "file.extensions", "---", "application.exit"}));
 }
 
 WINDOW_SYSTEM_TEST_MAIN(MenuDescriptionsTest, "menu-descriptions", Gui)

@@ -191,7 +191,8 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
                                  recent_.clear();
                                  offerRecent();
                                  return true;
-                             }});
+                             },
+                             {u"file"_s, u"newTab"_s}, 11});
     windows_.commands().add({u"ssh.tunnels"_s, QCoreApplication::translate("Muxora", "Tunnels"), u"file"_s, {}, {},
                              [this](const CommandContext& context) {
                                  return !windows_.addTab(context.window, {QCoreApplication::translate("Muxora", "Tunnels"), tunnelsType, {}}, context.group).isNull();
@@ -485,7 +486,7 @@ void SshSetup::offerRecent()
         const QString id = u"ssh.openRecent.%1"_s.arg(i + 1);
         commands.add({.id = id, .title = title, .category = u"file"_s,
                       .execute = [this, i](const CommandContext& context) { return openIn(context.window, recentServers().value(i)); },
-                      .icon = symbol});
+                      .menuPath = {u"file"_s, u"newTab"_s}, .menuOrder = 10, .icon = symbol});
         recentCommands_ << id;
     }
     emit creationCommandsChanged();

@@ -808,7 +808,8 @@ void TerminalSetup::registerCommands()
                   [this](const CommandContext& context) {
                       chooseProfile(context);
                       return true;
-                  }});
+                  },
+                  {u"file"_s, u"newTab"_s}, 9});
     commands.add({u"terminal.addProfile"_s, QCoreApplication::translate("Muxora", "Add a terminal…"), u"terminal"_s, {}, {},
                   [this](const CommandContext&) {
                       addProfile({});

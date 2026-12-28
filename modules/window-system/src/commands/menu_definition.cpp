@@ -134,8 +134,11 @@ void collectCommands(const Items& items, QStringList& result)
 const QVector<CommandMenuItem>& commandMenuDefinition(CommandMenuSurface surface)
 {
     static const Items application = {
-        group("file", "file", QT_TRANSLATE_NOOP("WindowSystem", "&File"), {command("window.new", 20), separator(30), separator(60),
-            command("workspace.closeTab", 70), command("window.close", 80), separator(90)}, 10),
+        group("file", "file", QT_TRANSLATE_NOOP("WindowSystem", "&File"), {
+            group("file.newTab", "newTab", QT_TRANSLATE_NOOP("WindowSystem", "New tab"), {}, 10),
+            command("window.new", 20), separator(30), separator(60),
+            command("workspace.closeTab", 70), command("window.close", 80), separator(85),
+            group("file.extensions", "extensions", QT_TRANSLATE_NOOP("WindowSystem", "Extensions"), {}, 88), separator(90)}, 10),
         group("view", "view", QT_TRANSLATE_NOOP("WindowSystem", "&View"), {command("workbench.showCommandPalette"), separator(),
             group("view.interface", "interface", QT_TRANSLATE_NOOP("WindowSystem", "Interface"), {
                 command("workbench.action.zoomIn"), command("workbench.action.zoomOut"), command("workbench.action.zoomReset"), separator(),
