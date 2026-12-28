@@ -29,7 +29,7 @@ T.Button {
         button: control
         glass: pane.item as Glass
         color: !control.enabled ? GlassTheme.disabledLabel
-             : control.accented ? GlassTheme.accentLabel
+             : control.accented ? (control.destructive ? GlassTheme.onColor(GlassTheme.destructive) : GlassTheme.accentLabel)
              : control.backdrop && !control.Window.active ? GlassTheme.inactiveGlassLabel
              : control.destructive ? GlassTheme.destructive : control.backdrop ? GlassTheme.glassLabel : GlassTheme.label
     }

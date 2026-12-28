@@ -26,7 +26,7 @@ T.ItemDelegate {
     contentItem: Text {
         text: control.text
         font: control.font
-        color: !control.enabled ? GlassTheme.disabledLabel : control.accented ? "white" : GlassTheme.label
+        color: !control.enabled ? GlassTheme.disabledLabel : control.accented ? GlassTheme.accentLabel : GlassTheme.label
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
     }

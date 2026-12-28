@@ -34,7 +34,7 @@ T.RadioButton {
             width: control.controlSize === GlassTheme.Mini ? 4 * GlassTheme.unit : 5 * GlassTheme.unit
             height: width
             radius: width / 2
-            color: control.Window.active ? "white" : GlassTheme.label
+            color: control.Window.active ? GlassTheme.accentLabel : GlassTheme.label
         }
         FocusRing {
             shown: control.visualFocus

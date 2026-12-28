@@ -116,7 +116,7 @@ Page {
                         text: entry.text
                         elide: Text.ElideRight
                         font.weight: entry.highlighted ? Font.DemiBold : Font.Normal
-                        color: entry.accented ? "white" : GlassTheme.label
+                        color: entry.accented ? GlassTheme.accentLabel : GlassTheme.label
                     }
                     Symbol {
                         id: leads
@@ -169,14 +169,14 @@ Page {
                             width: parent.width
                             text: result.text
                             elide: Text.ElideRight
-                            color: result.accented ? "white" : GlassTheme.label
+                            color: result.accented ? GlassTheme.accentLabel : GlassTheme.label
                         }
                         Label {
                             width: parent.width
                             text: result.modelData.place
                             elide: Text.ElideRight
                             font: GlassTheme.fontOf(GlassTheme.Small)
-                            color: result.accented ? Qt.rgba(1, 1, 1, 0.75) : GlassTheme.secondaryLabel
+                            color: result.accented ? GlassTheme.accentSecondaryLabel : GlassTheme.secondaryLabel
                         }
                     }
                 }

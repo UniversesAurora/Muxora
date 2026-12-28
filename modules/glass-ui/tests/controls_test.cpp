@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "items/glass_item.hpp"
+#include "items/round_rect.hpp"
 
 #include <QImage>
 #include <QLineF>
@@ -35,6 +36,7 @@ private slots:
     void switchGoesWhereItIsDragged();
     void switchKnobStaysWithThePointer();
     void switchDoesNotSlideWithReducedMotion();
+    void accentForegroundKeepsContrast();
     void barOfTheSliderReachesTheEnds();
     void trackOfTheSliderGoesAlongPastAnEnd();
     void segmentIsChosenOnRelease();
@@ -318,12 +320,66 @@ void ControlsTest::switchDoesNotSlideWithReducedMotion()
     load(R"(Switch { objectName: "switch"; x: 100; y: 20 })");
     auto* control = item("switch");
     auto* knob = control->findChild<Glass*>()->parentItem();
+    const auto children = control->findChildren<glass_ui::RoundRect*>();
+    const auto trackIt = std::ranges::find_if(children, [](const glass_ui::RoundRect* child) { return child->property("onColor").isValid(); });
+    QVERIFY(trackIt != children.end());
+    glass_ui::RoundRect* track = *trackIt;
+    const QColor offColor = track->property("offColor").value<QColor>();
+    const QColor onColor = track->property("onColor").value<QColor>();
     const double off = knob->x();
     bool between = false;
+    bool colorBetween = false;
     connect(knob, &QQuickItem::xChanged, this, [&] { between = between || (knob->x() > off + 1 && knob->x() < off + 17); });
+    connect(track, &glass_ui::RoundRect::colorChanged, this, [&] {
+        const QColor now = track->color();
+        colorBetween = colorBetween || (now != offColor && now != onColor);
+    });
     click(at(control, 0.2));
     QTRY_VERIFY(knob->x() >= off + 17);
+    QCOMPARE(track->color(), onColor);
     QVERIFY(!between);
+    QVERIFY(!colorBetween);
+}
+
+void ControlsTest::accentForegroundKeepsContrast()
+{
+    auto* theme = engine_->singletonInstance<QObject*>("GlassUi", "GlassTheme");
+    load(R"(
+        GlassBackdrop { id: back; anchors.fill: parent }
+        ItemDelegate { objectName: "row"; width: 120; text: "Item"; highlighted: true; emphasized: true }
+        CheckBox { objectName: "check"; y: 30; checked: true }
+        Button { objectName: "primary"; y: 60; text: "Save"; highlighted: true }
+        Button { objectName: "danger"; y: 95; text: "Delete"; highlighted: true; destructive: true }
+        Menu {
+            id: menu; objectName: "menu"; backdrop: back
+            MenuItem { objectName: "entry"; text: "Action" }
+        }
+    )");
+    QVERIFY(QMetaObject::invokeMethod(object("menu"), "popup", Q_ARG(QQuickItem*, view_->rootObject()), Q_ARG(qreal, 180), Q_ARG(qreal, 20)));
+    QTRY_VERIFY(object("menu")->property("opened").toBool());
+    key(Qt::Key_Down);
+    QTRY_VERIFY(object("entry")->property("lit").toBool());
+
+    const auto textColor = [&](const char* control, const char* text) {
+        return showing(object(control)->property("contentItem").value<QQuickItem*>(), QLatin1String(text))->property("color").value<QColor>().rgb();
+    };
+
+    theme->setProperty("accent", QColor(QStringLiteral("#007aff")));
+    QCOMPARE(theme->property("accentLabel").value<QColor>().rgb(), QColor(Qt::white).rgb());
+    QCOMPARE(theme->property("accentSecondaryLabel").value<QColor>().rgb(), QColor(Qt::white).rgb());
+    QVERIFY(std::abs(theme->property("accentSecondaryLabel").value<QColor>().alphaF() - 0.75) < 0.01);
+
+    for (const char* lightAccent : {"#ffc726", "#ffffff"}) {
+        theme->setProperty("accent", QColor(QLatin1String(lightAccent)));
+        QCOMPARE(theme->property("accentLabel").value<QColor>().rgb(), QColor(Qt::black).rgb());
+        QCOMPARE(theme->property("accentSecondaryLabel").value<QColor>().rgb(), QColor(Qt::black).rgb());
+        QVERIFY(std::abs(theme->property("accentSecondaryLabel").value<QColor>().alphaF() - 0.75) < 0.01);
+        QCOMPARE(textColor("row", "Item"), QColor(Qt::black).rgb());
+        QCOMPARE(item("check")->property("markColor").value<QColor>().rgb(), QColor(Qt::black).rgb());
+        QCOMPARE(textColor("primary", "Save"), QColor(Qt::black).rgb());
+        QCOMPARE(textColor("entry", "Action"), QColor(Qt::black).rgb());
+        QCOMPARE(textColor("danger", "Delete"), QColor(Qt::white).rgb());
+    }
 }
 
 void ControlsTest::barOfTheSliderReachesTheEnds()

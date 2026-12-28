@@ -24,6 +24,12 @@ QtObject {
 
     // Black over light, white over dark.
     function ink(opacity: real): color { return dark ? Qt.rgba(1, 1, 1, opacity) : Qt.rgba(0, 0, 0, opacity) }
+    // Black when white has a contrast ratio below 2 against `background`, white otherwise.
+    function onColor(background: color): color {
+        const linear = channel => channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4)
+        const luminance = 0.2126 * linear(background.r) + 0.7152 * linear(background.g) + 0.0722 * linear(background.b)
+        return 1.05 / (luminance + 0.05) < 2 ? Qt.rgba(0, 0, 0, 1) : Qt.rgba(1, 1, 1, 1)
+    }
     function bySize(size: int, mini: real, small: real, regular: real, large: real): real {
         return (size === GlassTheme.Regular ? regular : size === GlassTheme.Large ? large : size === GlassTheme.Small ? small : mini) * unit
     }
@@ -44,8 +50,8 @@ QtObject {
     readonly property color disabledLabel: ink(0.25)
     readonly property color glassLabel: ink(1) // on glass that lies over anything
     readonly property color inactiveGlassLabel: ink(0.36)
-    readonly property color accentLabel: "white"
-    readonly property color accentSecondaryLabel: Qt.rgba(1, 1, 1, 0.75)
+    readonly property color accentLabel: onColor(accent)
+    readonly property color accentSecondaryLabel: Qt.alpha(accentLabel, 0.75)
     readonly property color destructive: dark ? "#ff4245" : "#ff383c"
     readonly property color warning: dark ? "#ff9230" : "#ff8d28"
     readonly property color good: dark ? "#30d158" : "#34c759"
@@ -68,7 +74,7 @@ QtObject {
     readonly property int hoverFade: 200
     readonly property color accentFill: Qt.tint(accent, ink(0.0245))
     // Instead of the accent in windows that are not active. What lies on
-    // them is drawn as a label then, no longer white.
+    // them is drawn as a label then, no longer in `accentLabel`.
     readonly property color inactiveFill: ink(0.145)
     readonly property color inactiveSegment: ink(0.131)
     readonly property color inactiveProgress: "#aaaaaa"

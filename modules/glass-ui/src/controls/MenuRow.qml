@@ -16,7 +16,7 @@ RoundRect {
         width: 8.5 * GlassTheme.unit
         height: 8.5 * GlassTheme.unit
         thickness: 1.7 * GlassTheme.unit
-        color: root.lit ? "white" : GlassTheme.label
+        color: root.lit ? GlassTheme.accentLabel : GlassTheme.label
         path: "M 0 0.58 L 0.34 1 L 1 0"
     }
 }

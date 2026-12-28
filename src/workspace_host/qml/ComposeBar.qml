@@ -177,7 +177,7 @@ FocusScope {
                 anchors.centerIn: parent
                 name: "upward"
                 size: 14 * root.unit
-                color: sender.ready ? "white" : GlassTheme.secondaryLabel
+                color: sender.ready ? GlassTheme.accentLabel : GlassTheme.secondaryLabel
             }
         }
     }

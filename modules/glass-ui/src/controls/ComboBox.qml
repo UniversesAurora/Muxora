@@ -153,7 +153,7 @@ T.ComboBox {
             rightPadding: 12 * GlassTheme.unit
             text: entry.text
             font: control.font
-            color: entry.lit ? "white" : GlassTheme.label
+            color: entry.lit ? GlassTheme.accentLabel : GlassTheme.label
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
         }

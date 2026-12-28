@@ -62,6 +62,7 @@ Row {
     Repeater {
         model: root.colors
         Dot {
+            id: swatch
             required property var modelData
             objectName: "ColorDot/" + modelData.value
             text: modelData.label
@@ -71,13 +72,13 @@ Row {
             // The one that is not a color of its own but that of the system.
             contentItem: Item {
                 Symbol {
-                    visible: parent.parent.modelData.value === "system"
+                    visible: swatch.modelData.value === "system"
                     x: (parent.width - width) / 2
                     y: (parent.height - height) / 2
                     name: "computer"
                     filled: true
                     size: 10 * GlassTheme.unit
-                    color: GlassTheme.accentLabel
+                    color: GlassTheme.onColor(swatch.color)
                 }
             }
         }

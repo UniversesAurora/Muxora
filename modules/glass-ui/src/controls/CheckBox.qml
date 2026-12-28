@@ -8,7 +8,7 @@ T.CheckBox {
     property int controlSize: GlassTheme.Regular
     readonly property real boxSize: GlassTheme.bySize(controlSize, 12, 14, 16, 18)
     readonly property bool marked: checkState !== Qt.Unchecked
-    readonly property color markColor: !enabled ? GlassTheme.disabledLabel : Window.active ? "white" : GlassTheme.label
+    readonly property color markColor: !enabled ? GlassTheme.disabledLabel : Window.active ? GlassTheme.accentLabel : GlassTheme.label
 
     font: GlassTheme.fontOf(controlSize)
     spacing: 6 * GlassTheme.unit

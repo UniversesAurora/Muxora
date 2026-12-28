@@ -73,7 +73,7 @@ T.MenuItem {
             title: control.text
             showsAccessKey: control.showsAccessKey
             font: control.font
-            color: control.lit ? "white" : control.enabled ? GlassTheme.label : GlassTheme.disabledLabel
+            color: control.lit ? GlassTheme.accentLabel : control.enabled ? GlassTheme.label : GlassTheme.disabledLabel
         }
         Text {
             id: keys
@@ -82,7 +82,7 @@ T.MenuItem {
             height: parent.height
             text: control.shortcut
             font: control.font
-            color: control.lit ? "white" : GlassTheme.disabledLabel
+            color: control.lit ? GlassTheme.accentLabel : GlassTheme.disabledLabel
             verticalAlignment: Text.AlignVCenter
         }
     }
@@ -94,7 +94,7 @@ T.MenuItem {
         height: 8 * GlassTheme.unit
         thickness: 1.8 * GlassTheme.unit
         path: "M 0 0 L 1 0.5 L 0 1"
-        color: control.lit ? "white" : control.enabled ? GlassTheme.label : GlassTheme.disabledLabel
+        color: control.lit ? GlassTheme.accentLabel : control.enabled ? GlassTheme.label : GlassTheme.disabledLabel
     }
     indicator: null
 }
