@@ -30,13 +30,14 @@ public:
     explicit RemoteEdits(QString baseDirectory, QObject* parent = nullptr);
     ~RemoteEdits() override;
 
+    // To edit it, or to look at a copy as the server has it now. The copies are
+    // removed at the end, except for changes that did not get to the server.
     quint64 open(const std::shared_ptr<FilePlace>& place, FilePath file, bool readOnly = false);
     [[nodiscard]] QList<Status> list() const;
     [[nodiscard]] Status status(quint64 id) const;
     void overwrite(quint64 id);
     void reload(quint64 id);
     void retry(quint64 id);
-    [[nodiscard]] bool close(quint64 id);
 
 signals:
     void ready(quint64 id, QString localFile);

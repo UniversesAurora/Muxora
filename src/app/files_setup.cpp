@@ -672,7 +672,7 @@ void FilesSetup::editChanged(quint64 id)
         DialogRequest request;
         request.name = u"EditFailedDialog"_s;
         request.title = name;
-        request.text = edit.localFile.isEmpty() || !QFileInfo::exists(edit.localFile) ? edit.text
+        request.text = !QFileInfo::exists(edit.localFile) ? edit.text
             : QCoreApplication::translate("Muxora", "Your changes are not on the server: %1\n\nThey are kept in %2").arg(edit.text, QDir::toNativeSeparators(edit.localFile));
         request.acceptText = QCoreApplication::translate("Muxora", "Try again");
         request.cancelText = QCoreApplication::translate("Muxora", "Later");

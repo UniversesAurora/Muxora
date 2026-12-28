@@ -1,6 +1,7 @@
 #include "files/local_files.hpp"
 #include "files/remote_edits.hpp"
 
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QSaveFile>
@@ -72,18 +73,16 @@ private slots:
         root_.reset();
     }
 
-    void savesAndCloses()
+    void sendsWhatIsSavedAndLeavesNothing()
     {
         QVERIFY(save(local_, "edited"));
-        QVERIFY(!edits_->close(id_));
         QTRY_COMPARE(readFile(remote_), "edited");
         QTRY_COMPARE(state(), State::Watching);
         QVERIFY(save(local_, "another save"));
         QTRY_COMPARE(readFile(remote_), "another save");
         QTRY_COMPARE(state(), State::Watching);
-        QVERIFY(edits_->close(id_));
-        QVERIFY(edits_->list().isEmpty());
-        QVERIFY(!QFileInfo::exists(QFileInfo(local_).absolutePath()));
+        edits_.reset();
+        QVERIFY(QDir(root_->filePath(u"edits"_s)).isEmpty());
     }
 
     void reopensTheSameCopyUntilRemoved()
@@ -104,7 +103,6 @@ private slots:
         QVERIFY(save(remote_, "theirs"));
         QVERIFY(save(local_, "mine"));
         QTRY_COMPARE(state(), State::Conflict);
-        QVERIFY(!edits_->close(id_));
         QCOMPARE(readFile(remote_), "theirs");
         QSignalSpy changed(edits_.get(), &RemoteEdits::changed);
         QVERIFY(save(local_, "still mine")); // Asks again.
@@ -120,7 +118,6 @@ private slots:
         edits_->reload(id_);
         QTRY_COMPARE(state(), State::Watching);
         QCOMPARE(readFile(local_), "new on server");
-        QVERIFY(edits_->close(id_));
     }
 
     void retriesAfterFailure()
@@ -129,12 +126,44 @@ private slots:
         QVERIFY(save(local_, "keep me"));
         QTRY_COMPARE(state(), State::Failed);
         QCOMPARE(edits_->list().first().text, u"offline"_s);
-        QVERIFY(!edits_->close(id_));
         QCOMPARE(readFile(local_), "keep me");
         server_->offline = false;
         edits_->retry(id_);
         QTRY_COMPARE(state(), State::Watching);
         QCOMPARE(readFile(remote_), "keep me");
+    }
+
+    // An upload that broke off leaves a copy of what it was sending. After
+    // another save and a change on the server, that copy is out of date.
+    void overwritesWithTheLastSaveAfterABrokenUpload()
+    {
+        struct Breaks : LocalFiles {
+            bool rename(const FilePath&, const FilePath&, bool, FileError* error) override
+            {
+                *error = {FileError::Kind::Lost, u"lost"_s};
+                return false;
+            }
+        };
+        const auto good = std::exchange(server_->files, std::make_shared<Breaks>());
+        QVERIFY(save(local_, "first"));
+        QTRY_COMPARE(state(), State::Failed);
+        server_->files = good;
+        QVERIFY(save(remote_, "changed elsewhere"));
+        QVERIFY(save(local_, "second save"));
+        QTRY_COMPARE(state(), State::Conflict);
+        edits_->overwrite(id_);
+        QTRY_COMPARE(state(), State::Watching);
+        QCOMPARE(readFile(remote_), "second save");
+    }
+
+    // Otherwise the next start would tell of changes that did not get to the server.
+    void leavesNothingOfWhatWasNeverDownloaded()
+    {
+        server_->offline = true;
+        const quint64 id = edits_->open(server_, LocalFiles::path(root_->filePath(u"other"_s)));
+        QTRY_COMPARE(edits_->status(id).state, State::Failed);
+        edits_.reset();
+        QVERIFY(QDir(root_->filePath(u"edits"_s)).isEmpty());
     }
 
     void savesAgainDuringUpload()
@@ -165,7 +194,7 @@ private slots:
     }
 
     // Read-only view strips write permissions, never uploads edits back,
-    // cleans up on close/destruction, and drops stale view-* folders on startup
+    // cleans up at the end, and drops stale view-* folders on startup
     // while keeping unsent edit-* folders.
     void readOnlyViewNeverUploadsAndCleansUp()
     {
@@ -185,20 +214,24 @@ private slots:
         // Even if permissions are restored and the copy is modified, it is never watched or uploaded.
         QVERIFY(QFile::setPermissions(viewFile, QFile::permissions(viewFile) | QFileDevice::WriteOwner | QFileDevice::WriteUser));
         QVERIFY(save(viewFile, "should not upload"));
-        QTest::qWait(150);
-        QCOMPARE(readFile(remote_), "original");
+        // What is edited is sent, by which time the other would have been, too.
+        QVERIFY(save(local_, "edited"));
+        QTRY_COMPARE(state(), State::Watching);
+        QTRY_COMPARE(readFile(remote_), "edited");
         QCOMPARE(edits_->status(viewId).state, State::Viewing);
 
-        QVERIFY(edits_->close(viewId));
-        QVERIFY(!QFileInfo::exists(viewDir));
-
-        // Destructor removes open read-only copies; constructor cleans stale view-* folders while keeping edit-*.
+        // Viewing it again shows what the server has now.
         ready.clear();
-        const quint64 secondId = edits_->open(server_, LocalFiles::path(remote_), true);
+        QCOMPARE(edits_->open(server_, LocalFiles::path(remote_), true), viewId);
         QTRY_VERIFY(!ready.isEmpty());
-        const QString secondDir = QFileInfo(ready.first().last().toString()).absolutePath();
-        QVERIFY(QFileInfo::exists(secondDir));
+        QCOMPARE(readFile(ready.first().last().toString()), "edited");
+        ready.clear();
+        QVERIFY(save(remote_, "newer")); // Over a copy that may not be written.
+        QCOMPARE(edits_->open(server_, LocalFiles::path(remote_), true), viewId);
+        QTRY_VERIFY(!ready.isEmpty());
+        QCOMPARE(readFile(ready.first().last().toString()), "newer");
 
+        // The end removes read-only copies; the start cleans stale view-* folders while keeping edit-*.
         const QString staleDir = root_->filePath(u"edits/view-stale"_s);
         QVERIFY(QDir().mkpath(staleDir));
         const QString staleFile = staleDir + u"/old.txt"_s;
@@ -207,7 +240,7 @@ private slots:
         QVERIFY(save(local_, "unsent edit"));
 
         edits_.reset();
-        QVERIFY(!QFileInfo::exists(secondDir));
+        QVERIFY(!QFileInfo::exists(viewDir));
         RemoteEdits next(root_->filePath(u"edits"_s));
         QVERIFY(!QFileInfo::exists(staleDir));
         QCOMPARE(readFile(local_), "unsent edit");
