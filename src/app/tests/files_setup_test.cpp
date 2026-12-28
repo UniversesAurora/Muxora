@@ -881,6 +881,12 @@ private slots:
         QVERIFY(page(tab)->treeVisible()); // Preference stays on.
         manager_->resizeWindow(window_, QSize(900, 600));
         QTRY_VERIFY(itemNamed(content(tab), u"FilesTree"_s));
+
+        // Reads nothing while another tab is in front.
+        show(LocalPlace::localId, u"here"_s);
+        QTRY_VERIFY(!page(tab)->tree()->active());
+        QVERIFY(manager_->activateTab(tab));
+        QTRY_VERIFY(page(tab)->tree()->active());
     }
 
 private:

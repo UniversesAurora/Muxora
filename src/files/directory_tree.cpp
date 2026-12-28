@@ -56,8 +56,11 @@ QList<FilePath> DirectoryTreeModel::way() const
 void DirectoryTreeModel::setActive(bool active)
 {
     active_ = active;
-    if (active_)
-        rebuild();
+    if (!active_)
+        return;
+    rebuild();
+    if (std::exchange(stale_, false) && place_)
+        refresh(place_->id(), {});
 }
 
 void DirectoryTreeModel::setLocation(std::shared_ptr<FilePlace> place, const FilePath& folder, bool showsHidden)
@@ -70,7 +73,7 @@ void DirectoryTreeModel::setLocation(std::shared_ptr<FilePlace> place, const Fil
         open_.clear();
     place_ = std::move(place);
     showsHidden_ = showsHidden;
-    folder_ = folder;
+    folder_ = folder.bytes.startsWith('/') ? folder : FilePath(); // Nobody knows where another one is.
     const QList<FilePath> steps = way();
     for (const FilePath& step : steps.first(std::max<qsizetype>(1, steps.size() - 1)))
         open_.insert(key(step));
@@ -82,16 +85,18 @@ void DirectoryTreeModel::refresh(const QString& placeId, const std::optional<Fil
 {
     if (!place_ || place_->id() != placeId)
         return;
+    if (!active_) {
+        stale_ = true;
+        return;
+    }
     // What is on view stays there until the new list has come.
     QSet<QByteArray> shown;
-    if (active_) {
-        for (const Row& row : std::as_const(rows_)) {
-            if (row.open)
-                shown.insert(key(row.path));
-        }
-        if (hasDrives())
-            shown.insert("/");
+    for (const Row& row : std::as_const(rows_)) {
+        if (row.open)
+            shown.insert(key(row.path));
     }
+    if (hasDrives())
+        shown.insert("/");
     children_.removeIf([&](const auto& known) { return !shown.contains(known.key()); });
     for (const Row& row : std::as_const(rows_)) {
         if (shown.contains(key(row.path)) && (!folder || key(row.path) == key(*folder))) {
@@ -168,6 +173,7 @@ void DirectoryTreeModel::read(const FilePath& folder)
         QMetaObject::invokeMethod(qApp, [self, place, id, showsHidden, folders] {
             if (!self || self->place_ != place || self->showsHidden_ != showsHidden)
                 return;
+            self->asked_.remove(id);
             self->children_.insert(id, folders);
             if (self->active_)
                 self->rebuild();

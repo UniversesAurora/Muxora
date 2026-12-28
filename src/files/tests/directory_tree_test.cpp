@@ -170,6 +170,35 @@ private slots:
         QCOMPARE(rowNames(tree), (QStringList{u"/"_s, u"a"_s, u"b"_s}));
     }
 
+    // What is typed for a bookmark need not start at the top.
+    void showsTheTopForAFolderThatIsNoWhole()
+    {
+        auto place = std::make_shared<TreeMemoryPlace>();
+        place->setEntries(FilePath{"/"}, {dirInfo("home")});
+        DirectoryTreeModel tree;
+        tree.setActive(true);
+        tree.setLocation(place, FilePath{"projects/one"}, false);
+        QTRY_COMPARE(rowNames(tree), (QStringList{u"/"_s, u"home"_s}));
+        QCOMPARE(tree.current(), -1);
+    }
+
+    void readsAgainWhatChangedWhileItWasHidden()
+    {
+        auto place = std::make_shared<TreeMemoryPlace>();
+        place->setEntries(FilePath{"/"}, {dirInfo("home")});
+        DirectoryTreeModel tree;
+        tree.setActive(true);
+        tree.setLocation(place, FilePath{"/"}, false);
+        QTRY_COMPARE(rowNames(tree), (QStringList{u"/"_s, u"home"_s}));
+
+        tree.setActive(false);
+        place->setEntries(FilePath{"/"}, {dirInfo("home"), dirInfo("new")});
+        tree.refresh(place->id(), {});
+        QCOMPARE(place->state->listCalls.load(), 1);
+        tree.setActive(true);
+        QTRY_COMPARE(rowNames(tree), (QStringList{u"/"_s, u"home"_s, u"new"_s}));
+    }
+
     // Prevents a permission-denied parent directory from hiding a readable child folder in the tree.
     void followsFolderBelowUnlistableParent()
     {

@@ -68,7 +68,8 @@ private:
     bool active_ = false;
     QHash<QByteArray, QList<FilePath>> children_; // Of those that were read, by key(), like the others.
     QSet<QByteArray> open_;
-    QSet<QByteArray> asked_;
+    QSet<QByteArray> asked_; // Being read.
+    bool stale_ = false; // Something has changed while nobody looked.
     QList<Row> rows_;
     int current_ = -1;
     BackgroundJobs jobs_;

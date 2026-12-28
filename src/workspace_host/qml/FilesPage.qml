@@ -16,8 +16,10 @@ Page {
         return root.files.places.find(place => place.value === current.place)?.text ?? ""
     }
 
-    Component.onCompleted: root.files.setTreeShown(treeShown)
-    onTreeShownChanged: root.files.setTreeShown(treeShown)
+    readonly property bool treeSeen: treeShown && visible // Reads nothing for a hidden tab.
+
+    Component.onCompleted: root.files.setTreeShown(treeSeen)
+    onTreeSeenChanged: root.files.setTreeShown(treeSeen)
 
     Loader {
         id: tree

@@ -517,7 +517,7 @@ FocusScope {
             Binding {
                 target: view.browser
                 property: "wantsLinkTargets"
-                value: view.isDetails && linkTarget.shown
+                value: view.visible && view.isDetails && linkTarget.shown
                 restoreMode: Binding.RestoreNone
             }
         }
