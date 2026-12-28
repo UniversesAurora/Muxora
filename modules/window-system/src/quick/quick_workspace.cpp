@@ -1096,6 +1096,7 @@ void QuickWorkspace::sync()
             if (!self) return;
             if (!model.window(id)) continue;
             window = new WorkspaceQuickWindow(d->manager, d->host, d->bars, d->drag, id, menus);
+            connect(window->dock, &quick::DockSurfaceItem::kindsClosed, this, &QuickWorkspace::requestSync);
             connect(window->dock, &quick::DockSurfaceItem::paneMenuRequested, this,
                 [this](TabId tab, PaneId pane, QPoint global, QQuickItem* source) { d->manager.showPaneMenu(tab, pane, global, source); });
             d->ownedWindows.insert(window);
@@ -1159,6 +1160,9 @@ void QuickWorkspace::sync()
     const auto pane = d->manager.context().pane;
     const auto content = d->host.item(pane);
     if (!content || !content->window() || !content->isVisible()) return;
+    // A press on the "+" may also close a panel: the menu has the keys, and
+    // the pane gets them after it.
+    if (const auto view = d->windows.value(d->manager.context().window); view && view->dock->showsKinds()) return;
     const QPointer<QQuickWindow> window(content->window());
     // Commands select a pane; plain layout updates keep a toolbar/menu's
     // focus. A cross-window move restores the pane's surviving editor.

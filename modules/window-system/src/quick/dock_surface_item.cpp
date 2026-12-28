@@ -544,6 +544,7 @@ GroupItem* DockSurfaceItem::ensureGroup(GroupId id)
     connect(view, &GroupItem::minimumChanged, &host_, &ContentHost::minimumChanged);
     connect(view, &GroupItem::kindChosen, this, [this, id](const QString& kind) { manager_.requestNewTab(window_, id, kind); });
     const auto keepKinds = [this, view, id] { if (view->busy() && !view->kinds().isEmpty()) offerKinds(*view, id); };
+    connect(view, &GroupItem::busyChanged, this, [this, view] { if (!view->busy()) emit kindsClosed(); });
     connect(&manager_, &WindowManager::commandsChanged, view, keepKinds);
     connect(&manager_, &WindowManager::layoutChanged, view, keepKinds);
     connect(view, &GroupItem::named, this, [this](QUuid item, const QString& name) {

@@ -11,6 +11,7 @@
 #include <QHash>
 #include <QPointer>
 #include <QQuickItem>
+#include <algorithm>
 #include <array>
 #include <optional>
 
@@ -112,7 +113,11 @@ public:
     PopupMenu* showMenu(const QVector<MenuItemDescription>& items, const CommandContext& context, QPoint global, TabBarOwner* bar = nullptr, QQuickItem* editor = nullptr);
     // A menu dropped from a trigger rectangle in global coordinates.
     PopupMenu* showMenu(const QVector<MenuItemDescription>& items, const CommandContext& context, const QRect& trigger, TabBarOwner* bar);
+    // Whether the menu for a new tab is open.
+    [[nodiscard]] bool showsKinds() const { return std::ranges::any_of(groups_, [](const GroupItem* group) { return group && group->busy(); }); }
+
 signals:
+    void kindsClosed();
     void paneMenuRequested(TabId tab, PaneId pane, QPoint global, QQuickItem* source);
 
 protected:

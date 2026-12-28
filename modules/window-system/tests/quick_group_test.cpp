@@ -1399,9 +1399,9 @@ private slots:
         QVERIFY(f.manager.setPaneSymbol(sidePane, QStringLiteral("os/debian")));
         QTRY_COMPARE(edgeBar->tabs()->rows().first().symbol, QStringLiteral("os/debian"));
         QTRY_COMPARE(surface->peek()->symbol(), QStringLiteral("os/debian"));
-        surface->closePeek();
 
-        // The menu of the "+", also while it is open.
+        // The menu of the "+", also while it is open. The press closes the
+        // panel, and the keys still go to the menu, then to the page.
         QQuickItem* plus = nullptr;
         QTRY_VERIFY((plus = groupControl(view, group, QStringLiteral("NewTabButton"))) && plus->isVisible());
         QTest::mouseClick(view, Qt::RightButton, Qt::NoModifier, sceneCenter(plus));
@@ -1411,6 +1411,7 @@ private slots:
         QTRY_COMPARE(group->kinds().first().toMap().value(QStringLiteral("icon")).toString(), QStringLiteral("rocket"));
         QTest::keyClick(view, Qt::Key_Escape);
         QTRY_VERIFY(!group->busy());
+        QTRY_VERIFY(page->hasActiveFocus());
     }
 };
 
