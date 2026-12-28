@@ -169,12 +169,12 @@ Page {
                 role: "action"
                 sortable: false
                 width: 130
+                format: entry => (root.actions[entry.action] ?? root.actions.none).text
                 cell: TableCell {
                     id: todo
                     readonly property var action: root.actions[entry?.action] ?? root.actions.none
                     readonly property color tint: accented ? GlassTheme.accentLabel : entry?.action === "remove" ? GlassTheme.destructive
                         : entry?.action === "none" ? GlassTheme.secondaryLabel : GlassTheme.accent
-                    text: action.text
                     label.color: tint
                     leading: Symbol {
                         anchors.verticalCenter: parent.verticalCenter

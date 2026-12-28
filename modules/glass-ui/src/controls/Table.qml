@@ -807,7 +807,10 @@ FocusScope {
                 width: list.width
                 height: control.rowHeight
                 Accessible.role: Accessible.ListItem
-                Accessible.name: control.shown.map(column => entry?.[column.role] ?? "").filter(text => text !== "").join(", ")
+                Accessible.name: control.shown.map(column => {
+                    const text = column.textFor(entry)
+                    return text === "" ? "" : column.title !== "" ? column.title + ": " + text : text
+                }).filter(part => part !== "").join(", ")
                 Accessible.selected: chosen
                 Accessible.onPressAction: control.activated(index)
                 ListView.onPooled: if (bandMouse.pressedItem === row) bandMouse.pressedItem = null

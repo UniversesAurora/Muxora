@@ -32,7 +32,7 @@ Item {
         x: before.x + before.width
         width: Math.min(implicitWidth, root.width - before.width - after.width)
         height: parent.height
-        text: String(root.entry?.[root.column?.role] ?? "")
+        text: root.column ? root.column.textFor(root.entry) : ""
         color: root.ink
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight

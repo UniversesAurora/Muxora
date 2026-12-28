@@ -194,11 +194,11 @@ Page {
                     role: "actions"
                     width: 92
                     sortable: false
+                    format: () => ""
                     cell: TableCell {
                         id: actions
                         readonly property string step: entry?.step ?? ""
                         readonly property bool runs: step === "open" || step === "connecting" || step === "waiting"
-                        text: ""
                         leading: [
                             IconButton {
                                 anchors.verticalCenter: parent.verticalCenter

@@ -450,6 +450,34 @@ private slots:
         QCOMPARE(takeLog(), QString());
     }
 
+    void tableRowAccessibleNameUsesFormattedColumnsAndTitles()
+    {
+        load(R"(
+            Table {
+                objectName: "table"
+                width: 440; height: 200
+                columns: [
+                    TableColumn { title: "Name"; role: "name"; width: 120 },
+                    TableColumn { title: "Size"; role: "size"; width: 80; format: entry => entry.size + " KB" },
+                    TableColumn {
+                        title: "Action"; role: "action"; width: 100
+                        format: entry => entry.action === "copy" ? "Copy right" : ""
+                        cell: TableCell { label.elide: Text.ElideMiddle }
+                    },
+                    TableColumn { title: "Hidden"; role: "hidden"; shown: false },
+                    TableColumn { title: "Note"; role: "note"; width: 80 }
+                ]
+                model: [{name: "archive.zip", size: 42, action: "copy", hidden: "secret", note: ""}]
+            }
+        )");
+        auto* table = item("table");
+        QQuickItem* row = named(table, u"TableRow/archive.zip"_s);
+        QVERIFY(row);
+        auto* accessible = QAccessible::queryAccessibleInterface(row);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->text(QAccessible::Name), u"Name: archive.zip, Size: 42 KB, Action: Copy right"_s);
+    }
+
     void tableHeaderMenuTogglesColumnsAndAutoFits()
     {
         load(R"(

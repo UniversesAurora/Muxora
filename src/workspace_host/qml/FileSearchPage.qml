@@ -227,7 +227,7 @@ Page {
                 secondary: true
                 alignRight: true
                 shown: table.room > 470
-                cell: TableCell { text: entry?.size === undefined ? "--" : root.search.sizeText(entry.size) }
+                format: entry => entry.size === undefined ? "--" : root.search.sizeText(entry.size)
             },
             TableColumn {
                 title: qsTranslate("Muxora", "Modified")
@@ -235,7 +235,7 @@ Page {
                 width: 152
                 secondary: true
                 shown: table.room > 380
-                cell: TableCell { text: entry?.modified === undefined ? "--" : root.search.timeText(entry.modified) }
+                format: entry => entry.modified === undefined ? "--" : root.search.timeText(entry.modified)
             }
         ]
         menu: Menu {

@@ -459,7 +459,7 @@ FocusScope {
                     secondary: true
                     alignRight: true
                     shown: view.hasRoomFor(size)
-                    cell: TableCell { text: entry?.size === undefined ? "--" : view.formatSize(entry.size, view.sizeFormat) }
+                    format: entry => entry.size === undefined ? "--" : view.formatSize(entry.size, view.sizeFormat)
                 },
                 TableColumn {
                     id: modified
@@ -468,7 +468,7 @@ FocusScope {
                     width: 152
                     secondary: true
                     shown: view.hasRoomFor(modified)
-                    cell: TableCell { text: entry?.modified === undefined ? "--" : view.page.timeText(entry.modified) }
+                    format: entry => entry.modified === undefined ? "--" : view.page.timeText(entry.modified)
                 },
                 TableColumn {
                     id: permissions
@@ -478,7 +478,7 @@ FocusScope {
                     secondary: true
                     available: view.browser.place !== "local"
                     shown: view.hasRoomFor(permissions)
-                    cell: TableCell { text: entry?.permissions === undefined ? "--" : view.page.permissionsText(entry.permissions) }
+                    format: entry => entry.permissions === undefined ? "--" : view.page.permissionsText(entry.permissions)
                 },
                 TableColumn {
                     id: owner

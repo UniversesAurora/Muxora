@@ -25,4 +25,11 @@ QtObject {
     property bool alignRight: false // For amounts.
     // More than the text of the role: a TableCell.
     property Component cell: null
+    // Turns a row entry into the text shown in this column, when it is not
+    // simply `entry[role]`. Used by both TableCell and row accessibility.
+    property var format: null
+    function textFor(entry: var): string {
+        if (entry === null || entry === undefined) return ""
+        return String((format ? format(entry) : entry[role]) ?? "")
+    }
 }
