@@ -201,6 +201,8 @@ bool AppScriptingSetup::reload() {
 void AppScriptingSetup::finishLoading(bool ok, const QString &error) {
     if (shuttingDown_ || !manager_)
         return;
+    if (!ok)
+        services_->reset();
     manager_->commands().captureDefaultBindings();
     if (!preferences_.loadKeybindings(manager_->commands()))
         report(preferences_.diagnostic());

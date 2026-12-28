@@ -174,6 +174,7 @@ class ScriptServicesTest final : public QObject {
     void appRunEnforcesValidationTimeoutConcurrencyAndOutputLimits_data();
     void appRunEnforcesValidationTimeoutConcurrencyAndOutputLimits();
     void lifecycleStopReloadAndUnloadReclaimActiveServices();
+    void failedInitializationReclaimsRegisteredServices();
 };
 
 void ScriptServicesTest::storagePersistsPerScriptAcrossReloadAndUnload() {
@@ -934,6 +935,23 @@ void ScriptServicesTest::lifecycleStopReloadAndUnloadReclaimActiveServices() {
                  .value("generation")
                  .toInt(),
              6);
+}
+
+// They would go on in an environment that is gone.
+void ScriptServicesTest::failedInitializationReclaimsRegisteredServices() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(writeBytes(dir.filePath("init.lua"),
+                       QStringLiteral("muxora.files.watch([=[%1]=], function() end)\nerror('on purpose')\n").arg(dir.path()).toUtf8()));
+    WindowManager manager;
+    manager.createWindow();
+    muxora::UserPreferences prefs(dir.path());
+    muxora::AppScriptingSetup setup(&manager, prefs);
+    QSignalSpy initialized(&setup, &muxora::AppScriptingSetup::initialized);
+    setup.start();
+    QTRY_COMPARE(initialized.size(), 1);
+    QVERIFY(!initialized[0][0].toBool());
+    QVERIFY(!setup.services()->hasActiveOperations());
 }
 
 int main(int argc, char **argv) {
