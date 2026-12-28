@@ -312,7 +312,7 @@ Page {
                 }
                 MenuItem {
                     objectName: "ResetShortcutItem"
-                    text: qsTranslate("WindowSystem", "Reset to Default")
+                    text: qsTranslate("WindowSystem", "Reset Command Shortcuts to Default")
                     enabled: table.currentEntry?.changed ?? false
                     onTriggered: root.page.reset(table.currentIndex)
                 }

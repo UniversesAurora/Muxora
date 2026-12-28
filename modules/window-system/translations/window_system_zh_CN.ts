@@ -1353,6 +1353,10 @@
         <translation>来源</translation>
     </message>
     <message>
+        <source>Reset Command Shortcuts to Default</source>
+        <translation>恢复此命令的默认快捷键</translation>
+    </message>
+    <message>
         <source>Goes Before Other Programs</source>
         <translation>优先于其他程序</translation>
     </message>
@@ -3480,6 +3484,10 @@ The current window or content does not meet this command&apos;s conditions.</sou
     <message>
         <source>Save</source>
         <translation>保存</translation>
+    </message>
+    <message>
+        <source>This setting was changed elsewhere meanwhile.</source>
+        <translation>这项设置刚刚在别处改过了。</translation>
     </message>
     <message>
         <source>Type Shortcut</source>

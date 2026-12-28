@@ -9,8 +9,8 @@ CardRow {
     required property var setting // As the model describes it.
     readonly property var value: page.values[setting.setting]
     readonly property real unit: GlassTheme.unit
-    // The right button was pressed on it.
-    signal menuRequested()
+    // The right button, Menu key, or Shift+F10 was pressed on it.
+    signal menuRequested(anchor: Item)
 
     function write(value: var) { page.write(setting.setting, value) }
     function pointOut() { light.restart() }
@@ -19,12 +19,18 @@ CardRow {
     title: setting.title
     detail: setting.description
 
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier)) {
+            event.accepted = true
+            root.menuRequested(control.item ?? root)
+        }
+    }
     property MouseArea area: MouseArea {
         parent: root
         z: -1
         anchors.fill: parent
         acceptedButtons: Qt.RightButton
-        onPressed: root.menuRequested()
+        onPressed: root.menuRequested(null)
     }
     property RoundRect glow: RoundRect {
         parent: root

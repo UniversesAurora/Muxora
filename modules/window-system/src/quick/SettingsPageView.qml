@@ -239,7 +239,7 @@ Page {
                     required property var modelData
                     page: root.page
                     setting: modelData
-                    onMenuRequested: menu.openFor(modelData.setting)
+                    onMenuRequested: anchor => menu.openFor(modelData.setting, anchor)
                 }
             }
         }
@@ -307,10 +307,11 @@ Page {
         id: menu
         objectName: "SettingMenu"
         property int setting: -1
-        function openFor(setting: int) {
+        function openFor(setting: int, anchor: Item) {
             menu.setting = setting
             reset.enabled = root.page.editable[setting] && !root.page.isDefault(setting)
-            popup()
+            if (anchor) popup(anchor, 0, anchor.height + 2 * root.unit)
+            else popup()
         }
         MenuItem {
             id: reset

@@ -1356,6 +1356,10 @@
         <translation>Source</translation>
     </message>
     <message>
+        <source>Reset Command Shortcuts to Default</source>
+        <translation>Reset Command Shortcuts to Default</translation>
+    </message>
+    <message>
         <source>Goes Before Other Programs</source>
         <translation>Goes Before Other Programs</translation>
     </message>
@@ -3486,6 +3490,10 @@ The current window or content does not meet this command&apos;s conditions.</tra
     <message>
         <source>Save</source>
         <translation>Save</translation>
+    </message>
+    <message>
+        <source>This setting was changed elsewhere meanwhile.</source>
+        <translation>This setting was changed elsewhere meanwhile.</translation>
     </message>
     <message>
         <source>Type Shortcut</source>

@@ -979,6 +979,47 @@ private slots:
         QTRY_VERIFY(manager.behavior().revealDelayMs > before);
     }
 
+    // If a JSON setting changes elsewhere while its editor dialog is open,
+    // saving is refused with a problem message and keeps both the user's draft
+    // and the newer external value.
+    void jsonDialogRefusesToOverwriteAnExternalChange()
+    {
+        SettingsFixture f;
+        auto& manager = *f.manager;
+        auto* page = f.open(); QVERIFY(page);
+        const auto original = manager.tabAppearance();
+        auto external = original;
+        external.colors = {original.colors.first()};
+        external.colors.first().id = QStringLiteral("external");
+        auto local = original;
+        local.colors = {original.colors.first()};
+        local.colors.first().id = QStringLiteral("local");
+
+        auto* button = controlOf(page, QStringLiteral("tabs.colors")); QVERIFY(button);
+        QTest::mouseClick(page->window(), Qt::LeftButton, Qt::NoModifier, centre(button));
+        QPointer<QQuickWindow> dialog = dialogWindow(QStringLiteral("SettingDialog"));
+        QVERIFY(dialog);
+        auto* root = dialog->contentItem();
+        auto* text = namedItem(root, QStringLiteral("text"));
+        auto* accept = namedItem(root, QStringLiteral("DialogAccept"));
+        auto* problem = namedItem(root, QStringLiteral("DialogProblem"));
+        QVERIFY(text && accept && problem);
+
+        const QString draft = tabColorsText(local);
+        text->setProperty("text", draft);
+        QVERIFY(QMetaObject::invokeMethod(text, "textEdited"));
+        QTRY_VERIFY(accept->isEnabled());
+
+        QVERIFY(manager.setTabAppearance(external));
+        QVERIFY(QMetaObject::invokeMethod(accept, "clicked"));
+        QCoreApplication::processEvents();
+        QVERIFY(dialog && dialog->isVisible());
+        QTRY_VERIFY(!problem->property("text").toString().isEmpty());
+        QVERIFY(!accept->isEnabled());
+        QCOMPARE(text->property("text").toString(), draft);
+        QCOMPARE(manager.tabAppearance(), external);
+    }
+
     // Settings navigation (Alt+Left/Right) wins over split-pane focus while
     // history exists, and search/results Escape wins over fullscreen exit.
     void settingsKeysWinOverWindowShortcuts()
@@ -1040,6 +1081,41 @@ private slots:
 
         QTest::keyClick(view, Qt::Key_Escape);
         QTRY_COMPARE(manager.viewMode(f.window), ViewMode::Normal);
+    }
+
+    // Menu and Shift+F10 on a focused control open the same row menu as a
+    // right click.
+    void keyboardOpensRowContextMenu_data()
+    {
+        QTest::addColumn<int>("key");
+        QTest::addColumn<Qt::KeyboardModifiers>("modifiers");
+        QTest::newRow("Menu") << int(Qt::Key_Menu) << Qt::KeyboardModifiers(Qt::NoModifier);
+        QTest::newRow("Shift+F10") << int(Qt::Key_F10) << Qt::KeyboardModifiers(Qt::ShiftModifier);
+    }
+
+    void keyboardOpensRowContextMenu()
+    {
+        QFETCH(int, key);
+        QFETCH(Qt::KeyboardModifiers, modifiers);
+        SettingsFixture f;
+        auto& manager = *f.manager;
+        auto* page = f.open(); QVERIFY(page);
+        const auto id = QStringLiteral("window.revealDelayMs");
+        auto* control = controlOf(page, id); QVERIFY(control);
+        const int usual = WindowBehavior().revealDelayMs;
+        QVERIFY(manager.settings().setValue(id, usual + 100));
+        auto* menu = page->findChild<QObject*>(QStringLiteral("SettingMenu")); QVERIFY(menu);
+
+        control->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(control->hasActiveFocus());
+        QTest::keyClick(page->window(), Qt::Key(key), modifiers);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(menu->property("setting").toInt(), openSetting(pageModel(page), id).value("setting").toInt());
+
+        QQuickItem* reset = nullptr;
+        QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem*, reset), Q_ARG(int, 0));
+        QVERIFY(reset && QMetaObject::invokeMethod(reset, "triggered") && QMetaObject::invokeMethod(menu, "close"));
+        QTRY_COMPARE(manager.behavior().revealDelayMs, usual);
     }
 
     // With reduced motion (the test default), pointing out a setting row shows

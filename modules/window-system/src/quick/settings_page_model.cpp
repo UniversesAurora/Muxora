@@ -157,14 +157,18 @@ void SettingsPageModel::edit(int setting)
 {
     const auto& description = settings_.at(setting);
     const auto text = QStringLiteral("text");
+    const QVariant original = description.read();
     DialogRequest request;
     request.name = QStringLiteral("SettingDialog");
     request.title = description.title;
     request.text = description.description;
-    request.fields = {{.id = text, .kind = DialogField::Kind::Lines, .value = description.read()}};
+    request.fields = {{.id = text, .kind = DialogField::Kind::Lines, .value = original}};
     request.acceptText = QCoreApplication::translate("WindowSystem", "Save");
     request.minimumSize = {560, 460};
-    request.problem = [problem = description.problem, text](const QVariantMap& values) { return problem(values.value(text).toString()); };
+    request.problem = [problem = description.problem, read = description.read, original, text](const QVariantMap& values) {
+        if (read() != original) return QCoreApplication::translate("WindowSystem", "This setting was changed elsewhere meanwhile.");
+        return problem(values.value(text).toString());
+    };
     request.accepted = [write = description.write, text](const QVariantMap& values) { write(values.value(text)); };
     openDialog_(std::move(request));
 }
