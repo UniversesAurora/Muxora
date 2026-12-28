@@ -154,10 +154,7 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
         forgetSystems();
         emit terminals_.viewSettingsChanged();
     });
-    connect(this, &SshSetup::systemChanged, this, [this] { // The icons of what is open and of the menu.
-        offerRecent();
-        emit terminals_.viewSettingsChanged();
-    });
+    connect(this, &SshSetup::systemChanged, this, &SshSetup::offerRecent);
     connect(&configEditor_, &ConfigEditor::renamed, this, &SshSetup::hostRenamed);
     connect(&windows_.settings(), &SettingsRegistry::changed, this, [this](const QStringList& ids) {
         if (ids.contains(sftpCommand))
@@ -325,6 +322,10 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         return {server->name, host, server->settings, true, symbolOf(reference(), *server)};
     });
     connect(item, &QObject::destroyed, devices_, [devices = devices_, pane] { devices->forget(pane); });
+    connect(this, &SshSetup::systemChanged, item, [this, pane, reference](const QString& changed) {
+        if (const auto server = changed == reference() ? catalog_.find(changed) : std::nullopt)
+            windows_.setPaneSymbol(pane, symbolOf(changed, *server));
+    });
     connect(&item->session(), &TerminalSession::opened, this, [this, reference, connectionOf] {
         if (*connectionOf) {
             if (const auto connection = (*connectionOf)())
