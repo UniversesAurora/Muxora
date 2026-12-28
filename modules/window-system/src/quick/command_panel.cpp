@@ -185,7 +185,7 @@ void CommandPanel::accept() { activate(current_); }
 
 void CommandPanel::activate(int index)
 {
-    const auto id = acceptableId(index);
+    const auto id = closing_ ? QString() : acceptableId(index); // Its rows are still there as it leaves.
     if (id.isEmpty()) return;
     const auto accepted = setup_.accepted;
     closing_ = true;
