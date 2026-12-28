@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include <window_system/window_manager.hpp>
 #include <window_system/quick_workspace.hpp>
+#include "chrome/toolbar_description.hpp"
 #include "commands/menu_description.hpp"
 #include "quick/dock_surface_item.hpp"
 #include "quick/group_item.hpp"
@@ -15,6 +16,7 @@
 #include <QQuickWindow>
 #include <QTest>
 #include "support/test_main.hpp"
+#include <algorithm>
 #include <memory>
 #include <optional>
 
@@ -69,6 +71,7 @@ class ExtensionApiTest final : public QObject {
     void componentCommandsContributeToMatchingContextMenus();
     void contextActionsExecuteOnceAfterTheirMenuIsDeleted();
     void closedContextTargetsCannotAffectAnotherTab();
+    void aToolbarCommandMayTakeItselfAway();
     void toolbarWindowMenuActionsExecuteOnlyOnce();
     void commandStateCallbacksMayDestroyTheWindowHost();
     void catalogRegistrationDefersEnabledCallbacksAndCoalescesRefresh();
@@ -169,6 +172,25 @@ void ExtensionApiTest::closedContextTargetsCannotAffectAnotherTab() {
     QTest::qWait(50);
     QCoreApplication::processEvents();
     QVERIFY(manager.model().tab(second));
+}
+// Asked whether it can run, a command of a toolbar may find that it is over.
+void ExtensionApiTest::aToolbarCommandMayTakeItselfAway() {
+    Shown s;
+    auto& manager = s.manager;
+    manager.addTab(s.window, {"A", "test", {}});
+    bool over = false;
+    QVERIFY(manager.commands().add({.id = "component.passing", .title = "Passing",
+                                    .enabled = [&](const CommandContext&) { return !over || !manager.commands().remove("component.passing"); },
+                                    .execute = [](const CommandContext&) { return true; }}));
+    QVERIFY(manager.registerToolbar({"component.bar", "Component", {"component.passing", "window.settings"}}));
+    QVERIFY(s.show());
+    over = true;
+    QVERIFY(manager.setStatusBarVisible(s.window, !manager.statusBarVisible(s.window)));
+    QTRY_VERIFY(!manager.commands().find("component.passing"));
+    const auto bars = describeCommandToolbars(&manager, s.window);
+    const auto bar = std::ranges::find_if(bars, [](const auto& each) { return each.toolbar.id == "component.bar"; });
+    QVERIFY(bar != bars.end());
+    QCOMPARE(bar->actions.size(), 1);
 }
 // A window menu contribution, from the title's menu, runs once even as it
 // changes the window's bars.

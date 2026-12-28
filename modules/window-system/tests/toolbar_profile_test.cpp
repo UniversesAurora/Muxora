@@ -52,6 +52,7 @@ private slots:
     void cleanup() { QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); }
     void latestEditSurvivesSavingOlderWindows();
     void unrelatedEditsInOlderWindowsKeepTheNewestOrder();
+    void commandsAskForToolbarsWhileTheWindowChangesItsKind();
     void windowKindsRestoreTheirOwnLayoutAndLiveContent();
     void closingEveryFloatingWindowKeepsItsDefault();
     void incompleteSnapshotsDoNotReconstructProfiles();
@@ -156,6 +157,23 @@ void ToolbarProfileTest::unrelatedEditsInOlderWindowsKeepTheNewestOrder()
     QCOMPARE(moved.value("top"), quickLayout(manager, managerWorkspace, second).value("top"));
     QCOMPARE(moved.value("bottom"), quickLayout(manager, managerWorkspace, second).value("bottom"));
     QCOMPARE(moved.value("strips").toObject().value(menu).toObject().value("width"), QJsonValue(232));
+}
+
+// A command may ask for the state of a toolbar to know whether it can run.
+void ToolbarProfileTest::commandsAskForToolbarsWhileTheWindowChangesItsKind()
+{
+    WindowManager manager;
+    QVERIFY(manager.commands().add({.id = "test.asks", .title = "Asks",
+                                    .enabled = [&](const CommandContext& context) { return manager.toolbarState(context.window, "test.bar").has_value(); },
+                                    .execute = [](const CommandContext&) { return true; }}));
+    QVERIFY(manager.registerToolbar({"test.bar", "Test", {"test.asks"}}));
+    QuickWorkspace workspace(manager);
+    const auto root = manager.createWindow(); const auto owner = manager.createWindow();
+    QVERIFY(initializeQuickToolbars(manager, workspace));
+    QVERIFY(manager.demoteWindow(root, owner));
+    QVERIFY(manager.toolbarState(root, "test.bar"));
+    QVERIFY(manager.promoteWindow(root));
+    QVERIFY(manager.toolbarState(root, "test.bar"));
 }
 
 void ToolbarProfileTest::windowKindsRestoreTheirOwnLayoutAndLiveContent()

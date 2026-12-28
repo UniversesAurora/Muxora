@@ -27,6 +27,7 @@ QVector<CommandToolbarDescription> describeCommandToolbars(WindowManager* manage
             item.id = item.commandId = id;
             item.action = *state;
             const auto* command = manager->commands().find(id);
+            if (!command) continue; // Asked for its state, it may have gone.
             item.iconName = command->icon;
             item.label = command->label.isEmpty() ? state->title : command->label;
             item.tooltip = item.action.title + (item.action.shortcut.isEmpty() ? QString() : QStringLiteral("  ") + item.action.shortcut);

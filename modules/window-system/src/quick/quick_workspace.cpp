@@ -200,7 +200,7 @@ public:
 
     void syncToolbars(const QVector<CommandToolbarDescription>& descriptions, const QJsonObject& layout)
     {
-        toolbarKind_ = manager_.model().window(id_)->kind;
+        noteToolbarKind();
         const auto menuId = nameMenu();
         if (buttonStyle_ != manager_.behavior().windowButtonStyle) createCaptionButtons();
         // Floating windows keep their compact chrome, without a status bar.
@@ -225,6 +225,7 @@ public:
         const auto* record = manager_.model().window(id_);
         return record && record->kind != toolbarKind_;
     }
+    void noteToolbarKind() { toolbarKind_ = manager_.model().window(id_)->kind; }
     ToolbarEditor* toolbarEditor() const { return toolbars_; }
     [[nodiscard]] quick::PanelOrigin panelOrigin() const { return toolbars_->panelOrigin(); }
     void setToolbarCommit(std::function<void(const QJsonObject&, const QJsonObject&)> commit)
@@ -879,6 +880,7 @@ QuickWorkspace::QuickWorkspace(WindowManager& manager, QObject* parent)
         // demoting lands in the new kind's layout. Describe the toolbars
         // again: only a workbench has the workspace strip.
         if (view->toolbarKindChanged()) {
+            view->noteToolbarKind(); // First: commands ask for the state of toolbars while they are described.
             const auto toolbars = describeCommandToolbars(&d->manager, window);
             if (!view) return nullptr;
             view->syncToolbars(toolbars, d->manager.toolbarLayout(window));
