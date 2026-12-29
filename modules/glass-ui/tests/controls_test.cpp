@@ -1870,9 +1870,9 @@ const QByteArray sampleTable = R"(
         sortRole: "name"
         property string log
         columns: [
-            TableColumn { title: "Name"; role: "name"; width: 150; fills: true },
+            TableColumn { title: "Name"; role: "name"; width: 150 },
             TableColumn { title: "Size"; role: "size"; width: 100; minimumWidth: 60 },
-            TableColumn { title: "Kind"; role: "kind"; width: 100; fills: true },
+            TableColumn { title: "Kind"; role: "kind"; width: 100 },
             TableColumn { title: "Hidden"; role: "hidden"; shown: false }
         ]
         model: [{name: "a", size: 1, kind: "x"}, {name: "b", size: 2, kind: "y"}, {name: "c", size: 3, kind: "z"}]
@@ -1919,7 +1919,7 @@ void ControlsTest::tableLeavesTheSelectionToItsModel()
             objectName: "table"
             width: 400; height: 300
             property string log
-            columns: TableColumn { role: "name"; fills: true }
+            columns: TableColumn { role: "name" }
             model: ["a", "b", "c", "d"].map((name, index) => ({ name: name, chosen: index === 1 || index === 2 }))
             selectedRole: "chosen"
             draggable: true
@@ -1965,28 +1965,47 @@ void ControlsTest::linesOfTheTableChangeTheWidthsBesideThem()
     load(sampleTable);
     auto* table = item("table");
     const auto width = [&](const char* role) { return named(table, QStringLiteral("TableHeading/") + QLatin1String(role))->width(); };
-    const double all = width("name") + width("size") + width("kind");
-    QCOMPARE(all, 400);
-    const double kind = width("kind"), name = width("name");
+    // Total user widths (350) < available width (400): excess goes to the first column.
+    QCOMPARE(width("name"), 200);
+    QCOMPARE(width("size"), 100);
+    QCOMPARE(width("kind"), 100);
+    QCOMPARE(table->property("contentWidth").toDouble(), 420.0);
 
-    const auto drag = [&](int by) {
-        const QPoint from = at(named(table, "TableLine/size"), 0.5);
+    // Widening the table gives extra room only to the first column.
+    table->setWidth(520);
+    QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+    QCOMPARE(width("name"), 300);
+    QCOMPARE(width("size"), 100);
+    QCOMPARE(width("kind"), 100);
+
+    // Dragging Name's right divider wider keeps other columns unchanged and enables horizontal scroll.
+    const auto drag = [&](const char* divider, int by) {
+        const QPoint from = at(named(table, QStringLiteral("TableLine/") + QLatin1String(divider)), 0.5);
         press(from);
         move(from + QPoint(by / 2, 0));
         move(from + QPoint(by, 0));
         release(from + QPoint(by, 0));
     };
-    drag(-20);
-    QCOMPARE(width("name"), name - 20);
-    QCOMPARE(width("size"), 120);
-    QCOMPARE(width("kind"), kind);
-    drag(300);
+    drag("size", 40);
+    QCOMPARE(width("name"), 340);
+    QCOMPARE(width("size"), 100);
+    QCOMPARE(width("kind"), 100);
+    QVERIFY(table->property("contentWidth").toDouble() > table->width());
+
+    // Narrowing the table never squishes user column widths.
+    table->setWidth(300);
+    QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+    QCOMPARE(width("name"), 340);
+    QCOMPARE(width("size"), 100);
+    QCOMPARE(width("kind"), 100);
+    QVERIFY(table->property("contentWidth").toDouble() > 300);
+
+    // Dragging Size narrower clamps to its minimumWidth without altering other columns.
+    table->setWidth(600);
+    QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+    drag("kind", -80);
     QCOMPARE(width("size"), 60);
-    QCOMPARE(width("name") + width("size") + width("kind"), all);
-    // The room that comes or goes is for the columns that fill it.
-    table->setWidth(520);
-    QCOMPARE(width("size"), 60);
-    QCOMPARE(width("name") + width("size") + width("kind"), all + 100);
+    QCOMPARE(width("kind"), 100);
 }
 
 // They are seen there, blurred, but the bar and the header are what one means.
@@ -1999,7 +2018,7 @@ void ControlsTest::rowsUnderTheBarAreNotForThePointer()
             bar: bar
             y: bar.height; width: 420; height: 200
             property string log
-            columns: TableColumn { title: "Name"; role: "name"; width: 150; fills: true }
+            columns: TableColumn { title: "Name"; role: "name"; width: 150 }
             model: Array.from({length: 40}, (none, index) => ({name: "row " + index}))
             onSelectionRequested: index => log += index + ";"
             onSortRequested: log += "sort;"

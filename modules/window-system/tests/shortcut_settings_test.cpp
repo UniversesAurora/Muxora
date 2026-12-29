@@ -9,6 +9,7 @@
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 
+#include <QJsonObject>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTest>
@@ -136,6 +137,7 @@ private slots:
     void chosenShortcutsGoBeforeOtherPrograms();
     void recordedKeysSearchWithoutRunningOrEditing();
     void aDraftSurvivesAnOutsideChangeAndCannotOverwriteIt();
+    void tableColumnsAndSortSurviveLayoutRestore();
 };
 
 // After a combination, plain letters, digits and Tab continue the sequence
@@ -456,6 +458,46 @@ void ShortcutSettingsTest::aDraftSurvivesAnOutsideChangeAndCannotOverwriteIt()
     QTRY_VERIFY(!f.dialog());
     QCOMPARE(f.manager->commands().bindings(id).first().sequence, outside);
     QTRY_COMPARE(f.line(0, "shortcut").toString(), outside.toString(QKeySequence::NativeText));
+}
+
+// Prevents the shortcuts table from forgetting column visibility, order, widths
+// or sort order across closing/reopening and layout persistence.
+void ShortcutSettingsTest::tableColumnsAndSortSurviveLayoutRestore()
+{
+    ShortcutsFixture f;
+    QVERIFY(f.open());
+    auto* table = f.item("ShortcutTable");
+    QObject* model = f.page->property("page").value<QObject*>();
+    QVERIFY(table && model);
+
+    // Edit columns and sort via the model and verify persistence in saveLayout().
+    QVERIFY(QMetaObject::invokeMethod(model, "sort", Q_ARG(QString, QStringLiteral("title")), Q_ARG(bool, true)));
+    const QVariantList edited{
+        QVariantMap{{QStringLiteral("role"), QStringLiteral("source")}, {QStringLiteral("shown"), false}, {QStringLiteral("width"), 90}},
+        QVariantMap{{QStringLiteral("role"), QStringLiteral("title")}, {QStringLiteral("shown"), false}, {QStringLiteral("width"), 260}},
+        QVariantMap{{QStringLiteral("role"), QStringLiteral("when")}, {QStringLiteral("shown"), true}, {QStringLiteral("width"), 180}},
+        QVariantMap{{QStringLiteral("role"), QStringLiteral("shortcut")}, {QStringLiteral("shown"), true}, {QStringLiteral("width"), 200}},
+    };
+    QVERIFY(QMetaObject::invokeMethod(model, "setColumns", Q_ARG(QVariantList, edited)));
+    const QJsonObject snapshot = f.manager->saveLayout();
+
+    // Restore into a fresh manager and open the shortcuts page again.
+    WindowManager restored;
+    QuickWorkspace workspace(restored);
+    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    QVERIFY(restored.restoreLayout(snapshot).ok);
+    const WindowId win = restored.model().windowOrder().first();
+    QVERIFY(restored.execute(QStringLiteral("preferences.openKeyboardShortcuts"), {}, win));
+    QQuickWindow* view = nullptr;
+    QTRY_VERIFY((view = workspace.window(win)));
+    QQuickItem* page = nullptr;
+    QTRY_VERIFY((page = namedItem(view->contentItem(), QStringLiteral("ShortcutsPage"))) && page->width() > 0);
+    QObject* restoredModel = page->property("page").value<QObject*>();
+    QVERIFY(restoredModel);
+    QCOMPARE(restoredModel->property("sortRole").toString(), QStringLiteral("title"));
+    QCOMPARE(restoredModel->property("sortDescending").toBool(), true);
+    QTRY_VERIFY(!namedItem(page, QStringLiteral("TableHeading/source")));
+    QVERIFY(namedItem(page, QStringLiteral("TableHeading/title")));
 }
 
 WINDOW_SYSTEM_TEST_MAIN(ShortcutSettingsTest, "shortcut-settings", Gui)

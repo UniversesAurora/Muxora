@@ -22,6 +22,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QUrl>
+#include <QWheelEvent>
 
 using namespace Qt::StringLiterals;
 using namespace muxora;
@@ -456,25 +457,33 @@ private slots:
         QTRY_COMPARE(itemNamed(content(tab), u"FilesFilter"_s)->property("text").toString(), u"right"_s);
     }
 
-    // The room it gives up is what the next one gets.
+    // Widening Name keeps the other columns at their widths, pushes them right,
+    // and enables horizontal scrolling once total width exceeds the viewport.
     void aNarrowNameLeavesTheOtherColumns()
     {
         const TabId tab = show(LocalPlace::localId, u"here"_s);
         auto* view = content(tab);
-        auto* list = itemNamed(view, u"FilesList"_s);
+        auto* table = itemNamed(view, u"FilesTable"_s);
         QQuickItem* line = nullptr;
         QTRY_VERIFY((line = itemNamed(view, u"TableLine/size"_s)));
         QVERIFY(QTest::qWaitForWindowActive(window()) && QQuickTest::qWaitForPolish(window()));
+        const auto* name = itemNamed(view, u"TableHeading/name"_s);
+        const auto* size = itemNamed(view, u"TableHeading/size"_s);
+        const auto* modified = itemNamed(view, u"TableHeading/modified"_s);
+        QVERIFY(table && name && size && modified);
+        const double nameBefore = name->width();
+        const double sizeBefore = size->width();
+        const double modifiedBefore = modified->width();
         const QPoint from = line->mapToScene(line->boundingRect().center()).toPoint();
-        const QPoint to(list->mapToScene({}).toPoint().x() + 1, from.y()); // Further than it can go.
+        const QPoint to(from.x() + 60, from.y());
         QTest::mousePress(window(), Qt::LeftButton, {}, from);
         QTest::mouseMove(window(), (from + to) / 2);
         QTest::mouseMove(window(), to);
         QTest::mouseRelease(window(), Qt::LeftButton, {}, to);
-        const auto* name = itemNamed(view, u"TableHeading/name"_s);
-        const auto* size = itemNamed(view, u"TableHeading/size"_s);
-        QVERIFY(name && size && itemNamed(view, u"TableHeading/modified"_s));
-        QVERIFY(size->width() > name->width());
+        QTRY_VERIFY(name->width() > nameBefore);
+        QCOMPARE(size->width(), sizeBefore);
+        QCOMPARE(modified->width(), modifiedBefore);
+        QVERIFY(table->property("contentWidth").toDouble() > table->width());
     }
 
     // It is not to be done to this computer instead.
@@ -890,6 +899,44 @@ private slots:
         QTRY_VERIFY(!page(tab)->tree()->active());
         QVERIFY(manager_->activateTab(tab));
         QTRY_VERIFY(page(tab)->tree()->active());
+    }
+
+    // Prevents FilesPage sort persistence from dropping across restarts and prevents
+    // long path bars from eliding or failing to scroll horizontally from the right end.
+    void remembersSortAcrossRestartsAndScrollsLongPathBar()
+    {
+        const QString deep = u"here/very_long_segment_alpha/very_long_segment_beta/very_long_segment_gamma/very_long_segment_delta/leaf_folder"_s;
+        QVERIFY(QDir(directory_->path()).mkpath(deep));
+        put(deep + u"/small.txt"_s, "1");
+        put(deep + u"/large.txt"_s, QByteArray(2048, 'x'));
+
+        manager_->resizeWindow(window_, QSize(480, 600));
+        const TabId tab = show(LocalPlace::localId, deep);
+        QTRY_VERIFY(file(tab, u"large.txt"_s));
+
+        // Long path bar overflows, defaults to the far right (leaf visible), and scrolls left on wheel.
+        QQuickItem* pathBar = nullptr;
+        QTRY_VERIFY((pathBar = itemNamed(content(tab), u"FilesPath"_s)) && pathBar->property("contentWidth").toDouble() > pathBar->width());
+        QTRY_VERIFY(pathBar->property("contentX").toDouble() > 0);
+        QQuickItem* leaf = itemNamed(pathBar, u"FilesFolder/leaf_folder"_s);
+        QVERIFY(leaf);
+        QCOMPARE(leaf->property("text").toString(), u"leaf_folder"_s);
+        const double atEndX = pathBar->property("contentX").toDouble();
+        const QPointF barCenter = pathBar->mapToScene({pathBar->width() / 2, pathBar->height() / 2});
+        QWheelEvent wheel(barCenter, window()->mapToGlobal(barCenter.toPoint()), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(window(), &wheel);
+        QTRY_VERIFY(pathBar->property("contentX").toDouble() < atEndX);
+
+        // Sorting by Size (descending first) persists across restarts.
+        page(tab)->sortByRole(0, u"size"_s);
+        QCOMPARE(page(tab)->left()->sortedBy(), int(FileBrowser::Size));
+        QVERIFY(page(tab)->left()->descending());
+        end();
+        start();
+        const TabId after = show(LocalPlace::localId, deep);
+        QTRY_VERIFY(file(after, u"large.txt"_s));
+        QCOMPARE(page(after)->left()->sortedBy(), int(FileBrowser::Size));
+        QVERIFY(page(after)->left()->descending());
     }
 
 private:

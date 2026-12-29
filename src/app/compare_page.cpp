@@ -1,11 +1,14 @@
 #include "compare_page.hpp"
 
+#include "common/table_state.hpp"
 #include "files/local_files.hpp"
 
+#include <QCollator>
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QLocale>
 #include <QPointer>
+#include <algorithm>
 
 using namespace Qt::StringLiterals;
 using namespace window_system;
@@ -38,23 +41,37 @@ QString describe(const std::optional<FileInfo>& info)
     return info->modified ? QLocale().toString(QDateTime::fromSecsSinceEpoch(*info->modified), QLocale::ShortFormat) + u"  "_s + size : size;
 }
 
+QString actionKey(const CompareStep& step, bool wanted)
+{
+    return !wanted ? u"none"_s : step.action == Action::CopyRight ? u"right"_s : step.action == Action::CopyLeft ? u"left"_s : u"remove"_s;
+}
+
 } // namespace
 
-ComparePage::ComparePage(WindowManager& windows, PaneId pane, std::unique_ptr<FolderSync> sync, QString leftText, QString rightText)
+ComparePage::ComparePage(WindowManager& windows, PaneId pane, std::unique_ptr<FolderSync> sync,
+                         QString leftText, QString rightText, QString runtimeFile)
     : windows_(windows), pane_(pane), sync_(std::move(sync)), leftText_(std::move(leftText)), rightText_(std::move(rightText))
+    , runtimeFile_(std::move(runtimeFile))
 {
     const QVariantMap state = windows_.paneOptions(pane).state;
     options_.direction = Direction(state.value(directionKey, int(options_.direction)).toInt());
     options_.by = By(state.value(byKey, int(options_.by)).toInt());
     options_.removeExtra = state.value(removeExtraKey).toBool();
+    const TableState savedTable = loadTableState(runtimeFile_, u"compare"_s, u"path"_s);
+    columns_ = savedTable.columns;
+    sortRole_ = savedTable.sortRole;
+    sortDescending_ = savedTable.sortDescending;
     connect(sync_.get(), &FolderSync::reading, this, [this](const QString& folder) {
         if (busy_)
             tell(folder);
     });
     connect(sync_.get(), &FolderSync::compared, this, [this](const QList<CompareStep>& steps) {
         beginResetModel();
+        rows_.clear();
         for (const CompareStep& step : steps)
             rows_ << Row{step, step.action != Action::Conflict};
+        if (!sortRole_.isEmpty())
+            sort();
         endResetModel();
         busy_ = false;
         tell(rows_.isEmpty() ? QCoreApplication::translate("Muxora", "There is nothing to do.") : QString());
@@ -86,7 +103,7 @@ QVariant ComparePage::data(const QModelIndex& index, int role) const
     case LeftRole: return describe(step.left);
     case RightRole: return describe(step.right);
     case ActionRole:
-        return !wanted ? u"none"_s : step.action == Action::CopyRight ? u"right"_s : step.action == Action::CopyLeft ? u"left"_s : u"remove"_s;
+        return actionKey(step, wanted);
     case FolderRole: return isFolder(step.left) || isFolder(step.right);
     case LocalPathRole: {
         const bool leftLocal = step.left && !sync_->left().place->isServer();
@@ -231,6 +248,57 @@ void ComparePage::applyNow()
     clear();
     sync_->apply(steps, windows_.settings().value(u"files.exclude"_s).toString());
     tell(QCoreApplication::translate("Muxora", "Under way. The list of transfers shows how far it is."));
+}
+
+void ComparePage::sortBy(const QString& role, bool descending)
+{
+    if (role.isEmpty())
+        return;
+    sortRole_ = role;
+    sortDescending_ = descending;
+    saveTableState(runtimeFile_, u"compare"_s, {columns_, sortRole_, sortDescending_}, u"path"_s);
+    emit sortChanged();
+    if (rows_.size() < 2)
+        return;
+    beginResetModel();
+    sort();
+    endResetModel();
+}
+
+void ComparePage::setColumns(const QVariantList& columns)
+{
+    const QVariantList normalized = normalizeTableColumns(columns, u"path"_s);
+    if (columns_ == normalized)
+        return;
+    columns_ = normalized;
+    saveTableState(runtimeFile_, u"compare"_s, {columns_, sortRole_, sortDescending_}, u"path"_s);
+    emit columnsChanged();
+}
+
+void ComparePage::sort()
+{
+    if (rows_.size() < 2 || sortRole_.isEmpty())
+        return;
+    QCollator order;
+    order.setCaseSensitivity(Qt::CaseInsensitive);
+    order.setNumericMode(true);
+    const auto text = [&](const Row& row) {
+        if (sortRole_ == u"left"_s)
+            return describe(row.step.left);
+        if (sortRole_ == u"right"_s)
+            return describe(row.step.right);
+        if (sortRole_ == u"action"_s)
+            return actionKey(row.step, row.wanted);
+        return QString::fromUtf8(row.step.path);
+    };
+    std::ranges::stable_sort(rows_, [&](const Row& a, const Row& b) {
+        const QString left = text(a), right = text(b);
+        if (left.isEmpty() != right.isEmpty())
+            return right.isEmpty();
+        if (const int cmp = order.compare(left, right); cmp != 0)
+            return sortDescending_ ? cmp > 0 : cmp < 0;
+        return order.compare(QString::fromUtf8(a.step.path), QString::fromUtf8(b.step.path)) < 0;
+    });
 }
 
 void ComparePage::setKeeping(bool keeps)

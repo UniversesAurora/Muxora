@@ -30,7 +30,7 @@ Item {
     Label {
         id: label
         x: before.x + before.width
-        width: Math.min(implicitWidth, root.width - before.width - after.width)
+        width: Math.max(0, Math.min(implicitWidth, root.width - before.width - after.width))
         height: parent.height
         text: root.column ? root.column.textFor(root.entry) : ""
         color: root.ink

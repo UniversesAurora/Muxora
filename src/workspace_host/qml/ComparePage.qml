@@ -133,15 +133,18 @@ Page {
         visible: count > 0
         focus: true
         model: root.comparison
+        sortRole: root.comparison.sortRole
+        sortDescending: root.comparison.sortDescending
+        onSortRequested: (role, descending) => root.comparison.sortBy(role, descending)
+        onColumnsEdited: root.comparison.setColumns(table.columnState())
+        Component.onCompleted: table.restoreColumns(root.comparison.columns)
         Keys.onSpacePressed: if (currentIndex >= 0) root.comparison.change(currentIndex)
         columns: [
             TableColumn {
                 title: qsTranslate("Muxora", "Name")
                 role: "path"
-                sortable: false
                 width: 220
                 minimumWidth: 100
-                fills: true
                 cell: TableCell {
                     id: cell
                     label.elide: Text.ElideMiddle
@@ -157,17 +160,13 @@ Page {
             TableColumn {
                 title: qsTranslate("Muxora", "Left")
                 role: "left"
-                sortable: false
                 secondary: true
                 width: 150
                 minimumWidth: 60
-                fills: true
-                shown: table.room > 360
             },
             TableColumn {
                 title: qsTranslate("Muxora", "Action")
                 role: "action"
-                sortable: false
                 width: 130
                 format: entry => (root.actions[entry.action] ?? root.actions.none).text
                 cell: TableCell {
@@ -204,12 +203,9 @@ Page {
             TableColumn {
                 title: qsTranslate("Muxora", "Right")
                 role: "right"
-                sortable: false
                 secondary: true
                 width: 150
                 minimumWidth: 60
-                fills: true
-                shown: table.room > 360
             }
         ]
     }

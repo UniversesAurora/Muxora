@@ -79,16 +79,19 @@ Page {
         visible: count > 0
         focus: true
         model: root.keys
+        sortRole: root.keys.sortRole
+        sortDescending: root.keys.sortDescending
+        onSortRequested: (role, descending) => root.keys.sortBy(role, descending)
         onSelectionRequested: root.selected = currentEntry?.reference ?? ""
         onActivated: if (root.renames) root.keys.rename(root.selected)
+        onColumnsEdited: root.keys.setColumns(table.columnState())
+        Component.onCompleted: table.restoreColumns(root.keys.columns)
         Keys.onDeletePressed: if (root.selected) root.keys.remove(root.selected)
         columns: [
             TableColumn {
                 title: qsTranslate("Muxora", "Name")
                 role: "name"
                 width: 150
-                fills: true
-                sortable: false
                 cell: TableCell {
                     id: name
                     leading: Symbol {
@@ -103,44 +106,31 @@ Page {
                 title: qsTranslate("Muxora", "Type")
                 role: "type"
                 width: 110
-                sortable: false
                 secondary: true
             },
             TableColumn {
                 title: qsTranslate("Muxora", "Fingerprint")
                 role: "fingerprint"
                 width: 190
-                fills: true
-                sortable: false
                 secondary: true
-                shown: table.width > 640 * GlassTheme.unit
             },
             TableColumn {
                 title: qsTranslate("Muxora", "Place")
                 role: "where"
                 width: 120
-                fills: true
-                sortable: false
                 secondary: true
-                shown: table.width > 480 * GlassTheme.unit
             },
             TableColumn {
                 title: qsTranslate("Muxora", "Used by")
                 role: "sessions"
                 width: 120
-                fills: true
-                sortable: false
                 secondary: true
-                shown: table.width > 360 * GlassTheme.unit
             },
             TableColumn {
                 title: qsTranslate("Muxora", "Last used by others")
                 role: "used"
                 width: 160
-                fills: true
-                sortable: false
                 secondary: true
-                shown: table.width > 820 * GlassTheme.unit
             }
         ]
         menu: Menu {

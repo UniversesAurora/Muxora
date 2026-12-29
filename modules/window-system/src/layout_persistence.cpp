@@ -207,9 +207,11 @@ QJsonObject WindowManager::saveViewLayout() const
     QJsonObject profiles;
     for (const auto kind : {WindowKind::Workbench, WindowKind::Floating})
         if (d->toolbarProfiles.contains(kind)) profiles.insert(toolbarKindKey(kind), d->toolbarProfiles.value(kind));
-    return {{"schemaVersion", 1}, {"windows", windows}, {"panes", panes},
+    QJsonObject result{{"schemaVersion", 1}, {"windows", windows}, {"panes", panes},
         {"toolbarProfiles", profiles},
         {"visibilityProfiles", visibilityProfilesToJson(d->visibilityProfiles)}};
+    if (!d->shortcutsTable.isEmpty()) result.insert("shortcutsTable", d->shortcutsTable);
+    return result;
 }
 OperationResult WindowManager::restoreLayout(const QJsonObject& snapshot)
 {
@@ -220,6 +222,9 @@ OperationResult WindowManager::restoreLayout(const QJsonObject& snapshot)
     QHash<WindowKind, BarVisibility> restoredVisibilityProfiles;
     QHash<WindowId, QHash<WindowKind, BarVisibility>> restoredWindowVisibility;
     if (!snapshot.value("visibilityProfiles").isObject() || !snapshot.value("toolbarProfiles").isObject())
+        return {false, QCoreApplication::translate("WindowSystem", "Invalid layout version")};
+    const auto shortcutsTable = snapshot.value("shortcutsTable");
+    if (!shortcutsTable.isUndefined() && !shortcutsTable.isObject())
         return {false, QCoreApplication::translate("WindowSystem", "Invalid layout version")};
     const auto visibilityParsed = parseVisibilityProfiles(snapshot.value("visibilityProfiles"), restoredVisibilityProfiles);
     if (!visibilityParsed) return visibilityParsed;
@@ -323,6 +328,11 @@ OperationResult WindowManager::restoreLayout(const QJsonObject& snapshot)
             }, closing) || !unchanged()) return {};
     }
     WindowPresenter* const presenter = d->presenter;
+    const QJsonObject previousShortcutsTable = d->shortcutsTable;
+    d->shortcutsTable = shortcutsTable.toObject();
+    auto revertShortcutsTable = qScopeGuard([self, previousShortcutsTable] {
+        if (self) self->d->shortcutsTable = previousShortcutsTable;
+    });
     if (presenter) {
         d->restoring = &restoredPanes;
         const bool prepared = presenter->prepareRestoredContent(restoredPanes);
@@ -330,6 +340,7 @@ OperationResult WindowManager::restoreLayout(const QJsonObject& snapshot)
         d->restoring = nullptr;
         if (!prepared || d->presenter != presenter) return {false, QCoreApplication::translate("WindowSystem", "Content restoration failed")};
     }
+    revertShortcutsTable.dismiss();
     const bool previouslyBlocked = blockSignals(true);
     auto unblock = qScopeGuard([self, previouslyBlocked] { if (self) self->blockSignals(previouslyBlocked); });
     d->drag->releaseForMutation();

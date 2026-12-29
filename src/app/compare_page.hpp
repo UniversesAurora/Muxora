@@ -23,11 +23,15 @@ class ComparePage final : public QAbstractListModel {
     Q_PROPERTY(bool keeping READ keeping NOTIFY stateChanged)
     Q_PROPERTY(QString message READ message NOTIFY stateChanged)
     Q_PROPERTY(int chosen READ chosen NOTIFY stateChanged)
+    Q_PROPERTY(QString sortRole READ sortRole NOTIFY sortChanged)
+    Q_PROPERTY(bool sortDescending READ sortDescending NOTIFY sortChanged)
+    Q_PROPERTY(QVariantList columns READ columns NOTIFY columnsChanged)
 
 public:
     static inline const QString contentType = QStringLiteral("compare");
 
-    ComparePage(window_system::WindowManager& windows, window_system::PaneId pane, std::unique_ptr<FolderSync> sync, QString leftText, QString rightText);
+    ComparePage(window_system::WindowManager& windows, window_system::PaneId pane, std::unique_ptr<FolderSync> sync,
+                QString leftText, QString rightText, QString runtimeFile = {});
 
     [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override;
     [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override;
@@ -47,16 +51,23 @@ public:
     [[nodiscard]] bool keeping() const { return sync_->keeping(); }
     [[nodiscard]] QString message() const { return message_; }
     [[nodiscard]] int chosen() const; // Rows with something to do.
+    [[nodiscard]] QString sortRole() const { return sortRole_; }
+    [[nodiscard]] bool sortDescending() const { return sortDescending_; }
+    [[nodiscard]] QVariantList columns() const { return columns_; }
 
     Q_INVOKABLE void compare();
     Q_INVOKABLE void stop() { sync_->stopComparing(); }
     Q_INVOKABLE void change(int row); // To the next that could be done there.
     Q_INVOKABLE void apply();         // Asks before it removes something.
     Q_INVOKABLE void setKeeping(bool keeps);
+    Q_INVOKABLE void sortBy(const QString& role, bool descending);
+    Q_INVOKABLE void setColumns(const QVariantList& columns);
 
 signals:
     void optionsChanged();
     void stateChanged();
+    void sortChanged();
+    void columnsChanged();
 
 private:
     struct Row {
@@ -65,6 +76,7 @@ private:
     };
     void setOptions(const CompareOptions& options);
     void clear();
+    void sort();
     void tell(const QString& message);
     void ask(const QString& text, const QString& accept, std::function<void()> then);
     void applyNow();
@@ -74,10 +86,14 @@ private:
     const std::unique_ptr<FolderSync> sync_;
     const QString leftText_;
     const QString rightText_;
+    const QString runtimeFile_;
     CompareOptions options_;
     QList<Row> rows_;
     bool busy_ = false;
     QString message_;
+    QString sortRole_;
+    bool sortDescending_ = false;
+    QVariantList columns_;
 };
 
 } // namespace muxora

@@ -33,7 +33,7 @@ Rectangle {
         focus: true
         columns: [
             TableColumn {
-                title: "Name"; role: "name"; width: 240; minimumWidth: 100; fills: true
+                title: "Name"; role: "name"; width: 240; minimumWidth: 100
                 cell: TableCell {
                     id: cell
                     leading: Symbol {

@@ -273,13 +273,13 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         return item;
     }
     if (options.contentType == tunnelsType) {
-        auto* page = new TunnelsPage(windows_, tunnels_, catalog_, pane);
+        auto* page = new TunnelsPage(windows_, tunnels_, catalog_, stateDirectory_ + u"/runtime.json"_s, pane);
         QQuickItem* item = createPage(engine_, u"TunnelsPage"_s, {{u"tunnels"_s, QVariant::fromValue<QObject*>(page)}});
         page->setParent(item);
         return item;
     }
     if (options.contentType == keysType) {
-        auto* page = new KeysPage(windows_, catalog_);
+        auto* page = new KeysPage(windows_, catalog_, stateDirectory_ + u"/runtime.json"_s);
         QQuickItem* item = createPage(engine_, u"KeysPage"_s, {{u"keys"_s, QVariant::fromValue<QObject*>(page)}});
         page->setParent(item);
         return item;

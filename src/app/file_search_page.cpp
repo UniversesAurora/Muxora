@@ -1,5 +1,6 @@
 #include "file_search_page.hpp"
 
+#include "common/table_state.hpp"
 #include "file_actions.hpp"
 #include "files/file_operations.hpp"
 #include "files/file_search.hpp"
@@ -50,6 +51,10 @@ FileSearchPage::FileSearchPage(const FileServices& services, PaneId pane) : serv
     rootText_ = folderText_ = place_->text(root_);
     if (const QString savedMask = state.value(maskKey).toString(); !savedMask.isEmpty())
         mask_ = savedMask;
+    const TableState savedTable = loadTableState(services_.runtimeFile, u"fileSearch"_s, u"name"_s);
+    columns_ = savedTable.columns;
+    sortRole_ = savedTable.sortRole;
+    sortDescending_ = savedTable.sortDescending;
 }
 
 QVariantMap FileSearchPage::stateFor(const QString& place, const FilePath& folder) { return {{placeKey, place}, {folderKey, folder.encoded()}}; }
@@ -193,9 +198,6 @@ void FileSearchPage::start()
     clearResults();
     searchJob_ = std::make_shared<BackgroundJobs>();
     searched_ = true;
-    sortRole_.clear();
-    sortDescending_ = false;
-    emit sortChanged();
     emit stateChanged();
 
     searchJob_->add([self = QPointer(this), run = std::weak_ptr(searchJob_), place = place_,
@@ -292,8 +294,19 @@ void FileSearchPage::sortBy(const QString& role)
         return;
     sortDescending_ = role == sortRole_ ? !sortDescending_ : (role == u"size"_s || role == u"modified"_s);
     sortRole_ = role;
+    saveTableState(services_.runtimeFile, u"fileSearch"_s, {columns_, sortRole_, sortDescending_}, u"name"_s);
     emit sortChanged();
     sort();
+}
+
+void FileSearchPage::setColumns(const QVariantList& columns)
+{
+    const QVariantList normalized = normalizeTableColumns(columns, u"name"_s);
+    if (columns_ == normalized)
+        return;
+    columns_ = normalized;
+    saveTableState(services_.runtimeFile, u"fileSearch"_s, {columns_, sortRole_, sortDescending_}, u"name"_s);
+    emit columnsChanged();
 }
 
 void FileSearchPage::sort()

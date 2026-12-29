@@ -730,6 +730,75 @@ private slots:
         QVERIFY(notifications_.isEmpty());
     }
 
+    // Prevents FileSearchPage and ComparePage from forgetting column order/visibility/widths or sort order.
+    void searchAndCompareTablesRememberColumnsAndSort()
+    {
+        const TabId filesTab = show(LocalPlace::localId, u"here"_s);
+        QTRY_VERIFY(file(filesTab, u"b.txt"_s));
+
+        // FileSearchPage saves columns and sort in runtime.json.
+        QVERIFY(manager_->execute(u"files.search"_s));
+        const TabId searchTab = manager_->context().tab;
+        auto* search = qobject_cast<FileSearchPage*>(content(searchTab)->property("search").value<QObject*>());
+        QVERIFY(search);
+        search->setColumns({
+            QVariantMap{{u"role"_s, u"size"_s}, {u"shown"_s, false}, {u"width"_s, 110}},
+            QVariantMap{{u"role"_s, u"name"_s}, {u"shown"_s, false}, {u"width"_s, 260}},
+            QVariantMap{{u"role"_s, u"modified"_s}, {u"shown"_s, true}, {u"width"_s, 180}},
+            QVariantMap{{u"role"_s, u"folder"_s}, {u"shown"_s, true}, {u"width"_s, 200}},
+        });
+        search->sortBy(u"modified"_s);
+        QCOMPARE(search->sortRole(), u"modified"_s);
+        QVERIFY(search->sortDescending());
+
+        // ComparePage sorts rows and saves columns and sort in runtime.json.
+        put(u"here/a_first.txt"_s, "a");
+        put(u"here/z_last.txt"_s, "z");
+        const QString here = LocalFiles::path(directory_->filePath(u"here"_s)).encoded();
+        const QString serverDir = LocalFiles::path(directory_->filePath(u"server"_s)).encoded();
+        const TabId cmpTab = manager_->addTab(window_, {u"Comparison"_s, ComparePage::contentType,
+            {{u"leftPlace"_s, LocalPlace::localId}, {u"leftFolder"_s, here}, {u"rightPlace"_s, LocalPlace::localId}, {u"rightFolder"_s, serverDir}}});
+        auto* cmp = content(cmpTab)->property("comparison").value<ComparePage*>();
+        QVERIFY(cmp);
+        cmp->compare();
+        QTRY_VERIFY(!cmp->busy() && cmp->rowCount() >= 2);
+        cmp->sortBy(u"path"_s, true);
+        QCOMPARE(cmp->sortRole(), u"path"_s);
+        QVERIFY(cmp->sortDescending());
+        const QString firstDesc = cmp->data(cmp->index(0), Qt::UserRole).toString();
+        const QString lastDesc = cmp->data(cmp->index(cmp->rowCount() - 1), Qt::UserRole).toString();
+        QVERIFY(firstDesc.compare(lastDesc, Qt::CaseInsensitive) > 0);
+        cmp->setColumns({
+            QVariantMap{{u"role"_s, u"right"_s}, {u"shown"_s, false}, {u"width"_s, 160}},
+            QVariantMap{{u"role"_s, u"path"_s}, {u"shown"_s, false}, {u"width"_s, 240}},
+            QVariantMap{{u"role"_s, u"action"_s}, {u"shown"_s, true}, {u"width"_s, 140}},
+            QVariantMap{{u"role"_s, u"left"_s}, {u"shown"_s, true}, {u"width"_s, 170}},
+        });
+
+        // Restart and verify both pages restore their saved column state and sort.
+        end();
+        start();
+        const TabId searchAfter = manager_->addTab(window_, {u"Find"_s, FileSearchPage::contentType, FileSearchPage::stateFor(LocalPlace::localId, {})});
+        auto* searchRestored = qobject_cast<FileSearchPage*>(content(searchAfter)->property("search").value<QObject*>());
+        QVERIFY(searchRestored);
+        QCOMPARE(searchRestored->sortRole(), u"modified"_s);
+        QVERIFY(searchRestored->sortDescending());
+        QCOMPARE(searchRestored->columns().first().toMap().value(u"role"_s).toString(), u"name"_s);
+        QVERIFY(searchRestored->columns().first().toMap().value(u"shown"_s).toBool());
+        QTRY_VERIFY(itemNamed(content(searchAfter), u"TableHeading/name"_s));
+        QTRY_VERIFY(!itemNamed(content(searchAfter), u"TableHeading/size"_s));
+
+        const TabId cmpAfter = manager_->addTab(window_, {u"Comparison"_s, ComparePage::contentType,
+            {{u"leftPlace"_s, LocalPlace::localId}, {u"leftFolder"_s, here}, {u"rightPlace"_s, LocalPlace::localId}, {u"rightFolder"_s, serverDir}}});
+        auto* cmpRestored = content(cmpAfter)->property("comparison").value<ComparePage*>();
+        QVERIFY(cmpRestored);
+        QCOMPARE(cmpRestored->sortRole(), u"path"_s);
+        QVERIFY(cmpRestored->sortDescending());
+        QCOMPARE(cmpRestored->columns().first().toMap().value(u"role"_s).toString(), u"path"_s);
+        QTRY_VERIFY(itemNamed(content(cmpAfter), u"TableHeading/path"_s));
+        QTRY_VERIFY(!itemNamed(content(cmpAfter), u"TableHeading/right"_s));
+    }
+
 private:
     // With what follows from the end of the last one.
     void allDone()

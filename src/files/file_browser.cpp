@@ -572,6 +572,16 @@ void FileBrowser::sortBy(int column)
     fetchLinkTargets();
 }
 
+void FileBrowser::setSort(Column column, bool descending)
+{
+    if (column_ == column && descending_ == descending)
+        return;
+    column_ = column;
+    descending_ = descending;
+    rearrange();
+    fetchLinkTargets();
+}
+
 int FileBrowser::rowOf(const QByteArray& name) const
 {
     return rows_.value(name, -1);

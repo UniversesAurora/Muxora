@@ -9,8 +9,9 @@ QtObject {
     property string role
     property real width: 100
     property real minimumWidth: 48
-    // Shares the room the others leave, in proportion to its width.
-    property bool fills: false
+    // Computed by the owning Table in pixels relative to the table inset.
+    property real displayX: 0
+    property real displayWidth: 0
     property bool shown: true
     // Whether the column applies here at all (and appears in the header menu).
     property bool available: true

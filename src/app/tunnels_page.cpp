@@ -1,5 +1,7 @@
 #include "tunnels_page.hpp"
 
+#include "common/table_state.hpp"
+
 #include <QClipboard>
 #include <QCollator>
 #include <QCoreApplication>
@@ -80,9 +82,15 @@ QString formatHostForProbe(const QString& host)
 } // namespace
 
 TunnelsPage::TunnelsPage(window_system::WindowManager& windows, Tunnels& tunnels, SessionCatalog& catalog,
-                         window_system::PaneId pane, QObject* parent)
-    : ListModel(parent), windows_(windows), tunnels_(tunnels), catalog_(catalog), pane_(pane)
+                         QString runtimeFile, window_system::PaneId pane, QObject* parent)
+    : ListModel(parent), windows_(windows), tunnels_(tunnels), catalog_(catalog), runtimeFile_(std::move(runtimeFile)), pane_(pane)
 {
+    const TableState saved = loadTableState(runtimeFile_, u"tunnels"_s, u"name"_s);
+    columns_ = saved.columns;
+    if (!saved.sortRole.isEmpty()) {
+        sortRole_ = saved.sortRole;
+        sortDescending_ = saved.sortDescending;
+    }
     clock_.setInterval(1000);
     connect(&clock_, &QTimer::timeout, this, [this] {
         if (!ids_.isEmpty())
@@ -96,11 +104,8 @@ TunnelsPage::TunnelsPage(window_system::WindowManager& windows, Tunnels& tunnels
 
 void TunnelsPage::readStore()
 {
-    const auto& known = tunnels_.store().tunnels();
-    QStringList ids = known.keys();
-    QCollator order;
-    order.setNumericMode(true);
-    std::ranges::stable_sort(ids, [&](const QString& a, const QString& b) { return order.compare(known[a].name, known[b].name) < 0; });
+    QStringList ids = tunnels_.store().tunnels().keys();
+    sortIds(ids);
     update(ids_, ids, std::equal_to());
     if (editing_ && !selected_.isEmpty() && !dirty_) {
         if (has(selected_))
@@ -111,6 +116,82 @@ void TunnelsPage::readStore()
     }
     ++revision_;
     emit revisionChanged();
+}
+
+void TunnelsPage::sortBy(const QString& role, bool descending)
+{
+    if (role.isEmpty())
+        return;
+    sortRole_ = role;
+    sortDescending_ = descending;
+    saveTableState(runtimeFile_, u"tunnels"_s, {columns_, sortRole_, sortDescending_}, u"name"_s);
+    emit sortChanged();
+    QStringList sorted = ids_;
+    sortIds(sorted);
+    update(ids_, sorted, std::equal_to());
+}
+
+void TunnelsPage::setColumns(const QVariantList& columns)
+{
+    const QVariantList normalized = normalizeTableColumns(columns, u"name"_s);
+    if (columns_ == normalized)
+        return;
+    columns_ = normalized;
+    saveTableState(runtimeFile_, u"tunnels"_s, {columns_, sortRole_, sortDescending_}, u"name"_s);
+    emit columnsChanged();
+}
+
+void TunnelsPage::sortIds(QStringList& ids) const
+{
+    if (ids.size() < 2)
+        return;
+    const auto& known = tunnels_.store().tunnels();
+    QCollator order;
+    order.setCaseSensitivity(Qt::CaseInsensitive);
+    order.setNumericMode(true);
+    std::ranges::stable_sort(ids, [&](const QString& a, const QString& b) {
+        const Tunnel& ta = known[a];
+        const Tunnel& tb = known[b];
+        if (sortRole_ == u"connections"_s) {
+            const auto countOf = [&](const QString& id) {
+                const SshTraffic* traffic = tunnels_.state(id).step == Step::Open ? tunnels_.traffic(id) : nullptr;
+                return traffic ? traffic->connections.load() : 0;
+            };
+            const int ca = countOf(a), cb = countOf(b);
+            if (ca != cb)
+                return sortDescending_ ? ca > cb : ca < cb;
+            return order.compare(ta.name, tb.name) < 0;
+        }
+        const auto text = [&](const QString& id, const Tunnel& tunnel) {
+            if (sortRole_ == u"kind"_s) return kindName(tunnel);
+            if (sortRole_ == u"listen"_s) return listenText(tunnel);
+            if (sortRole_ == u"to"_s) return toText(tunnel);
+            if (sortRole_ == u"server"_s) return serverName(tunnel);
+            if (sortRole_ == u"status"_s) return status(id);
+            return tunnel.name;
+        };
+        const QString left = text(a, ta), right = text(b, tb);
+        if (left.isEmpty() != right.isEmpty())
+            return right.isEmpty();
+        if (const int cmp = order.compare(left, right); cmp != 0)
+            return sortDescending_ ? cmp > 0 : cmp < 0;
+        return order.compare(ta.name, tb.name) < 0;
+    });
+}
+
+QString TunnelsPage::listenText(const Tunnel& tunnel) const
+{
+    const QStringList words = tunnel.forward.words();
+    return (tunnel.atServer ? QCoreApplication::translate("Muxora", "Server %1") : QCoreApplication::translate("Muxora", "This computer %1"))
+        .arg(tunnel.forward.address.isEmpty() ? u':' + words.first() : words.first());
+}
+
+QString TunnelsPage::toText(const Tunnel& tunnel) const
+{
+    const QStringList words = tunnel.forward.words();
+    return !tunnel.isProxy() ? words.at(1)
+         : tunnel.atServer   ? QCoreApplication::translate("Muxora", "Network of this computer (proxy)")
+                             : QCoreApplication::translate("Muxora", "Network of the server (proxy)");
 }
 
 void TunnelsPage::refresh(const QString& id)
@@ -205,19 +286,13 @@ QVariant TunnelsPage::data(const QModelIndex& index, int role) const
         return {};
     const QString& id = ids_[index.row()];
     const Tunnel tunnel = tunnels_.store().tunnels()[id];
-    const QStringList words = tunnel.forward.words();
     const Step step = tunnels_.state(id).step;
     switch (role) {
     case Id: return id;
     case Name: return tunnel.name;
     case Kind: return kindName(tunnel);
-    case Listen:
-        return (tunnel.atServer ? QCoreApplication::translate("Muxora", "Server %1") : QCoreApplication::translate("Muxora", "This computer %1"))
-            .arg(tunnel.forward.address.isEmpty() ? u':' + words.first() : words.first());
-    case To:
-        return !tunnel.isProxy() ? words.at(1)
-             : tunnel.atServer   ? QCoreApplication::translate("Muxora", "Network of this computer (proxy)")
-                                 : QCoreApplication::translate("Muxora", "Network of the server (proxy)");
+    case Listen: return listenText(tunnel);
+    case To: return toText(tunnel);
     case Server: return serverName(tunnel);
     case Connections: {
         const SshTraffic* traffic = step == Step::Open ? tunnels_.traffic(id) : nullptr;

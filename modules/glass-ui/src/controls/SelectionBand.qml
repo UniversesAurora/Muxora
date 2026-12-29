@@ -8,6 +8,7 @@ Item {
     id: band
     required property Flickable view
     property bool vertical: true
+    property bool horizontal: !vertical
     property bool active: false
     property point origin // in content coordinates
     property point current // in content coordinates
@@ -78,23 +79,32 @@ Item {
         repeat: true
         running: band.active
         onTriggered: {
+            let moved = false
             if (band.vertical) {
                 const delta = band.scrollStep(band.pointer.y, band.view.height)
-                if (delta === 0) return
-                const minY = band.view.originY - band.view.topMargin
-                const maxY = Math.max(minY, band.view.originY + band.view.contentHeight + band.view.bottomMargin - band.view.height)
-                const next = Math.max(minY, Math.min(maxY, band.view.contentY + delta))
-                if (next === band.view.contentY) return
-                band.view.contentY = next
-            } else {
-                const delta = band.scrollStep(band.pointer.x, band.view.width)
-                if (delta === 0) return
-                const minX = band.view.originX - band.view.leftMargin
-                const maxX = Math.max(minX, band.view.originX + band.view.contentWidth + band.view.rightMargin - band.view.width)
-                const next = Math.max(minX, Math.min(maxX, band.view.contentX + delta))
-                if (next === band.view.contentX) return
-                band.view.contentX = next
+                if (delta !== 0) {
+                    const minY = band.view.originY - band.view.topMargin
+                    const maxY = Math.max(minY, band.view.originY + band.view.contentHeight + band.view.bottomMargin - band.view.height)
+                    const next = Math.max(minY, Math.min(maxY, band.view.contentY + delta))
+                    if (next !== band.view.contentY) {
+                        band.view.contentY = next
+                        moved = true
+                    }
+                }
             }
+            if (band.horizontal) {
+                const delta = band.scrollStep(band.pointer.x, band.view.width)
+                if (delta !== 0) {
+                    const minX = band.view.originX - band.view.leftMargin
+                    const maxX = Math.max(minX, band.view.originX + band.view.contentWidth + band.view.rightMargin - band.view.width)
+                    const next = Math.max(minX, Math.min(maxX, band.view.contentX + delta))
+                    if (next !== band.view.contentX) {
+                        band.view.contentX = next
+                        moved = true
+                    }
+                }
+            }
+            if (!moved) return
             band.moveTo(band.pointer)
             band.updated()
         }

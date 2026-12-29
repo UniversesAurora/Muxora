@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
+import QtQml.Models
 import QtQuick.Templates as T
 import GlassUi
 
-// Rows of several columns under a header, as the inset tables of macOS. The
-// header sorts, reorders columns, offers a column menu and changes widths. Its
-// model does the sorting: it follows sortRequested() and sets `sortRole`.
+// Rows of several columns under a header, as the inset list view of Finder.
+// Column widths belong to the user: narrowing the table scrolls horizontally
+// with the header moving alongside the rows; widening past the total gives
+// extra space to the first column. The first column stays first and visible.
 //
 // One row is selected, `currentIndex`. Where several can be, the model keeps
 // which: `selectedRole` names the role that tells it, and `currentIndex` too is
@@ -13,8 +15,8 @@ import GlassUi
 FocusScope {
     id: control
     property list<TableColumn> columns
-    // Roles in display order; non-movable columns always stay first and any
-    // unlisted columns follow in declaration order.
+    // Roles in display order; the first and any non-movable columns always stay
+    // first and unlisted columns follow in declaration order.
     property var columnOrder: []
     property alias model: list.model
     property alias currentIndex: list.currentIndex
@@ -29,9 +31,9 @@ FocusScope {
     // Whether a row that is dragged goes to dragStarted().
     property bool draggable: false
     // Whether right-clicking the header opens the column picker and auto-fit menu.
-    property bool customizable: false
+    property bool customizable: true
     // Whether movable column headers can be dragged to reorder.
-    property bool reorderable: false
+    property bool reorderable: true
     // Whether dragging from blank space draws a rubber-band selection.
     property bool bandSelectable: selectedRole !== ""
     // The bar right above, if the rows are to scroll under it. It has to be
@@ -65,6 +67,16 @@ FocusScope {
 
     function showRow(index: int) { if (!band.active) list.positionViewAtIndex(index, ListView.Contain) }
     function showBeginning() { list.positionViewAtBeginning() }
+    function showColumn(index: int) {
+        const col = shown[index]
+        if (!col) return
+        const left = col.displayX
+        const right = left + col.displayWidth
+        const maxX = Math.max(0, contentWidth - list.width)
+        if (left < list.contentX) list.contentX = Math.max(0, left)
+        else if (right + 2 * inset > list.contentX + list.width)
+            list.contentX = Math.min(maxX, right + 2 * inset - list.width)
+    }
     // The row at a point of the table, or -1.
     function rowAt(x: real, y: real): int {
         const at = mapToItem(list.contentItem, x, y)
@@ -73,20 +85,47 @@ FocusScope {
     // Row geometry in table coordinates, for overlays such as inline rename.
     function rowRect(index: int): rect {
         if (index < 0) return Qt.rect(0, 0, 0, 0)
-        return Qt.rect(inset, header.height + index * rowHeight - list.contentY, width - 2 * inset, rowHeight)
+        return Qt.rect(inset - list.contentX, header.height + index * rowHeight - list.contentY, rowWidth, rowHeight)
+    }
+    function columnState(): var {
+        return orderedColumns.map(col => ({
+            role: col.role,
+            shown: canHide(col) ? col.wanted : true,
+            width: Math.round(col.width)
+        }))
+    }
+    function restoreColumns(saved: var) {
+        if (!saved || saved.length === 0) return
+        const order = []
+        const byRole = {}
+        for (const col of columns) byRole[col.role] = col
+        for (const entry of saved) {
+            const role = entry.role
+            if (!role) continue
+            order.push(role)
+            const col = byRole[role]
+            if (!col) continue
+            if (canHide(col) && entry.shown !== undefined) ControlValue.set(col, "wanted", Boolean(entry.shown))
+            if (entry.width !== undefined && entry.width >= col.minimumWidth) col.width = entry.width
+        }
+        ControlValue.set(control, "columnOrder", order)
     }
 
     readonly property real unit: GlassTheme.unit
     readonly property real inset: 10 * unit
     readonly property real headerHeight: header.height
+    readonly property alias contentX: list.contentX
     readonly property alias contentY: list.contentY
     property real rowHeight: 24 * unit
-    // For the columns, in their unit.
-    readonly property real room: (width - 2 * inset) / unit
+    readonly property TableColumn firstColumn: columns.length > 0 ? columns[0] : null
+    function canHide(column: TableColumn): bool { return column !== null && column !== firstColumn && column.hidable }
+    function canMove(column: TableColumn): bool { return column !== null && column !== firstColumn && column.movable }
+
     readonly property var orderedColumns: {
         const all = Array.from(columns)
-        const fixed = all.filter(column => !column.movable)
-        if (!columnOrder || columnOrder.length === 0) return all
+        const fixed = all.filter(column => !canMove(column))
+        const movable = all.filter(column => canMove(column))
+        if (!columnOrder || columnOrder.length === 0) return fixed.concat(movable)
         const byRole = {}
         for (const column of all) byRole[column.role] = column
         const result = fixed.slice()
@@ -102,29 +141,126 @@ FocusScope {
         }
         return result
     }
-    readonly property var shown: orderedColumns.filter(column => column.available && column.wanted && column.shown)
-    readonly property var widths: {
-        let fixed = 0, filling = 0
-        for (const column of shown) {
-            if (column.fills) filling += column.width
-            else fixed += column.width
+    readonly property var shown: orderedColumns.filter(column => column.available && (!canHide(column) || column.wanted) && column.shown)
+
+    // Pure geometry pass; applyLayout() writes displayX/displayWidth only to
+    // columns that changed so unaffected columns evaluate zero row bindings.
+    readonly property var columnBoxes: {
+        const cols = shown
+        const u = unit
+        const avail = Math.max(0, width - 2 * inset)
+        let baseSum = 0
+        for (let i = 0; i < cols.length; ++i)
+            baseSum += Math.max(cols[i].minimumWidth, cols[i].width) * u
+        const extra = cols.length > 0 && baseSum < avail ? avail - baseSum : 0
+        const boxes = []
+        let pos = 0
+        for (let i = 0; i < cols.length; ++i) {
+            const col = cols[i]
+            const w = Math.max(col.minimumWidth, col.width) * u + (i === 0 ? extra : 0)
+            boxes.push({col: col, x: pos, w: w})
+            pos += w
         }
-        const share = filling > 0 ? Math.max(0, room - fixed) / filling : 0
-        return shown.map(column => unit * (column.fills ? Math.max(Math.min(column.minimumWidth, room), share * column.width) : column.width))
+        return {total: cols.length > 0 ? Math.max(avail, pos) : avail, overflows: baseSum > avail + 0.5, boxes: boxes}
     }
-    // Moves the line after a column. Everything beyond the next one stays.
-    function moveLine(index: int, by: real) {
-        const before = shown[index], after = shown[index + 1]
-        if (!before || !after) return
-        const now = widths.map(width => width / unit)
-        const change = Math.max(before.minimumWidth - now[index], Math.min(now[index + 1] - after.minimumWidth, by / unit))
-        now[index] += change
-        now[index + 1] -= change
-        // What gets less first, or they need more room than there is meanwhile
-        // and a column that goes away for want of it takes the line along.
-        const all = shown
-        all.forEach((column, at) => column.width = Math.min(column.width, now[at]))
-        all.forEach((column, at) => column.width = now[at])
+    readonly property real contentWidth: columnBoxes.overflows ? Math.ceil(columnBoxes.total + 2 * inset) : width
+    readonly property real rowWidth: Math.max(0, contentWidth - 2 * inset)
+
+    // Indices of columns currently intersecting the horizontal viewport; row
+    // delegates instantiate cells only for entries in visibleColumnModel.
+    ListModel { id: visibleColumnModel }
+    property int firstVisibleColumn: 0
+    property int lastVisibleColumn: -1
+
+    function columnIndexOf(column: TableColumn): int {
+        for (let i = 0; i < columns.length; ++i)
+            if (columns[i] === column) return i
+        return -1
+    }
+    function syncVisibleColumns() {
+        const cols = shown
+        const w = list.width
+        if (cols.length === 0 || w <= 0) {
+            if (visibleColumnModel.count > 0) visibleColumnModel.clear()
+            firstVisibleColumn = 0
+            lastVisibleColumn = -1
+            return
+        }
+        const viewLeft = list.contentX - inset
+        const viewRight = list.contentX + w - inset
+        let first = cols.length
+        let last = -1
+        for (let i = 0; i < cols.length; ++i) {
+            const col = cols[i]
+            if (col.displayX + col.displayWidth > viewLeft) {
+                if (first === cols.length) first = i
+                if (col.displayX < viewRight) last = i
+                else break
+            }
+        }
+        if (first > last) { first = 0; last = -1 }
+        firstVisibleColumn = first
+        lastVisibleColumn = last
+        const wanted = []
+        for (let i = first; i <= last; ++i)
+            wanted.push(columnIndexOf(cols[i]))
+        if (visibleColumnModel.count === wanted.length) {
+            let same = true
+            for (let i = 0; i < wanted.length; ++i) {
+                if (visibleColumnModel.get(i).colId !== wanted[i]) { same = false; break }
+            }
+            if (same) return
+        }
+        const wantedSet = new Set(wanted)
+        for (let i = visibleColumnModel.count - 1; i >= 0; --i) {
+            if (!wantedSet.has(visibleColumnModel.get(i).colId))
+                visibleColumnModel.remove(i, 1)
+        }
+        for (let i = 0; i < wanted.length; ++i) {
+            const id = wanted[i]
+            if (i < visibleColumnModel.count && visibleColumnModel.get(i).colId === id)
+                continue
+            let existing = -1
+            for (let j = i + 1; j < visibleColumnModel.count; ++j) {
+                if (visibleColumnModel.get(j).colId === id) { existing = j; break }
+            }
+            if (existing >= 0) visibleColumnModel.move(existing, i, 1)
+            else visibleColumnModel.insert(i, {colId: id})
+        }
+    }
+    function applyLayout() {
+        for (const box of columnBoxes.boxes) {
+            box.col.displayX = box.x
+            box.col.displayWidth = box.w
+        }
+        const maxX = Math.max(0, contentWidth - list.width)
+        if (list.contentX > maxX) list.contentX = maxX
+        else if (list.contentX < 0) list.contentX = 0
+        syncVisibleColumns()
+    }
+    onColumnBoxesChanged: applyLayout()
+    Component.onCompleted: applyLayout()
+
+    function resizeColumn(colIndex: int, startWidth: real, startCol0Displayed: real, startCol0Stored: real, dxUnits: real) {
+        const col = shown[colIndex]
+        if (!col) return
+        const first = shown[0]
+        if (colIndex === 0) {
+            col.width = dxUnits > 0
+                ? Math.max(col.minimumWidth, startCol0Displayed + dxUnits)
+                : Math.max(col.minimumWidth, Math.min(startCol0Stored, startCol0Displayed + dxUnits))
+        } else {
+            // Preserve column 0's displayed width while widening a later column so
+            // the dragged divider stays under the pointer and later columns shift
+            // into horizontal scroll rather than shrinking column 0 behind it.
+            if (first && startCol0Displayed > startCol0Stored + 0.5)
+                first.width = dxUnits > 0 ? startCol0Displayed : startCol0Stored
+            col.width = Math.max(col.minimumWidth, startWidth + dxUnits)
+        }
+    }
+    TextMetrics {
+        id: measureMetrics
+        font: GlassTheme.fontOf(GlassTheme.Regular)
     }
     function measureColumn(colIndex: int): real {
         const column = shown[colIndex]
@@ -133,57 +269,35 @@ FocusScope {
         let needed = heading ? heading.naturalWidth : 0
         const top = list.contentY
         const bottom = top + list.height
+        const materialized = colIndex >= firstVisibleColumn && colIndex <= lastVisibleColumn
+        const cellPad = ((colIndex === 0 ? 8 : 11) + 6 + (colIndex === 0 && column.cell !== null ? 22 : 0)) * unit
         for (const child of list.contentItem.children) {
             if (!child || !child.visible || typeof child.cellNaturalWidth !== "function") continue
             if (child.y + child.height < top || child.y > bottom) continue
-            needed = Math.max(needed, child.cellNaturalWidth(colIndex))
+            if (materialized) {
+                needed = Math.max(needed, child.cellNaturalWidth(colIndex))
+            } else if (child.entry !== null && child.entry !== undefined) {
+                measureMetrics.text = column.textFor(child.entry)
+                needed = Math.max(needed, cellPad + measureMetrics.advanceWidth)
+            }
         }
         return Math.max(column.minimumWidth, Math.ceil(needed / unit))
     }
     function fitColumn(colIndex: int) {
         if (colIndex < 0 || colIndex >= shown.length) return
-        const column = shown[colIndex]
-        const wanted = measureColumn(colIndex)
-        if (column.fills) {
-            if (colIndex + 1 < shown.length) moveLine(colIndex, wanted * unit - widths[colIndex])
-        } else {
-            let others = 0
-            for (let i = 0; i < shown.length; ++i) {
-                if (i === colIndex) continue
-                others += shown[i].fills ? shown[i].minimumWidth : shown[i].width
-            }
-            const limit = Math.max(column.minimumWidth, room - others)
-            column.width = Math.max(column.minimumWidth, Math.min(wanted, limit))
-        }
+        shown[colIndex].width = measureColumn(colIndex)
         columnsEdited()
     }
     function fitAllColumns() {
-        let minFilling = 0
-        for (const column of shown) {
-            if (column.fills) minFilling += column.minimumWidth
-        }
-        const fixedBudget = Math.max(0, room - minFilling)
-        const measured = shown.map((_, i) => measureColumn(i))
-        let fixedTotal = 0
-        for (let i = 0; i < shown.length; ++i) {
-            if (!shown[i].fills) fixedTotal += measured[i]
-        }
-        const excess = Math.max(0, fixedTotal - fixedBudget)
-        for (let i = 0; i < shown.length; ++i) {
-            const column = shown[i]
-            if (column.fills) {
-                column.width = measured[i]
-            } else {
-                let width = measured[i]
-                if (excess > 0 && fixedTotal > 0)
-                    width = Math.max(column.minimumWidth, Math.floor(width - excess * (width / fixedTotal)))
-                column.width = width
-            }
-        }
+        const widths = []
+        for (let i = 0; i < shown.length; ++i)
+            widths.push(measureColumn(i))
+        for (let i = 0; i < shown.length; ++i)
+            shown[i].width = widths[i]
         columnsEdited()
     }
     function updateBand(modifiers: int, start: bool) {
-        const beside = band.bandRight <= inset || band.bandLeft >= width - inset
+        const beside = band.bandRight <= inset || band.bandLeft >= contentWidth - inset
         const first = Math.max(0, Math.floor(band.bandTop / rowHeight))
         const last = Math.min(list.count, Math.ceil(band.bandBottom / rowHeight)) - 1
         if (beside || first > last) band.tell([], modifiers, start, -1)
@@ -193,41 +307,57 @@ FocusScope {
     implicitWidth: 400 * unit
     implicitHeight: 200 * unit
 
-    component Cells: Row {
+    // Plain Item (not Row) so resizing one column never triggers per-row layout
+    // passes; only columns whose displayX or displayWidth changed update.
+    component Cells: Item {
         id: cells
         required property int row
         required property var entry
         required property bool accented
         x: control.inset
+        width: control.rowWidth
         height: parent.height
         function cellNaturalWidth(colIndex: int): real {
-            const place = cellRepeater.itemAt(colIndex)
-            return place ? place.naturalWidth : 0
+            const col = control.shown[colIndex]
+            if (!col) return 0
+            for (let i = 0; i < cellRepeater.count; ++i) {
+                const place = cellRepeater.itemAt(i)
+                if (place && place.column === col) return place.naturalWidth
+            }
+            return 0
         }
         function firstCellRight(): real {
-            const place = cellRepeater.itemAt(0)
-            return place ? control.inset + place.contentRight : control.inset
+            const first = control.shown[0]
+            if (!first) return control.inset
+            for (let i = 0; i < cellRepeater.count; ++i) {
+                const place = cellRepeater.itemAt(i)
+                if (place && place.column === first) return control.inset + place.contentRight
+            }
+            return control.inset
         }
         Repeater {
             id: cellRepeater
-            model: control.shown
+            model: visibleColumnModel
             delegate: Item {
                 id: place
-                required property int index
-                required property TableColumn modelData
+                required property int colId
+                readonly property TableColumn column: control.columns[colId] ?? null
+                readonly property bool isFirst: column === control.shown[0]
                 readonly property real naturalWidth: loader.item ? loader.x + (loader.item as TableCell).naturalWidth + 6 * control.unit : 0
                 readonly property real contentRight: loader.item ? loader.x + Math.min(loader.width, (loader.item as TableCell).contentWidth) : 0
-                width: control.widths[index] ?? 0
+                objectName: "TableCell/" + (column?.role ?? "")
+                x: column ? column.displayX : 0
+                width: column ? column.displayWidth : 0
                 height: cells.height
                 Loader {
                     id: loader
-                    x: (place.index === 0 ? 8 : 11) * control.unit
-                    width: place.width - x - 6 * control.unit
+                    x: (place.isFirst ? 8 : 11) * control.unit
+                    width: Math.max(0, place.width - x - 6 * control.unit)
                     height: parent.height
-                    sourceComponent: place.modelData.cell ?? plain
+                    sourceComponent: place.column ? (place.column.cell ?? plain) : null
                     onLoaded: {
                         const cell = item as TableCell
-                        cell.column = place.modelData
+                        cell.column = Qt.binding(() => place.column)
                         cell.entry = Qt.binding(() => cells.entry)
                         cell.accented = Qt.binding(() => cells.accented)
                     }
@@ -240,15 +370,17 @@ FocusScope {
     Menu {
         id: headerMenu
         objectName: "TableHeaderMenu"
+        property int columnIndex: -1
         Instantiator {
-            model: control.customizable ? control.orderedColumns.filter(column => column.available) : []
+            id: columnMenuItems
+            model: control.customizable ? control.orderedColumns.filter(column => column.available && column.shown && column.title !== "") : []
             delegate: MenuItem {
                 required property TableColumn modelData
                 objectName: "TableColumnItem/" + modelData.role
                 text: modelData.title
                 checkable: true
-                checked: modelData.wanted
-                enabled: modelData.hidable
+                checked: !control.canHide(modelData) || modelData.wanted
+                enabled: control.canHide(modelData)
                 onTriggered: {
                     const next = !modelData.wanted
                     ControlValue.set(modelData, "wanted", next)
@@ -259,11 +391,57 @@ FocusScope {
             onObjectAdded: (index, object) => headerMenu.insertItem(index, object as T.MenuItem)
             onObjectRemoved: (index, object) => headerMenu.removeItem(object as T.MenuItem)
         }
-        MenuSeparator {}
+        MenuSeparator {
+            visible: columnMenuItems.count > 0
+            height: visible ? implicitHeight : 0
+        }
+        MenuItem {
+            objectName: "TableAutoFitColumn"
+            text: qsTr("Auto-fit this column")
+            enabled: headerMenu.columnIndex >= 0
+            onTriggered: control.fitColumn(headerMenu.columnIndex)
+        }
         MenuItem {
             objectName: "TableAutoFitAll"
             text: qsTr("Auto-fit all columns")
             onTriggered: control.fitAllColumns()
+        }
+    }
+
+    component DividerArea: MouseArea {
+        id: area
+        required property int targetIndex
+        width: 8 * control.unit
+        height: parent.height
+        z: 1
+        cursorShape: Qt.SplitHCursor
+        preventStealing: true
+        property real pressX: 0
+        property real startWidth: 0
+        property real startCol0Displayed: 0
+        property real startCol0Stored: 0
+        property bool moved: false
+        onPressed: mouse => {
+            const col = control.shown[targetIndex]
+            const first = control.shown[0]
+            pressX = area.mapToItem(header, mouse.x, 0).x
+            startWidth = col ? Math.max(col.minimumWidth, col.width) : 0
+            startCol0Displayed = first ? first.displayWidth / control.unit : 0
+            startCol0Stored = first ? Math.max(first.minimumWidth, first.width) : 0
+            moved = false
+        }
+        onPositionChanged: mouse => {
+            if (!(mouse.buttons & Qt.LeftButton)) return
+            const curX = area.mapToItem(header, mouse.x, 0).x
+            const dx = curX - pressX
+            if (!moved && Math.abs(dx) < 1) return
+            moved = true
+            control.resizeColumn(targetIndex, startWidth, startCol0Displayed, startCol0Stored, dx / control.unit)
+        }
+        onReleased: if (moved) control.columnsEdited()
+        onDoubleClicked: {
+            moved = false
+            control.fitColumn(targetIndex)
         }
     }
 
@@ -282,24 +460,27 @@ FocusScope {
         property int dragTarget: -1
         property real dragX: 0
         property real dragWidth: 0
+        property real dragPointerX: 0
+        property real dragGrabOffset: 0
+        property bool dragCanceled: false
         readonly property int firstMovable: {
             for (let i = 0; i < control.shown.length; ++i) {
-                if (control.shown[i].movable) return i
+                if (control.canMove(control.shown[i])) return i
             }
             return control.shown.length
         }
-        readonly property real movableMinX: control.inset + control.widths.slice(0, firstMovable).reduce((sum, width) => sum + width, 0)
-        readonly property real totalEnd: control.inset + control.widths.reduce((sum, width) => sum + width, 0)
+        readonly property real movableMinX: control.inset + (firstMovable < control.shown.length ? control.shown[firstMovable].displayX : control.columnBoxes.total)
+        readonly property real totalEnd: control.inset + control.columnBoxes.total
 
         function slotFor(x: real): int {
             const first = firstMovable
             const count = control.shown.length
             if (dragged < first || count <= first) return dragged
-            const origin = control.inset + control.widths.slice(0, dragged).reduce((sum, width) => sum + width, 0)
+            const origin = control.inset + control.shown[dragged].displayX
             if (x < origin) {
                 let pos = movableMinX
                 for (let i = first; i < dragged; ++i) {
-                    const w = control.widths[i] ?? 0
+                    const w = control.shown[i].displayWidth
                     if (x < pos + w / 2) return i
                     pos += w
                 }
@@ -309,11 +490,18 @@ FocusScope {
             let pos = origin + dragWidth
             let slot = dragged
             for (let i = dragged + 1; i < count; ++i) {
-                const w = control.widths[i] ?? 0
+                const w = control.shown[i].displayWidth
                 if (right > pos + w / 2) slot = i
                 pos += w
             }
             return slot
+        }
+        function updateDragPosition(headerX: real) {
+            dragPointerX = headerX
+            const minX = movableMinX
+            const maxX = Math.max(minX, totalEnd - dragWidth)
+            dragX = Math.max(minX, Math.min(maxX, headerX + list.contentX - dragGrabOffset))
+            dragTarget = slotFor(dragX)
         }
         function commitReorder(from: int, to: int) {
             const fromRole = control.shown[from]?.role ?? ""
@@ -330,15 +518,35 @@ FocusScope {
             control.columnOrderRequested(roles)
             control.columnsEdited()
         }
-        function cancelDrag() {
+        function cancelDrag(byEscape: bool) {
             dragged = -1
             dragTarget = -1
+            if (byEscape) dragCanceled = true
         }
 
+        Timer {
+            interval: 16
+            repeat: true
+            running: header.dragged >= 0
+            onTriggered: {
+                const edge = 24 * control.unit
+                let delta = 0
+                if (header.dragPointerX < edge)
+                    delta = -Math.min(28 * control.unit, Math.max(4 * control.unit, (edge - header.dragPointerX) * 0.4))
+                else if (header.dragPointerX > header.width - edge)
+                    delta = Math.min(28 * control.unit, Math.max(4 * control.unit, (header.dragPointerX - (header.width - edge)) * 0.4))
+                if (delta === 0) return
+                const maxX = Math.max(0, control.contentWidth - list.width)
+                const next = Math.max(0, Math.min(maxX, list.contentX + delta))
+                if (next === list.contentX) return
+                list.contentX = next
+                header.updateDragPosition(header.dragPointerX)
+            }
+        }
         Shortcut {
             sequence: "Escape"
             enabled: header.dragged >= 0
-            onActivated: header.cancelDrag()
+            onActivated: header.cancelDrag(true)
         }
         ScrollEdge {
             anchors.fill: parent
@@ -351,150 +559,164 @@ FocusScope {
             anchors.fill: parent
             visible: control.customizable
             acceptedButtons: Qt.RightButton
-            onPressed: mouse => headerMenu.popup(header, mouse.x, mouse.y)
+            onPressed: mouse => {
+                headerMenu.columnIndex = -1
+                headerMenu.popup(header, mouse.x, mouse.y)
+            }
         }
-        Repeater {
-            id: headingRepeater
-            model: control.shown
-            delegate: Item {
-                id: heading
-                required property int index
-                required property TableColumn modelData
-                readonly property bool sorted: modelData.sortable && control.sortRole === modelData.role
-                readonly property real baseX: control.inset + control.widths.slice(0, index).reduce((sum, width) => sum + width, 0)
-                readonly property real shift: header.dragged < 0 || header.dragged === index ? 0
-                    : header.dragged < header.dragTarget && index > header.dragged && index <= header.dragTarget ? -header.dragWidth
-                    : header.dragged > header.dragTarget && index >= header.dragTarget && index < header.dragged ? header.dragWidth : 0
-                readonly property real naturalWidth: headingLabel.x + headingLabel.implicitWidth + (sorted ? 20 : 10) * control.unit
-                SpringValue {
-                    id: shiftSpring
-                    target: heading.shift
-                    response: 0.25
-                    damping: 0.85
-                    tolerance: 0.1
-                    enabled: !GlassTheme.reduceMotion
-                }
-                Connections {
-                    target: header
-                    function onDraggedChanged() { if (header.dragged < 0) shiftSpring.jump(0) }
-                }
-                // Not from a Row: the lines lie over the headings beside them,
-                // and dragged columns move freely while others slide aside.
-                x: header.dragged === heading.index ? header.dragX : heading.baseX + shiftSpring.value
-                z: header.dragged === heading.index ? 2 : 0
-                width: control.widths[index] ?? 0
-                height: header.height
-                objectName: "TableHeading/" + modelData.role
-                Accessible.role: Accessible.ColumnHeader
-                Accessible.name: modelData.title
-                Accessible.onPressAction: sort()
-                function sort() {
-                    if (modelData.sortable) control.sortRequested(modelData.role, sorted && !control.sortDescending)
-                }
-                RoundRect {
-                    anchors.fill: parent
-                    anchors.margins: 2 * control.unit
-                    visible: header.dragged === heading.index
-                    radius: 5 * control.unit
-                    color: GlassTheme.fill
-                }
-                Rectangle {
-                    visible: heading.index > 0 && header.dragged !== heading.index
-                    x: -1
-                    y: 6 * control.unit
-                    width: 1
-                    height: 16 * control.unit
-                    color: GlassTheme.separator
-                }
-                Label {
-                    id: headingLabel
-                    x: (heading.index === 0 ? 8 : 11) * control.unit
-                    width: chevron.x - 4 * control.unit - x
-                    height: parent.height
-                    text: heading.modelData.title
-                    font.pixelSize: 11 * control.unit
-                    font.weight: heading.sorted ? Font.DemiBold : Font.Normal
-                    verticalAlignment: Text.AlignVCenter
-                    elide: Text.ElideRight
-                }
-                Mark {
-                    id: chevron
-                    x: parent.width - (heading.sorted ? 15 : 0) * control.unit
-                    y: (parent.height - height) / 2
-                    visible: heading.sorted
-                    width: 6.5 * control.unit
-                    height: 3.5 * control.unit
-                    thickness: 1.2 * control.unit
-                    color: GlassTheme.secondaryLabel
-                    path: control.sortDescending ? "M 0 0 L 0.5 1 L 1 0" : "M 0 1 L 0.5 0 L 1 1"
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    acceptedButtons: control.customizable ? (Qt.LeftButton | Qt.RightButton) : Qt.LeftButton
-                    preventStealing: true
-                    property real startX: 0
-                    property real startHeadingX: 0
-                    property bool dragging: false
-                    onPressed: mouse => {
-                        if (mouse.button === Qt.RightButton) {
-                            headerMenu.popup(heading, mouse.x, mouse.y)
-                            return
+        Item {
+            id: headerClip
+            anchors.fill: parent
+            clip: true
+            Item {
+                id: headerContent
+                x: -list.contentX
+                width: control.contentWidth
+                height: parent.height
+                Repeater {
+                    id: headingRepeater
+                    model: control.shown
+                    delegate: Item {
+                        id: heading
+                        required property int index
+                        required property TableColumn modelData
+                        readonly property bool sorted: modelData.sortable && control.sortRole === modelData.role
+                        readonly property real baseX: control.inset + modelData.displayX
+                        readonly property real shift: header.dragged < 0 || header.dragged === index ? 0
+                            : header.dragged < header.dragTarget && index > header.dragged && index <= header.dragTarget ? -header.dragWidth
+                            : header.dragged > header.dragTarget && index >= header.dragTarget && index < header.dragged ? header.dragWidth : 0
+                        readonly property real naturalWidth: headingLabel.x + headingLabel.implicitWidth + (sorted ? 20 : 10) * control.unit
+                        SpringValue {
+                            id: shiftSpring
+                            target: heading.shift
+                            response: 0.25
+                            damping: 0.85
+                            tolerance: 0.1
+                            enabled: !GlassTheme.reduceMotion
                         }
-                        startX = heading.mapToItem(header, mouse.x, 0).x
-                        startHeadingX = heading.baseX
-                        dragging = false
-                    }
-                    onPositionChanged: mouse => {
-                        if (!(mouse.buttons & Qt.LeftButton) || !control.reorderable || !heading.modelData.movable) return
-                        const cur = heading.mapToItem(header, mouse.x, 0).x
-                        if (!dragging) {
-                            if (Math.abs(cur - startX) < Application.styleHints.startDragDistance) return
-                            dragging = true
-                            header.dragged = heading.index
-                            header.dragTarget = heading.index
-                            header.dragWidth = heading.width
+                        Connections {
+                            target: header
+                            function onDraggedChanged() { if (header.dragged < 0) shiftSpring.jump(0) }
                         }
-                        const minX = header.movableMinX
-                        const maxX = Math.max(minX, header.totalEnd - heading.width)
-                        header.dragX = Math.max(minX, Math.min(maxX, startHeadingX + (cur - startX)))
-                        header.dragTarget = header.slotFor(header.dragX)
-                    }
-                    onReleased: mouse => {
-                        if (mouse.button !== Qt.LeftButton) return
-                        if (dragging) {
-                            const from = header.dragged
-                            const to = header.dragTarget
-                            dragging = false
-                            header.cancelDrag()
-                            if (from >= 0 && to >= 0 && from !== to) header.commitReorder(from, to)
-                        } else {
-                            heading.sort()
+                        // Not from a Row: the lines lie over the headings beside them,
+                        // and dragged columns move freely while others slide aside.
+                        x: header.dragged === heading.index ? header.dragX : heading.baseX + shiftSpring.value
+                        z: header.dragged === heading.index ? 2 : 0
+                        width: modelData.displayWidth
+                        height: header.height
+                        objectName: "TableHeading/" + modelData.role
+                        Accessible.role: Accessible.ColumnHeader
+                        Accessible.name: modelData.title
+                        Accessible.onPressAction: sort()
+                        function sort() {
+                            if (modelData.sortable) control.sortRequested(modelData.role, sorted && !control.sortDescending)
+                        }
+                        RoundRect {
+                            anchors.fill: parent
+                            anchors.margins: 2 * control.unit
+                            visible: header.dragged === heading.index
+                            radius: 5 * control.unit
+                            color: GlassTheme.fill
+                        }
+                        Rectangle {
+                            visible: heading.index > 0 && header.dragged !== heading.index
+                            x: -1
+                            y: 6 * control.unit
+                            width: 1
+                            height: 16 * control.unit
+                            color: GlassTheme.separator
+                        }
+                        Label {
+                            id: headingLabel
+                            x: (heading.index === 0 ? 8 : 11) * control.unit
+                            width: Math.max(0, chevron.x - 4 * control.unit - x)
+                            height: parent.height
+                            text: heading.modelData.title
+                            font.pixelSize: 11 * control.unit
+                            font.weight: heading.sorted ? Font.DemiBold : Font.Normal
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                        }
+                        Mark {
+                            id: chevron
+                            x: parent.width - (heading.sorted ? 15 : 0) * control.unit
+                            y: (parent.height - height) / 2
+                            visible: heading.sorted
+                            width: 6.5 * control.unit
+                            height: 3.5 * control.unit
+                            thickness: 1.2 * control.unit
+                            color: GlassTheme.secondaryLabel
+                            path: control.sortDescending ? "M 0 0 L 0.5 1 L 1 0" : "M 0 1 L 0.5 0 L 1 1"
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: control.customizable ? (Qt.LeftButton | Qt.RightButton) : Qt.LeftButton
+                            preventStealing: true
+                            property real startX: 0
+                            property real startHeadingX: 0
+                            property bool dragging: false
+                            onPressed: mouse => {
+                                if (mouse.button === Qt.RightButton) {
+                                    headerMenu.columnIndex = heading.index
+                                    headerMenu.popup(heading, mouse.x, mouse.y)
+                                    return
+                                }
+                                header.dragCanceled = false
+                                startX = heading.mapToItem(headerContent, mouse.x, 0).x
+                                startHeadingX = heading.baseX
+                                dragging = false
+                            }
+                            onPositionChanged: mouse => {
+                                if (header.dragCanceled || !(mouse.buttons & Qt.LeftButton) || !control.reorderable || !control.canMove(heading.modelData)) return
+                                const cur = heading.mapToItem(headerContent, mouse.x, 0).x
+                                const headerX = heading.mapToItem(header, mouse.x, 0).x
+                                if (!dragging) {
+                                    if (Math.abs(cur - startX) < Application.styleHints.startDragDistance) return
+                                    dragging = true
+                                    header.dragged = heading.index
+                                    header.dragTarget = heading.index
+                                    header.dragWidth = heading.width
+                                    header.dragGrabOffset = startX - startHeadingX
+                                }
+                                header.updateDragPosition(headerX)
+                            }
+                            onReleased: mouse => {
+                                if (mouse.button !== Qt.LeftButton) return
+                                if (header.dragCanceled) {
+                                    dragging = false
+                                    header.dragCanceled = false
+                                    return
+                                }
+                                if (dragging) {
+                                    const from = header.dragged
+                                    const to = header.dragTarget
+                                    dragging = false
+                                    header.cancelDrag(false)
+                                    if (from >= 0 && to >= 0 && from !== to) header.commitReorder(from, to)
+                                } else {
+                                    heading.sort()
+                                }
+                            }
+                            onCanceled: {
+                                if (dragging) {
+                                    dragging = false
+                                    header.cancelDrag(false)
+                                }
+                            }
+                        }
+                        DividerArea {
+                            objectName: "TableLine/" + heading.modelData.role
+                            visible: heading.index > 0 && header.dragged < 0
+                            x: -4 * control.unit
+                            targetIndex: heading.index - 1
+                        }
+                        DividerArea {
+                            objectName: "TableLineEnd/" + heading.modelData.role
+                            visible: heading.index === control.shown.length - 1 && header.dragged < 0
+                            x: heading.width - 4 * control.unit
+                            targetIndex: heading.index
                         }
                     }
-                    onCanceled: {
-                        if (dragging) {
-                            dragging = false
-                            header.cancelDrag()
-                        }
-                    }
-                }
-                MouseArea {
-                    objectName: "TableLine/" + heading.modelData.role
-                    visible: heading.index > 0
-                    x: -4 * control.unit
-                    width: 8 * control.unit
-                    height: parent.height
-                    cursorShape: Qt.SplitHCursor
-                    preventStealing: true
-                    property real grip: 0
-                    property bool moved: false
-                    onPressed: mouse => { grip = mouse.x; moved = false }
-                    onPositionChanged: mouse => {
-                        if (Math.abs(mouse.x - grip) > 0) moved = true
-                        control.moveLine(heading.index - 1, mouse.x - grip)
-                    }
-                    onReleased: if (moved) control.columnsEdited()
-                    onDoubleClicked: control.fitColumn(heading.index - 1)
                 }
             }
         }
@@ -508,7 +730,7 @@ FocusScope {
 
     component Stripe: RoundRect {
         x: control.inset
-        width: control.width - 2 * x
+        width: control.rowWidth
         height: control.rowHeight
         radius: 6 * control.unit
         color: GlassTheme.stripe
@@ -517,7 +739,7 @@ FocusScope {
         y: -(control.bar?.height ?? 0)
         width: parent.width
         height: parent.height - y
-        clip: list.contentHeight + list.topMargin + list.bottomMargin > list.height
+        clip: list.contentHeight + list.topMargin + list.bottomMargin > list.height || list.contentWidth > list.width
         // The stripes go on where the rows end.
         Item {
             anchors.fill: list
@@ -526,6 +748,7 @@ FocusScope {
                 model: Math.max(0, Math.ceil((list.height - list.topMargin) / control.rowHeight) - list.count)
                 delegate: Stripe {
                     required property int index
+                    x: control.inset - list.contentX
                     y: list.topMargin + (list.count + index) * control.rowHeight
                     visible: (list.count + index) % 2 === 1
                 }
@@ -537,6 +760,8 @@ FocusScope {
             y: parent.height - height
             width: parent.width
             height: control.height - header.height
+            contentWidth: control.contentWidth
+            flickableDirection: Flickable.AutoFlickIfNeeded
             displayMarginBeginning: Math.ceil(y)
             topMargin: 5 * control.unit
             bottomMargin: 5 * control.unit
@@ -551,7 +776,11 @@ FocusScope {
             boundsBehavior: Flickable.StopAtBounds
             acceptedButtons: Qt.NoButton // Of the mouse; a finger scrolls.
             T.ScrollBar.vertical: ScrollBar {}
+            T.ScrollBar.horizontal: ScrollBar {}
             Accessible.role: Accessible.Table
+
+            onContentXChanged: control.syncVisibleColumns()
+            onWidthChanged: control.syncVisibleColumns()
 
             readonly property int page: Math.max(1, Math.floor(height / control.rowHeight) - 1)
             function select(index: int, modifiers: int) {
@@ -574,17 +803,24 @@ FocusScope {
                 id: pause
                 interval: 1000
             }
-            property real kept: 0
+            property real keptX: 0
+            property real keptY: 0
             Connections {
                 target: control.keepsPlace ? control.model : null
-                function onModelAboutToBeReset() { list.kept = list.contentY }
+                function onModelAboutToBeReset() { list.keptX = list.contentX; list.keptY = list.contentY }
                 function onModelReset() {
                     list.forceLayout()
-                    list.contentY = list.kept
+                    list.contentX = list.keptX
+                    list.contentY = list.keptY
                     list.returnToBounds()
                 }
             }
             Keys.onPressed: event => {
+                if (event.key === Qt.Key_Escape && header.dragged >= 0) {
+                    header.cancelDrag(true)
+                    event.accepted = true
+                    return
+                }
                 if (event.key === Qt.Key_Escape && band.active) {
                     band.cancel()
                     bandMouse.banding = false
@@ -661,7 +897,7 @@ FocusScope {
                 }
             }
             function openMenu() {
-                if (currentItem) control.menu.popup(currentItem, Qt.point(control.inset + 8 * control.unit, currentItem.height))
+                if (currentItem) control.menu.popup(currentItem, Qt.point(list.contentX + control.inset + 8 * control.unit, currentItem.height))
             }
 
             // Single host MouseArea below the rows so interactive controls inside
@@ -706,7 +942,7 @@ FocusScope {
                     } else {
                         const leftEdge = control.inset + 8 * control.unit
                         const rightEdge = row.firstCellRight()
-                        onItem = row.chosen || (mouse.x >= leftEdge && mouse.x <= rightEdge)
+                        onItem = row.chosen || (at.x >= leftEdge && at.x <= rightEdge)
                     }
                     if (onItem && row) {
                         waits = control.selectedRole !== "" && row.chosen && !pressModifiers
@@ -776,6 +1012,7 @@ FocusScope {
                 parent: list
                 view: list
                 vertical: true
+                horizontal: true
                 onUpdated: control.updateBand(bandMouse.pressModifiers, false)
                 onTouches: (ranges, modifiers, start, current) => control.bandSelectionRequested(ranges, modifiers, start, current)
                 onCanceled: control.bandSelectionCanceled()
@@ -804,7 +1041,7 @@ FocusScope {
                 readonly property bool chosen: control.selectedRole ? entry?.[control.selectedRole] ?? false : ListView.isCurrentItem
                 readonly property bool accented: control.dropIndex === index || (chosen && list.activeFocus && Window.active)
                 objectName: "TableRow/" + String(entry?.[control.shown[0]?.role] ?? "")
-                width: list.width
+                width: control.contentWidth
                 height: control.rowHeight
                 Accessible.role: Accessible.ListItem
                 Accessible.name: control.shown.map(column => {
@@ -824,7 +1061,7 @@ FocusScope {
                 }
                 RoundRect {
                     x: control.inset
-                    width: control.width - 2 * x
+                    width: control.rowWidth
                     height: control.rowHeight
                     radius: 6 * control.unit
                     color: "transparent"

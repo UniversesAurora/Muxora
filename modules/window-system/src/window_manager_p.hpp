@@ -30,6 +30,7 @@ struct WindowManager::Private {
     // replace the most recently edited default for its window kind.
     QHash<WindowKind, QJsonObject> toolbarProfiles;
     QHash<WindowKind, BarVisibility> visibilityProfiles;
+    QJsonObject shortcutsTable;
     QHash<WindowId, QHash<WindowKind, BarVisibility>> windowVisibility;
     QHash<WindowId, WindowKind> visibilityKinds;
     QHash<PaneId, TabOptions> descriptors;

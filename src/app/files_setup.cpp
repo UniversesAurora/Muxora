@@ -60,6 +60,8 @@ const auto allField = u"all"_s;
 const auto filesStateKey = u"files"_s;
 const auto viewStateKey = u"view"_s;
 const auto columnsStateKey = u"columns"_s;
+const auto sortRoleStateKey = u"sortRole"_s;
+const auto sortDescendingStateKey = u"sortDescending"_s;
 const auto masksStateKey = u"masks"_s;
 
 QJsonObject runtimeContents(const QString& path)
@@ -185,8 +187,11 @@ FilesSetup::FilesSetup(WindowManager& windows, QuickWorkspace& workspace, SshSet
                 [this](const QString& mode) { rememberView(mode); },
                 [this] { return columns_; },
                 [this](const QVariantList& columns) { setColumns(columns); },
+                [this] { return std::pair{sortRole_, sortDescending_}; },
+                [this](const QString& role, bool descending) { rememberSort(role, descending); },
                 [this] { return recentMasks_; },
                 [this](const QString& mask) { rememberMask(mask); },
+                runtimeFile_,
                 [this](TransferQueue::Request request) { return transfers_.add(request); },
                 [this](const auto& place, const FilePath& file) { view(place, file); },
                 [this](const FileBrowser& from) { openSearch(from); },
@@ -323,7 +328,7 @@ QQuickItem* FilesSetup::createComparison(const QVariantMap& state, PaneId pane)
         }
         return name + side.place->text(side.folder);
     };
-    auto* page = new ComparePage(windows_, pane, std::move(sync), text(left), text(right));
+    auto* page = new ComparePage(windows_, pane, std::move(sync), text(left), text(right), runtimeFile_);
     QQuickItem* item = createPage(engine_, u"ComparePage"_s, {{u"comparison"_s, QVariant::fromValue<QObject*>(page)}});
     page->setParent(item);
     return item;
@@ -405,6 +410,9 @@ void FilesSetup::loadViewState()
             parsed.append(item.toObject().toVariantMap());
     }
     columns_ = FilesPage::normalizeColumns(parsed);
+    if (const QString savedSort = section.value(sortRoleStateKey).toString(); !savedSort.isEmpty())
+        sortRole_ = savedSort;
+    sortDescending_ = section.value(sortDescendingStateKey).toBool();
     recentMasks_.clear();
     for (const QJsonValue& item : section.value(masksStateKey).toArray()) {
         if (const QString text = item.toString().trimmed(); !text.isEmpty() && !recentMasks_.contains(text))
@@ -421,7 +429,9 @@ void FilesSetup::saveViewState() const
     QJsonArray masksArray;
     for (const QString& mask : recentMasks_)
         masksArray.append(mask);
-    all.insert(filesStateKey, QJsonObject{{viewStateKey, lastView_}, {columnsStateKey, columnsArray}, {masksStateKey, masksArray}});
+    all.insert(filesStateKey, QJsonObject{{viewStateKey, lastView_}, {columnsStateKey, columnsArray},
+                                          {sortRoleStateKey, sortRole_}, {sortDescendingStateKey, sortDescending_},
+                                          {masksStateKey, masksArray}});
     QString error;
     if (!JsonFile::write(runtimeFile_, QJsonDocument(all).toJson(), &error))
         qWarning().noquote() << error;
@@ -459,6 +469,15 @@ void FilesSetup::setColumns(const QVariantList& columns)
         if (page)
             emit page->columnsChanged();
     }
+}
+
+void FilesSetup::rememberSort(const QString& role, bool descending)
+{
+    if (role.isEmpty() || (sortRole_ == role && sortDescending_ == descending))
+        return;
+    sortRole_ = role;
+    sortDescending_ = descending;
+    saveViewState();
 }
 
 void FilesSetup::stop()

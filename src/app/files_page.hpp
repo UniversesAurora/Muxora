@@ -34,8 +34,11 @@ struct FileServices {
     std::function<void(const QString& mode)> rememberView;
     std::function<QVariantList()> columns;
     std::function<void(const QVariantList& columns)> saveColumns;
+    std::function<std::pair<QString, bool>()> lastSort;
+    std::function<void(const QString& role, bool descending)> rememberSort;
     std::function<QStringList()> recentMasks;
     std::function<void(const QString& mask)> rememberMask;
+    QString runtimeFile;
     // Enqueues a transfer with the exact options in the request.
     std::function<quint64(TransferQueue::Request)> transfer;
     // Opens a read-only copy in the editor without watching or uploading.

@@ -7,6 +7,7 @@
 #include <QSignalSpy>
 #include <QStyleHints>
 #include <QTest>
+#include <QWheelEvent>
 #include <QtQuickTest>
 #include <glass_ui/glass_ui.hpp>
 #include <memory>
@@ -224,7 +225,7 @@ private slots:
                 rowHeight: 24
                 selectedRole: "chosen"
                 draggable: true
-                columns: [TableColumn { title: "Name"; role: "name"; width: 200; fills: true }]
+                columns: [TableColumn { title: "Name"; role: "name"; width: 200 }]
                 model: page.entries
                 onSelectionRequested: index => page.picked.push(index)
                 onDragStarted: ++page.dragCount
@@ -277,7 +278,7 @@ private slots:
                 selectedRole: "chosen"
                 draggable: true
                 columns: [
-                    TableColumn { title: "Name"; role: "name"; width: 200; fills: true },
+                    TableColumn { title: "Name"; role: "name"; width: 200 },
                     TableColumn { title: "Size"; role: "size"; width: 100 }
                 ]
                 model: Array.from({length: 30}, (_, i) => ({name: "n" + i, size: i, chosen: i === 0}))
@@ -489,7 +490,7 @@ private slots:
                 customizable: true
                 reorderable: true
                 columns: [
-                    TableColumn { title: "Name"; role: "name"; width: 160; fills: true; hidable: false; movable: false },
+                    TableColumn { title: "Name"; role: "name"; width: 160; hidable: false; movable: false },
                     TableColumn { title: "Size"; role: "size"; width: 60; minimumWidth: 48 },
                     TableColumn { title: "Kind"; role: "kind"; width: 60; minimumWidth: 48 }
                 ]
@@ -551,7 +552,7 @@ private slots:
                 width: 460; height: 200
                 reorderable: true
                 columns: [
-                    TableColumn { title: "Name"; role: "name"; width: 160; fills: true; hidable: false; movable: false },
+                    TableColumn { title: "Name"; role: "name"; width: 160; hidable: false; movable: false },
                     TableColumn { title: "Size"; role: "size"; width: 80; minimumWidth: 48 },
                     TableColumn { title: "Modified"; role: "modified"; width: 100; minimumWidth: 48 }
                 ]
@@ -591,6 +592,295 @@ private slots:
         QVERIFY(divider && QQuickTest::qWaitForPolish(view_.get()));
         QTest::mouseDClick(view_.get(), Qt::LeftButton, {}, centerOf(divider));
         QTRY_VERIFY(named(table, u"TableHeading/size"_s)->width() > sizeBefore);
+    }
+
+    // Prevents horizontal scrolling, header sync, horizontal scrollbar, trackpad
+    // swipe, horizontal wheel, or Shift+wheel (including boundary behavior) from breaking.
+    void tableScrollsHorizontallyWithHeaderWheelTrackpadAndShiftWheel()
+    {
+        load(R"(
+            Table {
+                id: table
+                objectName: "table"
+                width: 320; height: 180
+                columns: [
+                    TableColumn { title: "Name"; role: "name"; width: 200 },
+                    TableColumn { title: "Size"; role: "size"; width: 120 },
+                    TableColumn { title: "Kind"; role: "kind"; width: 120 },
+                    TableColumn { title: "Date"; role: "date"; width: 120 }
+                ]
+                model: Array.from({length: 40}, (_, i) => ({name: "file_" + i, size: i + " KB", kind: "Text", date: "2026-01-01"}))
+            }
+        )");
+        auto* table = item("table");
+        auto* rows = named(table, u"TableRows"_s);
+        QQuickItem* nameHeading = named(table, u"TableHeading/name"_s);
+        QVERIFY(rows && nameHeading);
+        QVERIFY(table->property("contentWidth").toDouble() > table->width());
+
+        const double initialHeadingSceneX = nameHeading->mapToScene({0, 0}).x();
+        const QPointF mid = rows->mapToScene({rows->width() / 2, rows->height() / 2});
+
+        // Horizontal wheel scrolls right and moves the header by the exact same offset.
+        QWheelEvent hWheel(mid, view_->mapToGlobal(mid.toPoint()), QPoint(), QPoint(-120, 0), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(view_.get(), &hWheel);
+        QTRY_VERIFY(table->property("contentX").toDouble() > 0);
+        const double afterHWheel = table->property("contentX").toDouble();
+        QVERIFY(qAbs((initialHeadingSceneX - nameHeading->mapToScene({0, 0}).x()) - afterHWheel) < 1.0);
+
+        // Shift + vertical wheel scrolls further right without scrolling vertically.
+        const double yBefore = table->property("contentY").toDouble();
+        QWheelEvent shiftWheel(mid, view_->mapToGlobal(mid.toPoint()), QPoint(), QPoint(0, -120), Qt::NoButton, Qt::ShiftModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(view_.get(), &shiftWheel);
+        QTRY_VERIFY(table->property("contentX").toDouble() > afterHWheel);
+        QCOMPARE(table->property("contentY").toDouble(), yBefore);
+
+        // Trackpad horizontal pixelDelta scrolls right 1:1.
+        const double beforeTrackpad = table->property("contentX").toDouble();
+        QWheelEvent trackpad(mid, view_->mapToGlobal(mid.toPoint()), QPoint(-24, 0), QPoint(), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(view_.get(), &trackpad);
+        QTRY_VERIFY(table->property("contentX").toDouble() > beforeTrackpad);
+
+        // At the left horizontal edge, Shift + vertical wheel must NOT fall back to vertical scrolling.
+        rows->setProperty("contentX", 0);
+        rows->setProperty("contentY", 120);
+        QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+        QWheelEvent shiftAtEdge(mid, view_->mapToGlobal(mid.toPoint()), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::ShiftModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(view_.get(), &shiftAtEdge);
+        QCoreApplication::processEvents();
+        QCOMPARE(table->property("contentX").toDouble(), 0.0);
+        QCOMPARE(table->property("contentY").toDouble(), 120.0);
+    }
+
+    // Prevents narrowing from squishing columns or allowing the first column to be hidden or moved.
+    void tableNarrowingPreservesColumnWidthsAndFirstColumnStaysLocked()
+    {
+        load(R"(
+            property var order: []
+            Table {
+                id: table
+                objectName: "table"
+                width: 520; height: 180
+                columns: [
+                    TableColumn { title: "Name"; role: "name"; width: 160 },
+                    TableColumn { title: "Size"; role: "size"; width: 100 },
+                    TableColumn { title: "Kind"; role: "kind"; width: 100 }
+                ]
+                model: [{name: "a.txt", size: "1 KB", kind: "Text"}]
+                onColumnOrderRequested: roles => page.order = Array.from(roles)
+            }
+        )");
+        auto* table = item("table");
+        QQuickItem* nameHeading = named(table, u"TableHeading/name"_s);
+        QQuickItem* sizeHeading = named(table, u"TableHeading/size"_s);
+        QQuickItem* kindHeading = named(table, u"TableHeading/kind"_s);
+        QVERIFY(nameHeading && sizeHeading && kindHeading);
+        QCOMPARE(nameHeading->width(), 300.0); // 500 available - 200 others.
+        QCOMPARE(sizeHeading->width(), 100.0);
+        QCOMPARE(kindHeading->width(), 100.0);
+
+        // Narrowing below total user widths keeps every column at its user width and activates scroll.
+        table->setWidth(260);
+        QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+        QCOMPARE(nameHeading->width(), 160.0);
+        QCOMPARE(sizeHeading->width(), 100.0);
+        QCOMPARE(kindHeading->width(), 100.0);
+        QVERIFY(table->property("contentWidth").toDouble() > 260.0);
+
+        // Even without hidable: false / movable: false, column 0 cannot be hidden or dragged away.
+        table->setWidth(520);
+        QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+        auto* headerMenu = table->findChild<QObject*>(u"TableHeaderMenu"_s);
+        QTest::mouseClick(view_.get(), Qt::RightButton, {}, centerOf(nameHeading));
+        QTRY_VERIFY(headerMenu->property("opened").toBool());
+        auto* menuContent = headerMenu->property("contentItem").value<QQuickItem*>();
+        QQuickItem* nameItem = named(menuContent, u"TableColumnItem/name"_s);
+        QVERIFY(nameItem && !nameItem->isEnabled());
+        key(Qt::Key_Escape);
+        QTRY_VERIFY(!headerMenu->property("opened").toBool());
+
+        const QPoint fromName = centerOf(nameHeading);
+        const QPoint toKind = centerOf(kindHeading);
+        press(fromName);
+        move((fromName + toKind) / 2);
+        move(toKind);
+        release(toKind);
+        QVERIFY(view_->rootObject()->property("order").toStringList().isEmpty());
+    }
+
+    // Prevents "Auto-fit this column", trailing divider auto-fit, or Esc cancel during header drag from breaking.
+    void tableHeaderMenuAutoFitsSingleColumnAndEscapeCancelsReorder()
+    {
+        load(R"(
+            property var order: []
+            property int sorts: 0
+            Table {
+                id: table
+                objectName: "table"
+                width: 460; height: 180
+                columns: [
+                    TableColumn { title: "Name"; role: "name"; width: 160 },
+                    TableColumn { title: "Size"; role: "size"; width: 60; minimumWidth: 48 },
+                    TableColumn { title: "Kind"; role: "kind"; width: 60; minimumWidth: 48 }
+                ]
+                model: [{name: "a.txt", size: "123456789012 bytes", kind: "Very long document kind description"}]
+                onColumnOrderRequested: roles => page.order = Array.from(roles)
+                onSortRequested: ++page.sorts
+            }
+        )");
+        auto* table = item("table");
+        auto* headerMenu = table->findChild<QObject*>(u"TableHeaderMenu"_s);
+        QVERIFY(headerMenu);
+        QQuickItem* sizeHeading = named(table, u"TableHeading/size"_s);
+        QQuickItem* kindHeading = named(table, u"TableHeading/kind"_s);
+        QVERIFY(sizeHeading && kindHeading);
+        const double sizeBefore = sizeHeading->width();
+        const double kindBefore = kindHeading->width();
+
+        // Right-click Size -> "Auto-fit this column" widens Size without touching Kind.
+        QTest::mouseClick(view_.get(), Qt::RightButton, {}, centerOf(sizeHeading));
+        QTRY_VERIFY(headerMenu->property("opened").toBool());
+        auto* menuContent = headerMenu->property("contentItem").value<QQuickItem*>();
+        QQuickItem* fitThis = named(menuContent, u"TableAutoFitColumn"_s);
+        QTRY_VERIFY(fitThis && fitThis->window());
+        QVERIFY(QQuickTest::qWaitForPolish(fitThis->window()));
+        QTest::mouseClick(fitThis->window(), Qt::LeftButton, {}, fitThis->mapToScene(fitThis->boundingRect().center()).toPoint());
+        QTRY_VERIFY(named(table, u"TableHeading/size"_s)->width() > sizeBefore);
+        QCOMPARE(named(table, u"TableHeading/kind"_s)->width(), kindBefore);
+
+        // Double-clicking the trailing divider on the last column widens Kind.
+        QQuickItem* endDivider = named(table, u"TableLineEnd/kind"_s);
+        QVERIFY(endDivider && QQuickTest::qWaitForPolish(view_.get()));
+        QTest::mouseDClick(view_.get(), Qt::LeftButton, {}, centerOf(endDivider));
+        QTRY_VERIFY(named(table, u"TableHeading/kind"_s)->width() > kindBefore);
+
+        // Pressing Esc mid-drag cancels reorder and must not trigger sort on mouse release.
+        QQuickItem* kindNow = named(table, u"TableHeading/kind"_s);
+        QQuickItem* sizeNow = named(table, u"TableHeading/size"_s);
+        const QPoint from = centerOf(kindNow);
+        const QPoint overSize = centerOf(sizeNow);
+        press(from);
+        move((from + overSize) / 2);
+        move(overSize);
+        key(Qt::Key_Escape);
+        move(overSize + QPoint(4, 0));
+        release(overSize + QPoint(4, 0));
+        QVERIFY(view_->rootObject()->property("order").toStringList().isEmpty());
+        QCOMPARE(view_->rootObject()->property("sorts").toInt(), 0);
+    }
+
+    // Prevents vertical keyboard navigation from resetting the horizontal scroll position.
+    void tableKeyboardNavigationPreservesHorizontalScroll()
+    {
+        load(R"(
+            Table {
+                id: table
+                objectName: "table"
+                width: 300; height: 140
+                rowHeight: 24
+                columns: [
+                    TableColumn { title: "Name"; role: "name"; width: 200 },
+                    TableColumn { title: "Size"; role: "size"; width: 200 },
+                    TableColumn { title: "Kind"; role: "kind"; width: 200 }
+                ]
+                model: Array.from({length: 40}, (_, i) => ({name: "row" + i, size: i, kind: "file"}))
+            }
+        )");
+        auto* table = item("table");
+        auto* rows = named(table, u"TableRows"_s);
+        QVERIFY(rows);
+        table->forceActiveFocus();
+        rows->setProperty("contentX", 180);
+        QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+        QCOMPARE(table->property("contentX").toDouble(), 180.0);
+
+        key(Qt::Key_Down);
+        key(Qt::Key_End);
+        QTRY_VERIFY(table->property("contentY").toDouble() > 200);
+        QCOMPARE(table->property("contentX").toDouble(), 180.0);
+
+        key(Qt::Key_PageUp);
+        key(Qt::Key_Home);
+        QTRY_VERIFY(table->property("contentY").toDouble() <= 0);
+        QCOMPARE(table->property("contentX").toDouble(), 180.0);
+    }
+
+    // Prevents rubber-band selection from failing to auto-scroll horizontally at left/right edges.
+    void tableRubberBandAutoScrollsHorizontally()
+    {
+        load(R"(
+            property var picked: []
+            Table {
+                id: table
+                objectName: "table"
+                width: 320; height: 160
+                rowHeight: 24
+                selectedRole: "chosen"
+                columns: [
+                    TableColumn { title: "Name"; role: "name"; width: 160 },
+                    TableColumn { title: "Col1"; role: "c1"; width: 200 },
+                    TableColumn { title: "Col2"; role: "c2"; width: 200 }
+                ]
+                model: Array.from({length: 12}, (_, i) => ({name: "f" + i, c1: "x", c2: "y", chosen: false}))
+                onBandSelectionRequested: ranges => page.picked = Array.from(ranges)
+            }
+        )");
+        auto* table = item("table");
+        QQuickItem* row1 = named(table, u"TableRow/f1"_s);
+        QVERIFY(row1);
+        const double rowMidY = row1->mapToItem(table, {0, row1->height() / 2}).y();
+        const QPoint blank = table->mapToScene({table->width() - 40, rowMidY}).toPoint();
+        const QPoint rightEdge = table->mapToScene({table->width() - 4, rowMidY + 24}).toPoint();
+        press(blank);
+        move(blank + QPoint(12, 12));
+        move(rightEdge);
+        QTRY_VERIFY(table->property("contentX").toDouble() > 30);
+        QTRY_VERIFY(!view_->rootObject()->property("picked").toList().isEmpty());
+
+        const double rightScrolled = table->property("contentX").toDouble();
+        const QPoint leftEdge = table->mapToScene({4, rowMidY + 24}).toPoint();
+        move(leftEdge);
+        QTRY_VERIFY(table->property("contentX").toDouble() < rightScrolled - 10);
+        release(leftEdge);
+    }
+
+    // Prevents instantiating off-screen rows or off-screen column cells in large wide tables.
+    void tableVirtualizesInvisibleRowsAndColumns()
+    {
+        QByteArray cols;
+        for (int i = 0; i < 30; ++i) {
+            if (i > 0) cols += ",\n";
+            cols += "TableColumn { title: \"C" + QByteArray::number(i) + "\"; role: \"c" + QByteArray::number(i) + "\"; width: 100; format: e => \"v\" + e }";
+        }
+        load("Table {\n"
+             "    id: table\n"
+             "    objectName: \"table\"\n"
+             "    width: 320; height: 180\n"
+             "    rowHeight: 24\n"
+             "    columns: [" + cols + "]\n"
+             "    model: 50000\n"
+             "}\n");
+        auto* table = item("table");
+        auto* rows = named(table, u"TableRows"_s);
+        QVERIFY(rows);
+
+        // Only visible rows exist, never 50,000.
+        int rowItems = 0;
+        for (QQuickItem* child : rows->property("contentItem").value<QQuickItem*>()->childItems()) {
+            if (child->objectName().startsWith(u"TableRow/"_s)) ++rowItems;
+        }
+        QVERIFY(rowItems > 0 && rowItems < 30);
+
+        // Only columns intersecting the horizontal viewport instantiate cells.
+        QVERIFY(named(table, u"TableCell/c0"_s));
+        QVERIFY(named(table, u"TableCell/c2"_s));
+        QVERIFY(!named(table, u"TableCell/c15"_s));
+        QVERIFY(!named(table, u"TableCell/c29"_s));
+
+        // Scrolling right materializes column 15 and drops column 0.
+        rows->setProperty("contentX", 1500);
+        QTRY_VERIFY(named(table, u"TableCell/c15"_s));
+        QTRY_VERIFY(!named(table, u"TableCell/c0"_s));
     }
 
 private:

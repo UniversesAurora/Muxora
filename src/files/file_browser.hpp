@@ -93,6 +93,7 @@ public:
     [[nodiscard]] bool descending() const { return descending_; }
     // The other way round when it is that one already. The largest and the newest come first.
     Q_INVOKABLE void sortBy(int column);
+    void setSort(Column column, bool descending);
 
     [[nodiscard]] int current() const; // -1: none.
     [[nodiscard]] int rowOf(const QByteArray& name) const; // -1: not shown.

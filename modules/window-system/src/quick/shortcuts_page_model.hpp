@@ -26,6 +26,7 @@ class ShortcutsPageModel final : public glass_ui::ListModel {
     Q_PROPERTY(int category READ category WRITE setCategory NOTIFY categoryChanged)
     Q_PROPERTY(QString sortRole READ sortRole NOTIFY sorted)
     Q_PROPERTY(bool sortDescending READ sortDescending NOTIFY sorted)
+    Q_PROPERTY(QVariantList columns READ columns NOTIFY columnsChanged)
     // The selected row, -1 for none. It stays the same binding whatever is shown.
     Q_PROPERTY(int current READ current WRITE setCurrent NOTIFY updated)
     // Whether the user chooses which shortcuts go before other programs.
@@ -45,6 +46,8 @@ public:
     void setCategory(int category);
     QString sortRole() const { return sortRole_; }
     bool sortDescending() const { return sortDescending_; }
+    QVariantList columns() const { return columns_; }
+    Q_INVOKABLE void setColumns(const QVariantList& columns);
     int current() const;
     void setCurrent(int row);
     bool choosesPriority() const;
@@ -71,11 +74,13 @@ signals:
     void categoryChanged();
     void choosesPriorityChanged();
     void sorted();
+    void columnsChanged();
     // A binding was stored; its row.
     void stored(int row);
 
 private:
     enum Role { Title = Qt::UserRole, Command, Arguments, Shortcut, When, Source, Bound, Changed, Clash, Priority };
+    void saveTableState();
     QVector<ShortcutRow> found() const;
     QKeySequence keys(const ShortcutRow& row) const;
     void restart();
@@ -92,6 +97,7 @@ private:
     QString query_;
     QString sortRole_ = QStringLiteral("shortcut"); // Those with one come first.
     bool sortDescending_ = false;
+    QVariantList columns_;
 };
 
 [[nodiscard]] QQuickItem* createShortcutsContent(WindowManager& manager, ShortcutsPageModel::OpenDialog openDialog);

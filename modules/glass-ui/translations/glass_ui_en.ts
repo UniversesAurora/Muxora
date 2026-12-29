@@ -66,6 +66,10 @@
 <context>
     <name>Table</name>
     <message>
+        <source>Auto-fit this column</source>
+        <translation>Auto-fit this column</translation>
+    </message>
+    <message>
         <source>Auto-fit all columns</source>
         <translation>Auto-fit all columns</translation>
     </message>

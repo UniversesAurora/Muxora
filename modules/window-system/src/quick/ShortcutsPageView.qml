@@ -228,6 +228,8 @@ Page {
             onSortRequested: (role, descending) => root.page.sort(role, descending)
             onSelectionRequested: index => root.page.current = index
             onActivated: index => root.page.edit(index)
+            onColumnsEdited: root.page.setColumns(table.columnState())
+            Component.onCompleted: table.restoreColumns(root.page.columns)
             Keys.onDeletePressed: if (currentIndex >= 0) root.page.remove(currentIndex)
             Keys.onUpPressed: event => {
                 event.accepted = currentIndex <= 0
@@ -239,7 +241,6 @@ Page {
                     role: "title"
                     width: 220
                     minimumWidth: 100
-                    fills: true
                     cell: TableCell {
                         id: command
                         trailing: Label {
@@ -284,14 +285,11 @@ Page {
                     title: qsTranslate("WindowSystem", "When")
                     role: "when"
                     width: 150
-                    fills: true
-                    shown: content.width > 520 * root.unit
                 },
                 TableColumn {
                     title: qsTranslate("WindowSystem", "Source")
                     role: "source"
                     width: 80
-                    shown: content.width > 400 * root.unit
                 }
             ]
             menu: Menu {

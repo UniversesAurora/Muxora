@@ -3,15 +3,19 @@
 #include "localization/display_names.hpp"
 #include "qml_scene_component.hpp"
 #include "settings/shortcut_priority_settings.hpp"
+#include "window_manager_p.hpp"
 #include <window_system/settings_registry.hpp>
 #include <window_system/window_manager.hpp>
 #include <QClipboard>
 #include <QCollator>
 #include <QCoreApplication>
 #include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
+#include <QSet>
 #include <algorithm>
 
 namespace window_system::quick {
@@ -32,11 +36,43 @@ QString sourceName(BindingSource source)
     Q_UNREACHABLE_RETURN({});
 }
 
+QVariantList normalizeShortcutColumns(const QVariantList& columns)
+{
+    QVariantList result;
+    QSet<QString> seen;
+    QVariantMap titleEntry;
+    for (const QVariant& item : columns) {
+        const QVariantMap map = item.toMap();
+        const QString role = map.value(QStringLiteral("role")).toString();
+        if (role.isEmpty() || seen.contains(role)) continue;
+        seen.insert(role);
+        const bool locked = role == QLatin1String("title");
+        QVariantMap clean{{QStringLiteral("role"), role}, {QStringLiteral("shown"), locked ? true : map.value(QStringLiteral("shown"), true).toBool()}};
+        if (const double width = map.value(QStringLiteral("width")).toDouble(); width > 0)
+            clean.insert(QStringLiteral("width"), width);
+        if (locked) titleEntry = clean;
+        else result.append(clean);
+    }
+    if (!titleEntry.isEmpty()) result.prepend(titleEntry);
+    return result;
+}
+
 } // namespace
 
 ShortcutsPageModel::ShortcutsPageModel(WindowManager& manager, OpenDialog openDialog, QObject* parent)
     : ListModel(parent), manager_(&manager), openDialog_(std::move(openDialog))
 {
+    const QJsonObject saved = manager.d->shortcutsTable;
+    if (!saved.isEmpty()) {
+        QVariantList parsed;
+        for (const QJsonValue& item : saved.value(QStringLiteral("columns")).toArray())
+            if (item.isObject()) parsed.append(item.toObject().toVariantMap());
+        columns_ = normalizeShortcutColumns(parsed);
+        if (const QString savedRole = saved.value(QStringLiteral("sortRole")).toString(); !savedRole.isEmpty()) {
+            sortRole_ = savedRole;
+            sortDescending_ = saved.value(QStringLiteral("sortDescending")).toBool();
+        }
+    }
     connect(&manager, &WindowManager::commandsChanged, this, &ShortcutsPageModel::refresh);
     connect(&manager.settings(), &SettingsRegistry::changed, this, [this](const QStringList& ids) {
         if (!std::ranges::any_of(ids, isShortcutPrioritySetting)) return;
@@ -185,8 +221,32 @@ void ShortcutsPageModel::sort(const QString& role, bool descending)
 {
     sortRole_ = role;
     sortDescending_ = descending;
+    saveTableState();
     emit sorted();
     restart();
+}
+
+void ShortcutsPageModel::setColumns(const QVariantList& columns)
+{
+    const QVariantList normalized = normalizeShortcutColumns(columns);
+    if (columns_ == normalized) return;
+    columns_ = normalized;
+    saveTableState();
+    emit columnsChanged();
+}
+
+void ShortcutsPageModel::saveTableState()
+{
+    if (!manager_) return;
+    QJsonArray cols;
+    for (const QVariant& item : std::as_const(columns_))
+        cols.append(QJsonObject::fromVariantMap(item.toMap()));
+    manager_->d->shortcutsTable = QJsonObject{
+        {QStringLiteral("columns"), cols},
+        {QStringLiteral("sortRole"), sortRole_},
+        {QStringLiteral("sortDescending"), sortDescending_},
+    };
+    emit manager_->layoutChanged();
 }
 
 void ShortcutsPageModel::edit(int row) { openEditor(rows_.at(row).command, rows_.at(row).binding); }

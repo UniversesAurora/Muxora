@@ -158,6 +158,8 @@ Page {
         }
         onBandSelectionRequested: (ranges, modifiers, start, current) => root.search.selectBand(ranges, modifiers, start, current)
         onBandSelectionCanceled: root.search.cancelBand()
+        onColumnsEdited: root.search.setColumns(table.columnState())
+        Component.onCompleted: table.restoreColumns(root.search.columns)
         Keys.onPressed: event => {
             if (event.key === Qt.Key_A && (event.modifiers & Qt.ControlModifier)) {
                 root.search.selectAll()
@@ -189,7 +191,6 @@ Page {
                 role: "name"
                 width: 220
                 minimumWidth: 120
-                fills: true
                 cell: TableCell {
                     id: cell
                     label.elide: Text.ElideMiddle
@@ -213,9 +214,7 @@ Page {
                 role: "folder"
                 width: 240
                 minimumWidth: 100
-                fills: true
                 secondary: true
-                shown: table.room > 230
                 cell: TableCell {
                     label.elide: Text.ElideMiddle
                 }
@@ -226,7 +225,6 @@ Page {
                 width: 90
                 secondary: true
                 alignRight: true
-                shown: table.room > 470
                 format: entry => entry.size === undefined ? "--" : root.search.sizeText(entry.size)
             },
             TableColumn {
@@ -234,7 +232,6 @@ Page {
                 role: "modified"
                 width: 152
                 secondary: true
-                shown: table.room > 380
                 format: entry => entry.modified === undefined ? "--" : root.search.timeText(entry.modified)
             }
         ]

@@ -46,34 +46,56 @@ bool WheelScroll::eventFilter(QObject* watched, QEvent* event)
     if (event->type() != QEvent::Wheel || watched != view_ || !view_->isInteractive())
         return false;
     const auto& wheel = static_cast<const QWheelEvent&>(*event);
+    const bool shift = (wheel.modifiers() & Qt::ShiftModifier) != 0;
     // A touch pad that says how far is followed by the view itself, unless
-    // vertical turns are mapped onto a horizontal-only view.
+    // vertical turns are mapped onto a horizontal view or Qt's Flickable would
+    // ignore a phase-less pixelDelta.
     if (!wheel.pixelDelta().isNull()) {
-        if (orientation_ != Qt::Horizontal || !takesVertical_ || wheel.pixelDelta().x() != 0 || wheel.pixelDelta().y() == 0)
-            return false;
-        const auto [least, most] = range();
-        const double before = at();
-        const double next = std::clamp(before - wheel.pixelDelta().y(), least, most);
-        if (next == before)
-            return false;
-        motion_.stop();
-        moveTo(next);
+        if (orientation_ == Qt::Horizontal) {
+            const bool flickableSkipsPixel = wheel.phase() == Qt::NoScrollPhase || wheel.source() == Qt::MouseEventNotSynthesized;
+            const int px = wheel.pixelDelta().x() != 0
+                ? (flickableSkipsPixel ? wheel.pixelDelta().x() : 0)
+                : ((takesVertical_ || shift) ? wheel.pixelDelta().y() : 0);
+            if (px != 0) {
+                const auto [least, most] = range();
+                const double before = at();
+                const double next = std::clamp(before - px, least, most);
+                if (next != before) {
+                    motion_.stop();
+                    moveTo(next);
+                    event->accept();
+                    return true;
+                }
+                if (shift && wheel.pixelDelta().x() == 0) {
+                    // Stop Flickable from turning a Shift+wheel at the horizontal edge into vertical scroll.
+                    event->ignore();
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+    if (turn(wheel)) {
         event->accept();
         return true;
     }
-    if (!turn(wheel))
-        return false;
-    event->accept();
-    return true;
+    // Shift+vertical wheel is meant horizontally; at the horizontal edge let outer views try,
+    // without letting this Flickable fall back to vertical scrolling.
+    if (orientation_ == Qt::Horizontal && shift && wheel.angleDelta().x() == 0 && wheel.angleDelta().y() != 0) {
+        event->ignore();
+        return true;
+    }
+    return false;
 }
 
 // False if it cannot go further: what the view lies in may.
 bool WheelScroll::turn(const QWheelEvent& event)
 {
+    const bool shift = (event.modifiers() & Qt::ShiftModifier) != 0;
     const bool column = orientation_ == Qt::Vertical;
-    const int delta = column ? event.angleDelta().y()
+    const int delta = column ? (shift ? 0 : event.angleDelta().y())
                              : event.angleDelta().x() != 0 ? event.angleDelta().x()
-                             : takesVertical_ ? event.angleDelta().y() : 0;
+                             : (takesVertical_ || shift) ? event.angleDelta().y() : 0;
     const double turns = delta / double(QWheelEvent::DefaultDeltasPerStep);
     if (turns == 0)
         return false;

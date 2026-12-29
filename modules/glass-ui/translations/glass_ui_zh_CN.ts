@@ -66,8 +66,12 @@
 <context>
     <name>Table</name>
     <message>
+        <source>Auto-fit this column</source>
+        <translation>自动调整此列宽度</translation>
+    </message>
+    <message>
         <source>Auto-fit all columns</source>
-        <translation>全部自动调整列宽</translation>
+        <translation>自动调整所有列宽度</translation>
     </message>
 </context>
 <context>

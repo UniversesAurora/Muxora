@@ -34,7 +34,6 @@ FocusScope {
     ]
     readonly property string viewSymbol: viewModes.find(item => item.id === mode).symbol
     readonly property string sizeFormat: page.sizeFormat
-    property bool syncingColumns: false
     property int renameRevision: 0
 
     function formatSize(bytes: double, _format: string): string {
@@ -65,56 +64,15 @@ FocusScope {
         const target = page.beginRename(side)
         if (!target.name) return
         activeView.showRow(target.row)
+        if (isDetails) table.showColumn(0)
         renameRevision += 1
         renameField.begin(target.name, target.chosen)
     }
 
-    // Those the user wants shown, as far as there is room beside the name. A
-    // name that the user made narrower leaves just what the others got.
-    function hasRoomFor(column: TableColumn): bool {
-        if (!column.available || !column.wanted) return false
-        let room = table.room - Math.min(180, name.width)
-        for (const other of table.orderedColumns) {
-            if (other === name || !other.available || !other.wanted) continue
-            room -= other.width
-            if (other === column) return room > -0.5
-        }
-        return false
-    }
-
-    function applyColumns() {
-        const saved = page.columns
-        if (!saved || saved.length === 0) return
-        syncingColumns = true
-        const order = []
-        const byRole = {}
-        for (const col of table.columns) byRole[col.role] = col
-        for (const entry of saved) {
-            const role = entry.role
-            order.push(role)
-            const col = byRole[role]
-            if (!col) continue
-            if (col.hidable && entry.shown !== undefined) ControlValue.set(col, "wanted", Boolean(entry.shown))
-            if (entry.width !== undefined && entry.width >= col.minimumWidth) col.width = entry.width
-        }
-        ControlValue.set(table, "columnOrder", order)
-        syncingColumns = false
-    }
-
-    function saveColumns() {
-        if (syncingColumns) return
-        const data = table.orderedColumns.map(col => ({
-            role: col.role,
-            shown: col.hidable ? col.wanted : true,
-            width: Math.round(col.width)
-        }))
-        page.setColumns(data)
-    }
-
-    Component.onCompleted: applyColumns()
+    Component.onCompleted: table.restoreColumns(page.columns)
     Connections {
         target: view.page
-        function onColumnsChanged() { view.applyColumns() }
+        function onColumnsChanged() { table.restoreColumns(view.page.columns) }
     }
 
     Toolbar {
@@ -418,7 +376,7 @@ FocusScope {
             onBandSelectionRequested: (ranges, modifiers, start, current) => view.browser.selectBand(ranges, modifiers, start, current)
             onBandSelectionCanceled: view.browser.cancelBand()
             onDragStarted: listHost.startDrag()
-            onColumnsEdited: view.saveColumns()
+            onColumnsEdited: view.page.setColumns(table.columnState())
 
             columns: [
                 TableColumn {
@@ -427,7 +385,6 @@ FocusScope {
                     role: "name"
                     width: 250
                     minimumWidth: 120
-                    fills: true
                     hidable: false
                     movable: false
                     cell: TableCell {
@@ -458,7 +415,6 @@ FocusScope {
                     width: 80
                     secondary: true
                     alignRight: true
-                    shown: view.hasRoomFor(size)
                     format: entry => entry.size === undefined ? "--" : view.formatSize(entry.size, view.sizeFormat)
                 },
                 TableColumn {
@@ -467,7 +423,6 @@ FocusScope {
                     role: "modified"
                     width: 152
                     secondary: true
-                    shown: view.hasRoomFor(modified)
                     format: entry => entry.modified === undefined ? "--" : view.page.timeText(entry.modified)
                 },
                 TableColumn {
@@ -477,7 +432,6 @@ FocusScope {
                     width: 90
                     secondary: true
                     available: view.browser.place !== "local"
-                    shown: view.hasRoomFor(permissions)
                     format: entry => entry.permissions === undefined ? "--" : view.page.permissionsText(entry.permissions)
                 },
                 TableColumn {
@@ -487,7 +441,6 @@ FocusScope {
                     width: 80
                     secondary: true
                     available: view.browser.place !== "local"
-                    shown: view.hasRoomFor(owner)
                 },
                 TableColumn {
                     id: type
@@ -496,7 +449,6 @@ FocusScope {
                     width: 130
                     secondary: true
                     wanted: false
-                    shown: view.hasRoomFor(type)
                 },
                 TableColumn {
                     id: extension
@@ -505,7 +457,6 @@ FocusScope {
                     width: 80
                     secondary: true
                     wanted: false
-                    shown: view.hasRoomFor(extension)
                 },
                 TableColumn {
                     id: group
@@ -515,7 +466,6 @@ FocusScope {
                     secondary: true
                     available: view.browser.place !== "local"
                     wanted: false
-                    shown: view.hasRoomFor(group)
                 },
                 TableColumn {
                     id: linkTarget
@@ -524,13 +474,12 @@ FocusScope {
                     width: 160
                     secondary: true
                     wanted: false
-                    shown: view.hasRoomFor(linkTarget)
                 }
             ]
             Binding {
                 target: view.browser
                 property: "wantsLinkTargets"
-                value: view.visible && view.isDetails && linkTarget.shown
+                value: view.visible && view.isDetails && linkTarget.available && linkTarget.wanted && linkTarget.shown
                 restoreMode: Binding.RestoreNone
             }
         }
@@ -711,13 +660,13 @@ FocusScope {
             property real keptX: 0
             property real keptY: 0
             property real keptMaxWidth: 200 * view.unit
-            readonly property real computedX: view.isDetails ? table.inset + 30 * view.unit
+            readonly property real computedX: view.isDetails ? targetRect.x + 30 * view.unit
                 : view.isTile ? targetRect.x + targetRect.width / 2
                 : targetRect.x + 30 * view.unit
             readonly property real computedY: view.isTile ? targetRect.y + 6 * view.unit + tileBoxSize + 2 * view.unit
                 : targetRect.y
             readonly property real computedMaxWidth: view.isDetails
-                ? Math.max(48 * view.unit, (table.widths[0] ?? 200 * view.unit) - 36 * view.unit + 8 * view.unit)
+                ? Math.max(48 * view.unit, (table.shown[0]?.displayWidth ?? 200 * view.unit) - 36 * view.unit + 8 * view.unit)
                 : view.isTile ? Math.max(48 * view.unit, targetRect.width - 8 * view.unit)
                 : Math.max(48 * view.unit, targetRect.width - 36 * view.unit + 8 * view.unit)
             onTargetRectChanged: if (targetRow >= 0) { keptX = computedX; keptY = computedY; keptMaxWidth = computedMaxWidth }
@@ -808,14 +757,50 @@ FocusScope {
                 view.activeView.forceActiveFocus()
             }
         }
-        Item {
+        Flickable {
             id: path
+            objectName: "FilesPath"
             x: place.x + place.width + 6 * view.unit
             width: parent.width - x - 8 * view.unit
             height: parent.height
             visible: !address.editing
-            clip: folders.x < 0
+            clip: contentWidth > width
+            contentWidth: folders.width
+            contentHeight: height
+            flickableDirection: Flickable.HorizontalFlick
+            boundsBehavior: Flickable.StopAtBounds
+            acceptedButtons: Qt.NoButton
+            property bool pinEnd: true
+            function clampOrPin() {
+                const maxX = Math.max(0, contentWidth - width)
+                if (pinEnd) contentX = maxX
+                else if (contentX > maxX) contentX = maxX
+                else if (contentX < 0) contentX = 0
+            }
+            function resetToEnd() {
+                pinEnd = true
+                clampOrPin()
+            }
+            onContentXChanged: {
+                const maxX = Math.max(0, contentWidth - width)
+                pinEnd = maxX <= 0 || contentX >= maxX - 1
+            }
+            onWidthChanged: clampOrPin()
+            onContentWidthChanged: clampOrPin()
+            Component.onCompleted: resetToEnd()
+            Connections {
+                target: view.browser
+                function onFolderChanged() { path.resetToEnd() }
+            }
+            WheelScroll {
+                view: path
+                orientation: Qt.Horizontal
+                takesVertical: true
+                still: GlassTheme.reduceMotion
+            }
             MouseArea {
+                parent: path
+                z: -1
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.IBeamCursor
@@ -827,8 +812,7 @@ FocusScope {
             }
             Row {
                 id: folders
-                x: Math.min(0, parent.width - width) // The end matters more.
-                height: parent.height
+                height: path.height
                 Repeater {
                     id: steps
                     model: view.browser.names

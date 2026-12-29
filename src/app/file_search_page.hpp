@@ -32,6 +32,7 @@ class FileSearchPage final : public QAbstractListModel {
     Q_PROPERTY(bool elsewhere READ elsewhere NOTIFY criteriaChanged)
     Q_PROPERTY(QString sortRole READ sortRole NOTIFY sortChanged)
     Q_PROPERTY(bool sortDescending READ sortDescending NOTIFY sortChanged)
+    Q_PROPERTY(QVariantList columns READ columns NOTIFY columnsChanged)
 
 public:
     static inline const QString contentType = QStringLiteral("fileSearch");
@@ -77,6 +78,8 @@ public:
     [[nodiscard]] bool elsewhere() const;
     [[nodiscard]] QString sortRole() const { return sortRole_; }
     [[nodiscard]] bool sortDescending() const { return sortDescending_; }
+    [[nodiscard]] QVariantList columns() const { return columns_; }
+    Q_INVOKABLE void setColumns(const QVariantList& columns);
 
     Q_INVOKABLE void start();
     Q_INVOKABLE void stop();
@@ -107,6 +110,7 @@ signals:
     void stateChanged();
     void selectionChanged();
     void sortChanged();
+    void columnsChanged();
     void folderWanted();
 
 private:
@@ -162,6 +166,7 @@ private:
     QString error_;
     QString sortRole_;
     bool sortDescending_ = false;
+    QVariantList columns_;
 
     std::shared_ptr<BackgroundJobs> searchJob_;
     BackgroundJobs deleteJobs_;

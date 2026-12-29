@@ -106,7 +106,9 @@ Page {
             visible: count > 0
             focus: true
             model: root.tunnels
-            readonly property real room: width / root.unit
+            sortRole: root.tunnels.sortRole
+            sortDescending: root.tunnels.sortDescending
+            onSortRequested: (role, descending) => root.tunnels.sortBy(role, descending)
             onSelectionRequested: index => {
                 const target = index < 0 ? "" : root.tunnels.idOf(index)
                 root.syncSelection()
@@ -114,6 +116,8 @@ Page {
                 else root.tunnels.edit(target)
             }
             onActivated: index => root.tunnels.toggle(root.tunnels.idOf(index))
+            onColumnsEdited: root.tunnels.setColumns(table.columnState())
+            Component.onCompleted: table.restoreColumns(root.tunnels.columns)
             Keys.onSpacePressed: if (root.selected) root.tunnels.toggle(root.selected)
             Keys.onDeletePressed: if (root.selected) root.tunnels.remove(root.selected)
             columns: [
@@ -121,8 +125,6 @@ Page {
                     title: qsTranslate("Muxora", "Name")
                     role: "name"
                     width: 140
-                    fills: true
-                    sortable: false
                     cell: TableCell {
                         id: title
                         leading: StatusDot {
@@ -135,59 +137,45 @@ Page {
                     title: qsTranslate("Muxora", "Type")
                     role: "kind"
                     width: 70
-                    sortable: false
                     secondary: true
-                    shown: table.room > 620
                 },
                 TableColumn {
                     title: qsTranslate("Muxora", "Listens at")
                     role: "listen"
                     width: 140
-                    fills: true
-                    sortable: false
                     secondary: true
-                    shown: table.room > 320
                 },
                 TableColumn {
                     title: qsTranslate("Muxora", "Leads to")
                     role: "to"
                     width: 170
-                    fills: true
-                    sortable: false
                     secondary: true
-                    shown: table.room > 460
                 },
                 TableColumn {
                     title: qsTranslate("Muxora", "Server")
                     role: "server"
                     width: 110
-                    fills: true
-                    sortable: false
                     secondary: true
-                    shown: table.room > 720
                 },
                 TableColumn {
                     title: qsTranslate("Muxora", "Connections")
                     role: "connections"
                     width: 90
-                    sortable: false
                     secondary: true
                     alignRight: true
-                    shown: table.room > 820
                 },
                 TableColumn {
                     title: qsTranslate("Muxora", "Traffic / state")
                     role: "status"
                     width: 130
-                    fills: true
-                    sortable: false
                     secondary: true
-                    shown: table.room > 420
                 },
                 TableColumn {
                     role: "actions"
                     width: 92
+                    minimumWidth: 92
                     sortable: false
+                    hidable: false
                     format: () => ""
                     cell: TableCell {
                         id: actions

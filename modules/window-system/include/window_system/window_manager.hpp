@@ -22,6 +22,7 @@ class QWindow;
 
 namespace window_system {
 
+namespace quick { class ShortcutsPageModel; }
 enum class CommandMenuSurface;
 class ToolbarEditor;
 
@@ -431,6 +432,7 @@ protected:
 
 private:
     friend class QuickWorkspace;
+    friend class quick::ShortcutsPageModel;
     friend bool offerToolbarMoveChoices(WindowManager* manager, const CommandContext& context);
     struct Private;
     std::unique_ptr<Private> d;

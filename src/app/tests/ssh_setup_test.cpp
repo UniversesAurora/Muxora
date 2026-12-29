@@ -7,6 +7,7 @@
 #include "sessions_page.hpp"
 #include "ssh_setup.hpp"
 #include "startup_requests.hpp"
+#include "tunnels_page.hpp"
 
 #include "../../ssh/tests/ssh_test_server.hpp"
 #include "sessions/session_tree.hpp"
@@ -684,6 +685,10 @@ private slots:
         click(tab, u"TunnelApply"_s);
         QTRY_VERIFY(itemNamed(content(tab), u"TableRow/Panel"_s));
 
+        // The actions column lies beyond the narrowed table when the inspector is open; scroll it into view.
+        auto* list = itemNamed(content(tab), u"TunnelsList"_s);
+        QVERIFY(list);
+        QMetaObject::invokeMethod(list, "showColumn", Q_ARG(int, 7));
         click(tab, u"TunnelToggle"_s);
         answer({});
         answer(u"secret"_s);
@@ -1200,6 +1205,61 @@ private slots:
         QVERIFY(itemNamed(content(page), u"KeyNew"_s)->isEnabled());
         QVERIFY(QFile::exists(directory_->filePath(u"async_key"_s)));
         QVERIFY(manager_->closeTab(page));
+    }
+
+    // Prevents KeysPage and TunnelsPage from losing sorting or column settings when reopened.
+    void keysAndTunnelsTablesSortAndRememberColumns()
+    {
+        QVERIFY(manager_->execute(u"ssh.keys"_s));
+        const TabId keysTab = manager_->context().tab;
+        QTRY_VERIFY(content(keysTab));
+        auto* keys = qobject_cast<KeysPage*>(content(keysTab)->property("keys").value<QObject*>());
+        QVERIFY(keys);
+        keys->sortBy(u"type"_s, true);
+        keys->setColumns({
+            QVariantMap{{u"role"_s, u"fingerprint"_s}, {u"shown"_s, false}, {u"width"_s, 200}},
+            QVariantMap{{u"role"_s, u"name"_s}, {u"shown"_s, false}, {u"width"_s, 180}},
+            QVariantMap{{u"role"_s, u"type"_s}, {u"shown"_s, true}, {u"width"_s, 120}},
+        });
+        QVERIFY(manager_->closeTab(keysTab));
+
+        QVERIFY(manager_->execute(u"ssh.keys"_s));
+        const TabId keysAgain = manager_->context().tab;
+        QTRY_VERIFY(content(keysAgain));
+        auto* keysRestored = qobject_cast<KeysPage*>(content(keysAgain)->property("keys").value<QObject*>());
+        QVERIFY(keysRestored);
+        QCOMPARE(keysRestored->sortRole(), u"type"_s);
+        QVERIFY(keysRestored->sortDescending());
+        QCOMPARE(keysRestored->columns().first().toMap().value(u"role"_s).toString(), u"name"_s);
+        QVERIFY(keysRestored->columns().first().toMap().value(u"shown"_s).toBool());
+        QTRY_VERIFY(itemNamed(content(keysAgain), u"TableHeading/name"_s));
+        QTRY_VERIFY(!itemNamed(content(keysAgain), u"TableHeading/fingerprint"_s));
+        QVERIFY(manager_->closeTab(keysAgain));
+
+        QVERIFY(manager_->execute(u"ssh.tunnels"_s));
+        const TabId tunnelsTab = manager_->context().tab;
+        QTRY_VERIFY(content(tunnelsTab));
+        auto* tunnels = qobject_cast<TunnelsPage*>(content(tunnelsTab)->property("tunnels").value<QObject*>());
+        QVERIFY(tunnels);
+        tunnels->sortBy(u"server"_s, true);
+        tunnels->setColumns({
+            QVariantMap{{u"role"_s, u"kind"_s}, {u"shown"_s, false}, {u"width"_s, 80}},
+            QVariantMap{{u"role"_s, u"name"_s}, {u"shown"_s, false}, {u"width"_s, 160}},
+            QVariantMap{{u"role"_s, u"server"_s}, {u"shown"_s, true}, {u"width"_s, 140}},
+        });
+        QVERIFY(manager_->closeTab(tunnelsTab));
+
+        QVERIFY(manager_->execute(u"ssh.tunnels"_s));
+        const TabId tunnelsAgain = manager_->context().tab;
+        QTRY_VERIFY(content(tunnelsAgain));
+        auto* tunnelsRestored = qobject_cast<TunnelsPage*>(content(tunnelsAgain)->property("tunnels").value<QObject*>());
+        QVERIFY(tunnelsRestored);
+        QCOMPARE(tunnelsRestored->sortRole(), u"server"_s);
+        QVERIFY(tunnelsRestored->sortDescending());
+        QCOMPARE(tunnelsRestored->columns().first().toMap().value(u"role"_s).toString(), u"name"_s);
+        QTRY_VERIFY(itemNamed(content(tunnelsAgain), u"TableHeading/name"_s));
+        QTRY_VERIFY(!itemNamed(content(tunnelsAgain), u"TableHeading/kind"_s));
+        QVERIFY(manager_->closeTab(tunnelsAgain));
     }
 
 private:

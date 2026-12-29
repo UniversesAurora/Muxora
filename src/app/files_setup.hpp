@@ -47,6 +47,7 @@ private:
     void saveViewState() const;
     void rememberView(const QString& mode);
     void setColumns(const QVariantList& columns);
+    void rememberSort(const QString& role, bool descending);
     void rememberMask(const QString& mask);
     void showProgress();
     void askAboutExisting();
@@ -70,6 +71,8 @@ private:
     const QString runtimeFile_;
     QString lastView_ = QStringLiteral("details");
     QVariantList columns_;
+    QString sortRole_ = QStringLiteral("name");
+    bool sortDescending_ = false;
     QStringList recentMasks_;
     const std::shared_ptr<FilePlace> local_;
     TransferQueue transfers_;

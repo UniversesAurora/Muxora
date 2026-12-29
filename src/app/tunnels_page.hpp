@@ -25,10 +25,13 @@ class TunnelsPage final : public glass_ui::ListModel {
     Q_PROPERTY(QString problem READ problem NOTIFY problemChanged)
     Q_PROPERTY(QString problemField READ problemField NOTIFY problemChanged)
     Q_PROPERTY(bool appliedProxy READ appliedProxy NOTIFY revisionChanged)
+    Q_PROPERTY(QString sortRole READ sortRole NOTIFY sortChanged)
+    Q_PROPERTY(bool sortDescending READ sortDescending NOTIFY sortChanged)
+    Q_PROPERTY(QVariantList columns READ columns NOTIFY columnsChanged)
 
 public:
     TunnelsPage(window_system::WindowManager& windows, Tunnels& tunnels, SessionCatalog& catalog,
-                window_system::PaneId pane = {}, QObject* parent = nullptr);
+                QString runtimeFile = {}, window_system::PaneId pane = {}, QObject* parent = nullptr);
 
     [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override;
     [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override;
@@ -42,6 +45,11 @@ public:
     [[nodiscard]] const QString& problem() const { return problem_; }
     [[nodiscard]] const QString& problemField() const { return problemField_; }
     [[nodiscard]] bool appliedProxy() const;
+    [[nodiscard]] QString sortRole() const { return sortRole_; }
+    [[nodiscard]] bool sortDescending() const { return sortDescending_; }
+    [[nodiscard]] QVariantList columns() const { return columns_; }
+    Q_INVOKABLE void sortBy(const QString& role, bool descending);
+    Q_INVOKABLE void setColumns(const QVariantList& columns);
 
     [[nodiscard]] Q_INVOKABLE bool has(const QString& id) const { return ids_.contains(id); }
     [[nodiscard]] Q_INVOKABLE int rowOf(const QString& id) const { return int(ids_.indexOf(id)); }
@@ -80,9 +88,12 @@ signals:
     void draftReset();
     void problemChanged();
     void focusField(const QString& field);
+    void sortChanged();
+    void columnsChanged();
 
 private:
     void readStore();
+    void sortIds(QStringList& ids) const;
     void refresh(const QString& id);
     void load(const QString& id);
     void loadNew();
@@ -94,6 +105,8 @@ private:
     bool fail(const QString& field, const QString& message);
     void ensureDraftPassword();
     [[nodiscard]] QVariantMap settingsMap(const QString& id, const Tunnel& tunnel, const QString& secret) const;
+    [[nodiscard]] QString listenText(const Tunnel& tunnel) const;
+    [[nodiscard]] QString toText(const Tunnel& tunnel) const;
     [[nodiscard]] QString status(const QString& id) const;
     [[nodiscard]] QString serverName(const Tunnel& tunnel) const;
     [[nodiscard]] window_system::WindowId window() const;
@@ -101,11 +114,15 @@ private:
     window_system::WindowManager& windows_;
     Tunnels& tunnels_;
     SessionCatalog& catalog_;
+    const QString runtimeFile_;
     window_system::PaneId pane_;
-    QStringList ids_; // By name.
+    QStringList ids_; // In the order of the table.
     QHash<QString, QDeadlineTimer> retries_;
     QTimer clock_;
     int revision_ = 0;
+    QString sortRole_ = QStringLiteral("name");
+    bool sortDescending_ = false;
+    QVariantList columns_;
 
     bool editing_ = false;
     QString selected_; // Empty while creating a new tunnel or closed.

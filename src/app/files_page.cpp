@@ -1,5 +1,6 @@
 #include "files_page.hpp"
 
+#include "common/table_state.hpp"
 #include "file_actions.hpp"
 #include "file_properties.hpp"
 #include "files/file_operations.hpp"
@@ -29,6 +30,8 @@ namespace {
 const std::array placeKeys = {u"place"_s, u"otherPlace"_s};
 const std::array folderKeys = {u"folder"_s, u"otherFolder"_s};
 const std::array viewKeys = {u"view"_s, u"otherView"_s};
+const std::array sortRoleKeys = {u"sortRole"_s, u"otherSortRole"_s};
+const std::array sortDescendingKeys = {u"sortDescending"_s, u"otherSortDescending"_s};
 const auto followsKey = u"follows"_s;
 const auto followingKey = u"following"_s;
 const auto directoryKey = u"directory"_s; // Of terminals.
@@ -93,26 +96,7 @@ bool FilesPage::isValidView(const QString& mode)
 
 QVariantList FilesPage::normalizeColumns(const QVariantList& columns)
 {
-    QVariantList result;
-    QSet<QString> seen;
-    QVariantMap nameEntry;
-    for (const QVariant& item : columns) {
-        const QVariantMap map = item.toMap();
-        const QString role = map.value(u"role"_s).toString();
-        if (role.isEmpty() || seen.contains(role))
-            continue;
-        seen.insert(role);
-        QVariantMap clean{{u"role"_s, role}, {u"shown"_s, role == "name"_L1 ? true : map.value(u"shown"_s, true).toBool()}};
-        if (const double width = map.value(u"width"_s).toDouble(); width > 0)
-            clean.insert(u"width"_s, width);
-        if (role == "name"_L1)
-            nameEntry = clean;
-        else
-            result.append(clean);
-    }
-    if (!nameEntry.isEmpty())
-        result.prepend(nameEntry);
-    return result;
+    return normalizeTableColumns(columns, u"name"_s);
 }
 
 int FilesPage::renameSelectionEnd(const QString& name, bool isFolder)
@@ -142,6 +126,17 @@ void FilesPage::addSide(int side, const QString& id, const FilePath& folder)
     std::shared_ptr<FilePlace> place = services_.place(id);
     auto& browser = sides_[size_t(side)];
     browser = std::make_unique<FileBrowser>(place ? place : services_.place(LocalPlace::localId), place ? folder : FilePath());
+    const QVariantMap paneState = services_.windows.paneOptions(pane_).state;
+    QString initialRole;
+    bool initialDescending = false;
+    if (paneState.contains(sortRoleKeys[size_t(side)])) {
+        initialRole = paneState.value(sortRoleKeys[size_t(side)]).toString();
+        initialDescending = paneState.value(sortDescendingKeys[size_t(side)]).toBool();
+    } else if (services_.lastSort) {
+        std::tie(initialRole, initialDescending) = services_.lastSort();
+    }
+    if (const auto found = std::ranges::find_if(sortRoles, [&](const SortRole& entry) { return initialRole == entry.role; }); found != sortRoles.end())
+        browser->setSort(found->column, initialDescending);
     if (side > 0)
         browser->setShowsHidden(left()->showsHidden());
     connect(browser.get(), &FileBrowser::folderChanged, this, &FilesPage::save);
@@ -157,6 +152,8 @@ QVariantMap FilesPage::state() const
 {
     QVariantMap state = stateFor(left()->placeId(), left()->folder(), follows_);
     state.insert(viewKeys[0], views_[0]);
+    state.insert(sortRoleKeys[0], sortRoleFor(left()->sortedBy()));
+    state.insert(sortDescendingKeys[0], left()->descending());
     if (treeVisible_) {
         state.insert(treeKey, true);
         state.insert(treeWidthKey, treeWidth_);
@@ -167,6 +164,8 @@ QVariantMap FilesPage::state() const
         state.insert(placeKeys[1], right()->placeId());
         state.insert(folderKeys[1], right()->folder().encoded());
         state.insert(viewKeys[1], views_[1]);
+        state.insert(sortRoleKeys[1], sortRoleFor(right()->sortedBy()));
+        state.insert(sortDescendingKeys[1], right()->descending());
         state.insert(splitRatioKey, splitRatio_);
     }
     return state;
@@ -246,16 +245,24 @@ void FilesPage::sortByRole(int side, const QString& role)
     if (!target)
         return;
     const auto found = std::ranges::find_if(sortRoles, [&](const SortRole& entry) { return role == entry.role; });
-    if (found != sortRoles.end())
+    if (found != sortRoles.end()) {
         target->sortBy(found->column);
+        if (services_.rememberSort)
+            services_.rememberSort(sortRoleFor(target->sortedBy()), target->descending());
+        save();
+    }
 }
 
 void FilesPage::setSortDescending(int side, bool descending)
 {
     Q_ASSERT(side == 0 || side == 1);
     FileBrowser* target = sides_[size_t(side)].get();
-    if (target && target->descending() != descending)
+    if (target && target->descending() != descending) {
         target->sortBy(target->sortedBy());
+        if (services_.rememberSort)
+            services_.rememberSort(sortRoleFor(target->sortedBy()), target->descending());
+        save();
+    }
 }
 
 QVariantMap FilesPage::beginRename(int side)
