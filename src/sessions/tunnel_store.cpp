@@ -138,7 +138,8 @@ QStringList TunnelStore::read()
     return files;
 }
 
-bool TunnelStore::save(Tunnel& tunnel, QString* error)
+bool TunnelStore::save(Tunnel& tunnel, QString* error,
+                       const std::function<bool(const QString& id, QString* error)>& beforeWrite)
 {
     const QJsonObject wanted = toJson(tunnel);
     if (!fromJson(wanted)) {
@@ -154,6 +155,8 @@ bool TunnelStore::save(Tunnel& tunnel, QString* error)
     }
     const QByteArray bytes = tunnel.id.isEmpty() ? QJsonDocument(wanted).toJson()
                                                  : editedJson(file.text, toJson(tunnels_[tunnel.id]), wanted).toUtf8();
+    if (beforeWrite && !beforeWrite(id, error))
+        return false;
     if (!JsonFile::write(path(id), bytes, error))
         return false;
     refresh();

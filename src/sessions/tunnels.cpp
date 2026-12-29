@@ -173,7 +173,9 @@ void Tunnels::startOwn()
 
 void Tunnels::storeChanged()
 {
-    if (!saving_)
+    if (saving_)
+        storeChangedWhileSaving_ = true;
+    else
         applyStoreChange();
 }
 
@@ -345,21 +347,42 @@ bool Tunnels::setPassword(const QString& id, const QString& password, QString* e
 bool Tunnels::save(Tunnel& tunnel, const std::optional<QString>& password, QString* error)
 {
     saving_ = true;
-    bool written = false;
+    storeChangedWhileSaving_ = false;
     QString changedPasswordId;
+    QString wrotePasswordId;
+    std::optional<QString> previousPassword;
+    bool removePasswordOnRollback = false;
     const auto finish = qScopeGuard([&] {
         saving_ = false;
-        if (written)
+        if (std::exchange(storeChangedWhileSaving_, false) || !changedPasswordId.isEmpty())
             applyStoreChange(changedPasswordId);
     });
-    if (!store_.save(tunnel, error))
-        return false;
-    written = true;
-    if (password && tunnel.password) {
-        if (!secrets_->write(secretName(tunnel.id), *password, error))
+    const auto writePassword = [&](const QString& id, QString* writeError) {
+        if (!password || !tunnel.password)
+            return true;
+        if (tunnel.id.isEmpty()) {
+            removePasswordOnRollback = true;
+        } else {
+            QString readError;
+            previousPassword = secrets_->read(secretName(id), &readError);
+            removePasswordOnRollback = !previousPassword && readError.isEmpty();
+        }
+        if (!secrets_->write(secretName(id), *password, writeError))
             return false;
-        changedPasswordId = tunnel.id;
+        wrotePasswordId = id;
+        return true;
+    };
+    if (!store_.save(tunnel, error, writePassword)) {
+        if (!wrotePasswordId.isEmpty()) {
+            QString ignored;
+            if (previousPassword)
+                secrets_->write(secretName(wrotePasswordId), *previousPassword, &ignored);
+            else if (removePasswordOnRollback)
+                secrets_->remove(secretName(wrotePasswordId));
+        }
+        return false;
     }
+    changedPasswordId = wrotePasswordId;
     return true;
 }
 

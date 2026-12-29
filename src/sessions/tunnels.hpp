@@ -106,6 +106,7 @@ private:
     std::vector<Asking> asking_;
     std::vector<std::pair<QString, std::weak_ptr<void>>> servers_; // With terminals.
     bool saving_ = false;
+    bool storeChangedWhileSaving_ = false;
 };
 
 } // namespace muxora

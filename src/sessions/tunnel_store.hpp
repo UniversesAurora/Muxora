@@ -4,6 +4,7 @@
 #include "ssh/ssh_forward.hpp"
 
 #include <QMap>
+#include <functional>
 
 namespace muxora {
 
@@ -42,8 +43,10 @@ public:
     [[nodiscard]] const QMap<QString, QString>& problems() const { return problems_; } // By file.
 
     // One without an ID is new, and gets one. Fails when the file is not as it
-    // was in `bytes` any more.
-    bool save(Tunnel& tunnel, QString* error);
+    // was in `bytes` any more. `beforeWrite` runs after validation and conflict
+    // checking, before writing the file, with the resolved tunnel ID.
+    bool save(Tunnel& tunnel, QString* error,
+              const std::function<bool(const QString& id, QString* error)>& beforeWrite = {});
     bool remove(const QString& id, QString* error);
 
 signals:

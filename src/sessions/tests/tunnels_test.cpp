@@ -16,12 +16,25 @@ namespace {
 
 class Secrets final : public SecretStore {
 public:
-    [[nodiscard]] std::optional<QString> read(const QString& name, QString*) const override
+    bool failRead = false;
+    bool failWrite = false;
+
+    [[nodiscard]] std::optional<QString> read(const QString& name, QString* error) const override
     {
+        if (failRead) {
+            if (error)
+                *error = u"Secret store unavailable."_s;
+            return std::nullopt;
+        }
         return known_.contains(name) ? std::optional(known_[name]) : std::nullopt;
     }
-    bool write(const QString& name, const QString& secret, QString*) override
+    bool write(const QString& name, const QString& secret, QString* error) override
     {
+        if (failWrite) {
+            if (error)
+                *error = u"Secret store write refused."_s;
+            return false;
+        }
         known_.insert(name, secret);
         return true;
     }
@@ -51,8 +64,10 @@ private slots:
         configure(server_->port());
         password_ = u"secret"_s;
         retries_ = 100;
+        auto secrets = std::make_unique<Secrets>();
+        secrets_ = secrets.get();
         tunnels_ = std::make_unique<Tunnels>(
-            directory_->filePath(u"user"_s), std::make_unique<Secrets>(),
+            directory_->filePath(u"user"_s), std::move(secrets),
             Tunnels::Options{[this](const QString&, const SshQuestion&, const auto& reply) { reply(QStringList{password_}); },
                              [this](const QString&, int attempt) { return attempt <= retries_; },
                              [this](const QString& server) {
@@ -63,6 +78,7 @@ private slots:
     }
     void cleanup()
     {
+        secrets_ = nullptr;
         tunnels_.reset();
         server_.reset();
     }
@@ -345,6 +361,124 @@ private slots:
         QCOMPARE(tunnels_->existingPassword(tunnel.id, &error), u"secondPass"_s);
     }
 
+    // Prevents a secret-store write failure from creating a duplicate tunnel file,
+    // mutating an existing tunnel on disk, or restarting a running tunnel.
+    void secretWriteFailureLeavesTunnelUntouched()
+    {
+        QTcpServer hold1, hold2;
+        QVERIFY(hold1.listen(QHostAddress::LocalHost));
+        QVERIFY(hold2.listen(QHostAddress::LocalHost));
+        const quint16 port1 = hold1.serverPort();
+        const quint16 port2 = hold2.serverPort();
+        QVERIFY(port1 != port2);
+        hold1.close();
+
+        // New tunnel: secret failure must not write a JSON file, and retry creates only one tunnel.
+        Tunnel tunnel = make(true, {QString::number(port1)});
+        tunnel.password = tunnel.environment = true;
+        QString error;
+        secrets_->failWrite = true;
+        QVERIFY(!tunnels_->save(tunnel, u"pass1"_s, &error));
+        QVERIFY(!error.isEmpty());
+        QVERIFY(tunnel.id.isEmpty());
+        QVERIFY(tunnels_->store().tunnels().isEmpty());
+        QVERIFY(QDir(directory_->filePath(u"user/tunnels"_s)).entryList({u"*.json"_s}, QDir::Files).isEmpty());
+
+        secrets_->failWrite = false;
+        QVERIFY2(tunnels_->save(tunnel, u"pass1"_s, &error), qPrintable(error));
+        QCOMPARE(tunnels_->store().tunnels().size(), 1);
+        QCOMPARE(tunnels_->existingPassword(tunnel.id, &error), u"pass1"_s);
+
+        // Existing stopped tunnel: secret failure leaves disk file and saved bytes untouched so retry succeeds.
+        const QString filePath = directory_->filePath(u"user/tunnels/%1.json"_s.arg(tunnel.id));
+        QFile beforeFile(filePath);
+        QVERIFY(beforeFile.open(QIODevice::ReadOnly));
+        const QByteArray bytesBefore = beforeFile.readAll();
+        beforeFile.close();
+
+        Tunnel edited = tunnel;
+        edited.name = u"Renamed"_s;
+        secrets_->failWrite = true;
+        QVERIFY(!tunnels_->save(edited, u"pass2"_s, &error));
+        QVERIFY(!error.isEmpty());
+        QFile afterFile(filePath);
+        QVERIFY(afterFile.open(QIODevice::ReadOnly));
+        QCOMPARE(afterFile.readAll(), bytesBefore);
+        afterFile.close();
+        QCOMPARE(tunnels_->store().tunnels()[tunnel.id].name, u"One"_s);
+        QCOMPARE(tunnels_->existingPassword(tunnel.id, &error), u"pass1"_s);
+
+        secrets_->failWrite = false;
+        QVERIFY2(tunnels_->save(edited, u"pass2"_s, &error), qPrintable(error));
+        QCOMPARE(tunnels_->store().tunnels()[edited.id].name, u"Renamed"_s);
+        QCOMPARE(tunnels_->existingPassword(edited.id, &error), u"pass2"_s);
+
+        // Running tunnel: secret failure leaves the live tunnel running on port1 with pass2, un-restarted.
+        tunnels_->start(edited.id);
+        QTRY_COMPARE(tunnels_->state(edited.id).step, Step::Open);
+        QVERIFY(tunnels_->environment(edited.server).contains(u"http_proxy=http://muxora:pass2@127.0.0.1:%1"_s.arg(port1)));
+        QVERIFY(!QTcpServer().listen(QHostAddress::LocalHost, port1));
+
+        hold2.close();
+        Tunnel moved = edited;
+        moved.forward.port = port2;
+        secrets_->failWrite = true;
+        QVERIFY(!tunnels_->save(moved, u"pass3"_s, &error));
+        QCOMPARE(tunnels_->state(edited.id).step, Step::Open);
+        QCOMPARE(tunnels_->store().tunnels()[edited.id].forward.port, int(port1));
+        QVERIFY(tunnels_->environment(edited.server).contains(u"http_proxy=http://muxora:pass2@127.0.0.1:%1"_s.arg(port1)));
+        QVERIFY(!QTcpServer().listen(QHostAddress::LocalHost, port1));
+
+        secrets_->failWrite = false;
+        QVERIFY2(tunnels_->save(moved, u"pass3"_s, &error), qPrintable(error));
+        QTRY_COMPARE(tunnels_->state(moved.id).step, Step::Open);
+        QTRY_VERIFY(tunnels_->environment(moved.server).contains(u"http_proxy=http://muxora:pass3@127.0.0.1:%1"_s.arg(port2)));
+        QTRY_VERIFY(QTcpServer().listen(QHostAddress::LocalHost, port1));
+    }
+
+    // Prevents external edits or deletions discovered during save() from leaving
+    // a running tunnel out of sync with the reloaded store.
+    void externalChangeDetectedDuringSaveSyncsRunningTunnel()
+    {
+        QTcpServer hold1, hold2;
+        QVERIFY(hold1.listen(QHostAddress::LocalHost));
+        QVERIFY(hold2.listen(QHostAddress::LocalHost));
+        const quint16 port1 = hold1.serverPort();
+        const quint16 port2 = hold2.serverPort();
+        QVERIFY(port1 != port2);
+        hold1.close();
+
+        Tunnel tunnel = make(true, {QString::number(port1)});
+        tunnel.password = tunnel.environment = true;
+        QString error;
+        QVERIFY2(tunnels_->save(tunnel, u"firstPass"_s, &error), qPrintable(error));
+        tunnels_->start(tunnel.id);
+        QTRY_COMPARE(tunnels_->state(tunnel.id).step, Step::Open);
+        QVERIFY(!QTcpServer().listen(QHostAddress::LocalHost, port1));
+
+        // External file rewrite to port2 discovered inside save() before the directory watcher runs.
+        hold2.close();
+        write(tunnel.id, "{\"name\": \"External\", \"server\": \"box\", \"type\": \"remote\", \"listen\": \""
+            + QByteArray::number(port2) + "\", \"password\": true, \"environment\": true}");
+        Tunnel stale = tunnel;
+        stale.name = u"Stale"_s;
+        QVERIFY(!tunnels_->save(stale, u"stalePass"_s, &error));
+        QCOMPARE(tunnels_->existingPassword(tunnel.id, &error), u"firstPass"_s);
+        QCOMPARE(tunnels_->store().tunnels()[tunnel.id].forward.port, int(port2));
+        QTRY_COMPARE(tunnels_->state(tunnel.id).step, Step::Open);
+        QTRY_VERIFY(tunnels_->environment(tunnel.server).contains(u"http_proxy=http://muxora:firstPass@127.0.0.1:%1"_s.arg(port2)));
+        QTRY_VERIFY(QTcpServer().listen(QHostAddress::LocalHost, port1));
+
+        // External file deletion discovered inside save() stops the running tunnel and frees port2.
+        Tunnel current = tunnels_->store().tunnels()[tunnel.id];
+        QVERIFY(QFile::remove(directory_->filePath(u"user/tunnels/%1.json"_s.arg(tunnel.id))));
+        current.name = u"AfterDelete"_s;
+        QVERIFY(!tunnels_->save(current, u"otherPass"_s, &error));
+        QVERIFY(tunnels_->store().tunnels().isEmpty());
+        QTRY_COMPARE(tunnels_->state(tunnel.id).step, Step::Stopped);
+        QTRY_VERIFY(QTcpServer().listen(QHostAddress::LocalHost, port2));
+    }
+
 private:
     static Tunnel make(bool atServer, const QStringList& words)
     {
@@ -374,6 +508,7 @@ private:
 
     std::unique_ptr<QTemporaryDir> directory_;
     std::unique_ptr<SshTestServer> server_;
+    Secrets* secrets_ = nullptr;
     std::unique_ptr<Tunnels> tunnels_;
     QString password_;
     int retries_ = 0;
