@@ -48,7 +48,7 @@ target_link_libraries(WindowSystemSurfaces PUBLIC Qt6::Gui PRIVATE WindowSystem:
 
 add_library(WindowSystemPlatform STATIC
     src/input_method_scopes.cpp src/platform/input_method_state.cpp src/platform/window_order.cpp
-    src/platform/keyboard_cues.cpp src/platform/system_accent.cpp)
+    src/platform/keyboard_cues.cpp src/platform/system_accent.cpp src/platform/taskbar_progress.cpp)
 set_target_properties(WindowSystemPlatform PROPERTIES EXPORT_NAME Platform)
 target_compile_features(WindowSystemPlatform PUBLIC cxx_std_20)
 target_include_directories(WindowSystemPlatform PRIVATE src include)
@@ -56,7 +56,8 @@ target_link_libraries(WindowSystemPlatform PUBLIC Qt6::Gui PRIVATE WindowSystem:
 if(WIN32)
     target_sources(WindowSystemPlatform PRIVATE src/platform/windows/window_frame.cpp src/platform/windows/window_menu.cpp
         src/platform/windows/click_through.cpp src/platform/windows/shortcut_priority.cpp
-        src/platform/windows/hotkey.cpp src/platform/windows/global_hotkeys.cpp)
+        src/platform/windows/hotkey.cpp src/platform/windows/global_hotkeys.cpp
+        src/platform/windows/taskbar_progress.cpp)
     target_link_libraries(WindowSystemPlatform PRIVATE dwmapi user32 imm32 ole32 uuid Qt6::GuiPrivate)
 endif()
 

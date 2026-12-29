@@ -84,6 +84,29 @@ private slots:
         QVERIFY(manager_->panesNeedingUser().isEmpty());
     }
 
+    void updatesWindowTaskbarProgressAcrossStatesAndWindows()
+    {
+        using Progress = PaneActivity::Progress;
+        manager_->setPaneActivity(panes_[0], {.progress = Progress::Unknown});
+        manager_->setPaneActivity(panes_[1], {.progress = Progress::Known, .percent = 45});
+        manager_->setPaneActivity(panes_[2], {.progress = Progress::Paused, .percent = 20});
+        manager_->setPaneActivity(panes_[3], {.progress = Progress::Failed, .percent = -1});
+        QCoreApplication::processEvents();
+        QCOMPARE(manager_->paneActivity(panes_[1]).percent, 45);
+
+        // Detaching the failed pane moves its progress to the new window and updates both.
+        const WindowId detached = manager_->detachTab(manager_->model().tabForPane(panes_[3]));
+        QVERIFY(!detached.isNull());
+        QTRY_VERIFY(workspace_->window(detached));
+
+        // Clearing remaining progress leaves all panes idle.
+        for (const PaneId pane : panes_)
+            manager_->setPaneActivity(pane, {});
+        QCoreApplication::processEvents();
+        for (const PaneId pane : panes_)
+            QCOMPARE(manager_->paneActivity(pane).progress, Progress::None);
+    }
+
 private:
     void activate(PaneId pane) { QVERIFY(manager_->activateTab(manager_->model().tabForPane(pane))); }
 

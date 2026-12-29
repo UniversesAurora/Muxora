@@ -21,6 +21,7 @@
 #include "settings_page_model.hpp"
 #include "path_item.hpp"
 #include "platform/keyboard_cues.hpp"
+#include "platform/taskbar_progress.hpp"
 #include "platform/window_placement.hpp"
 #include "dialog_window.hpp"
 #include "commands/command_dialogs.hpp"
@@ -847,6 +848,17 @@ struct QuickWorkspace::Private final : WindowPresenter {
         revealing = group && group->location == GroupLocation::AutoHide ? tab : TabId{};
         if (!revealing.isNull()) owner.requestSync();
     }
+    void syncTaskbarProgress(WindowId id)
+    {
+        auto* window = windows.value(id).data();
+        if (!window || manager.model().isIndependent(id)) return;
+        QVector<PaneActivity> activities;
+        for (const auto tab : manager.model().orderedTabs(id)) {
+            for (const auto pane : manager.model().panes(tab))
+                activities.append(manager.paneActivity(pane));
+        }
+        setWindowTaskbarProgress(window, combineTaskbarProgress(activities));
+    }
     // Restored places of windows not built yet.
     QHash<WindowId, std::pair<QRect, bool>> placements;
     // Content made for a restore that has not committed yet.
@@ -928,6 +940,15 @@ QuickWorkspace::QuickWorkspace(WindowManager& manager, QObject* parent)
             if (it.value() && (changed.isNull() || it.key() == changed))
                 it.value()->syncStatus(d->manager.d->statusMessages.value(it.key()),
                                        d->manager.d->transientStatus.value(it.key()));
+    });
+    connect(&manager, &WindowManager::paneActivityChanged, this, [this](PaneId pane) {
+        const auto& model = d->manager.model();
+        if (const auto* group = model.group(model.groupForTab(model.tabForPane(pane)))) {
+            d->syncTaskbarProgress(group->windowId);
+            return;
+        }
+        for (const auto id : d->windows.keys())
+            d->syncTaskbarProgress(id);
     });
     d->dialogs = std::make_unique<quick::QuickDialogs>(this, [this](WindowId window) -> QWindow* { return d->windows.value(window); });
     manager.d->dialogPresenter = d->dialogs.get();
@@ -1228,6 +1249,7 @@ void QuickWorkspace::sync()
             // the window full screen already.
             else if (!model.isIndependent(id)) window->setVisible(true);
         }
+        d->syncTaskbarProgress(id);
     }
     for (auto it = d->panes.begin(); it != d->panes.end();) {
         if (live.contains(*it)) { ++it; continue; }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "window_frame.hpp"
+#include "platform/taskbar_progress.hpp"
 
 #include <QCoreApplication>
 #include <QEvent>
@@ -469,6 +470,11 @@ bool handleNativeFrame(QWindow* window, void* message, qintptr* result)
 #ifdef Q_OS_WIN
     if (!window || !message || !result || !window->isTopLevel() || !findFrameState(window)) return false;
     auto* msg = static_cast<MSG*>(message);
+    static const UINT wmTaskbarButtonCreated = RegisterWindowMessageW(L"TaskbarButtonCreated");
+    if (wmTaskbarButtonCreated && msg->message == wmTaskbarButtonCreated) {
+        reapplyWindowTaskbarProgress(window);
+        return false;
+    }
     switch (msg->message) {
     case WM_STYLECHANGING:
         if (msg->wParam == WPARAM(GWL_STYLE) && msg->lParam) {
