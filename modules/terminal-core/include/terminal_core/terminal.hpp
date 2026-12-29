@@ -258,6 +258,9 @@ public:
 
     void resize(const Size& size);
     void setColors(const Colors& colors);
+    // Changes the history limit immediately; lowering it drops older complete
+    // pages right away, and zero lines disables and clears history.
+    void setHistoryLimit(qsizetype lines, qsizetype bytes);
     // Of a program that does not choose a cursor itself.
     void setUsualCursor(CursorShape shape, bool blinking);
     // Wherever the text is shown, also in the history, but not in programs that

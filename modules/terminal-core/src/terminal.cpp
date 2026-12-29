@@ -579,6 +579,20 @@ void Terminal::setColors(const Colors& colors)
     d->setColors(colors);
 }
 
+void Terminal::setHistoryLimit(qsizetype lines, qsizetype bytes)
+{
+    const size_t maxLines = size_t(std::max<qsizetype>(lines, 0));
+    const size_t maxBytes = maxLines > 0 ? size_t(std::max<qsizetype>(bytes, 0)) : 0;
+    GhosttyTerminal t = d->terminal.get();
+    set(t, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, maxLines);
+    set(t, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, maxBytes);
+    d->held.reset();
+    if (d->search)
+        d->search->restart();
+    if (d->marking)
+        d->marking->check();
+}
+
 void Terminal::reset()
 {
     ghostty_terminal_reset(d->terminal.get());

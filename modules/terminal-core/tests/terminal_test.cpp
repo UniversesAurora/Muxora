@@ -115,6 +115,7 @@ private slots:
     void keepsUnchangedRowObjects();
     void reportsCursor();
     void dropsHistoryAtItsLimit();
+    void changesHistoryLimitAtRuntime();
     void scrollsThroughHistory();
     void rewrapsLinesOnResize();
     void showsImages();
@@ -350,6 +351,37 @@ void TerminalTest::dropsHistoryAtItsLimit()
     Terminal none(options);
     none.write(lines);
     QCOMPARE(none.frame().totalRows, 24);
+}
+
+void TerminalTest::changesHistoryLimitAtRuntime()
+{
+    Options options = screen(80, 24);
+    options.historyLines = 10'000;
+    options.historyBytes = 64 * 1024 * 1024;
+    Terminal terminal(options);
+    const QByteArray batch = QByteArray(60, 'x').append("\r\n").repeated(1000);
+    for (int i = 0; i < 6; ++i)
+        terminal.write(batch);
+    const qint64 before = terminal.bufferSize().historyRows;
+    QVERIFY2(before >= 5000, qPrintable(QString::number(before)));
+
+    // Lowering the limit prunes older complete pages immediately.
+    terminal.setHistoryLimit(1000, 64 * 1024 * 1024);
+    const qint64 lowered = terminal.bufferSize().historyRows;
+    QVERIFY2(lowered < before && lowered < 2000, qPrintable(QString::number(lowered)));
+
+    // Zero lines disables scrollback and erases existing history right away.
+    terminal.setHistoryLimit(0, 0);
+    QCOMPARE(terminal.bufferSize().historyRows, 0);
+    terminal.write(batch);
+    QCOMPARE(terminal.bufferSize().historyRows, 0);
+
+    // Raising the limit again allows history to grow up to the new cap.
+    terminal.setHistoryLimit(4000, 64 * 1024 * 1024);
+    for (int i = 0; i < 6; ++i)
+        terminal.write(batch);
+    const qint64 raised = terminal.bufferSize().historyRows;
+    QVERIFY2(raised >= 3000 && raised <= 5500, qPrintable(QString::number(raised)));
 }
 
 void TerminalTest::scrollsThroughHistory()
