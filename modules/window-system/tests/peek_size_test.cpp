@@ -599,6 +599,50 @@ private slots:
         QCOMPARE(manager.peekSizePolicy(tab, Edge::Bottom), PeekSizePolicy{});
         QCOMPARE(manager.peekSizePolicy(tab, Edge::Left), (PeekSizePolicy{375, std::nullopt}));
     }
+
+    // Prevents cancelling a peek-edge drag via Escape or window deactivation
+    // from writing a half-dragged size into the model or closing the panel.
+    void cancellingAPeekEdgeDragRestoresTheSizeWithoutSaving()
+    {
+        Fixture f;
+        auto& manager = *f.manager;
+        const auto tab = f.side(Edge::Left);
+        const auto usual = manager.peekSize(tab, Edge::Left);
+        QVERIFY(f.show());
+        QPointer<quick::PeekItem> panel = f.open(tab); QVERIFY(panel);
+        QTRY_COMPARE(sizeOf(panel), usual);
+
+        auto* handle = handleOf(panel, QStringLiteral("PeekRightEdge")); QVERIFY(handle);
+        const QPoint start = centre(handle);
+        const QPoint dragged = start + QPoint(48, 0);
+        QTest::mousePress(f.view(), Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseMove(f.view(), dragged);
+        QTRY_COMPARE(sizeOf(panel).width(), usual.width() + 48);
+        QCOMPARE(manager.peekSizePolicy(tab, Edge::Left), PeekSizePolicy{});
+
+        // Escape cancels the resize, restores the size, and leaves the panel open.
+        QTest::keyClick(f.view(), Qt::Key_Escape);
+        QTRY_COMPARE(sizeOf(panel), usual);
+        QCOMPARE(f.peek(), panel.data());
+        QCOMPARE(manager.peekSizePolicy(tab, Edge::Left), PeekSizePolicy{});
+        QTest::mouseMove(f.view(), dragged + QPoint(20, 0));
+        QTest::mouseRelease(f.view(), Qt::LeftButton, Qt::NoModifier, dragged + QPoint(20, 0));
+        QCOMPARE(sizeOf(panel), usual);
+        QCOMPARE(manager.peekSizePolicy(tab, Edge::Left), PeekSizePolicy{});
+
+        // Window deactivation mid-drag also restores the original size without saving.
+        handle = handleOf(panel, QStringLiteral("PeekRightEdge")); QVERIFY(handle);
+        const QPoint start2 = centre(handle);
+        const QPoint dragged2 = start2 + QPoint(44, 0);
+        QTest::mousePress(f.view(), Qt::LeftButton, Qt::NoModifier, start2);
+        QTest::mouseMove(f.view(), dragged2);
+        QTRY_COMPARE(sizeOf(panel).width(), usual.width() + 44);
+        QCOMPARE(manager.peekSizePolicy(tab, Edge::Left), PeekSizePolicy{});
+        QEvent deactivate(QEvent::WindowDeactivate);
+        QCoreApplication::sendEvent(f.view(), &deactivate);
+        QTRY_COMPARE(sizeOf(panel), usual);
+        QCOMPARE(manager.peekSizePolicy(tab, Edge::Left), PeekSizePolicy{});
+    }
 };
 
 WINDOW_SYSTEM_TEST_MAIN(PeekSizeTest, "peek-size", Gui)

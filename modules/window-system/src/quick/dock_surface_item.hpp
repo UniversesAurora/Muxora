@@ -117,6 +117,8 @@ public:
     [[nodiscard]] bool showsKinds() const { return std::ranges::any_of(groups_, [](const GroupItem* group) { return group && group->busy(); }); }
     // Whether an open peek panel or expanded tab rows claim Escape before window shortcuts.
     [[nodiscard]] bool takesEscape() const;
+    // Closes an open peek panel after no focused control or popup handled Escape.
+    bool closePeekOnEscape();
 
 signals:
     void kindsClosed();
@@ -161,6 +163,7 @@ private:
     void placePeek(bool leaps);
     [[nodiscard]] QRectF peekEntry(TabId tab, Edge edge) const;
     void resizePeek(const QRectF& place);
+    void endPeekResize(bool commit);
     [[nodiscard]] LayoutTree composedTree(QSize area);
     void resizePinned(Edge edge, double ratio);
     void showContextMenu(CommandMenuSurface surface, GroupId group, TabId tab, QPoint global, TabBarOwner* bar = nullptr);
@@ -196,6 +199,13 @@ private:
     // Where the user pulled its edges to, as long as it has that size.
     std::optional<QRectF> pulledPeek_;
     PeekSizePolicy pulledSize_;
+    struct PeekResize {
+        std::optional<QRectF> pulledBefore;
+        QRectF placeBefore;
+        bool widthChanged = false;
+        bool heightChanged = false;
+    };
+    std::optional<PeekResize> peekResize_;
     // On its way back, from where it may be opened again.
     QPointer<PeekItem> folding_;
     TabId foldingTab_;

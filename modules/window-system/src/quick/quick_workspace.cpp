@@ -415,6 +415,21 @@ protected:
         if (event->type() == QEvent::Resize || event->type() == QEvent::Move
             || event->type() == QEvent::WindowStateChange || event->type() == QEvent::Show)
             queuePlacementNotification();
+        const bool plainEscape = event->type() == QEvent::KeyPress
+            && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape
+            && static_cast<QKeyEvent*>(event)->modifiers() == Qt::NoModifier;
+        if (plainEscape) {
+            // Qt leaves KeyPress accepted when no item has focus; clear it so
+            // unhandled Escape falls through to closing an open peek panel.
+            event->ignore();
+            const QPointer<WorkspaceQuickWindow> self(this);
+            const bool handled = QQuickWindow::event(event);
+            if (self && !released_ && !event->isAccepted() && dock && dock->closePeekOnEscape()) {
+                event->accept();
+                return true;
+            }
+            return handled;
+        }
         return QQuickWindow::event(event);
     }
     // Qt draws in here and waits for the display to show it. That keeps the

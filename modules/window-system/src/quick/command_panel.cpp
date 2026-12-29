@@ -232,12 +232,15 @@ bool CommandPanel::eventFilter(QObject* watched, QEvent* event)
 // The press still reaches its own target; only the panel goes.
 void CommandPanel::dismissOnPress(QWindow* target, QPointF global)
 {
-    if (target == window_ && ownsWindow_) return;
+    if (target == window_) {
+        if (!ownsWindow_ && !covers(window_->mapFromGlobal(global))) close();
+        return;
+    }
     // A popup the panel opened, as a field's menu, is part of it.
-    if (target != window_ && (ownsWindow_ || target->type() == Qt::Popup)) {
+    if (ownsWindow_ || target->type() == Qt::Popup) {
         for (auto* owner = target; owner; owner = owner->transientParent()) if (owner == window_) return;
     }
-    if (!covers(window_->mapFromGlobal(global))) close();
+    close();
 }
 
 } // namespace window_system::quick

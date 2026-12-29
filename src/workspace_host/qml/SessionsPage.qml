@@ -103,6 +103,8 @@ Page {
             cornerRadius: 8 * root.unit
             leftPadding: margin + (heading ? 8 : 4 + 14 * model.depth) * root.unit
             highlighted: ListView.isCurrentItem
+            truncated: name.truncated || address.truncated
+            tip: model.address ? model.name + "\n" + model.address : model.name
             Accessible.name: model.address ? model.name + ", " + model.address : model.name
             onDoubleClicked: root.sessions.activate()
             // Before the menu of the right button opens, for which Qt leaves no
@@ -142,7 +144,7 @@ Page {
                 Label {
                     id: name
                     x: row.heading ? 0 : glyph.x + glyph.width + 7 * root.unit
-                    width: Math.min(implicitWidth, parent.width - x)
+                    width: Math.max(0, Math.min(implicitWidth, parent.width - x))
                     height: parent.height
                     verticalAlignment: Text.AlignVCenter
                     elide: Text.ElideRight
@@ -152,6 +154,7 @@ Page {
                     color: row.accented ? GlassTheme.accentLabel : row.heading ? GlassTheme.secondaryLabel : GlassTheme.label
                 }
                 Label {
+                    id: address
                     x: name.x + name.width + 8 * root.unit
                     width: Math.max(0, parent.width - x)
                     height: parent.height

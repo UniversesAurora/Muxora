@@ -168,7 +168,9 @@ void DockSurfaceItem::showPeek(GroupId group, TabId tab)
             if (drag_) drag_->beginTab(window_, group, tab, window()->mapToGlobal(at).toPoint());
         }));
         connect(panel, &PeekItem::resized, this, &DockSurfaceItem::resizePeek);
+        connect(panel, &PeekItem::resizeFinished, this, &DockSurfaceItem::endPeekResize);
         connect(panel, &PeekItem::usualSizeWanted, this, [this, tab] {
+            peekResize_.reset();
             pulledPeek_.reset();
             const auto* owner = manager_.model().group(peekGroup_);
             if (owner && manager_.resetPeekSize(tab, owner->edge)) placePeek(false);
@@ -210,6 +212,7 @@ void DockSurfaceItem::leavePeek()
     const auto panel = std::exchange(peek_, nullptr);
     const auto tab = std::exchange(peekTab_, {});
     peekGroup_ = GroupId();
+    peekResize_.reset();
     pulledPeek_.reset();
     if (window()) window()->removeEventFilter(this);
     for (auto* bar : edges_) bar->setCurrent({});
@@ -245,7 +248,13 @@ void DockSurfaceItem::placePeek(bool leaps)
     const auto entry = peekEntry(peekTab_, edge);
     const double gap = uiPixels(peekGap), margin = uiPixels(peekMargin), room = bar.shown() ? bar.room() : 0;
     QRectF place(QPointF(), manager_.peekSize(peekTab_, edge));
-    if (pulledPeek_ && pulledSize_ != manager_.peekSizePolicy(peekTab_, edge)) pulledPeek_.reset();
+    if (pulledPeek_ && pulledSize_ != manager_.peekSizePolicy(peekTab_, edge)) {
+        if (peekResize_) {
+            peekResize_.reset();
+            peek_->cancelResize();
+        }
+        pulledPeek_.reset();
+    }
     const auto within = [](double at, double least, double most) { return std::max(least, std::min(at, most)); };
     QRectF area;
     if (bar.upright()) {
@@ -277,11 +286,35 @@ void DockSurfaceItem::resizePeek(const QRectF& place)
 {
     const auto* group = manager_.model().group(peekGroup_);
     if (!peek_ || !group) return;
+    if (!peekResize_) {
+        peekResize_ = PeekResize{pulledPeek_, peek_->place()};
+        pulledSize_ = manager_.peekSizePolicy(peekTab_, group->edge);
+    }
+    peekResize_->widthChanged = peekResize_->widthChanged || place.width() != peekResize_->placeBefore.width();
+    peekResize_->heightChanged = peekResize_->heightChanged || place.height() != peekResize_->placeBefore.height();
+    pulledPeek_ = place;
+    placePeek(true);
+}
+
+void DockSurfaceItem::endPeekResize(bool commit)
+{
+    const auto resize = std::exchange(peekResize_, std::nullopt);
+    if (!resize) return;
+    const auto* group = manager_.model().group(peekGroup_);
+    if (!peek_ || !group) return;
+    if (!commit) {
+        pulledPeek_ = resize->pulledBefore;
+        pulledSize_ = manager_.peekSizePolicy(peekTab_, group->edge);
+        peek_->cancelResize();
+        placePeek(true);
+        return;
+    }
     // What is not pulled keeps its usual length.
     auto size = manager_.peekSizePolicy(peekTab_, group->edge);
-    if (place.width() != peek_->place().width()) size.width = qRound(place.width());
-    if (place.height() != peek_->place().height()) size.height = qRound(place.height());
-    pulledPeek_ = place;
+    if (pulledPeek_) {
+        if (resize->widthChanged) size.width = qRound(pulledPeek_->width());
+        if (resize->heightChanged) size.height = qRound(pulledPeek_->height());
+    }
     pulledSize_ = size;
     manager_.setPeekSizePolicy(peekTab_, group->edge, size);
     placePeek(true);
@@ -293,12 +326,28 @@ bool DockSurfaceItem::takesEscape() const
         || std::ranges::any_of(groups_, [](const GroupItem* group) { return group && group->rowsOpen(); });
 }
 
+bool DockSurfaceItem::closePeekOnEscape()
+{
+    if (!peek_ || (menu_ && menu_->isOpen())) return false;
+    closePeek();
+    return true;
+}
+
 bool DockSurfaceItem::eventFilter(QObject* watched, QEvent* event)
 {
     if (peek_ && watched == window() && !(menu_ && menu_->isOpen())) {
-        if (event->type() == QEvent::KeyPress && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
-            closePeek();
-            return true;
+        if (peekResize_) {
+            if (event->type() == QEvent::WindowDeactivate) {
+                endPeekResize(false);
+                return false;
+            }
+            if ((event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress)
+                && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape
+                && static_cast<QKeyEvent*>(event)->modifiers() == Qt::NoModifier) {
+                event->accept();
+                if (event->type() == QEvent::KeyPress) endPeekResize(false);
+                return true;
+            }
         }
         if (event->type() == QEvent::MouseButtonPress) {
             const auto global = static_cast<QMouseEvent*>(event)->globalPosition().toPoint();

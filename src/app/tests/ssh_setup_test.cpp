@@ -1207,6 +1207,36 @@ private slots:
         QVERIFY(manager_->closeTab(page));
     }
 
+    // Prevents truncated session names and addresses from lacking a full-text tooltip.
+    void truncatedSessionRowShowsFullToolTip()
+    {
+        const QString longName = u"production-eu-west-primary-bastion-gateway-host"_s;
+        const QString longHost = u"bastion.internal.eu-west-1.production.example.com"_s;
+        QString error;
+        const QString id = ssh_->catalog().sessions().add(
+            longName, SshTarget{.host = longHost, .user = u"ops"_s, .port = 22}, &error);
+        QVERIFY2(!id.isEmpty(), qPrintable(error));
+        auto* view = workspace_->window(window_);
+        QVERIFY(view && QTest::qWaitForWindowActive(view));
+        manager_->resizeWindow(window_, QSize(320, 480));
+        QQuickItem* rowItem = nullptr;
+        QTRY_VERIFY((rowItem = itemNamed(content(list_), u"Session-"_s + longName)) && rowItem->property("truncated").toBool());
+        const QString tipText = rowItem->property("tip").toString();
+        QVERIFY(tipText.contains(longName));
+        QVERIFY(tipText.contains(longHost));
+
+        QObject* tip = nullptr;
+        for (auto* child : rowItem->findChildren<QObject*>(Qt::FindDirectChildrenOnly))
+            if (child->inherits("QQuickToolTip")) tip = child;
+        QVERIFY(tip);
+        tip->setProperty("delay", 0);
+        const QPoint at = rowItem->mapToScene({rowItem->width() / 3, rowItem->height() / 2}).toPoint();
+        QTest::mouseMove(view, at - QPoint(4, 0));
+        QTest::mouseMove(view, at);
+        QTRY_VERIFY(tip->property("opened").toBool());
+        QCOMPARE(tip->property("text").toString(), tipText);
+    }
+
     // Prevents KeysPage and TunnelsPage from losing sorting or column settings when reopened.
     void keysAndTunnelsTablesSortAndRememberColumns()
     {

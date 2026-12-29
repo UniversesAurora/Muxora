@@ -9,6 +9,7 @@ TextField {
     required property TabShell shell
     required property string name
     readonly property TabBar bar: shell?.bar ?? null
+    readonly property list<string> windowSystemKeyCapture: ["Escape"]
     property Item before: null // had the focus
     property bool over: false
     function begin() {

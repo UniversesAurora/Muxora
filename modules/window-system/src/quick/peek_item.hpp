@@ -48,6 +48,7 @@ public:
     // Either ends with gone().
     void fold(const QRectF& entry);
     void land(const QRectF& where);
+    void cancelResize() { emit resizeCanceled(); }
 
 signals:
     void titleChanged();
@@ -60,6 +61,8 @@ signals:
     void menuWanted(QPointF at);
     void dragged(QPointF at);
     void resized(QRectF place);
+    void resizeFinished(bool keep);
+    void resizeCanceled();
     void usualSizeWanted();
     void gone();
 

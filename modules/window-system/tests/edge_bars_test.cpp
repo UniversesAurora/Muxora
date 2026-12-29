@@ -10,6 +10,7 @@
 #include <window_system/window_manager.hpp>
 
 #include <QAccessible>
+#include <QKeyEvent>
 #include <QPointer>
 #include <QQuickWindow>
 #include <QTest>
@@ -33,6 +34,18 @@ void addEdges()
 class Page final : public QQuickItem {
 public:
     Page() { setActiveFocusOnTab(true); }
+    bool editing = false;
+
+protected:
+    void keyPressEvent(QKeyEvent* event) override
+    {
+        if (editing && event->key() == Qt::Key_Escape && event->modifiers() == Qt::NoModifier) {
+            editing = false;
+            event->accept();
+            return;
+        }
+        QQuickItem::keyPressEvent(event);
+    }
 };
 
 // A window with a central tab, and panels put away at one side.
@@ -239,6 +252,31 @@ private slots:
         QVERIFY(f.content(f.tabs[0])->isVisible());
         QVERIFY(f.manager.moveTab(f.tabs[1], f.manager.model().groupForTab(f.tabs[0]), Placement::Center, 0));
         QTRY_COMPARE(titles(), (QStringList{"1 Panel 1", "2 Panel 0", "3 Panel 2"}));
+    }
+
+    // Prevents a peek panel from swallowing Escape before an active editor
+    // inside it cancels, or closing on modified Escape (e.g. Ctrl+Esc).
+    void escapeCancelsInternalControlBeforeClosingPeek()
+    {
+        Fixture f(Edge::Left);
+        QVERIFY(f.show());
+        QVERIFY(test::pointAtTab(f.bar, f.tabs[0]));
+        f.click(f.tabs[0]);
+        auto* page = dynamic_cast<Page*>(f.content(f.tabs[0]));
+        QVERIFY(page);
+        QTRY_VERIFY(page->hasActiveFocus());
+        page->editing = true;
+
+        QTest::keyClick(f.view, Qt::Key_Escape, Qt::ControlModifier);
+        QVERIFY(page->editing);
+        QVERIFY(f.dock->peek());
+
+        QTest::keyClick(f.view, Qt::Key_Escape);
+        QVERIFY(!page->editing);
+        QVERIFY(f.dock->peek());
+
+        QTest::keyClick(f.view, Qt::Key_Escape);
+        QTRY_VERIFY(!f.dock->peek());
     }
 };
 

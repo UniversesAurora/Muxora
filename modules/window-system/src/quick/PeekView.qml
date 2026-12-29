@@ -13,6 +13,7 @@ Item {
     readonly property real unit: GlassTheme.unit
     readonly property alias pagePlace: pagePlace
     readonly property bool lands: panel.way === PeekItem.Landing
+    property Item resizingEdge: null
     anchors.fill: parent
 
     function apply() {
@@ -27,6 +28,7 @@ Item {
         target: root.panel
         function onWayChanged() { Qt.callLater(root.checkFolded) } // It may not have to move at all.
         function onPlaced() { root.apply() }
+        function onResizeCanceled() { root.resizingEdge = null }
     }
     component Slide: SpringValue { response: 0.4; damping: 0.9; tolerance: 0.05; enabled: !GlassTheme.reduceMotion }
     Slide { id: slideX }
@@ -189,18 +191,32 @@ Item {
                 : across ? Qt.SizeHorCursor : Qt.SizeVerCursor
             preventStealing: true
             onPressed: event => {
+                root.resizingEdge = this
                 from = mapToItem(null, event.x, event.y)
                 before = root.panel.place
             }
             onPositionChanged: event => {
-                if (!pressed) return
+                if (root.resizingEdge !== this) return
                 const at = mapToItem(null, event.x, event.y)
                 const width = Math.max(root.panel.least.width, before.width + across * (at.x - from.x))
                 const height = Math.max(root.panel.least.height, before.height + along * (at.y - from.y))
                 root.panel.resized(Qt.rect(across < 0 ? before.x + before.width - width : before.x,
                                            along < 0 ? before.y + before.height - height : before.y, width, height))
             }
-            onDoubleClicked: root.panel.usualSizeWanted()
+            onReleased: {
+                if (root.resizingEdge !== this) return
+                root.resizingEdge = null
+                root.panel.resizeFinished(true)
+            }
+            onCanceled: {
+                if (root.resizingEdge !== this) return
+                root.resizingEdge = null
+                root.panel.resizeFinished(false)
+            }
+            onDoubleClicked: {
+                root.resizingEdge = null
+                root.panel.usualSizeWanted()
+            }
         }
         Edge { across: 1; objectName: "PeekRightEdge" }
         Edge { across: -1; objectName: "PeekLeftEdge" }

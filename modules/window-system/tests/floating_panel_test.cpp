@@ -496,6 +496,50 @@ private slots:
 
         QVERIFY(keys->width() > 0);
     }
+
+    void pressInAnotherOverlappingWindowClosesThePanel_data()
+    {
+        QTest::addColumn<bool>("embedded");
+        QTest::newRow("embedded") << true;
+        QTest::newRow("window") << false;
+    }
+    // Prevents clicking another normal window whose coordinates overlap the
+    // panel from leaving the panel open.
+    void pressInAnotherOverlappingWindowClosesThePanel()
+    {
+        QFETCH(bool, embedded);
+        Fixture f;
+        QVERIFY(f.show());
+        QPointer<QQuickItem> dropPanel;
+        QPointer<QQuickWindow> floatPanel;
+        QPoint overlapGlobal;
+        if (embedded) {
+            dropPanel = f.palette();
+            QVERIFY(dropPanel);
+            auto* search = namedItem(dropPanel, QStringLiteral("PanelSearch"));
+            QVERIFY(search && comesToRest(search));
+            overlapGlobal = f.view()->mapToGlobal(middleOf(search));
+        } else {
+            QVERIFY(f.manager->setToolbarsVisible(f.window, false));
+            QTRY_VERIFY(!stripItem(f.view(), "menu")->shown());
+            f.manager->showCommandPalette(f.window);
+            QTRY_VERIFY(std::ranges::any_of(QGuiApplication::topLevelWindows(), [&](QWindow* window) {
+                return window->objectName() == u"CommandPalette" && (floatPanel = qobject_cast<QQuickWindow*>(window));
+            }));
+            QVERIFY(QTest::qWaitForWindowActive(floatPanel));
+            overlapGlobal = floatPanel->mapToGlobal(middleOf(namedItem(floatPanel->contentItem(), QStringLiteral("PanelSearch"))));
+        }
+
+        Target* target = nullptr;
+        const auto other = besides(f.view(), target);
+        other->setGeometry(QRect(overlapGlobal - QPoint(40, 20), QSize(120, 40)));
+        QVERIFY(QTest::qWaitForWindowExposed(other.get()));
+        const QPoint local = other->mapFromGlobal(overlapGlobal);
+        QMouseEvent press(QEvent::MouseButtonPress, local, overlapGlobal, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(other.get(), &press);
+        if (embedded) QTRY_VERIFY(!dropPanel);
+        else QTRY_VERIFY(!floatPanel);
+    }
 };
 
 WINDOW_SYSTEM_TEST_MAIN(FloatingPanelTest, "floating-panel", Gui)

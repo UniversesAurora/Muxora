@@ -12,9 +12,14 @@ T.ItemDelegate {
     // Between the row and the edges of its list. Not for `x`: a ListView puts
     // its rows at 0 whenever it moves them.
     property real margin: 0
+    // Shown on hover when the row's text does not fit. Callers with a custom
+    // contentItem set `truncated` and `tip`.
+    property bool truncated: (contentItem as Text)?.truncated ?? false
+    property string tip: text
 
     readonly property bool accented: highlighted && emphasized && Window.active
 
+    hoverEnabled: true
     font: GlassTheme.fontOf(GlassTheme.Regular)
     implicitHeight: 24 * GlassTheme.unit
     implicitWidth: implicitContentWidth + leftPadding + rightPadding
@@ -23,6 +28,10 @@ T.ItemDelegate {
     rightInset: margin
     leftPadding: margin + 10 * GlassTheme.unit
     rightPadding: margin + 10 * GlassTheme.unit
+    ToolTip {
+        visible: control.hovered && control.truncated && control.tip !== ""
+        text: control.tip
+    }
     contentItem: Text {
         text: control.text
         font: control.font

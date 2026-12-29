@@ -69,6 +69,8 @@ Page {
             implicitHeight: 58 * root.unit
             cornerRadius: 8 * root.unit
             highlighted: root.transfers.current === index
+            truncated: name.truncated || to.truncated || detail.truncated
+            tip: row.model.name + " → " + row.model.to + "\n" + detail.text
             Accessible.name: model.name + ", " + model.state + ", " + model.detail
             // Before the menu of the right button opens, for which Qt leaves no
             // room with a TapHandler, and before the buttons.
@@ -103,7 +105,8 @@ Page {
                             color: row.accented ? GlassTheme.accentLabel : GlassTheme.label
                         }
                         Label {
-                            width: parent.width - name.width - parent.spacing
+                            id: to
+                            width: Math.max(0, parent.width - name.width - parent.spacing)
                             elide: Text.ElideMiddle
                             text: "→ " + row.model.to
                             color: row.faint
@@ -116,6 +119,7 @@ Page {
                         value: row.model.progress
                     }
                     Label {
+                        id: detail
                         width: parent.width
                         elide: Text.ElideRight
                         font: GlassTheme.fontOf(GlassTheme.Small)
