@@ -933,10 +933,12 @@ bool DockSurfaceItem::nameInPlace(QUuid item)
 
 bool DockSurfaceItem::scrollStripAt(QPoint global, QPoint delta, bool smooth)
 {
+    const int along = std::abs(delta.y()) >= std::abs(delta.x()) ? delta.y() : delta.x();
+    if (along == 0) return false;
     for (const auto& view : groups_)
-        if (view && view->isVisible() && view->scrollBar(global, -(delta.y() ? delta.y() : delta.x()), smooth)) return true;
+        if (view && view->isVisible() && view->scrollBar(global, -along, smooth)) return true;
     for (auto* bar : edges_)
-        if (bar->scrollBar(global, -(delta.y() ? delta.y() : delta.x()), smooth)) return true;
+        if (bar->scrollBar(global, -along, smooth)) return true;
     return false;
 }
 

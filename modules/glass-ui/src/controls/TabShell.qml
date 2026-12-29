@@ -57,8 +57,13 @@ TabItem {
         dragThreshold: 4
         enabled: shell.held || (shell.draggable && !shell.buried && !shell.naming)
         function place(): point { return shell.bar.flow.mapFromItem(null, centroid.scenePosition) }
-        onActiveChanged: active ? shell.bar.flow.take(shell, place()) : Qt.callLater(shell.bar.flow.drop)
+        onActiveChanged: if (active) shell.bar.flow.take(shell, place())
+        // Qt emits activeChanged(false) before canceled, so distinguish drop
+        // from grab cancellation by the grab transition.
+        onGrabChanged: (transition, point) => {
+            if (transition === PointerDevice.UngrabExclusive) shell.bar.flow.drop()
+            else if (transition === PointerDevice.CancelGrabExclusive) shell.bar.flow.cancel()
+        }
         onCentroidChanged: if (active) shell.bar.flow.carry(place())
-        onCanceled: shell.bar.flow.cancel() // comes after the end
     }
 }

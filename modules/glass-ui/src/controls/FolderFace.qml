@@ -17,6 +17,14 @@ TabShell {
     readonly property bool narrow: width < 60 * GlassTheme.unit
     // The words only where they fit.
     readonly property bool worded: column ? !narrow : restWidth >= ownWidth - 1
+    readonly property real titleRoom: {
+        if (!column) return 130 * GlassTheme.unit
+        if (narrow) return 0
+        const left = row.x + markSize + row.spacing
+        const right = plus.visible ? plus.x - 4 * GlassTheme.unit : chevron.x - 6 * GlassTheme.unit
+        const countRoom = countText.visible ? row.spacing + Math.ceil(countText.implicitWidth) : 0
+        return Math.max(0, right - left - countRoom)
+    }
     ownWidth: Math.min(Math.ceil(row.implicitWidth) + 18 * GlassTheme.unit, 180 * GlassTheme.unit)
 
     Accessible.role: Accessible.Button
@@ -69,11 +77,12 @@ TabShell {
             }
         }
         Text {
+            id: titleText
             height: parent.height
             verticalAlignment: Text.AlignVCenter
-            visible: text !== "" && !folder.naming
+            visible: text !== "" && !folder.naming && width > 0
             opacity: folder.worded ? 1 : 0
-            width: Math.min(Math.ceil(implicitWidth), folder.column ? folder.width - 120 * GlassTheme.unit : 130 * GlassTheme.unit)
+            width: Math.min(Math.ceil(implicitWidth), folder.titleRoom)
             text: folder.title
             textFormat: Text.PlainText
             elide: Text.ElideRight
@@ -97,6 +106,7 @@ TabShell {
             sourceComponent: NameField { shell: folder; name: folder.title; placeholderText: qsTr("Folder Name") }
         }
         Text {
+            id: countText
             height: parent.height
             verticalAlignment: Text.AlignVCenter
             visible: folder.folded || folder.held
@@ -107,6 +117,7 @@ TabShell {
         }
     }
     Mark {
+        id: chevron
         visible: folder.column && !folder.narrow
         x: folder.width - 18 * GlassTheme.unit
         anchors.verticalCenter: parent.verticalCenter
@@ -129,5 +140,10 @@ TabShell {
         icon.name: "add"
         tip: qsTr("New Tab in Folder")
         onClicked: folder.bar.newInFolderWanted(folder.tabId)
+    }
+    ToolTip {
+        text: folder.title
+        visible: folder.hovered && !plus.hovered && !folder.held && !folder.naming && !folder.bar.dragging
+            && folder.title !== "" && (titleText.truncated || !titleText.visible || titleText.opacity < 0.5)
     }
 }

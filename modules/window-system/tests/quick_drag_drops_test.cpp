@@ -1067,6 +1067,20 @@ private slots:
         if (f.bar()) QCOMPARE(f.offset(), scrolled);
     }
 
+    // Prevents scrollStripAt from claiming a wheel step when the strip is already at its scroll edge.
+    void scrollStripAtReturnsFalseAtBarEdge()
+    {
+        StripFixture f(StripKind::Central, Edge::Top, 30);
+        QVERIFY(f.show());
+        QTRY_VERIFY(f.maximum() > 100);
+        f.setOffset(0);
+        QTRY_COMPARE(f.offset(), 0);
+        const QPoint center = f.viewportRect().center();
+        QVERIFY(!f.dock->scrollStripAt(center, {0, 120}, false));
+        QVERIFY(f.dock->scrollStripAt(center, {0, -120}, false));
+        QTRY_VERIFY(f.offset() > 0);
+    }
+
     // The source window moving or shrinking under a resting pointer counts as
     // the pointer leaving the strip: the tab tears out with its page.
     void sourceWindowChangesTearTheTabOut_data()

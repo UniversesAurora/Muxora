@@ -59,8 +59,9 @@ void TabBarOwner::dismissGuest()
 bool TabBarOwner::scrollBar(QPoint global, qreal distance, bool smooth)
 {
     if (!barRectGlobal().contains(global)) return false;
+    scrolled_ = false;
     emit scrolled(global, distance, smooth);
-    return true;
+    return scrolled_;
 }
 
 void TabBarOwner::ask(Ask what, int tab, QRectF where) { emit asked(what, tabs_->id(tab), where.toAlignedRect()); }

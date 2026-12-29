@@ -97,6 +97,13 @@ Item {
         height: sheet.height + 2 * reach
     }
 
+    MouseArea {
+        anchors.fill: area
+        acceptedButtons: Qt.NoButton
+        scrollGestureEnabled: true
+        onWheel: event => event.accepted = root.wheel(event.angleDelta.y, event.pixelDelta.y)
+    }
+
     TabBar {
         id: bar
         y: area.y
@@ -114,7 +121,6 @@ Item {
         troughStrength: sheet.visible && GlassTheme.dark ? 1 - glass.opacity : 1
         model: root.group.tabs
         current: root.group.current
-        onWheelLeft: turn => root.wheel(turn)
         onCurrentChanged: if (root.lies && !dragging) root.open = false
     }
     TabAnswers { owner: root.group; bar: bar }
@@ -145,6 +151,11 @@ Item {
                 const font = ControlFont.sized(GlassTheme.baseFont, 12 * GlassTheme.unit)
                 font.weight = Font.Medium
                 return font
+            }
+            HoverHandler { id: nameHover }
+            ToolTip {
+                visible: nameHover.hovered && name.truncated
+                text: name.text
             }
         }
         ToolGroup {
@@ -181,19 +192,21 @@ Item {
     }
 
     // Towards the page the wheel opens the rows, and closes them away from it.
-    function wheel(turn: real) {
-        if (!folds || !look.wheelOpens || turn === 0) return
+    function wheel(angleY: real, pixelY: real): bool {
+        const turn = pixelY !== 0 ? pixelY : angleY
+        if (!folds || !look.wheelOpens || turn === 0) return false
         const towards = turn < 0 !== look.atEnd
         // What scrolled the rows to their end does not close them as well: the
         // wheel has to rest first.
         const now = Date.now()
         const goesOn = open && bar.flow.range > 0 && now - bar.wheeled < 250
-        if (goesOn) bar.wheeled = now
-        else if (towards !== open && (more || !towards)) show(towards, true)
-    }
-    WheelHandler {
-        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-        onWheel: event => root.wheel(event.angleDelta.y)
+        if (goesOn) {
+            bar.wheeled = now
+            return true
+        }
+        if (towards === open || (!more && towards)) return false
+        show(towards, true)
+        return true
     }
     HoverHandler { id: within }
     Timer {

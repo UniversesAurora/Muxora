@@ -62,6 +62,7 @@ public:
     Q_INVOKABLE void ask(window_system::quick::TabBarOwner::Ask what, int tab = 0, QRectF where = {});
     Q_INVOKABLE void drop(int tab, int before, bool pinned, int folder);
     Q_INVOKABLE void name(int tab, const QString& name) { emit named(tabs_->id(tab), name); }
+    Q_INVOKABLE void markScrolled() { scrolled_ = true; }
 
 signals:
     void currentChanged();
@@ -88,6 +89,7 @@ private:
     TabModel* const tabs_ = new TabModel(this);
     QUuid current_;
     bool busy_ = false;
+    bool scrolled_ = false;
     std::optional<TabSpot> spot_; // of a guest just dropped
 };
 

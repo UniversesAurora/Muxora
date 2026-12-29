@@ -46,9 +46,13 @@ private slots:
     void arrowKeysGoThroughTheTabs();
     void tabDraggedAwayLeavesTheBar();
     void escapeEndsADragWithoutAnyChange();
+    void windowDeactivationCancelsLocalTabDrag();
     void rightClickAsksOnceForTheMenuOfWhatIsThere();
     void wheelGoesAlongTheTabsEitherWay_data();
     void wheelGoesAlongTheTabsEitherWay();
+    void wheelPassesToOuterAtTabBarEdgeAndHandlesAxisSwitch();
+    void narrowFolderTitleWidthNeverGoesNegativeAndShowsToolTip();
+    void stationaryHeldTabStopsFrameTicksAndResumesAtEdge();
     void closeButtonOnlyCloses();
     void closedTabIsNotThereForThePointer();
     void foldedSheetStaysOutWhileItsWidthIsChanged();
@@ -565,6 +569,21 @@ void TabBarTest::escapeEndsADragWithoutAnyChange()
     QCOMPARE(order(), "12.345");
 }
 
+// Prevents window deactivation during a local tab drag from committing a reorder.
+void TabBarTest::windowDeactivationCancelsLocalTabDrag()
+{
+    const QPoint to = middleOf(5);
+    take(3);
+    move(to);
+    QVERIFY(flow_->dragging());
+    QEvent deactivate(QEvent::WindowDeactivate);
+    QCoreApplication::sendEvent(view_.get(), &deactivate);
+    QVERIFY(!flow_->dragging());
+    release(to);
+    waitUntilStill();
+    QCOMPARE(order(), "12.345");
+}
+
 void TabBarTest::rightClickAsksOnceForTheMenuOfWhatIsThere()
 {
     QTest::mouseClick(view_.get(), Qt::RightButton, {}, middleOf(4));
@@ -596,6 +615,115 @@ void TabBarTest::wheelGoesAlongTheTabsEitherWay()
     QWheelEvent wheel(at, view_->mapToGlobal(at), {}, turn, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
     QCoreApplication::sendEvent(view_.get(), &wheel);
     QTRY_VERIFY(flow_->property("scroll").toDouble() > 40);
+}
+
+// Prevents TabBar from swallowing wheel events at its scroll edge or letting a
+// horizontal touchpad gesture block an immediate vertical one.
+void TabBarTest::wheelPassesToOuterAtTabBarEdgeAndHandlesAxisSwitch()
+{
+    QQmlComponent outerComponent(engine_.get());
+    outerComponent.setData(R"(
+        import QtQuick
+        import GlassUi
+        MouseArea {
+            property int outerWheels: 0
+            anchors.fill: parent
+            acceptedButtons: Qt.NoButton
+            scrollGestureEnabled: true
+            onWheel: ++outerWheels
+        })", QUrl());
+    const std::unique_ptr<QObject> made(outerComponent.createWithInitialProperties({{"parent", QVariant::fromValue(view_->rootObject())}}));
+    auto* outer = qobject_cast<QQuickItem*>(made.get());
+    QVERIFY2(outer, qPrintable(outerComponent.errorString()));
+    bar_->setParentItem(outer);
+    add(12);
+    waitUntilStill();
+    flow_->setProperty("scroll", 0);
+    QTRY_COMPARE(flow_->property("scroll").toDouble(), 0.0);
+
+    const QPointF at = bar_->mapToScene(flow_->openTrough().center());
+    QWheelEvent pastStart(at, view_->mapToGlobal(at), {}, {0, 120}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(view_.get(), &pastStart);
+    QCOMPARE(outer->property("outerWheels").toInt(), 1);
+
+    // Horizontal pixel scroll immediately followed by vertical pixel scroll: both scroll the bar.
+    QWheelEvent horiz(at, view_->mapToGlobal(at), {-25, 0}, {}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(view_.get(), &horiz);
+    QTRY_VERIFY(flow_->property("scroll").toDouble() >= 24.0);
+    const double afterHoriz = flow_->property("scroll").toDouble();
+    QWheelEvent vert(at, view_->mapToGlobal(at), {0, -25}, {}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(view_.get(), &vert);
+    QTRY_VERIFY(flow_->property("scroll").toDouble() >= afterHoriz + 24.0);
+    QCOMPARE(outer->property("outerWheels").toInt(), 1);
+}
+
+// Prevents narrow column folders from getting negative title widths and ensures
+// elided or hidden folder titles expose a tooltip.
+void TabBarTest::narrowFolderTitleWidthNeverGoesNegativeAndShowsToolTip()
+{
+    QMetaObject::invokeMethod(view_->rootObject(), "addFolder", Q_ARG(QVariant, 2));
+    bar_->setSize({84, 400});
+    flow_->setArrangement(TabFlow::Column);
+    TabItem* head = nullptr;
+    QTRY_VERIFY((head = tab(6)) && head->head());
+    QTRY_VERIFY(head->width() >= 60.0 && std::abs(head->width() - head->restWidth()) < 0.01);
+    QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+
+    QQuickItem* titleItem = nullptr;
+    for (auto* child : head->findChildren<QQuickItem*>())
+        if (child->property("text").toString() == "Tab 6" && child->property("elide").isValid())
+            titleItem = child;
+    QVERIFY(titleItem);
+    QVERIFY(titleItem->width() >= 0.0);
+
+    QObject* tip = nullptr;
+    for (auto* child : head->findChildren<QObject*>())
+        if (child->inherits("QQuickToolTip") && child->property("text").toString() == titleItem->property("text").toString())
+            tip = child;
+    QVERIFY(tip);
+    tip->setProperty("delay", 0);
+    // Hover away from the trailing "+" button so the folder itself shows its tooltip
+    // while "+" becomes visible and squeezes titleRoom to zero.
+    const QPoint at = head->mapToScene({12, head->height() / 2}).toPoint();
+    move(at - QPoint(4, 0));
+    move(at);
+    QTRY_VERIFY(tip->property("opened").toBool());
+    QVERIFY(titleItem->width() >= 0.0);
+    QVERIFY(titleItem->property("truncated").toBool() || !titleItem->isVisible());
+    QCOMPARE(tip->property("text").toString(), titleItem->property("text").toString());
+}
+
+// Prevents a stationary held tab from ticking frames indefinitely while still
+// resuming edge auto-scroll once carried into the scroll zone.
+void TabBarTest::stationaryHeldTabStopsFrameTicksAndResumesAtEdge()
+{
+    add(12);
+    waitUntilStill();
+    flow_->setProperty("scroll", 0);
+    QTRY_COMPARE(flow_->property("scroll").toDouble(), 0.0);
+
+    TabItem* held = tab(3);
+    QVERIFY(held);
+    const QPointF start = flow_->mapFromItem(held, held->boundingRect().center());
+    flow_->take(held, start);
+    const QPointF middle = flow_->openTrough().center();
+    flow_->carry(middle);
+    QTRY_VERIFY(flow_->lift() > 0.99);
+
+    QSignalSpy ticks(flow_, &TabFlow::moved);
+    QTRY_VERIFY([&] {
+        ticks.clear();
+        QTest::qWait(40);
+        return ticks.isEmpty();
+    }());
+    QVERIFY(flow_->dragging());
+    QVERIFY(flow_->lift() > 0.99);
+
+    // Moving into the right scroll zone wakes the ticker and scrolls.
+    flow_->carry({flow_->openTrough().right() - 2, middle.y()});
+    QTRY_VERIFY(flow_->property("scroll").toDouble() > 20.0);
+    flow_->cancel();
+    waitUntilStill();
 }
 
 void TabBarTest::closeButtonOnlyCloses()

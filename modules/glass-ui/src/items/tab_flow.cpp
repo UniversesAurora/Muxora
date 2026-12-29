@@ -6,6 +6,7 @@
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQuickWindow>
+#include <QWheelEvent>
 #include <QtQmlModels/private/qqmlchangeset_p.h>
 #include <QtQmlModels/private/qqmldelegatemodel_p.h>
 
@@ -50,6 +51,7 @@ TabFlow::TabFlow(QQuickItem* parent)
 
 TabFlow::~TabFlow()
 {
+    unwatchDragWindow();
     for (const auto& tab : all_)
         tabsModel_->release(tab->item);
 }
@@ -82,6 +84,7 @@ void TabFlow::rebuild()
 {
     if (!isComponentComplete())
         return;
+    unwatchDragWindow();
     held_ = lifted_ = nullptr;
     pillOwner_ = nullptr;
     while (!all_.empty())
@@ -280,6 +283,37 @@ void TabFlow::itemChange(ItemChange change, const ItemChangeData& data)
     QQuickItem::itemChange(change, data);
     if (change == ItemDevicePixelRatioHasChanged)
         polish();
+    else if (change == ItemSceneChange && held_ && !guest_ && data.window != dragWindow_)
+        cancel();
+}
+
+void TabFlow::wheelEvent(QWheelEvent* event)
+{
+    const QPoint pixels = event->pixelDelta();
+    const bool fine = !pixels.isNull();
+    const QPoint delta = fine ? pixels : event->angleDelta();
+    const int along = std::abs(delta.y()) >= std::abs(delta.x()) ? delta.y() : delta.x();
+    if (along == 0) {
+        event->ignore();
+        return;
+    }
+    const double by = fine ? double(along) : double(along) / double(QWheelEvent::DefaultDeltasPerStep) * 80.0 * shape_.unit;
+    if (scrollBy(-by, event->position(), !fine)) {
+        event->accept();
+        emit wheeled();
+    } else {
+        event->ignore();
+    }
+}
+
+bool TabFlow::eventFilter(QObject* watched, QEvent* event)
+{
+    // Window deactivation releases DragHandler grabs as UngrabExclusive, so
+    // cancel local drags before Qt turns that into a drop.
+    if (held_ && !guest_ && watched == dragWindow_
+        && (event->type() == QEvent::WindowDeactivate || event->type() == QEvent::Hide))
+        cancel();
+    return QQuickItem::eventFilter(watched, event);
 }
 
 void TabFlow::updatePolish() { arrange(); }
@@ -505,7 +539,7 @@ void TabFlow::step(double seconds)
         arrange();
     }
     scrollAtEnds(seconds);
-    bool settled = !held_ && !wheel_.running();
+    bool settled = !wheel_.running() && edgeScrollPush() == 0;
     for (const auto& tab : all_) {
         tab->motion.advance(seconds);
         settled = settled && tab->motion.settled();
@@ -530,7 +564,8 @@ void TabFlow::step(double seconds)
             motion->finish();
         height_.finish();
         lift_.finish();
-        lifted_ = nullptr;
+        if (!held_)
+            lifted_ = nullptr;
         ticker_.stop();
     }
     const Tabs gone = [&] {
@@ -626,6 +661,8 @@ void TabFlow::setScroll(double scroll)
 
 bool TabFlow::scrollBy(double distance, QPointF at, bool smooth)
 {
+    if (distance == 0)
+        return false;
     const bool inPinned = !layout_.pinnedTrough.isEmpty() && at.y() < layout_.pinnedTrough.bottom();
     const double range = inPinned ? layout_.pinnedRange : layout_.range;
     const bool rows = shape_.arrangement == TabArrangement::Rows && !inPinned;
@@ -634,17 +671,19 @@ bool TabFlow::scrollBy(double distance, QPointF at, bool smooth)
     double& scroll = inPinned ? shape_.pinnedScroll : shape_.scroll;
     if (inPinned != std::exchange(wheelsPinned_, inPinned))
         wheel_.stop();
-    reveals_ = false;
     if (smooth && !still_) {
         wheel_.scrollBy(distance, scroll, 0, range);
-        if (wheel_.running())
-            start();
-        return wheel_.running() || !rows;
+        if (!wheel_.running())
+            return false;
+        reveals_ = false;
+        start();
+        return true;
     }
     wheel_.stop();
     const double wanted = std::clamp(scroll + distance, 0.0, range);
-    if (rows && wanted == scroll)
+    if (wanted == scroll)
         return false;
+    reveals_ = false;
     scroll = wanted;
     polish();
     return true;
@@ -665,6 +704,7 @@ void TabFlow::take(TabItem* item, QPointF at)
     grab_ = {(at.x() - rect.x()) / std::max(1.0, rect.width()), (at.y() - rect.y()) / std::max(1.0, rect.height())};
     slot_ = int(std::ranges::find(order_, tab) - order_.begin());
     lift_.target = still_ ? 0 : 1;
+    watchDragWindow();
     glides_ = true;
     arrange(); // Now: with a folder others go out of sight, and places count without them.
 }
@@ -693,6 +733,8 @@ void TabFlow::carry(QPointF at)
         return;
     pointer_ = mapToScene(at);
     followPointer();
+    if (edgeScrollPush() != 0)
+        start();
     showNow();
 }
 
@@ -795,10 +837,10 @@ int TabFlow::folderAt(const Tabs& shown, int place) const
     return between || tab->item->folder() == before ? before : 0;
 }
 
-void TabFlow::scrollAtEnds(double seconds)
+double TabFlow::edgeScrollPush() const
 {
     if (!held_ || held_->pinned || layout_.range <= 0)
-        return;
+        return 0;
     const bool line = shape_.arrangement == TabArrangement::Row;
     const QPointF pointer = mapFromScene(pointer_);
     const double at = line ? pointer.x() : pointer.y();
@@ -806,6 +848,14 @@ void TabFlow::scrollAtEnds(double seconds)
     const double high = line ? layout_.view.right() : layout_.view.bottom();
     const double zone = kScrollZone * shape_.unit;
     const double push = std::clamp((at - high) / zone + 1, 0.0, 1.0) - std::clamp((low - at) / zone + 1, 0.0, 1.0);
+    return (push > 0 && shape_.scroll < layout_.range) || (push < 0 && shape_.scroll > 0) ? push : 0;
+}
+
+void TabFlow::scrollAtEnds(double seconds)
+{
+    const double push = edgeScrollPush();
+    if (push == 0)
+        return;
     const double wanted = std::clamp(shape_.scroll + push * kScrollSpeed * shape_.unit * seconds, 0.0, layout_.range);
     if (wanted == shape_.scroll)
         return;
@@ -843,8 +893,26 @@ void TabFlow::cancel()
         endDrag();
 }
 
+void TabFlow::watchDragWindow()
+{
+    unwatchDragWindow();
+    if (auto* current = window()) {
+        dragWindow_ = current;
+        current->installEventFilter(this);
+    }
+}
+
+void TabFlow::unwatchDragWindow()
+{
+    if (dragWindow_) {
+        dragWindow_->removeEventFilter(this);
+        dragWindow_ = nullptr;
+    }
+}
+
 void TabFlow::endDrag()
 {
+    unwatchDragWindow();
     held_->pinned = held_->item->pinned();
     held_ = nullptr;
     guest_ = false;

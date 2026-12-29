@@ -151,6 +151,7 @@ signals:
     void shapeChanged();
     void moved();
     void arranged();
+    void wheeled();
 
     void chosen(int tab);
     // To the place before another one, or at the end for 0, and into a folder
@@ -164,6 +165,8 @@ protected:
     void updatePolish() override;
     void geometryChange(const QRectF& now, const QRectF& before) override;
     void itemChange(ItemChange change, const ItemChangeData& data) override;
+    void wheelEvent(QWheelEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     struct Tab {
@@ -218,6 +221,9 @@ private:
     // The folder that a tab is in at such a place among the shown ones.
     int folderAt(const Tabs& shown, int place) const;
     void endDrag();
+    void watchDragWindow();
+    void unwatchDragWindow();
+    double edgeScrollPush() const;
     void scrollAtEnds(double seconds);
 
     QVariant source_;
@@ -262,6 +268,7 @@ private:
     double heightAtTake_ = 0;
     int slot_ = -1; // in the order of the shown tabs
     bool guest_ = false;
+    QPointer<QQuickWindow> dragWindow_;
     SpringState lift_;
     Ticker ticker_;
 };

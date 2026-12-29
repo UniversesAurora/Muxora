@@ -31,9 +31,6 @@ Item {
     property alias greatestHeight: flow.greatestHeight
     property alias folded: flow.folded
     readonly property alias dragging: flow.dragging
-    // A wheel over the bar that scrolls nothing here, by its angle upwards. A
-    // handler of what the bar is in gets none: this one takes them all.
-    signal wheelLeft(turn: real)
     // When a wheel last scrolled the tabs, in milliseconds.
     property double wheeled: 0
     readonly property alias openTrough: flow.openTrough
@@ -123,6 +120,7 @@ Item {
         onChosen: tab => root.chosen(tab)
         onDropped: (tab, before, pinned, folder) => root.dropped(tab, before, pinned, folder)
         onDetached: (tab, at) => root.detached(tab, at)
+        onWheeled: root.wheeled = Date.now()
         delegate: root.snug ? snugFaces : faces
         pill: Item {
             id: pill
@@ -167,21 +165,6 @@ Item {
     Component { id: snugFaces; SnugTab { bar: root } }
     T.ContextMenu.onRequested: at => root.menuWanted(0, at)
     Shortcut { sequence: "Escape"; enabled: flow.dragging; onActivated: flow.cancel() }
-    // Either way of a wheel or a touch pad goes along the tabs. A handler
-    // passes over what turns only the other way, so each way has its own.
-    component Wheel: WheelHandler {
-        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-        // A wheel goes by a tab or so, a touch pad says how far.
-        onWheel: event => {
-            const along = turn => orientation === Qt.Horizontal ? turn.x : turn.y
-            const fine = event.pixelDelta.x !== 0 || event.pixelDelta.y !== 0
-            const by = fine ? along(event.pixelDelta) : along(event.angleDelta) / 120 * 80 * GlassTheme.unit
-            if (flow.scrollBy(-by, Qt.point(event.x, event.y), !fine)) root.wheeled = Date.now()
-            else if (orientation === Qt.Vertical) root.wheelLeft(event.angleDelta.y)
-        }
-    }
-    Wheel { orientation: Qt.Vertical }
-    Wheel { orientation: Qt.Horizontal }
     ScrollBar {
         visible: root.arrangement !== TabFlow.Row && !root.slim && !root.snug && size < 1
         orientation: Qt.Vertical

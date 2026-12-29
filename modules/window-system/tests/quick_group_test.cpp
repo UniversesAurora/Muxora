@@ -1540,6 +1540,36 @@ private slots:
         }
     }
 
+    // Prevents an elided group name in TabStrip from having no full-text tooltip.
+    void truncatedGroupNameShowsToolTip()
+    {
+        WorkspaceFixture f;
+        const auto window = f.openWindow({600, 400});
+        const auto first = f.addTab(window, QStringLiteral("Alpha"));
+        const auto groupId = f.manager.model().groupForTab(first);
+        const QString longName = QStringLiteral("A very long production cluster group name that cannot fit in the strip");
+        QVERIFY(f.manager.renameGroup(groupId, longName));
+
+        auto* view = f.activateView(window);
+        QVERIFY(view);
+        GroupItem* group = nullptr;
+        QTRY_VERIFY(f.dock(window) && (group = f.dock(window)->group(groupId)));
+        QQuickItem* label = nullptr;
+        QTRY_VERIFY((label = groupControl(view, group, QStringLiteral("TabGroupName"))) && label->isVisible());
+        QTRY_VERIFY(label->property("truncated").toBool());
+
+        QObject* tip = nullptr;
+        for (auto* child : label->findChildren<QObject*>())
+            if (child->inherits("QQuickToolTip")) tip = child;
+        QVERIFY(tip);
+        tip->setProperty("delay", 0);
+        const QPoint at = label->mapToScene(label->boundingRect().center()).toPoint();
+        QTest::mouseMove(view, at - QPoint(4, 0));
+        QTest::mouseMove(view, at);
+        QTRY_VERIFY(tip->property("opened").toBool());
+        QCOMPARE(tip->property("text").toString(), longName);
+    }
+
     // Dragging a vertical tab strip inward stops in the safety zone at the
     // narrowest width, folds past the threshold without overwriting the
     // remembered width (including 0 for the default), and dragging outward from

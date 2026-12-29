@@ -31,7 +31,9 @@ Item {
         function onGuestMoved(global: point) { root.bar.flow.carry(root.inBar(global)) }
         function onGuestDropped() { root.bar.flow.drop() }
         function onGuestLeft() { root.bar.flow.cancel() }
-        function onScrolled(global: point, distance: real, smooth: bool) { root.bar.flow.scrollBy(distance, root.inBar(global), smooth) }
+        function onScrolled(global: point, distance: real, smooth: bool) {
+            if (root.bar.flow.scrollBy(distance, root.inBar(global), smooth)) root.owner.markScrolled()
+        }
     }
     function inBar(global: point): point { return bar.flow.mapFromGlobal(global.x, global.y) }
     function askAt(what: int, tab: int, at: point) {
