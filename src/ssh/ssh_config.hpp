@@ -31,6 +31,7 @@ public:
 
     // Of the options by their names in lower case. Those given more than once
     // that add up, like identityfile, have several lines.
+    [[nodiscard]] static bool isMultiValueOption(const QByteArray& keyword);
     [[nodiscard]] QList<QStringList> lines(const QByteArray& option) const { return options_.value(option); }
     [[nodiscard]] QStringList words(const QByteArray& option) const { return options_.value(option).value(0); }
     [[nodiscard]] QString value(const QByteArray& option) const { return words(option).join(u' '); }

@@ -63,6 +63,19 @@ bool isValid(const QString& keyword, const QString& value)
         || QRegularExpression(QRegularExpression::anchoredPattern(*form), QRegularExpression::CaseInsensitiveOption).match(words.first()).hasMatch();
 }
 
+std::optional<bool> parseFlag(const QString& value)
+{
+    const auto lines = ssh::Document::parse(("Flag " + value).toUtf8()).lines;
+    if (lines.isEmpty() || lines.first().openQuote || lines.first().args.size() != 1)
+        return std::nullopt;
+    const QString word = lines.first().args.first().text.toLower();
+    if (word == "yes"_L1 || word == "true"_L1)
+        return true;
+    if (word == "no"_L1 || word == "false"_L1)
+        return false;
+    return std::nullopt;
+}
+
 QStringList lines(const QJsonObject& options)
 {
     QStringList result;
@@ -80,7 +93,7 @@ std::optional<QJsonObject> read(const QString& text, QString* error)
         if (line.kind == ssh::Kind::Blank || line.kind == ssh::Kind::Comment)
             continue;
         const auto keyword = std::ranges::find_if(keywords(), [&](const QString& known) { return known.toLower().toUtf8() == line.key; });
-        if (keyword == keywords().end() || !isValid(*keyword, QString::fromUtf8(line.value()))) {
+        if (keyword == keywords().end() || *keyword == "ForwardX11"_L1 || !isValid(*keyword, QString::fromUtf8(line.value()))) {
             *error = QCoreApplication::translate("Muxora", "A session cannot have this option: %1").arg(QString::fromUtf8(line.raw).trimmed());
             return {};
         }

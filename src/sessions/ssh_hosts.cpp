@@ -7,11 +7,19 @@ namespace muxora {
 SshConfigIndex SshConfigIndex::read(const QString& configFile, const QString& ignored)
 {
     const auto docs = ssh::Documents::read(configFile);
-    SshConfigIndex index{docs.aliases, docs.watched, docs.unreadable};
-    QStringList left, others;
-    for (auto it = docs.files.begin(); it != docs.files.end(); ++it)
-        (it.key() == ignored ? left : others) << it->aliases();
-    index.hosts.removeIf([&](const QString& host) { return left.contains(host) && !others.contains(host); });
+    SshConfigIndex index{docs.aliases, docs.watched, docs.unreadable, docs.aliasFiles, docs.targets};
+    if (!ignored.isEmpty()) {
+        index.hosts.removeIf([&](const QString& host) {
+            const auto& files = docs.aliasFiles.value(host);
+            return files.size() == 1 && files.first() == ignored;
+        });
+        for (auto it = index.aliasFiles.begin(); it != index.aliasFiles.end();) {
+            if (it->size() == 1 && it->first() == ignored)
+                it = index.aliasFiles.erase(it);
+            else
+                ++it;
+        }
+    }
     return index;
 }
 
@@ -38,12 +46,20 @@ void SshHosts::read()
     }
     if (!index_.unreadable.isEmpty()) {
         for (const QString& host : before.hosts) {
-            if (!index_.hosts.contains(host))
+            if (!index_.hosts.contains(host)) {
                 index_.hosts << host;
+                if (const auto it = before.aliasFiles.constFind(host); it != before.aliasFiles.cend())
+                    index_.aliasFiles.insert(host, *it);
+            }
+        }
+        for (auto it = before.targets.cbegin(); it != before.targets.cend(); ++it) {
+            if (!index_.targets.contains(it.key()))
+                index_.targets.insert(it.key(), it.value());
         }
         retry_.start();
     }
-    if (index_.hosts != before.hosts || index_.unreadable != before.unreadable)
+    if (index_.hosts != before.hosts || index_.unreadable != before.unreadable
+        || index_.aliasFiles != before.aliasFiles || index_.targets != before.targets)
         emit changed();
 }
 

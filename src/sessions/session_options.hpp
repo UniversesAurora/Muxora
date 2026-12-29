@@ -18,6 +18,9 @@ namespace session_options {
 // Whether ssh takes such a value. With one that it does not it refuses the
 // whole configuration, for all hosts.
 [[nodiscard]] bool isValid(const QString& keyword, const QString& value);
+// Whether a yes/no/true/false SSH option value (handling quotes and case) is enabled;
+// empty when missing or not a recognized boolean flag.
+[[nodiscard]] std::optional<bool> parseFlag(const QString& value);
 
 // As in a configuration, one line each.
 [[nodiscard]] QStringList lines(const QJsonObject& options);

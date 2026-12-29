@@ -4,6 +4,7 @@
 #include "config_sync.hpp"
 #include "devices/serial_transport.hpp"
 #include "sessions/session_options.hpp"
+#include "sessions/ssh_config/ssh_config_edit.hpp"
 #include "terminal_text.hpp"
 
 #include <QCoreApplication>
@@ -69,16 +70,26 @@ std::optional<int> port(const QVariantMap& values, int usual, QString* problem)
     return number ? std::optional(port) : std::nullopt;
 }
 
-bool hasX11Forwarding(const QJsonObject& options)
+bool inheritedX11Forwarding(const ssh::Documents& docs, const QString& host)
 {
-    const QJsonArray values = options.value(x11Option).toArray();
-    if (values.isEmpty())
+    if (host.isEmpty())
         return false;
-    const QString first = values.first().toString().trimmed();
-    return first.compare(u"yes"_s, Qt::CaseInsensitive) == 0 || first.compare(u"true"_s, Qt::CaseInsensitive) == 0;
+    return session_options::parseFlag(QString::fromUtf8(ssh::analyze(docs, host, "ForwardX11").value)).value_or(false);
 }
 
-void readSsh(Session& session, const QVariantMap& values, QString* problem)
+bool effectiveX11Forwarding(const Session& session, const ssh::Documents& docs)
+{
+    const QJsonArray values = session.options.value(x11Option).toArray();
+    if (!values.isEmpty()) {
+        if (const auto parsed = session_options::parseFlag(values.first().toString()))
+            return *parsed;
+    }
+    const auto* ssh = std::get_if<SshTarget>(&session.target);
+    return ssh ? inheritedX11Forwarding(docs, ssh->host) : false;
+}
+
+void readSsh(Session& session, const QVariantMap& values, const QJsonObject& beforeOptions, bool effectiveX11,
+             const ssh::Documents& docs, QString* problem)
 {
     SshTarget target{.host = text(values, hostField), .user = text(values, userField),
                      .port = port(values, 0, problem).value_or(0), .proxy = text(values, proxyField)};
@@ -89,8 +100,15 @@ void readSsh(Session& session, const QVariantMap& values, QString* problem)
     session.target = target;
     if (const auto options = session_options::read(values.value(optionsField).toString(), problem)) {
         session.options = *options;
-        if (values.value(x11Field).toBool())
+        const bool wanted = values.value(x11Field).toBool();
+        if (wanted == effectiveX11) {
+            if (beforeOptions.contains(x11Option))
+                session.options.insert(x11Option, beforeOptions.value(x11Option));
+        } else if (wanted) {
             session.options.insert(x11Option, QJsonArray{u"yes"_s});
+        } else if (inheritedX11Forwarding(docs, target.host)) {
+            session.options.insert(x11Option, QJsonArray{u"no"_s});
+        }
     }
     if (values.contains(aliasField)) {
         session.synced = values.value(syncedField).toBool();
@@ -101,12 +119,13 @@ void readSsh(Session& session, const QVariantMap& values, QString* problem)
 }
 
 // What was typed about a session; with a problem, not all of it.
-Session entered(Session session, const QVariantMap& values, QString* problem)
+Session entered(Session session, const QVariantMap& values, bool effectiveX11, const ssh::Documents& docs, QString* problem)
 {
+    const QJsonObject beforeOptions = session.options;
     session.name = text(values, nameField);
     const Kind kind = kindOf(values);
     if (kind == Ssh) {
-        readSsh(session, values, problem);
+        readSsh(session, values, beforeOptions, effectiveX11, docs, problem);
         return session;
     }
     // What only SSH has. The snapshot of the synchronization stays, which
@@ -171,7 +190,7 @@ void readSettings(const SettingsRegistry& settings, QJsonObject& own, const QVar
     }
 }
 
-QVector<DialogField> fields(const SettingsRegistry& settings, const Session& session)
+QVector<DialogField> fields(const SettingsRegistry& settings, const Session& session, bool forwardX11)
 {
     const auto of = [](std::initializer_list<Kind> kinds) {
         return [kinds = QList<Kind>(kinds)](const QVariantMap& values) { return kinds.contains(kindOf(values)); };
@@ -203,10 +222,8 @@ QVector<DialogField> fields(const SettingsRegistry& settings, const Session& ses
     add(all, {jumpsField, QCoreApplication::translate("Muxora", "Through these servers (user@host:port, separated by commas; none for directly)"),
               Field::Text, !server.jumps ? QString() : server.jumps->isEmpty() ? direct : server.jumps->join(u", "_s)}, of({Ssh}));
     add(all, {proxyField, QCoreApplication::translate("Muxora", "Proxy (socks5://host:port, socks4:// or http://)"), Field::Text, server.proxy}, of({Ssh}));
-    const bool forwardX11 = hasX11Forwarding(session.options);
     QJsonObject furtherOptions = session.options;
-    if (forwardX11)
-        furtherOptions.remove(x11Option);
+    furtherOptions.remove(x11Option);
     add(all, {x11Field, QCoreApplication::translate("Muxora", "X11 forwarding"), Field::Check, forwardX11}, of({Ssh}));
     add(all, {optionsField, QCoreApplication::translate("Muxora", "Further options as in an OpenSSH configuration, one in each line"),
               Field::Lines, session_options::lines(furtherOptions).join(u'\n')}, of({Ssh}));
@@ -261,10 +278,12 @@ void tell(WindowManager& windows, const QString& problem)
 void editSession(WindowManager& windows, SessionCatalog& catalog, const Session& session, const session_tree::Path& folder)
 {
     const bool isNew = session.id.isEmpty();
+    const ssh::Documents docs = ssh::Documents::read(catalog.configFile());
+    const bool effectiveX11 = effectiveX11Forwarding(session, docs);
     DialogRequest request;
     request.name = u"SessionDialog"_s;
     request.title = isNew ? QCoreApplication::translate("Muxora", "New session") : QCoreApplication::translate("Muxora", "Edit the session");
-    request.fields = fields(windows.settings(), session);
+    request.fields = fields(windows.settings(), session, effectiveX11);
     if (ConfigSync::wanted(windows.settings()) && session.synced && !AgentControl::wanted(windows.settings())
         && std::ranges::any_of(catalog.keys().list().keys, [&](const SessionKeys::Key& key) {
                return key.place() == SessionKeys::Place::Vault && key.sessions.contains(session.id);
@@ -278,9 +297,9 @@ void editSession(WindowManager& windows, SessionCatalog& catalog, const Session&
             && !text(values, kind == Serial ? serialPortField : hostField).isEmpty()
             && (kind != Raw || !text(values, portField).isEmpty());
     };
-    request.problem = [session, complete, catalog = QPointer(&catalog)](const QVariantMap& values) {
+    request.problem = [session, effectiveX11, docs, complete, catalog = QPointer(&catalog)](const QVariantMap& values) {
         QString problem;
-        const Session now = entered(session, values, &problem);
+        const Session now = entered(session, values, effectiveX11, docs, &problem);
         const auto taken = [&](const Session& other) { return other.id != session.id && other.alias.compare(now.alias, Qt::CaseInsensitive) == 0; };
         if (catalog && !now.alias.isEmpty() && now.alias != session.alias
             && (std::ranges::any_of(catalog->sessions().sessions(), taken) || catalog->hosts().names().contains(now.alias, Qt::CaseInsensitive)))
@@ -299,12 +318,12 @@ void editSession(WindowManager& windows, SessionCatalog& catalog, const Session&
         }
         Q_UNREACHABLE_RETURN({});
     };
-    request.accepted = [&windows, catalog = QPointer(&catalog), session, folder, isNew](const QVariantMap& values) {
+    request.accepted = [&windows, catalog = QPointer(&catalog), session, effectiveX11, docs, folder, isNew](const QVariantMap& values) {
         if (!catalog)
             return;
         AppSessionStore& store = catalog->sessions();
         QString error;
-        Session after = entered(session, values, &error);
+        Session after = entered(session, values, effectiveX11, docs, &error);
         readSettings(windows.settings(), after.settings, values);
         if (!isNew) {
             if (!store.update(session, after, &error))

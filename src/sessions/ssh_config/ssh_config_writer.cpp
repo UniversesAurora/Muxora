@@ -199,7 +199,7 @@ Result write(const Documents& original, const QList<Operation>& operations, cons
         return {Status::Blocked, before, {}, {}};
     const auto latest = Documents::read(original.root);
     auto current = plan(latest, operations, options.protectedFiles);
-    if (current.issue != Issue::None || current.conditions.size() != before.conditions.size()
+    if (current.issue != Issue::None || current.conditions != before.conditions
         || current.previous != before.previous
         || current.shared != before.shared || current.changes.keys() != before.changes.keys())
         return {Status::Conflict, current, {}, findConflicts(original, latest, operations)};

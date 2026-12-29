@@ -236,14 +236,109 @@ private slots:
 
         // User is in the first block: only Match 'one' precedes it and touches User.
         const auto userAnalysis = analyze(docs, dev, "User");
-        QCOMPARE(userAnalysis.conditions, (QList<Location>{{path, 0, 0}}));
+        QCOMPARE(userAnalysis.conditions, (QList<MatchCondition>{{{path, 0, 0}, "Match exec 'one'"}}));
 
         // Port is defined in the second block: Match 'two' and 'three' precede it and touch Port; 'four' is after it.
         const auto portAnalysis = analyze(docs, dev, "Port");
-        QCOMPARE(portAnalysis.conditions, (QList<Location>{{path, 2, 2}, {path, 6, 6}}));
+        QCOMPARE(portAnalysis.conditions, (QList<MatchCondition>{{{path, 2, 2}, "Match exec 'two'"},
+                                                                 {{path, 6, 6}, "Match exec 'three'"}}));
 
         // Compression is touched by no Match block and would go into the first block.
         QVERIFY(analyze(docs, dev, "Compression").conditions.isEmpty());
+    }
+
+    // Covers review #3, #4, #5: order-preserving multi-value edits, in-block Include order, and no shadowing move.
+    void preservesOrderAndCommentsForMultiValueOptions()
+    {
+        QTemporaryDir dir;
+        const auto path = dir.filePath(u"config"_s);
+
+        // Delete first item: second block keeps its comment untouched and is not flagged as shared.
+        save(path, "Host dev\n    IdentityFile a # first key\nHost dev build\n    IdentityFile b # second key\n");
+        const auto deleteFirst = plan(Documents::read(path), {SetOption{dev, {"IdentityFile", {"b"}}}});
+        QCOMPARE(deleteFirst.issue, Issue::None);
+        QVERIFY(deleteFirst.shared.isEmpty());
+        QCOMPARE(deleteFirst.changes.value(path), "Host dev\nHost dev build\n    IdentityFile b # second key\n");
+
+        // Delete middle item: surrounding items keep their original lines, comments, and blocks.
+        save(path, "Host dev\n    IdentityFile a # k1\n    IdentityFile b # k2\nHost dev build\n    IdentityFile c # k3\n");
+        const auto deleteMiddle = plan(Documents::read(path), {SetOption{dev, {"IdentityFile", {"a", "c"}}}});
+        QCOMPARE(deleteMiddle.issue, Issue::None);
+        QVERIFY(deleteMiddle.shared.isEmpty());
+        QCOMPARE(deleteMiddle.changes.value(path), "Host dev\n    IdentityFile a # k1\nHost dev build\n    IdentityFile c # k3\n");
+
+        // Duplicate values preserve occurrence order and untouched comments.
+        save(path, "Host dev\n    IdentityFile dup # first\n    IdentityFile mid # mid\nHost dev build\n    IdentityFile dup # second\n");
+        const auto dropFirstDup = plan(Documents::read(path), {SetOption{dev, {"IdentityFile", {"mid", "dup"}}}});
+        QCOMPARE(dropFirstDup.issue, Issue::None);
+        QVERIFY(dropFirstDup.shared.isEmpty());
+        QCOMPARE(dropFirstDup.changes.value(path), "Host dev\n    IdentityFile mid # mid\nHost dev build\n    IdentityFile dup # second\n");
+
+        const auto dropSecondDup = plan(Documents::read(path), {SetOption{dev, {"IdentityFile", {"dup", "mid"}}}});
+        QCOMPARE(dropSecondDup.issue, Issue::None);
+        QCOMPARE(dropSecondDup.shared, QStringList{u"build"_s});
+        QCOMPARE(dropSecondDup.changes.value(path), "Host dev\n    IdentityFile dup # first\n    IdentityFile mid # mid\nHost dev build\n");
+
+        // Include inside a Host block: read order follows ssh (a, b, c) and appending goes after c.
+        const auto extra = dir.filePath(u"extra"_s);
+        save(extra, "Host dev\n    IdentityFile b\n");
+        save(path, "Host dev\n    IdentityFile a\n    Include extra\n    IdentityFile c\n");
+        const auto docsWithInclude = Documents::read(path);
+        const auto own = ownOptions(docsWithInclude, dev);
+        QCOMPARE(own.size(), 1);
+        QCOMPARE(own.first().values, (QList<QByteArray>{"a", "b", "c"}));
+        const auto appendAfterInclude = plan(docsWithInclude, {SetOption{dev, {"IdentityFile", {"a", "b", "c", "d"}}}});
+        QCOMPARE(appendAfterInclude.issue, Issue::None);
+        QCOMPARE(appendAfterInclude.changes.keys(), QStringList{path});
+        QCOMPARE(appendAfterInclude.changes.value(path), "Host dev\n    IdentityFile a\n    Include extra\n    IdentityFile c\n    IdentityFile d\n");
+
+        // Earlier Host * multi-value directive does not shadow or trigger moving Host dev.
+        save(path, "Host *\n    IdentityFile common\n    User default-user\nHost dev\n    IdentityFile personal\n    User developer\n");
+        const auto noMove = plan(Documents::read(path), {SetOption{dev, {"IdentityFile", {"personal", "second"}}}});
+        QCOMPARE(noMove.issue, Issue::None);
+        QVERIFY(noMove.alternatives.isEmpty());
+        QCOMPARE(noMove.changes.value(path),
+                 "Host *\n    IdentityFile common\n    User default-user\nHost dev\n    IdentityFile personal\n    IdentityFile second\n    User developer\n");
+    }
+
+    // Covers review #10: Match preview keeps original location/text across multi-op plans and write() checks Match content.
+    void matchConditionKeepsOriginalLocationAndDetectsContentChange()
+    {
+        QTemporaryDir dir;
+        const auto path = dir.filePath(u"config"_s);
+        save(path, "Host dev\n  User me\nMatch exec 'cond'\n  Port 99\nHost dev\n  Port 1\n");
+        const auto docs = Documents::read(path);
+        const QList<Operation> ops{SetOption{dev, {"HostName", {"10.0.0.1"}}}, SetOption{dev, {"Port", {"22"}}}};
+        const auto planned = plan(docs, ops);
+        QCOMPARE(planned.issue, Issue::None);
+        QCOMPARE(planned.conditions, (QList<MatchCondition>{{{path, 2, 2}, "Match exec 'cond'"}}));
+
+        // Changing Match text externally with the same block count must still conflict on write.
+        save(path, "Host dev\n  User me\nMatch exec 'changed'\n  Port 99\nHost dev\n  Port 1\n");
+        const WriteOptions opts{dir.filePath(u"backups"_s), 1, QDateTime::fromMSecsSinceEpoch(0, QTimeZone::UTC)};
+        QCOMPARE(write(docs, ops, opts).status, Status::Conflict);
+    }
+
+    // Covers review #11 & #20: clearing single-value option removes all own blocks' directives; protectedHosts uses index.
+    void clearsSingleValueAcrossAllOwnBlocksAndIndexesProtectedHosts()
+    {
+        QTemporaryDir dir;
+        const auto path = dir.filePath(u"config"_s);
+        save(path, "Host dev\n  Port 22 # primary\n  Port 23 # fallback\nHost dev other\n  Port 24\n");
+        const auto cleared = plan(Documents::read(path), {RemoveOption{dev, "Port"}});
+        QCOMPARE(cleared.issue, Issue::None);
+        QCOMPARE(cleared.shared, QStringList{u"other"_s});
+        QCOMPARE(cleared.changes.value(path), "Host dev\nHost dev other\n");
+
+        QVERIFY(QDir(dir.path()).mkpath(u"gen"_s));
+        const auto gen = dir.filePath(u"gen/hosts"_s);
+        save(gen, "Host locked\n  User bot\nHost mixed\n  User bot\n");
+        save(path, "Include gen/*\nHost mine\n  User me\nHost mixed\n  Port 22\n");
+        const auto docs = Documents::read(path);
+        const auto map = protectedHosts(docs.aliasFiles, docs.targets, {dir.filePath(u"gen/*"_s)});
+        QVERIFY(!map.contains(u"mine"_s));
+        QCOMPARE(map.value(u"locked"_s), gen);
+        QCOMPARE(map.value(u"mixed"_s), gen);
     }
 
     // What ssh would take from elsewhere is not written as if it counted.

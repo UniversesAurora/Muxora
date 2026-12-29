@@ -299,13 +299,64 @@ private slots:
         accept(u"ConfigChangesDialog"_s);
         QCOMPARE(read(), "Host box\n  User me\n");
 
-        // Explicit ForwardX11 no stays intact when editing another field.
+        // Explicit ForwardX11 no stays hidden from free-form options and stays intact when editing another field.
         write("Host box\n  ForwardX11 no\n");
         editor_->edit(u"box"_s);
+        QTRY_VERIFY(dialog(u"HostDialog"_s) && dialog(u"HostDialog"_s)->activeFocusItem());
+        auto* opts = itemNamed(dialog(u"HostDialog"_s)->contentItem(), u"options"_s);
+        auto* optsEditor = opts ? opts->property("editor").value<QQuickItem*>() : nullptr;
+        QVERIFY(optsEditor && !optsEditor->property("text").toString().contains(u"ForwardX11"_s));
         enter(u"HostDialog"_s, u"User"_s, u"alice"_s);
         accept(u"HostDialog"_s);
         accept(u"ConfigChangesDialog"_s);
         QCOMPARE(read(), "Host box\n  ForwardX11 no\n  User alice\n");
+
+        // Quoted value is parsed and preserved when untouched; typing ForwardX11 into options is rejected.
+        write("Host box\n  ForwardX11 \"TRUE\"\n");
+        editor_->edit(u"box"_s);
+        QTRY_VERIFY(dialog(u"HostDialog"_s) && dialog(u"HostDialog"_s)->activeFocusItem());
+        x11 = itemNamed(dialog(u"HostDialog"_s)->contentItem(), u"ForwardX11"_s);
+        QVERIFY(x11 && x11->property("checked").toBool());
+        enter(u"HostDialog"_s, u"options"_s, u"ForwardX11 no"_s);
+        QTest::keyClick(dialog(u"HostDialog"_s), Qt::Key_Return, Qt::ControlModifier);
+        QVERIFY(dialog(u"HostDialog"_s));
+        QVERIFY(itemNamed(dialog(u"HostDialog"_s)->contentItem(), u"DialogProblem"_s)->property("text").toString().contains(u"ForwardX11"_s));
+        enter(u"HostDialog"_s, u"options"_s, {});
+        enter(u"HostDialog"_s, u"User"_s, u"bob"_s);
+        accept(u"HostDialog"_s);
+        accept(u"ConfigChangesDialog"_s);
+        QCOMPARE(read(), "Host box\n  ForwardX11 \"TRUE\"\n  User bob\n");
+
+        // Inherited Host * ForwardX11 yes: checkbox starts checked; unchecking writes ForwardX11 no.
+        write("Host box\n  ForwardX11 yes\nHost *\n  ForwardX11 yes\n");
+        editor_->edit(u"box"_s);
+        QTRY_VERIFY(dialog(u"HostDialog"_s) && dialog(u"HostDialog"_s)->activeFocusItem());
+        x11 = itemNamed(dialog(u"HostDialog"_s)->contentItem(), u"ForwardX11"_s);
+        QVERIFY(x11 && x11->property("checked").toBool());
+        x11->forceActiveFocus();
+        QTest::keyClick(dialog(u"HostDialog"_s), Qt::Key_Space);
+        QTRY_VERIFY(!x11->property("checked").toBool());
+        accept(u"HostDialog"_s);
+        accept(u"ConfigChangesDialog"_s);
+        QCOMPARE(read(), "Host box\n  ForwardX11 no\nHost *\n  ForwardX11 yes\n");
+    }
+
+    void clearingSingleValueOptionShowsAllDeletedLinesInPreview()
+    {
+        write("Host box\n  Port 22 # main\n  Port 23 # alt\nHost box\n  Port 24\n");
+        editor_->edit(u"box"_s);
+        enter(u"HostDialog"_s, u"Port"_s, {});
+        accept(u"HostDialog"_s);
+        QQuickWindow* preview = nullptr;
+        QTRY_VERIFY((preview = dialog(u"ConfigChangesDialog"_s)));
+        auto* diffItem = itemNamed(preview->contentItem(), directory_->filePath(u"config"_s));
+        QVERIFY(diffItem);
+        const QString diff = diffItem->property("text").toString();
+        QVERIFY(diff.contains(u"Port 22 # main"_s));
+        QVERIFY(diff.contains(u"Port 23 # alt"_s));
+        QVERIFY(diff.contains(u"Port 24"_s));
+        accept(u"ConfigChangesDialog"_s);
+        QCOMPARE(read(), "Host box\nHost box\n");
     }
 
 private:
@@ -322,7 +373,8 @@ private:
         QTRY_VERIFY(dialog(name) && dialog(name)->activeFocusItem());
         auto* item = itemNamed(dialog(name)->contentItem(), field);
         QVERIFY(item);
-        item->forceActiveFocus();
+        auto* within = item->property("editor").value<QQuickItem*>();
+        (within ? within : item)->forceActiveFocus();
         QTest::keyClick(dialog(name), Qt::Key_A, Qt::ControlModifier);
         QTest::keyClick(dialog(name), Qt::Key_Delete);
         for (const QChar c : text)

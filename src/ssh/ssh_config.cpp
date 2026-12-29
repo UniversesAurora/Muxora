@@ -339,6 +339,12 @@ QString SshConfig::userDirectory()
     return QDir::homePath() + u"/.ssh"_s;
 }
 
+bool SshConfig::isMultiValueOption(const QByteArray& keyword)
+{
+    const QByteArray lower = keyword.toLower();
+    return addsUp.contains(renamed.value(lower, lower));
+}
+
 SshConfig SshConfig::resolve(const SshTarget& target, const std::stop_token& stop, Lookup lookup)
 {
     SshConfig config;

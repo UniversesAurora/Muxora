@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QSet>
 #ifdef Q_OS_WIN
 #include "platform/windows/file_replace.hpp"
 #endif
@@ -174,6 +175,7 @@ Documents Documents::read(const QString& path)
     Documents docs;
     docs.root = QFileInfo(path).absoluteFilePath();
     QMap<QString, QString> seen;
+    QSet<QString> seenAliases;
     const auto visit = [&](auto&& self, const QString& name) -> QString {
         const QString target = QFileInfo(name).canonicalFilePath();
         if (!target.isEmpty() && seen.contains(target))
@@ -202,8 +204,15 @@ Documents Documents::read(const QString& path)
         for (const auto& line : doc.lines) {
             for (const auto& arg : line.args) {
                 const auto& text = arg.text;
-                if (line.kind == Kind::Host && namesOneHost(text) && !docs.aliases.contains(text))
-                    docs.aliases << text;
+                if (line.kind == Kind::Host && namesOneHost(text)) {
+                    if (!seenAliases.contains(text)) {
+                        seenAliases.insert(text);
+                        docs.aliases << text;
+                    }
+                    auto& files = docs.aliasFiles[text];
+                    if (!files.contains(name))
+                        files << name;
+                }
                 if (line.kind != Kind::Include || docs.includes.contains(text) || text.isEmpty())
                     continue;
                 auto& children = docs.includes[text];

@@ -9,6 +9,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QSet>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QStringDecoder>
@@ -24,13 +25,25 @@ namespace {
 using Node = AppSessionStore::Node;
 using Session = AppSessionStore::Session;
 
+constexpr qint64 maxXshellFileBytes = 1024 * 1024;
+
 // Old versions write in the encoding of the system, newer ones in Unicode.
-QStringList linesOf(const QString& fileName)
+QStringList linesOf(const QString& fileName, qint64 maxBytes = 0, bool* tooLarge = nullptr)
 {
     QFile file(fileName);
     if (!file.open(QIODevice::ReadOnly))
         return {};
-    const QByteArray bytes = file.readAll();
+    if (maxBytes > 0 && file.size() > maxBytes) {
+        if (tooLarge)
+            *tooLarge = true;
+        return {};
+    }
+    const QByteArray bytes = maxBytes > 0 ? file.read(maxBytes + 1) : file.readAll();
+    if (maxBytes > 0 && bytes.size() > maxBytes) {
+        if (tooLarge)
+            *tooLarge = true;
+        return {};
+    }
     QStringDecoder decode(QStringConverter::encodingForData(bytes).value_or(QStringConverter::Utf8));
     const QString text = decode(bytes);
     return (decode.hasError() ? fromSystemEncoding(bytes) : text).split(u'\n');
@@ -59,11 +72,11 @@ void useKey(Session& session, const QString& file)
     session.options.insert(u"IdentityFile"_s, QJsonArray{session_options::quoted(QDir::fromNativeSeparators(file))});
 }
 
-QMap<QString, QString> readIniValues(const QString& fileName)
+QMap<QString, QString> readIniValues(const QString& fileName, qint64 maxBytes = 0, bool* tooLarge = nullptr)
 {
     QString section;
     QMap<QString, QString> values;
-    for (const QString& line : linesOf(fileName)) {
+    for (const QString& line : linesOf(fileName, maxBytes, tooLarge)) {
         if (line.startsWith(u'['))
             section = line.trimmed().toUpper() + u' ';
         else if (const qsizetype equal = line.indexOf(u'='); equal > 0)
@@ -141,6 +154,7 @@ std::optional<XshellProxy> parseXshellProxySpec(const QString& rawType, const QS
 QHash<QString, XshellProxy> readXshellProxies(const QStringList& roots)
 {
     QHash<QString, XshellProxy> proxies;
+    QSet<QString> seenFiles;
     for (const QString& root : roots) {
         for (const QString& sub : {u"/Common/Proxy"_s, u"/Proxy"_s}) {
             const QDir dir(root + sub);
@@ -148,9 +162,18 @@ QHash<QString, XshellProxy> readXshellProxies(const QStringList& roots)
                 continue;
             for (const QString& name : dir.entryList({u"*.ini"_s, u"*.xpr"_s}, QDir::Files)) {
                 const QString file = dir.filePath(name);
+                const QString canonical = QFileInfo(file).canonicalFilePath();
+                const QString key = (canonical.isEmpty() ? QDir::cleanPath(file) : canonical).toLower();
+                if (seenFiles.contains(key))
+                    continue;
+                seenFiles.insert(key);
+                bool tooLarge = false;
+                const QStringList lines = linesOf(file, maxXshellFileBytes, &tooLarge);
+                if (tooLarge)
+                    continue;
                 QString section;
                 QMap<QString, QMap<QString, QString>> sections;
-                for (const QString& line : linesOf(file)) {
+                for (const QString& line : lines) {
                     const QString trimmed = line.trimmed();
                     if (trimmed.startsWith(u'[') && trimmed.endsWith(u']'))
                         section = trimmed.mid(1, trimmed.size() - 2).trimmed();
@@ -183,18 +206,56 @@ void readXshellOptions(Session& session, SshTarget& target, const QMap<QString, 
         session.options.insert(keyword, list);
     };
 
-    // Port forwarding rules: FwdReqCount + FwdReq_<i>_{Incoming,Source,Port,LocalOnly,Host,HostPort}.
-    const int forwardCount = std::clamp(values.value(u"[CONNECTION:SSH] fwdreqcount"_s).toInt(), 0, 256);
-    for (int i = 0; i < forwardCount; ++i) {
-        const QString prefix = u"[CONNECTION:SSH] fwdreq_%1_"_s.arg(i);
-        const int incoming = values.value(prefix + u"incoming"_s).toInt();
-        const int port = values.value(prefix + u"port"_s).toInt();
-        if (port <= 0 || port > 65535)
+    // Port forwarding rules: parse every actual FwdReq_<i>_* entry present without an artificial count cap.
+    const QString fwdPrefix = u"[CONNECTION:SSH] fwdreq_"_s;
+    QSet<int> forwardIndices;
+    bool forwardIncomplete = false;
+    for (auto it = values.cbegin(); it != values.cend(); ++it) {
+        if (!it.key().startsWith(fwdPrefix))
             continue;
+        const qsizetype under = it.key().indexOf(u'_', fwdPrefix.size());
+        if (under <= fwdPrefix.size())
+            continue;
+        bool ok = false;
+        const int index = it.key().mid(fwdPrefix.size(), under - fwdPrefix.size()).toInt(&ok);
+        if (ok && index >= 0)
+            forwardIndices.insert(index);
+        else
+            forwardIncomplete = true;
+    }
+    if (const QString countText = values.value(u"[CONNECTION:SSH] fwdreqcount"_s); !countText.isEmpty()) {
+        bool countOk = false;
+        const int declared = countText.toInt(&countOk);
+        if (!countOk || declared < 0) {
+            forwardIncomplete = true;
+        } else {
+            for (int i = 0; i < declared; ++i) {
+                if (!forwardIndices.contains(i)) {
+                    forwardIncomplete = true;
+                    break;
+                }
+            }
+        }
+    }
+    QList<int> sortedIndices(forwardIndices.cbegin(), forwardIndices.cend());
+    std::ranges::sort(sortedIndices);
+    for (const int i : sortedIndices) {
+        const QString prefix = fwdPrefix + QString::number(i) + u'_';
+        const QString incomingText = values.value(prefix + u"incoming"_s);
+        bool incomingOk = true;
+        const int incoming = incomingText.isEmpty() ? 0 : incomingText.toInt(&incomingOk);
+        bool portOk = false;
+        const int port = values.value(prefix + u"port"_s).toInt(&portOk);
+        if (!incomingOk || !portOk || port <= 0 || port > 65535) {
+            forwardIncomplete = true;
+            continue;
+        }
         const QString source = values.value(prefix + u"source"_s);
         const QString localOnly = values.value(prefix + u"localonly"_s);
         const QString destHost = values.value(prefix + u"host"_s);
-        const int destPort = values.value(prefix + u"hostport"_s).toInt();
+        const QString destPortText = values.value(prefix + u"hostport"_s);
+        bool destPortOk = true;
+        const int destPort = destPortText.isEmpty() ? 0 : destPortText.toInt(&destPortOk);
 
         SshForward forward;
         forward.port = port;
@@ -205,21 +266,28 @@ void readXshellOptions(Session& session, SshTarget& target, const QMap<QString, 
             forward.address = source;
         }
 
-        const bool dynamic = incoming == 2 || (incoming == 0 && destHost.isEmpty() && destPort == 0);
+        const bool dynamic = incoming == 2 || (incoming == 0 && destHost.isEmpty() && destPortText.isEmpty());
         if (dynamic) {
             appendOption(u"DynamicForward"_s, forward.words().join(u' '));
         } else if (incoming == 0 || incoming == 1) {
             if (!destHost.isEmpty()) {
-                if (destPort <= 0 || destPort > 65535)
+                if (!destPortOk || destPort <= 0 || destPort > 65535) {
+                    forwardIncomplete = true;
                     continue;
+                }
                 forward.route.host = destHost;
                 forward.route.port = destPort;
             } else if (incoming == 0) {
+                forwardIncomplete = true;
                 continue;
             }
             appendOption(incoming == 0 ? u"LocalForward"_s : u"RemoteForward"_s, forward.words().join(u' '));
+        } else {
+            forwardIncomplete = true;
         }
     }
+    if (forwardIncomplete)
+        result.incomplete << session.name;
 
     if (values.value(u"[CONNECTION:SSH] forwardx11"_s) == "1"_L1)
         session.options.insert(u"ForwardX11"_s, QJsonArray{u"yes"_s});
@@ -241,6 +309,8 @@ void readXshellOptions(Session& session, SshTarget& target, const QMap<QString, 
     if (const QString key = values.value(u"[CONNECTION:AUTHENTICATION] userkey"_s); !key.isEmpty()) {
         if (QDir::isAbsolutePath(key) || key.contains(u'/') || key.contains(u'\\')) {
             useKey(session, key);
+            if (!isReadableKeyFile(key))
+                result.incomplete << session.name;
         } else if (const QString found = findXshellUserKey(key, roots); !found.isEmpty() && isReadableKeyFile(found)) {
             useKey(session, found);
         } else {
@@ -394,7 +464,12 @@ Result xshell(const QString& directory)
     const QHash<QString, XshellProxy> proxies = readXshellProxies(roots);
     using Flag = QDirListing::IteratorFlag;
     for (const auto& entry : QDirListing(directory, {u"*.xsh"_s}, Flag::Recursive | Flag::FilesOnly)) {
-        const QMap<QString, QString> values = readIniValues(entry.filePath());
+        bool tooLarge = false;
+        const QMap<QString, QString> values = readIniValues(entry.filePath(), maxXshellFileBytes, &tooLarge);
+        if (tooLarge) {
+            result.incomplete << entry.completeBaseName();
+            continue;
+        }
         if (const QString protocol = values[u"[CONNECTION] protocol"_s]; !protocol.isEmpty() && protocol.toLower() != "ssh"_L1) {
             ++result.otherKinds;
             continue;

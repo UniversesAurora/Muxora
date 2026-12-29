@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QMap>
 #include <QStringList>
 
@@ -39,6 +40,7 @@ struct Documents {
     QMap<QString, Document> files;
     QMap<QString, QStringList> includes; // Pattern as written -> files in expansion order.
     QStringList watched, unreadable, aliases;
+    QHash<QString, QStringList> aliasFiles; // Exact host name -> files defining it, in read order.
     QMap<QString, QString> targets; // Resolved at read time. Missing root has no entry.
 
     QString includePath(const QString& pattern) const;

@@ -13,11 +13,27 @@ struct Location {
     bool operator==(const Location&) const = default;
 };
 
+struct OptionEntry {
+    Location location;
+    qsizetype occurrence = -1; // Index into Analysis::definitions.
+    QByteArray keyword;
+    QByteArray value;
+    bool operator==(const OptionEntry&) const = default;
+};
+
+struct MatchCondition {
+    Location location;
+    QByteArray raw; // Trimmed original Match header line.
+    bool operator==(const MatchCondition&) const = default;
+};
+
 struct Analysis {
     Location source, target;
     bool shadowed = false;
     QByteArray value;
-    QList<Location> definitions, conditions;
+    QList<Location> definitions;
+    QList<MatchCondition> conditions;
+    QList<OptionEntry> entries; // Exact-host option lines in read order (Include expanded in place).
 };
 
 Analysis analyze(const Documents& docs, const QString& alias, const QByteArray& keyword);
@@ -54,7 +70,8 @@ struct Plan {
     qsizetype failed = -1; // The operation with the issue. Alternatives go before it, or replace it.
     QString file;
     QMap<QString, QByteArray> changes;
-    QList<Location> conditions, occurrences;
+    QList<MatchCondition> conditions;
+    QList<Location> occurrences;
     QStringList shared;
     QList<Operation> alternatives;
     QList<QByteArray> previous; // Values touched, in operation order, for optimistic writes.
@@ -63,6 +80,10 @@ struct Plan {
 bool protectedFile(const Documents& docs, const QString& file, const QStringList& patterns);
 // First protected file that defines `alias`, or empty when all of its blocks can be written.
 [[nodiscard]] QString protectedHost(const Documents& docs, const QString& alias, const QStringList& patterns);
+// Hosts defined in any protected file, mapped to the first protected file, using a prebuilt alias->files index.
+[[nodiscard]] QHash<QString, QString> protectedHosts(const QHash<QString, QStringList>& aliasFiles,
+                                                     const QMap<QString, QString>& targets,
+                                                     const QStringList& patterns);
 Plan plan(Documents docs, const QList<Operation>& operations, const QStringList& protectedFiles = {});
 
 } // namespace muxora::ssh

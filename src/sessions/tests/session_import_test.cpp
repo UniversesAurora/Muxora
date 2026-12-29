@@ -119,10 +119,16 @@ private slots:
               "[CONNECTION:KEEPALIVE]\nKeepAlive=1\nKeepAliveInterval=45\n"
               "[CONNECTION:PROXY]\nProxy=CorpSocks\n");
 
+        const QString directKeyPath = directory.filePath(u"my keys/id_ed25519"_s);
+        write(directKeyPath, "-----BEGIN OPENSSH PRIVATE KEY-----\nxyz\n-----END OPENSSH PRIVATE KEY-----\n");
         write(directory.filePath(u"Xshell/Sessions/via-jump.xsh"_s),
               "[CONNECTION]\nProtocol=SSH\nHost=target.internal\n"
-              "[CONNECTION:AUTHENTICATION]\nUserName=ops\nUserKey=C:\\my keys\\id_ed25519\n"
+              "[CONNECTION:AUTHENTICATION]\nUserName=ops\nUserKey=" + QDir::toNativeSeparators(directKeyPath).toUtf8() + "\n"
               "[CONNECTION:PROXY]\nProxy=Bastion\n");
+
+        write(directory.filePath(u"Xshell/Sessions/missing-direct-key.xsh"_s),
+              "[CONNECTION]\nProtocol=SSH\nHost=missing-key.internal\n"
+              "[CONNECTION:AUTHENTICATION]\nUserName=ops\nUserKey=C:\\my keys\\missing_ed25519\n");
 
         write(directory.filePath(u"Xshell/Sessions/inline-jump.xsh"_s),
               "[CONNECTION]\nProtocol=SSH\nHost=leaf.internal\n"
@@ -137,11 +143,27 @@ private slots:
               "[CONNECTION]\nProtocol=SSH\nHost=keyed.internal\n"
               "[CONNECTION:AUTHENTICATION]\nUserKey=proprietary\n");
 
+        write(directory.filePath(u"Xshell/Sessions/many-and-bad-forwards.xsh"_s),
+              "[CONNECTION]\nProtocol=SSH\nHost=fwd.internal\n"
+              "[CONNECTION:SSH]\nFwdReqCount=300\n"
+              "FwdReq_260_Incoming=0\nFwdReq_260_Port=8888\nFwdReq_260_Host=db.internal\nFwdReq_260_HostPort=5432\n"
+              "FwdReq_261_Incoming=0\nFwdReq_261_Port=8889\nFwdReq_261_Host=db.internal\nFwdReq_261_HostPort=0\n");
+
+        write(directory.filePath(u"Xshell/Sessions/oversized.xsh"_s),
+              QByteArray(1024 * 1024 + 16, 'a'));
+
+        write(directory.filePath(u"Common/Proxy/Oversized.ini"_s),
+              QByteArray("[HugeProxy]\nType=SOCKS5\nHost=huge.corp\nPort=1080\n") + QByteArray(1024 * 1024, 'x'));
+        write(directory.filePath(u"Xshell/Sessions/uses-oversized-proxy.xsh"_s),
+              "[CONNECTION]\nProtocol=SSH\nHost=huge-proxy.internal\n"
+              "[CONNECTION:PROXY]\nProxy=HugeProxy\n");
+
         const auto result = session_import::xshell(directory.filePath(u"Xshell/Sessions"_s));
-        QCOMPARE(result.sessions.size(), 5);
+        QCOMPARE(result.sessions.size(), 8);
         QStringList incomplete = result.incomplete;
         incomplete.sort();
-        QCOMPARE(incomplete, (QStringList{u"incomplete-key"_s, u"incomplete-proxy"_s}));
+        QCOMPARE(incomplete, (QStringList{u"incomplete-key"_s, u"incomplete-proxy"_s, u"many-and-bad-forwards"_s,
+                                          u"missing-direct-key"_s, u"oversized"_s, u"uses-oversized-proxy"_s}));
 
         const auto named = [&](const QString& name) {
             return *std::ranges::find(result.sessions, name, &AppSessionStore::Session::name);
@@ -165,7 +187,15 @@ private slots:
 
         const auto viaJump = named(u"via-jump"_s);
         QCOMPARE(std::get<SshTarget>(viaJump.target).jumps, QStringList{u"ops@jump.corp:2222"_s});
-        QCOMPARE(viaJump.options, (QJsonObject{{u"IdentityFile"_s, QJsonArray{u"\"C:/my keys/id_ed25519\""_s}}}));
+        QCOMPARE(viaJump.options, (QJsonObject{{u"IdentityFile"_s, QJsonArray{session_options::quoted(QDir::fromNativeSeparators(directKeyPath))}}}));
+
+        // Direct path to a missing key keeps IdentityFile while marking the session incomplete.
+        const auto missingDirectKey = named(u"missing-direct-key"_s);
+        QCOMPARE(missingDirectKey.options, (QJsonObject{{u"IdentityFile"_s, QJsonArray{u"\"C:/my keys/missing_ed25519\""_s}}}));
+
+        // Forwards beyond index 256 are parsed; malformed/missing ones mark the session incomplete.
+        const auto manyForwards = named(u"many-and-bad-forwards"_s);
+        QCOMPARE(manyForwards.options.value(u"LocalForward"_s).toArray(), QJsonArray{u"8888 db.internal:5432"_s});
 
         const auto inlineJump = named(u"inline-jump"_s);
         const auto& inlineTarget = std::get<SshTarget>(inlineJump.target);

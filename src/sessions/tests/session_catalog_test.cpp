@@ -126,8 +126,9 @@ private slots:
         QTest::newRow("no time") << u"ConnectTimeout soon"_s << QStringList();
         QTest::newRow("no number") << u"ServerAliveCountMax 1m"_s << QStringList();
         QTest::newRow("a word that ssh does not know") << u"IdentitiesOnly on"_s << QStringList();
-        QTest::newRow("a word of another option") << u"ForwardX11 ask"_s << QStringList();
-        QTest::newRow("too many words") << u"ForwardX11 yes no"_s << QStringList();
+        QTest::newRow("a word of another option") << u"ForwardX11Trusted ask"_s << QStringList();
+        QTest::newRow("too many words") << u"ForwardX11Trusted yes no"_s << QStringList();
+        QTest::newRow("x11 has its own checkbox") << u"ForwardX11 yes"_s << QStringList();
         QTest::newRow("a path or a word") << u"ForwardAgent \"my agent\""_s << QStringList(u"ForwardAgent \"my agent\""_s);
         QTest::newRow("ports") << u"LocalForward 80 box:80\nDynamicForward 1080"_s << QStringList{u"DynamicForward 1080"_s, u"LocalForward 80 box:80"_s};
         QTest::newRow("no port") << u"LocalForward web box:80"_s << QStringList();
@@ -150,6 +151,19 @@ private slots:
             QCOMPARE(session_options::lines(*options).join(u'\n'), lines.join(u'\n'));
         else
             QVERIFY(!error_.isEmpty());
+    }
+
+    void parsesBooleanFlags()
+    {
+        QCOMPARE(session_options::parseFlag(u"yes"_s), std::optional(true));
+        QCOMPARE(session_options::parseFlag(u"\"YES\""_s), std::optional(true));
+        QCOMPARE(session_options::parseFlag(u"'True'"_s), std::optional(true));
+        QCOMPARE(session_options::parseFlag(u"no"_s), std::optional(false));
+        QCOMPARE(session_options::parseFlag(u"\"false\""_s), std::optional(false));
+        QCOMPARE(session_options::parseFlag(u""_s), std::nullopt);
+        QCOMPARE(session_options::parseFlag(u"ask"_s), std::nullopt);
+        QCOMPARE(session_options::parseFlag(u"\"yes"_s), std::nullopt);
+        QCOMPARE(session_options::parseFlag(u"yes no"_s), std::nullopt);
     }
 
     // It stays what it is when the configuration changes.

@@ -62,13 +62,7 @@ Values valuesOf(const QList<ssh::Option>& options, QStringList* others)
     return result;
 }
 
-bool hasX11Forwarding(const Values& values)
-{
-    const QString first = values.value(x11Field).value(0).trimmed();
-    return first.compare(u"yes"_s, Qt::CaseInsensitive) == 0 || first.compare(u"true"_s, Qt::CaseInsensitive) == 0;
-}
-
-Values entered(const QVariantMap& fields, const Values& before, QString* problem)
+Values entered(const QVariantMap& fields, const Values& before, bool effectiveX11, bool stillX11WhenRemoved, QString* problem)
 {
     Values result;
     for (const QString& keyword : single) {
@@ -89,11 +83,14 @@ Values entered(const QVariantMap& fields, const Values& before, QString* problem
         for (auto it = options->begin(); it != options->end(); ++it)
             result.insert(it.key(), it->toVariant().toStringList());
     }
-    if (fields.value(x11Field).toBool()) {
-        if (hasX11Forwarding(before) && !result.contains(x11Field))
+    const bool wantedX11 = fields.value(x11Field).toBool();
+    if (wantedX11 == effectiveX11) {
+        if (before.contains(x11Field))
             result.insert(x11Field, before.value(x11Field));
-        else
-            result.insert(x11Field, {u"yes"_s});
+    } else if (wantedX11) {
+        result.insert(x11Field, {u"yes"_s});
+    } else if (stillX11WhenRemoved) {
+        result.insert(x11Field, {u"no"_s});
     }
     const auto changed = [&](const QString& keyword) { return result.value(keyword) != before.value(keyword); };
     if (result.contains(jumpsField) && result.contains(commandOption) && (changed(jumpsField) || changed(commandOption)))
@@ -109,12 +106,11 @@ ssh::Option option(const QString& keyword, const QStringList& values)
     return result;
 }
 
-QVector<DialogField> fieldsFor(const Values& values)
+QVector<DialogField> fieldsFor(const Values& values, bool forwardX11)
 {
-    const bool forwardX11 = hasX11Forwarding(values);
     QStringList further;
     for (auto it = values.begin(); it != values.end(); ++it) {
-        if (single.contains(it.key()) || (forwardX11 && it.key() == x11Field))
+        if (single.contains(it.key()) || it.key() == x11Field)
             continue;
         for (const QString& value : *it)
             further << it.key() + u' ' + value;
@@ -261,14 +257,7 @@ ssh::WriteOptions ConfigEditor::options() const
 
 QHash<QString, QString> ConfigEditor::protectedHosts() const
 {
-    QHash<QString, QString> result;
-    const ssh::Documents docs = read();
-    const QStringList patterns = options().protectedFiles;
-    for (const QString& host : catalog_.hosts().names()) {
-        if (const QString file = ssh::protectedHost(docs, host, patterns); !file.isEmpty())
-            result.insert(host, file);
-    }
-    return result;
+    return ssh::protectedHosts(catalog_.hosts().aliasFiles(), catalog_.hosts().targets(), options().protectedFiles);
 }
 
 void ConfigEditor::tell(const QString& problem)
@@ -305,11 +294,11 @@ void ConfigEditor::create()
     file.value = file.choices.first().second;
     if (file.choices.size() > 1)
         request.fields << file;
-    request.fields << fieldsFor({});
+    request.fields << fieldsFor({}, false);
     request.acceptText = QCoreApplication::translate("Muxora", "Save");
     const auto adding = [file = file.value.toString()](const QVariantMap& fields, QString* problem) {
         ssh::AddHost add{.alias = fields.value(nameField).toString().trimmed(), .file = fields.value(fileField, file).toString()};
-        const Values values = entered(fields, {}, problem);
+        const Values values = entered(fields, {}, false, false, problem);
         for (const QString& keyword : single + session_options::keywords()) {
             if (values.contains(keyword))
                 add.options << option(keyword, values[keyword]);
@@ -341,6 +330,15 @@ void ConfigEditor::edit(const QString& host)
     }
     QStringList others;
     const Values before = valuesOf(ssh::ownOptions(docs, host), &others);
+    const bool effectiveX11 = session_options::parseFlag(
+        QString::fromUtf8(ssh::analyze(docs, host, "ForwardX11").value)).value_or(false);
+    ssh::Documents withoutOwnX11 = docs;
+    if (const auto removed = ssh::plan(docs, {ssh::RemoveOption{host, "ForwardX11"}}); removed.issue == ssh::Issue::None) {
+        for (auto it = removed.changes.cbegin(); it != removed.changes.cend(); ++it)
+            withoutOwnX11.files.insert(it.key(), ssh::Document::parse(it.value()));
+    }
+    const bool stillX11WhenRemoved = session_options::parseFlag(
+        QString::fromUtf8(ssh::analyze(withoutOwnX11, host, "ForwardX11").value)).value_or(false);
     DialogRequest request;
     request.name = u"HostDialog"_s;
     request.title = host;
@@ -349,13 +347,14 @@ void ConfigEditor::edit(const QString& host)
         request.text += u"\n"_s + QCoreApplication::translate("Muxora", "This is from %1.").arg(native(place.file));
     if (!others.isEmpty())
         request.text += u"\n"_s + QCoreApplication::translate("Muxora", "It also has these options, which stay as they are: %1").arg(others.join(u", "_s));
-    request.fields = fieldsFor(before);
+    request.fields = fieldsFor(before, effectiveX11);
     request.acceptText = QCoreApplication::translate("Muxora", "Save");
-    const auto changes = [host, before](const QVariantMap& fields, QString* problem) {
-        const Values now = entered(fields, before, problem);
+    const auto changes = [host, before, effectiveX11, stillX11WhenRemoved](const QVariantMap& fields, QString* problem) {
+        const Values now = entered(fields, before, effectiveX11, stillX11WhenRemoved, problem);
+        const bool toggledX11 = fields.value(x11Field).toBool() != effectiveX11;
         QList<ssh::Operation> result;
         for (const QString& keyword : single + session_options::keywords()) {
-            if (now.value(keyword) != before.value(keyword))
+            if (now.value(keyword) != before.value(keyword) || (keyword == x11Field && toggledX11))
                 result << ssh::SetOption{host, option(keyword, now.value(keyword))};
         }
         return result;
@@ -547,9 +546,10 @@ void ConfigEditor::confirm(const ssh::Documents& before, const ssh::Plan& plan, 
     request.title = QCoreApplication::translate("Muxora", "Change the OpenSSH configuration?");
     if (!plan.conditions.isEmpty()) {
         QStringList blocks;
-        for (const ssh::Location& place : plan.conditions) {
-            const QString line = QString::fromUtf8(before.files.value(place.file).lines.value(place.line).raw).trimmed();
-            const QString entry = line.isEmpty() ? placeText(place) : QCoreApplication::translate("Muxora", "%1: %2").arg(placeText(place), line);
+        for (const ssh::MatchCondition& condition : plan.conditions) {
+            const QString line = QString::fromUtf8(condition.raw);
+            const QString entry = line.isEmpty() ? placeText(condition.location)
+                : QCoreApplication::translate("Muxora", "%1: %2").arg(placeText(condition.location), line);
             if (!blocks.contains(entry))
                 blocks << entry;
         }
