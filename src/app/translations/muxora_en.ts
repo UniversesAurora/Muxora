@@ -4997,6 +4997,114 @@ They are kept in %2</translation>
         <source>The destination path is empty.</source>
         <translation>The destination path is empty.</translation>
     </message>
+    <message>
+        <source>Command autocomplete</source>
+        <translation>Command autocomplete</translation>
+    </message>
+    <message>
+        <source>Enable command autocomplete</source>
+        <translation>Enable command autocomplete</translation>
+    </message>
+    <message>
+        <source>Shows command, path and argument suggestions near the cursor. Nothing is loaded while turned off.</source>
+        <translation>Shows command, path and argument suggestions near the cursor. Nothing is loaded while turned off.</translation>
+    </message>
+    <message>
+        <source>How autocomplete opens</source>
+        <translation>How autocomplete opens</translation>
+    </message>
+    <message>
+        <source>Automatically while typing</source>
+        <translation>Automatically while typing</translation>
+    </message>
+    <message>
+        <source>Only with the shortcut</source>
+        <translation>Only with the shortcut</translation>
+    </message>
+    <message>
+        <source>Show inline hint</source>
+        <translation>Show inline hint</translation>
+    </message>
+    <message>
+        <source>Shows the rest of the top suggestion in gray after the cursor. Press Right to accept it.</source>
+        <translation>Shows the rest of the top suggestion in gray after the cursor. Press Right to accept it.</translation>
+    </message>
+    <message>
+        <source>Autocomplete sources</source>
+        <translation>Autocomplete sources</translation>
+    </message>
+    <message>
+        <source>Recorded commands per host</source>
+        <translation>Recorded commands per host</translation>
+    </message>
+    <message>
+        <source>Oldest unused commands are dropped once a host reaches this limit.</source>
+        <translation>Oldest unused commands are dropped once a host reaches this limit.</translation>
+    </message>
+    <message>
+        <source>Open autocomplete</source>
+        <translation>Open autocomplete</translation>
+    </message>
+    <message>
+        <source>Clear autocomplete history</source>
+        <translation>Clear autocomplete history</translation>
+    </message>
+    <message>
+        <source>Clear autocomplete history for current host</source>
+        <translation>Clear autocomplete history for current host</translation>
+    </message>
+    <message>
+        <source>Autocomplete: select next</source>
+        <translation>Autocomplete: select next</translation>
+    </message>
+    <message>
+        <source>Sources must be a list of names: %1.</source>
+        <translation>Sources must be a list of names: %1.</translation>
+    </message>
+    <message>
+        <source>Each source must be a string: %1.</source>
+        <translation>Each source must be a string: %1.</translation>
+    </message>
+    <message>
+        <source>Unknown autocomplete source: %1. Allowed: %2.</source>
+        <translation>Unknown autocomplete source: %1. Allowed: %2.</translation>
+    </message>
+    <message>
+        <source>On SSH servers, completion may open one auxiliary exec channel to read bash/zsh/fish history files, list directories when SFTP is not open, and run audited read-only spec commands: %1. Recorded history is stored as plain files under the command-history folder in Muxora&apos;s state directory; commands starting with a space are not recorded. Clear it anytime via the Command Palette.</source>
+        <translation>On SSH servers, completion may open one auxiliary exec channel to read bash/zsh/fish history files, list directories when SFTP is not open, and run audited read-only spec commands: %1. Recorded history is stored as plain files under the command-history folder in Muxora&apos;s state directory; commands starting with a space are not recorded. Clear it anytime via the Command Palette.</translation>
+    </message>
+    <message>
+        <source>Allowed values: %1.</source>
+        <translation>Allowed values: %1.</translation>
+    </message>
+    <message>
+        <source>Autocomplete: select previous</source>
+        <translation>Autocomplete: select previous</translation>
+    </message>
+    <message>
+        <source>Autocomplete: accept</source>
+        <translation>Autocomplete: accept</translation>
+    </message>
+    <message>
+        <source>Autocomplete: close</source>
+        <translation>Autocomplete: close</translation>
+    </message>
+    <message>
+        <source>Autocomplete: accept inline hint</source>
+        <translation>Autocomplete: accept inline hint</translation>
+    </message>
+    <message>
+        <source>Could not clear autocomplete history: %1</source>
+        <translation>Could not clear autocomplete history: %1</translation>
+    </message>
+    <message>
+        <source>Autocomplete history cleared.</source>
+        <translation>Autocomplete history cleared.</translation>
+    </message>
+    <message>
+        <source>Autocomplete history cleared for this host.</source>
+        <translation>Autocomplete history cleared for this host.</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

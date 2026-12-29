@@ -6,6 +6,7 @@
 #include <QString>
 #include <QStringList>
 #include <QStringView>
+#include <functional>
 #include <memory>
 
 namespace muxora {
@@ -47,17 +48,29 @@ public:
     explicit CommandSpecs(QString directory = QStringLiteral(":/muxora/command_specs"));
     ~CommandSpecs();
 
+    [[nodiscard]] const QString& directory() const noexcept { return directory_; }
+
+    // Synchronous completion (loads missing spec files on demand).
     [[nodiscard]] Completion complete(QStringView beforeCursor);
+
+    // Non-blocking completion using only already-loaded specs. If a needed spec
+    // is not yet loaded, stores its command name in `missingCommand` and returns empty.
+    struct Spec;
+    using LoadedSpec = std::shared_ptr<const Spec>;
+    [[nodiscard]] Completion completeLoaded(QStringView beforeCursor, QString* missingCommand = nullptr) const;
+    // Thread-safe: reads and parses one spec file for background loading.
+    [[nodiscard]] static LoadedSpec loadSpecFile(const QString& directory, const QString& command);
+    void installLoaded(const QString& command, LoadedSpec spec);
+
     void clear();
 
 private:
-    struct Spec;
-
     [[nodiscard]] const Spec* ensureLoaded(const QString& command);
-    [[nodiscard]] std::shared_ptr<const Spec> loadCommand(const QString& command) const;
+    [[nodiscard]] Completion completeWith(
+        QStringView beforeCursor, const std::function<const Spec*(const QString&)>& resolve) const;
 
     QString directory_;
-    QHash<QString, std::shared_ptr<const Spec>> specs_;
+    QHash<QString, LoadedSpec> specs_;
     QSet<QString> missing_;
 };
 

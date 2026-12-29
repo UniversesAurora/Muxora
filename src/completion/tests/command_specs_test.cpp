@@ -1,9 +1,15 @@
 #include "common/json_file.hpp"
+#include "completion/command_completion.hpp"
 #include "completion/command_specs.hpp"
 
+#include <QDir>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTemporaryDir>
 #include <QTest>
+#include <functional>
 
 using namespace Qt::StringLiterals;
 using muxora::CommandSpecs;
@@ -483,6 +489,47 @@ private slots:
                      qPrintable(u"missing %1 in [%2]"_s.arg(expectedText, textsOf(completion.candidates).join(u", "_s))));
             QCOMPARE(found->kind, expectedKind);
         }
+    }
+
+    void bundledDynamicCommandsAreAllAuditedReadOnly()
+    {
+        CommandSpecs specs;
+        const QDir dir(specs.directory());
+        const QStringList files = dir.entryList({u"*.json"_s}, QDir::Files);
+        QVERIFY(!files.isEmpty());
+
+        int dynamicCount = 0;
+        std::function<void(const QString&, const QJsonObject&)> checkNode =
+            [&](const QString& file, const QJsonObject& node) {
+                const auto checkArgs = [&](const QJsonArray& args) {
+                    for (const QJsonValue& argVal : args) {
+                        for (const QJsonValue& cmdVal : argVal.toObject().value(u"commands"_s).toArray()) {
+                            QStringList argv;
+                            for (const QJsonValue& part : cmdVal.toArray())
+                                argv.append(part.toString());
+                            ++dynamicCount;
+                            QVERIFY2(muxora::CommandCompletion::isAllowedDynamicCommand(argv),
+                                     qPrintable(u"%1: disallowed dynamic command [%2]"_s.arg(file, argv.join(u' '))));
+                        }
+                    }
+                };
+                checkArgs(node.value(u"args"_s).toArray());
+                for (const QJsonValue& opt : node.value(u"options"_s).toArray())
+                    checkArgs(opt.toObject().value(u"args"_s).toArray());
+                for (const QJsonValue& sub : node.value(u"subcommands"_s).toArray())
+                    checkNode(file, sub.toObject());
+            };
+
+        for (const QString& fileName : files) {
+            QFile file(dir.filePath(fileName));
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
+            QVERIFY2(doc.isObject(), qPrintable(fileName));
+            checkNode(fileName, doc.object());
+        }
+        QVERIFY(dynamicCount > 0);
+        // `uv run` must not execute arbitrary project scripts for completion.
+        QVERIFY(specs.complete(u"uv run "_s).commands.isEmpty());
     }
 };
 

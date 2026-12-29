@@ -5,10 +5,12 @@
 #include "devices/serial_transport.hpp"
 #include "keys_page.hpp"
 #include "sessions_page.hpp"
+#include "ssh/remote_completion.hpp"
 #include "ssh/remote_system.hpp"
 #include "ssh/ssh_shell_transport.hpp"
 #include "terminal/shell_integration/unix_shell.hpp"
 #include "terminal/terminal_pane.hpp"
+#include "terminal_autocomplete.hpp"
 #include "terminal_setup.hpp"
 #include "tunnels_page.hpp"
 #include "workspace_host/quick_placeholder.hpp"
@@ -157,6 +159,8 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
         offerRecent();
         forgetSystems();
         emit terminals_.viewSettingsChanged();
+        if (autocomplete_)
+            autocomplete_->refreshSettings();
     });
     connect(this, &SshSetup::systemChanged, this, &SshSetup::offerRecent);
     connect(&configEditor_, &ConfigEditor::renamed, this, &SshSetup::hostRenamed);
@@ -246,6 +250,8 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
     });
 }
 
+SshSetup::~SshSetup() = default;
+
 PaneId SshSetup::findContentPane(const WindowManager& windows, QStringView contentType)
 {
     const LayoutModel& model = windows.model();
@@ -315,7 +321,9 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
     const auto host = std::make_shared<QString>(); // As the shell calls it.
     const auto use = std::make_shared<std::shared_ptr<void>>(); // Of the tunnels for terminals of the server.
     const auto connectionOf = std::make_shared<std::function<std::shared_ptr<SshConnection>()>>();
-    const auto connectTo = [this, serverNow = reference, askUser, waits, pane, host, use, connectionOf](
+    const auto serverOf = std::make_shared<std::function<QString()>>();
+    const auto lastServer = std::make_shared<QString>();
+    const auto connectTo = [this, serverNow = reference, askUser, waits, pane, host, use, connectionOf, serverOf, lastServer](
                                const terminal_core::Size& size, TerminalTransport::Callbacks callbacks,
                                QString* error) -> std::unique_ptr<TerminalTransport> {
         const QString reference = serverNow();
@@ -330,14 +338,21 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         }
         host->clear();
         *connectionOf = {};
+        *serverOf = {};
         *use = tunnels_.terminalOpens(reference);
-        if (const auto* target = std::get_if<SerialTarget>(&server->target))
+        if (const auto* target = std::get_if<SerialTarget>(&server->target)) {
+            lastServer->clear();
             return devices_->open(pane, *target, std::move(callbacks));
-        if (const auto* target = std::get_if<RawTarget>(&server->target))
+        }
+        if (const auto* target = std::get_if<RawTarget>(&server->target)) {
+            lastServer->clear();
             return devices_->open(pane, *target, std::move(callbacks));
+        }
         const QByteArray terminalName = terminals_.terminalType(server->settings).toUtf8();
-        if (const auto* target = std::get_if<TelnetTarget>(&server->target))
+        if (const auto* target = std::get_if<TelnetTarget>(&server->target)) {
+            lastServer->clear();
             return devices_->open(pane, *target, terminalName.isEmpty() ? "xterm-256color"_ba : terminalName, size, std::move(callbacks));
+        }
         devices_->forget(pane);
         SshShellCommand command{.terminal = terminalName};
         const bool reports = terminals_.integratesShells(server->settings);
@@ -354,6 +369,7 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         }
         auto transport = std::make_unique<SshShellTransport>(std::get<SshTarget>(server->target), command, askUser, size, std::move(callbacks), waits);
         *connectionOf = transport->connectionLater();
+        *serverOf = transport->serverLater();
         if (command.asks)
             tunnels_.whenKnown(reference, [tell = transport->teller()](const QStringList& variables) { tell(remoteVariables(variables)); });
         return transport;
@@ -370,6 +386,8 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         }, server->target);
         return {server->name, host, server->settings, true, symbolOf(reference(), *server)};
     });
+    sshPanes_.insert(item, {connectionOf, serverOf, lastServer});
+    connect(item, &QObject::destroyed, this, [this, item] { sshPanes_.remove(item); });
     connect(item, &QObject::destroyed, devices_, [devices = devices_, pane] { devices->forget(pane); });
     connect(this, &SshSetup::systemChanged, item, [this, pane, reference](const QString& changed) {
         if (const auto server = changed == reference() ? catalog_.find(changed) : std::nullopt)
@@ -381,10 +399,17 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
                 findSystem(reference(), connection);
         }
     });
-    connect(&item->session(), &TerminalSession::ended, this, [use, connectionOf] {
+    connect(&item->session(), &TerminalSession::ended, this, [use, connectionOf, serverOf, lastServer] {
+        if (*serverOf) {
+            if (const QString resolved = (*serverOf)(); !resolved.isEmpty())
+                *lastServer = resolved;
+        }
         use->reset();
         *connectionOf = {};
+        *serverOf = {};
     });
+    if (autocomplete_)
+        autocomplete_->syncPane(item, pane);
     item->session().setRetry([this, reference](int attempt) { return mayRetry(reference(), attempt); });
     connect(&item->session(), &TerminalSession::directoryReported, this, [this, pane, host](const QString& report) {
         const auto directory = ReportedDirectory::parse(report);
@@ -549,6 +574,67 @@ bool SshSetup::hasFiles(const QString& reference) const
 ServerFiles::Server SshSetup::filesOf(const SessionCatalog::Server& server) const
 {
     return {std::get<SshTarget>(server.target), windows_.settings().value(sftpCommand, server.settings).toString()};
+}
+
+std::shared_ptr<FileSystem> SshSetup::existingFiles(const QString& reference) const
+{
+    const auto place = places_.value(reference).lock();
+    return place ? place->existing() : nullptr;
+}
+
+void SshSetup::setAutocomplete(TerminalAutocomplete* autocomplete)
+{
+    if (autocomplete_)
+        disconnect(autocomplete_, &TerminalAutocomplete::released, this, nullptr);
+    autocomplete_ = autocomplete;
+    if (!autocomplete_)
+        return;
+    // Releasing idle channels preserves completionRefusals_ for the process lifetime (design §3.5).
+    connect(autocomplete_, &TerminalAutocomplete::released, this, [this] { remoteCompletion_.reset(); });
+    autocomplete_->registerProvider(terminalType, [this](TerminalPane* pane, PaneId paneId) -> TerminalAutocomplete::PaneBinding {
+        const auto reference = [this, paneId] { return serverOf(windows_.paneOptions(paneId)); };
+        const QString ref = reference();
+        const auto server = catalog_.find(ref);
+        if (!server)
+            return {};
+        if (!std::holds_alternative<SshTarget>(server->target))
+            return {.ownSettings = server->settings};
+
+        const ActiveSshPane active = sshPanes_.value(pane);
+        const auto sshHost = [this, reference, serverOf = active.server, lastServer = active.lastServer]() -> QString {
+            const QString currentRef = reference();
+            const auto currentServer = catalog_.find(currentRef);
+            if (!currentServer || !std::holds_alternative<SshTarget>(currentServer->target))
+                return {};
+            if (serverOf && *serverOf) {
+                if (const QString resolved = (*serverOf)(); !resolved.isEmpty()) {
+                    if (lastServer)
+                        *lastServer = resolved;
+                    return u"ssh:"_s + resolved;
+                }
+            }
+            return u"ssh:"_s + (lastServer && !lastServer->isEmpty() ? *lastServer : currentRef);
+        };
+        return {
+            .ownSettings = server->settings,
+            .host = sshHost(),
+            .makeSession = [this, reference, sshHost, connectionOf = active.connection] {
+                if (!completionRefusals_)
+                    completionRefusals_ = RemoteCompletion::createRefusals();
+                if (!remoteCompletion_) {
+                    remoteCompletion_ = std::make_unique<RemoteCompletion>(
+                        RemoteCompletion::defaultIdleTimeout,
+                        CommandCompletion::defaultCommandTimeout,
+                        completionRefusals_);
+                }
+                const auto connection = [connectionOf]() -> std::shared_ptr<SshConnection> {
+                    return connectionOf && *connectionOf ? (*connectionOf)() : nullptr;
+                };
+                return remoteCompletion_->sessionFor(
+                    sshHost, connection, [this, reference] { return existingFiles(reference()); });
+            },
+        };
+    });
 }
 
 std::shared_ptr<FilePlace> SshSetup::files(const QString& reference)

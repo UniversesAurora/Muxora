@@ -43,6 +43,7 @@ public:
     [[nodiscard]] std::shared_ptr<SshConnection> connection() const;
     // The same for whoever does not have this any more, as long as the shell runs.
     [[nodiscard]] std::function<std::shared_ptr<SshConnection>()> connectionLater() const;
+    [[nodiscard]] std::function<QString()> serverLater() const;
     [[nodiscard]] QString server() const;
     void resize(const terminal_core::Size& size) override;
     void close() override;

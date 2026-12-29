@@ -6,15 +6,18 @@
 #include "ssh_test_server.hpp"
 
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimeZone>
+#include <QTimer>
 #include <atomic>
 #include <mutex>
 #include <optional>
+#include <stop_token>
 
 using namespace Qt::StringLiterals;
 using namespace muxora;
@@ -394,6 +397,154 @@ private slots:
         QTRY_VERIFY(!completion.complete(session, req).pending);
         QCOMPARE(textsOf(completion.complete(session, req).candidates),
                  QStringList{u"kubectl get pods"_s});
+    }
+
+    void runsDynamicCommandOverAuxChannelWithTimeoutCancelAndDisconnectSafety()
+    {
+        if (SshTestServer::shellProgram().isEmpty())
+            QSKIP("No sh found through Git or PATH");
+
+        QTemporaryDir sshDir;
+        QTemporaryDir remoteHome;
+        QVERIFY(sshDir.isValid());
+        QVERIFY(remoteHome.isValid());
+        QVERIFY(QDir(remoteHome.path()).mkpath(u"sub"_s));
+
+        SshTestServer::Accepts accepts{"secret"};
+        accepts.shells = 3;
+        accepts.shellDirectory = remoteHome.path();
+        auto server = std::make_unique<SshTestServer>(sshDir.filePath(u"host_key"_s), accepts);
+
+        auto peer = std::make_unique<ShellPeer>(makeTarget(sshDir, server->port()));
+        QTRY_VERIFY(peer->output().contains("welcome"));
+        const QByteArray mainBefore = peer->output();
+
+        // Only the case of the timeout has a short one: starting a shell may
+        // take longer than that on a busy computer.
+        RemoteCompletion remote;
+        RemoteCompletion hurried(RemoteCompletion::defaultIdleTimeout, std::chrono::milliseconds(300));
+        const auto session = sessionOf(remote, peer->transport());
+        const auto hurriedSession = sessionOf(hurried, peer->transport());
+        QVERIFY(bool(session.runCommand));
+
+        const auto runSync = [](const CommandCompletion::Session& in, const QStringList& cmd, const QString& dir, std::stop_source& stop) {
+            struct SyncState {
+                std::mutex mutex;
+                bool finished = false;
+                CommandCompletion::CommandResult result;
+            };
+            auto state = std::make_shared<SyncState>();
+            in.runCommand(cmd, dir, stop.get_token(), [state](CommandCompletion::CommandResult r) {
+                const std::scoped_lock lock(state->mutex);
+                state->result = std::move(r);
+                state->finished = true;
+            });
+            const bool completed = QTest::qWaitFor([state] {
+                const std::scoped_lock lock(state->mutex);
+                return state->finished;
+            }, 5'000);
+            if (!completed)
+                stop.request_stop();
+            const std::scoped_lock lock(state->mutex);
+            return std::pair(completed && state->finished, state->result);
+        };
+
+        QObject scope;
+
+        // 1. Read-only dynamic command returns lines in requested directory without touching main shell.
+        std::stop_source neverStop;
+        const auto [okDone, okRes] = runSync(
+            session, {u"sh"_s, u"-c"_s, u"printf 'v2.0.0\\nv1.9.0\\n'"_s}, u"sub"_s, neverStop);
+        QVERIFY(okDone);
+        QCOMPARE(okRes.lines, (QStringList{u"v2.0.0"_s, u"v1.9.0"_s}));
+        QVERIFY(okRes.notice.isEmpty());
+        QCOMPARE(peer->output(), mainBefore);
+
+        // 2. Non-zero exit returns empty without refusing the host.
+        const auto [failDone, failRes] = runSync(
+            session, {u"sh"_s, u"-c"_s, u"echo err; exit 1"_s}, {}, neverStop);
+        QVERIFY(failDone);
+        QVERIFY(failRes.lines.isEmpty());
+        QVERIFY(failRes.notice.isEmpty());
+
+        // 3. Timeout aborts a slow command cleanly without harming the main shell.
+        QElapsedTimer timer;
+        timer.start();
+        const auto [timeoutDone, timeoutRes] = runSync(
+            hurriedSession, {u"sh"_s, u"-c"_s, u"sleep 5"_s}, {}, neverStop);
+        QVERIFY(timeoutDone);
+        QVERIFY(timeoutRes.lines.isEmpty());
+        QVERIFY(timer.elapsed() < 3'000);
+
+        // 4. Explicit stop_token cancellation returns promptly.
+        auto cancel = std::make_shared<std::stop_source>();
+        QTimer::singleShot(60, &scope, [cancel] { cancel->request_stop(); });
+        timer.restart();
+        const auto [cancelDone, cancelRes] = runSync(
+            session, {u"sh"_s, u"-c"_s, u"sleep 5"_s}, {}, *cancel);
+        QVERIFY(cancelDone);
+        QVERIFY(cancelRes.lines.isEmpty());
+        QVERIFY(timer.elapsed() < 3'000);
+
+        // Subsequent command still succeeds and main shell stays alive.
+        const auto [afterDone, afterRes] = runSync(
+            session, {u"sh"_s, u"-c"_s, u"printf 'recovered\\n'"_s}, {}, neverStop);
+        QVERIFY(afterDone);
+        QCOMPARE(afterRes.lines, QStringList{u"recovered"_s});
+        peer->transport().write("alive\r");
+        QTRY_VERIFY(peer->output().contains("[alive]"));
+        QVERIFY(!peer->ended().has_value());
+
+        // 5. Server disconnect while a command is in flight finishes safely without crashing.
+        auto disconnectDone = std::make_shared<std::atomic<bool>>(false);
+        session.runCommand({u"sh"_s, u"-c"_s, u"sleep 5"_s}, {}, neverStop.get_token(),
+                           [disconnectDone](CommandCompletion::CommandResult) { disconnectDone->store(true); });
+        QTimer::singleShot(50, &scope, [&] {
+            peer.reset();
+            server.reset();
+        });
+        QTRY_VERIFY(disconnectDone->load());
+    }
+
+    void refusalPersistsAcrossRemoteCompletionLifecycle()
+    {
+        QTemporaryDir sshDir;
+        QTemporaryDir historyDir;
+        QVERIFY(sshDir.isValid());
+        QVERIFY(historyDir.isValid());
+
+        std::atomic<int> execAttempts = 0;
+        SshTestServer::Accepts accepts{"secret"};
+        accepts.commands = SshTestServer::Commands::Refuse;
+        accepts.execRequests = &execAttempts;
+        SshTestServer server(sshDir.filePath(u"host_key"_s), accepts);
+
+        ShellPeer peer(makeTarget(sshDir, server.port()));
+        QTRY_VERIFY(peer.output().contains("welcome"));
+
+        const auto refusals = RemoteCompletion::createRefusals();
+        {
+            RemoteCompletion first(RemoteCompletion::defaultIdleTimeout,
+                                   CommandCompletion::defaultCommandTimeout, refusals);
+            CommandCompletion completion(historyDir.path());
+            const auto session = completion.addSession(sessionOf(first, peer.transport()));
+            const CommandCompletion::Request req{.commandLine = CommandLine{.text = u"git"_s, .integrated = true}};
+            QVERIFY(completion.complete(session, req).pending);
+            QTRY_VERIFY(!completion.complete(session, req).pending);
+            QVERIFY(!completion.complete(session, req).notice.isEmpty());
+        }
+        const int attemptsAfterFirst = execAttempts.load();
+        QVERIFY(attemptsAfterFirst >= 1);
+
+        // Recreating RemoteCompletion with the shared process-lifetime refusals table fails fast without retrying on wire.
+        RemoteCompletion second(RemoteCompletion::defaultIdleTimeout,
+                                CommandCompletion::defaultCommandTimeout, refusals);
+        CommandCompletion completion(historyDir.path());
+        const auto session = completion.addSession(sessionOf(second, peer.transport()));
+        const CommandCompletion::Request req{.commandLine = CommandLine{.text = u"git"_s, .integrated = true}};
+        QTRY_VERIFY(!completion.complete(session, req).pending);
+        QVERIFY(!completion.complete(session, req).notice.isEmpty());
+        QCOMPARE(execAttempts.load(), attemptsAfterFirst);
     }
 };
 

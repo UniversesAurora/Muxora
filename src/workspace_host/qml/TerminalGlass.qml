@@ -6,6 +6,7 @@ import GlassUi
 Item {
     id: root
     required property Item terminal
+    property real radius: -1
     readonly property real margin: 10 * GlassTheme.unit
 
     anchors.fill: parent
@@ -30,6 +31,7 @@ Item {
         anchors.fill: parent
         backdrop: behind
         material: GlassMaterial.Keyboard
+        radius: root.radius
         dark: GlassTheme.dark
         opaqueness: GlassTheme.opaqueness
         unit: GlassTheme.unit

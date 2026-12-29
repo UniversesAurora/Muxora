@@ -514,6 +514,14 @@ std::function<std::shared_ptr<SshConnection>()> SshShellTransport::connectionLat
     };
 }
 
+std::function<QString()> SshShellTransport::serverLater() const
+{
+    return [shell = std::weak_ptr<Shell>(shell_)] {
+        const auto active = shell.lock();
+        return active ? active->server() : QString();
+    };
+}
+
 QString SshShellTransport::server() const { return shell_->server(); }
 
 void SshShellTransport::resize(const Size& size) { shell_->resize(size); }

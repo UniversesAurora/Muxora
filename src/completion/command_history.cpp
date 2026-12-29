@@ -74,18 +74,52 @@ double CommandHistory::historyScore(int count, const QDateTime& lastUsed, qint64
     return score;
 }
 
-CommandHistory::CommandHistory(QString directory, int maximumEntries, Clock clock)
+CommandHistory::CommandHistory(QString directory, int maximumEntries, Clock clock, Persistence persistence)
     : directory_(std::move(directory))
     , maximumEntries_(maximumEntries)
     , clock_(std::move(clock))
+    , persistence_(std::move(persistence))
 {
     Q_ASSERT(maximumEntries_ > 0);
     Q_ASSERT(bool(clock_));
 }
 
+QString CommandHistory::hostFilePath(const QString& directory, const QString& host)
+{
+    return QDir(directory).filePath(u"host-"_s + encodeHostKey(host) + u".json"_s);
+}
+
+QString CommandHistory::removeHostFile(const QString& directory, const QString& host)
+{
+    QFile file(hostFilePath(directory, host));
+    return !file.exists() || file.remove() ? QString() : file.errorString();
+}
+
+QString CommandHistory::removeAllHostFiles(const QString& directory)
+{
+    const QDir dir(directory);
+    QString firstError;
+    for (const QString& name : dir.entryList({u"host-*.json"_s}, QDir::Files)) {
+        QFile file(dir.filePath(name));
+        if (!file.remove() && firstError.isEmpty())
+            firstError = file.errorString();
+    }
+    return firstError;
+}
+
+bool CommandHistory::isLoaded(const QString& host) const
+{
+    return hosts_.contains(host);
+}
+
+void CommandHistory::installLoaded(const QString& host, LoadedHost data)
+{
+    hosts_.insert(host, data ? std::move(*data) : Host{});
+}
+
 QString CommandHistory::pathFor(const QString& host) const
 {
-    return QDir(directory_).filePath(u"host-"_s + encodeHostKey(host) + u".json"_s);
+    return hostFilePath(directory_, host);
 }
 
 JsonFileWriter& CommandHistory::writerFor(const QString& path)
@@ -96,11 +130,11 @@ JsonFileWriter& CommandHistory::writerFor(const QString& path)
     return *slot;
 }
 
-void CommandHistory::trim(Host& data) const
+void CommandHistory::trim(Host& data, int maximumEntries)
 {
     // No more than about what the file can keep.
     const auto isFull = [&] {
-        if (int(data.entries.size()) > maximumEntries_)
+        if (int(data.entries.size()) > maximumEntries)
             return true;
         qsizetype characters = 0;
         for (const Entry& entry : data.entries)
@@ -153,7 +187,7 @@ bool CommandHistory::record(const QString& host, const Execution& execution)
     }
     data.entries.push_back({{execution.command, count, when, execution.directory, execution.exitCode},
                             execution.command.toCaseFolded()});
-    trim(data);
+    trim(data, maximumEntries_);
     save(host, data);
     return true;
 }
@@ -237,17 +271,36 @@ QList<CommandHistory::Entry> CommandHistory::candidates(const QString& host, con
     return result;
 }
 
-void CommandHistory::clear(const QString& host)
+void CommandHistory::clearInMemory(const QString& host)
 {
     Q_ASSERT(!host.isEmpty());
     hosts_.insert(host, Host{});
-    writerFor(pathFor(host)).removeLater();
+}
+
+void CommandHistory::clearAllInMemory()
+{
+    for (Host& data : hosts_)
+        data = Host{};
+}
+
+void CommandHistory::clear(const QString& host)
+{
+    clearInMemory(host);
+    if (persistence_.remove)
+        persistence_.remove(pathFor(host));
+    else
+        writerFor(pathFor(host)).removeLater();
 }
 
 void CommandHistory::clearAll()
 {
-    for (Host& data : hosts_)
-        data = Host{};
+    clearAllInMemory();
+    if (persistence_.remove) {
+        const QDir dir(directory_);
+        for (const QString& name : dir.entryList({u"host-*.json"_s}, QDir::Files))
+            persistence_.remove(dir.filePath(name));
+        return;
+    }
     for (const auto& [path, writer] : writers_)
         writer->removeLater();
     // Without a thread for each of the hosts of earlier times.
@@ -266,13 +319,11 @@ CommandHistory::Host& CommandHistory::ensureLoaded(const QString& host)
     return *hosts_.insert(host, loadHost(host));
 }
 
-CommandHistory::Host CommandHistory::loadHost(const QString& host)
+CommandHistory::LoadedHost CommandHistory::readHostFile(const QString& directory, const QString& host,
+                                                        int maximumEntries, const QDateTime& nowUtc)
 {
-    const QString path = pathFor(host);
-    if (const auto writer = writers_.find(path); writer != writers_.end())
-        writer->second->finish();
-
-    Host data;
+    const QString path = hostFilePath(directory, host);
+    auto data = std::make_shared<Host>();
     JsonFile file;
     QString error;
     const bool readOk = file.read(path, &error);
@@ -282,14 +333,14 @@ CommandHistory::Host CommandHistory::loadHost(const QString& host)
     if (!readOk || !file.value.isObject() || !file.value["entries"_L1].isArray()) {
         if (readOk)
             error = QCoreApplication::translate("Muxora", "The command history file does not contain an entry list.");
-        const QString backup = renameInvalidFile(path, encodeHostKey(host), clock_().toUTC());
+        const QString backup = renameInvalidFile(path, encodeHostKey(host), nowUtc);
         if (backup.isEmpty()) {
-            data.writable = false;
-            data.problem = QCoreApplication::translate("Muxora",
+            data->writable = false;
+            data->problem = QCoreApplication::translate("Muxora",
                 "The command history file could not be read (%1) and could not be renamed, so it will not be overwritten.")
                 .arg(error);
         } else {
-            data.problem = QCoreApplication::translate("Muxora",
+            data->problem = QCoreApplication::translate("Muxora",
                 "The command history file could not be read (%1). It was kept as %2.")
                 .arg(error, backup);
         }
@@ -311,8 +362,8 @@ CommandHistory::Host CommandHistory::loadHost(const QString& host)
                 predecessors.insert(it.key(), times);
         }
         if (!predecessors.isEmpty())
-            data.after.insert(command, std::move(predecessors));
-        data.entries.push_back({{
+            data->after.insert(command, std::move(predecessors));
+        data->entries.push_back({{
             command,
             count,
             QDateTime::fromMSecsSinceEpoch(obj["lastUsedMs"_L1].toInteger(), QTimeZone::UTC),
@@ -320,8 +371,16 @@ CommandHistory::Host CommandHistory::loadHost(const QString& host)
             obj["lastExitCode"_L1].toInt(),
         }, command.toCaseFolded()});
     }
-    trim(data);
+    trim(*data, maximumEntries);
     return data;
+}
+
+CommandHistory::Host CommandHistory::loadHost(const QString& host)
+{
+    const QString path = pathFor(host);
+    if (const auto writer = writers_.find(path); writer != writers_.end())
+        writer->second->finish();
+    return std::move(*readHostFile(directory_, host, maximumEntries_, clock_().toUTC()));
 }
 
 void CommandHistory::save(const QString& host, const Host& data)
@@ -330,11 +389,14 @@ void CommandHistory::save(const QString& host, const Host& data)
         return;
     const QString path = pathFor(host);
     if (data.entries.empty()) {
-        writerFor(path).removeLater();
+        if (persistence_.remove)
+            persistence_.remove(path);
+        else
+            writerFor(path).removeLater();
         return;
     }
 
-    writerFor(path).writeLater([entries = data.entries, afterMap = data.after] {
+    auto buildJson = [entries = data.entries, afterMap = data.after] {
         std::vector<const Entry*> ordered;
         ordered.reserve(entries.size());
         for (const Entry& entry : entries)
@@ -368,7 +430,15 @@ void CommandHistory::save(const QString& host, const Host& data)
             array.append(std::move(item));
         }
         return QJsonObject{{"entries"_L1, std::move(array)}};
-    });
+    };
+
+    if (persistence_.write) {
+        persistence_.write(path, [buildJson = std::move(buildJson)] {
+            return QJsonDocument(buildJson()).toJson(QJsonDocument::Compact);
+        });
+    } else {
+        writerFor(path).writeLater(std::move(buildJson));
+    }
 }
 
 } // namespace muxora

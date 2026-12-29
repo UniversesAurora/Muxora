@@ -225,22 +225,41 @@ function commandForAnyWords(script) {
     return made[0] === made[1] ? JSON.parse(made[0]) : null;
 }
 
+// Audited direct-argv read-only commands allowed in bundled specs.
+// Shell pipelines and commands that may mutate state (such as `uv run`) are excluded.
+// Kept in sync with CommandCompletion::allowedDynamicCommands() in src/completion/command_completion.cpp.
+const ALLOWED_READONLY_COMMANDS = new Set([
+    JSON.stringify(["docker-compose", "config", "--profiles"]),
+    JSON.stringify(["docker-compose", "config", "--services"]),
+    JSON.stringify(["git", "--no-optional-locks", "tag", "--list", "--sort=-committerdate"]),
+    JSON.stringify(["go", "tool"]),
+    JSON.stringify(["kubectl", "api-resources", "-o", "name"]),
+    JSON.stringify(["kubectl", "config", "get-clusters"]),
+    JSON.stringify(["kubectl", "config", "get-contexts", "-o", "name"]),
+    JSON.stringify(["kubectl", "get", "clusterroles", "-o", "custom-columns=:.metadata.name"]),
+    JSON.stringify(["kubectl", "get", "deployments", "-o", "custom-columns=:.metadata.name"]),
+    JSON.stringify(["kubectl", "get", "nodes", "-o", "custom-columns=:.metadata.name"]),
+    JSON.stringify(["kubectl", "get", "pods", "--field-selector=status.phase=Running", "-o", "name"]),
+    JSON.stringify(["kubectl", "get", "roles", "-o", "custom-columns=:.metadata.name"]),
+    JSON.stringify(["rustc", "--print", "target-list"]),
+    JSON.stringify(["sysctl", "-A", "-N"]),
+]);
+
 function extractCommand(script) {
+    let command = null;
     if (typeof script === "function") {
-        return commandForAnyWords(script);
-    }
-    if (Array.isArray(script)) {
-        return script.every((part) => typeof part === "string") && script.length > 0 && script[0].length > 0
+        command = commandForAnyWords(script);
+    } else if (Array.isArray(script)) {
+        command = script.every((part) => typeof part === "string") && script.length > 0 && script[0].length > 0
             ? script
             : null;
-    }
-    if (script && typeof script === "object" && typeof script.command === "string" && script.command.length > 0) {
+    } else if (script && typeof script === "object" && typeof script.command === "string" && script.command.length > 0) {
         const args = toArray(script.args);
         if (args.every((part) => typeof part === "string")) {
-            return [script.command, ...args];
+            command = [script.command, ...args];
         }
     }
-    return null;
+    return command && ALLOWED_READONLY_COMMANDS.has(JSON.stringify(command)) ? command : null;
 }
 
 function isLineSplitPostProcess(postProcess) {

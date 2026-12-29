@@ -7,6 +7,7 @@
 #include "sessions/recent_servers.hpp"
 #include "sessions/session_catalog.hpp"
 #include "sessions/tunnels.hpp"
+#include "ssh/remote_completion.hpp"
 #include "ssh/server_files.hpp"
 #include "table_state.hpp"
 
@@ -21,7 +22,10 @@ class QQmlEngine;
 
 namespace muxora {
 
+class FileSystem;
 class SshConnection;
+class TerminalAutocomplete;
+class TerminalPane;
 class TerminalSetup;
 
 // Shells on servers in the workspace: their terminals, the list of sessions,
@@ -34,6 +38,7 @@ public:
     // `directory` is that of the OpenSSH configuration; empty for the user's.
     SshSetup(window_system::WindowManager& windows, window_system::QuickWorkspace& workspace, TerminalSetup& terminals,
              QQmlEngine& engine, const QString& userDirectory, const QString& stateDirectory, const QString& directory = {});
+    ~SshSetup() override;
 
     static void declareSettings(window_system::SettingsRegistry& settings);
 
@@ -53,6 +58,9 @@ public:
     [[nodiscard]] bool hasFiles(const QString& reference) const;
     // The files of the server; null when there are none by this reference.
     [[nodiscard]] std::shared_ptr<FilePlace> files(const QString& reference);
+    // Already-open SFTP file system for this server, or null without opening one.
+    [[nodiscard]] std::shared_ptr<FileSystem> existingFiles(const QString& reference) const;
+    void setAutocomplete(TerminalAutocomplete* autocomplete);
     // By which reference a terminal knows its server; empty for one of this computer.
     [[nodiscard]] static QString serverOf(const window_system::TabOptions& terminal);
     // First pane in any tab whose content has the given type, including inactive panes.
@@ -135,7 +143,17 @@ private:
     };
     std::optional<Turn> turn_;
     std::optional<std::stop_callback<std::function<void()>>> turnEnds_;
+    struct ActiveSshPane {
+        std::shared_ptr<std::function<std::shared_ptr<SshConnection>()>> connection;
+        std::shared_ptr<std::function<QString()>> server;
+        std::shared_ptr<QString> lastServer;
+    };
+
     QHash<QString, std::weak_ptr<ServerFiles>> places_;
+    QHash<TerminalPane*, ActiveSshPane> sshPanes_;
+    TerminalAutocomplete* autocomplete_ = nullptr;
+    std::shared_ptr<RemoteCompletion::Refusals> completionRefusals_;
+    std::unique_ptr<RemoteCompletion> remoteCompletion_;
 };
 
 } // namespace muxora

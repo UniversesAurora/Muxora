@@ -1,7 +1,9 @@
 #include "terminal_setup.hpp"
 
+#include "common/background_jobs.hpp"
 #include "file_chooser.hpp"
 #include "file_icon_provider.hpp"
+#include "files/local_files.hpp"
 #include "icon_picker.hpp"
 #include "platform/windows/conpty_transport.hpp"
 #include "platform/windows/system_probe.hpp"
@@ -12,6 +14,7 @@
 #include "terminal/shell_integration/shell_integration.hpp"
 #include "terminal/terminal_pane.hpp"
 #include "terminal_attention.hpp"
+#include "terminal_autocomplete.hpp"
 #include "terminal_backgrounds.hpp"
 #include "terminal_commands.hpp"
 #include "terminal_text.hpp"
@@ -22,12 +25,15 @@
 #include <window_system/window_manager.hpp>
 
 #include <QCoreApplication>
+#include <QDeadlineTimer>
 #include <QDesktopServices>
 #include <QDir>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QPointer>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QQuickWindow>
 #include <QUrl>
 #include <qt_windows.h>
@@ -114,6 +120,34 @@ LocalProgram programFor(const TerminalProfile& profile, const QString& directory
     program.environment.insert(u"WSLENV"_s, shared.join(u':'));
     prepareShell(program, directory, integrated, transferKey);
     return program;
+}
+
+// cmd reports nothing about its command line. PowerShell shows predictions of
+// its own right behind the cursor, where they look like typed text.
+bool withoutCompletion(const QString& commandLine)
+{
+    const QStringList parts = QProcess::splitCommand(commandLine);
+    const QString base = QDir::fromNativeSeparators(parts.value(0)).section(u'/', -1).toLower();
+    const QString name = base.endsWith(u".exe") ? base.chopped(4) : base;
+    return name == u"cmd" || name == u"powershell" || name == u"pwsh";
+}
+
+QProcessEnvironment environmentFor(const TerminalProfile& profile, const QStringList& extra)
+{
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    for (const auto& [name, value] : profile.environment.asKeyValueRange()) {
+        if (value.isEmpty())
+            env.remove(name);
+        else
+            env.insert(name, value);
+    }
+    for (const QString& variable : extra) {
+        const QString key = variable.section(u'=', 0, 0);
+        const QString value = variable.section(u'=', 1);
+        if (!key.isEmpty())
+            env.insert(key, value);
+    }
+    return env;
 }
 
 void showInExplorer(const QString& file)
@@ -407,11 +441,116 @@ TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, 
         offerProfiles();
         report();
         emit viewSettingsChanged();
+        if (autocomplete_)
+            autocomplete_->refreshSettings();
     });
     QMetaObject::invokeMethod(this, report, Qt::QueuedConnection); // Once there is a window.
     windows_.setCloseGuard([this](const QVector<TabId>&) { return mayClose(); });
     connect(backgrounds_, &TerminalBackgrounds::failed, this, [this](const QString& file, const QString& error) {
         windows_.setStatus(windows_.context().window, QCoreApplication::translate("Muxora", "The background picture %1 cannot be shown: %2").arg(QDir::toNativeSeparators(file), error));
+    });
+}
+
+TerminalSetup::~TerminalSetup() = default;
+
+void TerminalSetup::setAutocomplete(TerminalAutocomplete* autocomplete)
+{
+    if (autocomplete_)
+        disconnect(autocomplete_, &TerminalAutocomplete::released, this, nullptr);
+    autocomplete_ = autocomplete;
+    if (!autocomplete_)
+        return;
+    connect(autocomplete_, &TerminalAutocomplete::released, this, [this] {
+        completionFiles_.reset();
+        completionJobs_.reset();
+    });
+    autocomplete_->registerProvider(contentType, [this](TerminalPane*, PaneId paneId) -> TerminalAutocomplete::PaneBinding {
+        const QString id = windows_.paneOptions(paneId).state.value(profileKey).toString();
+        const TerminalProfile* profile = profiles_.find(id);
+        if (!profile)
+            return {};
+        if (withoutCompletion(profile->commandLine))
+            return {.ownSettings = profile->settings};
+
+        const QString host = u"local:"_s + id;
+        const TerminalProfile snapshot = *profile;
+        const QStringList extraEnv = environment_ ? environment_() : QStringList();
+        return {
+            .ownSettings = snapshot.settings,
+            .host = host,
+            .makeSession = [this, host, snapshot, extraEnv]() -> CommandCompletion::Session {
+                if (!completionFiles_)
+                    completionFiles_ = std::make_shared<LocalFiles>();
+                // Immutable value copies for background directory and dynamic-command jobs.
+                const ShellPaths paths(snapshot.commandLine, SystemProbe());
+                const QProcessEnvironment env = environmentFor(snapshot, extraEnv);
+                const bool unixShell = !paths.wslDistribution().isEmpty() || !paths.gitBashRoot().isEmpty();
+                const QString gitBashHome = !paths.gitBashRoot().isEmpty()
+                    ? env.value(u"HOME"_s, QDir::homePath())
+                    : QString();
+
+                std::function<QString(const QString&)> toLocal;
+                if (unixShell) {
+                    toLocal = [paths, gitBashHome](const QString& shellPath) -> QString {
+                        if (shellPath == u"~" || shellPath.startsWith(u"~/"_s)) {
+                            if (gitBashHome.isEmpty())
+                                return {};
+                            const QString rest = shellPath.size() > 2 ? shellPath.sliced(2) : QString();
+                            return rest.isEmpty() ? gitBashHome : QDir(gitBashHome).filePath(rest);
+                        }
+                        return paths.toWindows(shellPath);
+                    };
+                }
+
+                if (!completionJobs_)
+                    completionJobs_ = std::make_shared<BackgroundJobs>();
+                const std::shared_ptr<BackgroundJobs> jobs = completionJobs_;
+
+                return {
+                    .host = [host] { return host; },
+                    .pathStyle = unixShell ? CommandCompletion::PathStyle::Unix : CommandCompletion::PathStyle::Windows,
+                    .toLocalPath = std::move(toLocal),
+                    .files = completionFiles_,
+                    .runCommand = [jobs, paths, env](const QStringList& command,
+                                                     const QString& workingDirectory,
+                                                     const std::stop_token& stop,
+                                                     std::function<void(CommandCompletion::CommandResult)> done) {
+                        if (stop.stop_requested()) {
+                            done({});
+                            return;
+                        }
+                        const QDeadlineTimer deadline(CommandCompletion::defaultCommandTimeout);
+                        jobs->add([paths, env, command, workingDirectory, stop, deadline,
+                                   done = std::move(done)](const std::stop_token& poolStop) {
+                            if (stop.stop_requested() || poolStop.stop_requested() || deadline.hasExpired()) {
+                                done({});
+                                return;
+                            }
+                            QStringList actualCommand = command;
+                            QString actualDir = workingDirectory;
+                            if (!paths.wslDistribution().isEmpty()) {
+                                actualCommand = {u"wsl.exe"_s, u"-d"_s, paths.wslDistribution()};
+                                if (!paths.wslUser().isEmpty())
+                                    actualCommand << u"-u"_s << paths.wslUser();
+                                // Positional parameters keep directory names and command args out of shell parsing.
+                                actualCommand << u"--exec"_s << u"sh"_s << u"-c"_s
+                                              << uR"(case "$1" in "") ;; "~") cd -- "$HOME" || exit 1 ;; "~/"*) cd -- "$HOME/${1#~/}" || exit 1 ;; *) cd -- "$1" || exit 1 ;; esac; shift; exec "$@")"_s
+                                              << u"_"_s << workingDirectory;
+                                actualCommand += command;
+                                actualDir.clear();
+                            } else if (!paths.gitBashRoot().isEmpty() && !workingDirectory.isEmpty()) {
+                                actualDir = paths.toWindows(workingDirectory);
+                            }
+
+                            std::stop_source combined;
+                            const std::stop_callback stopFromCaller(stop, [&] { combined.request_stop(); });
+                            const std::stop_callback stopFromPool(poolStop, [&] { combined.request_stop(); });
+                            done(CommandCompletion::runLocalCommand(actualCommand, actualDir, combined.get_token(), deadline, env));
+                        });
+                    },
+                };
+            },
+        };
     });
 }
 
@@ -494,6 +633,8 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
         state.insert(directoryKey, directory);
         windows_.setPaneState(pane, state);
     });
+    if (autocomplete_)
+        autocomplete_->syncPane(item, pane);
     connect(&item->session(), &TerminalSession::unknownCommand, item, [this, id, pane, item, paths](const QString& command) {
         const auto transfer = ShellTransfer::parse(command, transferKey_);
         const TerminalProfile* profile = profiles_.find(id);

@@ -63,9 +63,28 @@ public:
                                              bool sameDirectory = false, bool zeroExitCode = false,
                                              int followedPrevious = 0) noexcept;
 
+    struct Persistence {
+        std::function<void(const QString& path, std::function<QByteArray()> serialize)> write;
+        std::function<void(const QString& path)> remove;
+    };
+
+    struct Host;
+    using LoadedHost = std::shared_ptr<Host>;
+
     explicit CommandHistory(QString directory,
                             int maximumEntries = defaultMaximumEntries,
-                            Clock clock = [] { return QDateTime::currentDateTimeUtc(); });
+                            Clock clock = [] { return QDateTime::currentDateTimeUtc(); },
+                            Persistence persistence = {});
+
+    [[nodiscard]] bool isLoaded(const QString& host) const;
+    // Thread-safe: reads and parses one host's history file for background loading.
+    [[nodiscard]] static LoadedHost readHostFile(const QString& directory, const QString& host,
+                                                 int maximumEntries, const QDateTime& nowUtc);
+    void installLoaded(const QString& host, LoadedHost data);
+    [[nodiscard]] static QString hostFilePath(const QString& directory, const QString& host);
+    // Removes one host's file or every host-*.json file; returns an error message or empty on success.
+    [[nodiscard]] static QString removeHostFile(const QString& directory, const QString& host);
+    [[nodiscard]] static QString removeAllHostFiles(const QString& directory);
 
     bool record(const QString& host, const Execution& execution);
     [[nodiscard]] QList<RankedEntry> rank(const QString& host, const Query& query);
@@ -74,6 +93,8 @@ public:
 
     void clear(const QString& host);
     void clearAll();
+    void clearInMemory(const QString& host);
+    void clearAllInMemory();
 
     [[nodiscard]] QString problem(const QString& host) const;
 
@@ -82,6 +103,7 @@ private:
         QString folded; // The command, to compare it without case at each key.
     };
 
+public:
     struct Host {
         std::vector<StoredEntry> entries;
         QHash<QString, QHash<QString, int>> after;
@@ -90,9 +112,10 @@ private:
         bool writable = true;
     };
 
+private:
     Host& ensureLoaded(const QString& host);
     Host loadHost(const QString& host);
-    void trim(Host& data) const;
+    static void trim(Host& data, int maximumEntries);
     [[nodiscard]] QString pathFor(const QString& host) const;
     JsonFileWriter& writerFor(const QString& path);
     void save(const QString& host, const Host& data);
@@ -100,6 +123,7 @@ private:
     const QString directory_;
     const int maximumEntries_ = defaultMaximumEntries;
     Clock clock_;
+    Persistence persistence_;
     QHash<QString, Host> hosts_;
     std::map<QString, std::unique_ptr<JsonFileWriter>> writers_; // Last: finishes queued writes first.
 };

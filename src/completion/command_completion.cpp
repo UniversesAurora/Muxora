@@ -1,14 +1,20 @@
 #include "command_completion.hpp"
 
+#include "common/save_file.hpp"
 #include "files/local_files.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
 #include <QMetaObject>
+#include <QProcess>
 #include <QScopedValueRollback>
 #include <QThread>
 #include <algorithm>
+#include <condition_variable>
+#include <deque>
+#include <mutex>
 #include <span>
+#include <thread>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -19,11 +25,24 @@ namespace muxora {
 namespace {
 
 constexpr int maxCachedDirectoriesPerHost = 32;
+constexpr int maxCachedCommandsPerHost = 32;
 constexpr int maxStatSymlinksPerListing = 16;
+constexpr qsizetype maxDynamicOutputBytes = 256 * 1024;
+constexpr int processPollSliceMs = 50;
 
 bool hasControlCharacters(QStringView text) noexcept
 {
     return std::ranges::any_of(text, [](QChar ch) { return ch.category() == QChar::Other_Control; });
+}
+
+QString commandCacheKey(const QString& directoryKey, const QStringList& command)
+{
+    QString key = directoryKey;
+    for (const QString& part : command) {
+        key.append(QChar(0));
+        key.append(part);
+    }
+    return key;
 }
 
 bool isWindowsDrivePrefix(QStringView text) noexcept
@@ -77,6 +96,7 @@ struct PathQuery {
     bool applicable = false;
     bool atCommandPosition = false;
     bool directoriesOnly = false;
+    bool filesOnly = false;
     QuoteKind quote = QuoteKind::None;
     QChar separator = u'/';
     QString directory; // As written in the shell (unescaped), without trailing file prefix.
@@ -363,6 +383,77 @@ QString escapePosixDoubleQuoted(QStringView text)
     return out;
 }
 
+QString escapePowerShellDoubleQuoted(QStringView text)
+{
+    QString out;
+    out.reserve(text.size() + 4);
+    for (const QChar ch : text) {
+        if (ch == u'`' || ch == u'"' || ch == u'$')
+            out.append(u'`');
+        out.append(ch);
+    }
+    return out;
+}
+
+// Formats a single shell argument value (such as a dynamic spec candidate) for
+// keystroke insertion according to the active shell style and quote state.
+void formatArgumentValue(const QString& value,
+                         QStringView rawToken,
+                         qsizetype tokenOffset,
+                         CommandCompletion::PathStyle style,
+                         QString& insertText,
+                         qsizetype& replaceOffset,
+                         qsizetype& replaceLength)
+{
+    replaceOffset = tokenOffset;
+    replaceLength = rawToken.size();
+
+    QuoteKind quote = QuoteKind::None;
+    if (!rawToken.isEmpty() && (rawToken.front() == u'\'' || rawToken.front() == u'"')) {
+        quote = rawToken.front() == u'\'' ? QuoteKind::Single : QuoteKind::Double;
+        ++replaceOffset;
+        --replaceLength;
+    }
+
+    if (style == CommandCompletion::PathStyle::Unix) {
+        switch (quote) {
+        case QuoteKind::None:
+            insertText = escapePosixUnquoted(value);
+            return;
+        case QuoteKind::Double:
+            insertText = escapePosixDoubleQuoted(value) + u'"';
+            return;
+        case QuoteKind::Single: {
+            QString escaped = value;
+            escaped.replace(u'\'', u"'\\''"_s);
+            insertText = escaped + u'\'';
+            return;
+        }
+        }
+    }
+
+    switch (quote) {
+    case QuoteKind::Single: {
+        QString escaped = value;
+        escaped.replace(u'\'', u"''"_s);
+        insertText = escaped + u'\'';
+        return;
+    }
+    case QuoteKind::Double:
+        insertText = escapePowerShellDoubleQuoted(value) + u'"';
+        return;
+    case QuoteKind::None:
+        if (!needsWindowsQuotes(value)) {
+            insertText = value;
+            return;
+        }
+        QString escaped = value;
+        escaped.replace(u'\'', u"''"_s);
+        insertText = u'\'' + escaped + u'\'';
+        return;
+    }
+}
+
 // Formats a directory entry for display and for keystroke insertion.
 void formatPathCandidate(const CommandCompletion::DirectoryEntry& entry,
                          const PathQuery& pathQuery,
@@ -404,7 +495,7 @@ void formatPathCandidate(const CommandCompletion::DirectoryEntry& entry,
         return;
     }
     case QuoteKind::Double:
-        insertText = entry.name + (entry.isDirectory ? suffix : u"\""_s);
+        insertText = escapePowerShellDoubleQuoted(entry.name) + (entry.isDirectory ? suffix : u"\""_s);
         return;
     case QuoteKind::None:
         if (!needsWindowsQuotes(entry.name) && !needsWindowsQuotes(pathQuery.unescapedDirPrefix)) {
@@ -447,6 +538,212 @@ CommandCompletion::Candidate::Kind specKind(CommandSpecs::CandidateKind kind)
 
 } // namespace
 
+// Serialized non-blocking background queue for history file reads, writes and clears.
+// Drains queued persistence tasks even after CommandCompletion is released so closing
+// the last terminal never blocks the UI thread and never drops a pending save/clear.
+struct CommandCompletion::PersistQueue : std::enable_shared_from_this<PersistQueue> {
+    static std::shared_ptr<PersistQueue> shared()
+    {
+        static const auto instance = std::make_shared<PersistQueue>();
+        return instance;
+    }
+
+    void post(std::function<void()> task)
+    {
+        const std::scoped_lock lock(mutex);
+        tasks.push_back(std::move(task));
+        ready.notify_one();
+        if (std::exchange(running, true))
+            return;
+        std::thread([self = shared_from_this()] {
+            for (;;) {
+                std::function<void()> next;
+                {
+                    std::unique_lock lock(self->mutex);
+                    if (!self->ready.wait_for(lock, std::chrono::seconds(2), [&] { return !self->tasks.empty(); })) {
+                        self->running = false;
+                        return;
+                    }
+                    next = std::move(self->tasks.front());
+                    self->tasks.pop_front();
+                }
+                next();
+            }
+        }).detach();
+    }
+
+    std::mutex mutex;
+    std::condition_variable ready;
+    std::deque<std::function<void()>> tasks;
+    bool running = false;
+};
+
+const QList<QStringList>& CommandCompletion::allowedDynamicCommands()
+{
+    // Kept in sync with ALLOWED_READONLY_COMMANDS in tools/convert-command-specs.mjs.
+    static const QList<QStringList> commands{
+        {u"docker-compose"_s, u"config"_s, u"--profiles"_s},
+        {u"docker-compose"_s, u"config"_s, u"--services"_s},
+        {u"git"_s, u"--no-optional-locks"_s, u"tag"_s, u"--list"_s, u"--sort=-committerdate"_s},
+        {u"go"_s, u"tool"_s},
+        {u"kubectl"_s, u"api-resources"_s, u"-o"_s, u"name"_s},
+        {u"kubectl"_s, u"config"_s, u"get-clusters"_s},
+        {u"kubectl"_s, u"config"_s, u"get-contexts"_s, u"-o"_s, u"name"_s},
+        {u"kubectl"_s, u"get"_s, u"clusterroles"_s, u"-o"_s, u"custom-columns=:.metadata.name"_s},
+        {u"kubectl"_s, u"get"_s, u"deployments"_s, u"-o"_s, u"custom-columns=:.metadata.name"_s},
+        {u"kubectl"_s, u"get"_s, u"nodes"_s, u"-o"_s, u"custom-columns=:.metadata.name"_s},
+        {u"kubectl"_s, u"get"_s, u"pods"_s, u"--field-selector=status.phase=Running"_s, u"-o"_s, u"name"_s},
+        {u"kubectl"_s, u"get"_s, u"roles"_s, u"-o"_s, u"custom-columns=:.metadata.name"_s},
+        {u"rustc"_s, u"--print"_s, u"target-list"_s},
+        {u"sysctl"_s, u"-A"_s, u"-N"_s},
+    };
+    return commands;
+}
+
+bool CommandCompletion::isAllowedDynamicCommand(const QStringList& command)
+{
+    return allowedDynamicCommands().contains(command);
+}
+
+QStringList CommandCompletion::parseCommandOutputLines(QByteArrayView bytes, int maximumLines)
+{
+    QStringList lines;
+    QSet<QString> seen;
+    qsizetype start = 0;
+    while (start < bytes.size() && lines.size() < maximumLines) {
+        const qsizetype end = bytes.indexOf('\n', start);
+        QByteArrayView slice = end >= 0 ? bytes.sliced(start, end - start) : bytes.sliced(start);
+        start = end >= 0 ? end + 1 : bytes.size();
+        if (slice.endsWith('\r'))
+            slice = slice.chopped(1);
+        if (slice.isEmpty() || !slice.isValidUtf8())
+            continue;
+        const QString line = QString::fromUtf8(slice).trimmed();
+        if (line.isEmpty() || hasControlCharacters(line) || seen.contains(line))
+            continue;
+        seen.insert(line);
+        lines.append(line);
+    }
+    return lines;
+}
+
+CommandCompletion::CommandResult CommandCompletion::runLocalCommand(
+    const QStringList& command,
+    const QString& workingDirectory,
+    const std::stop_token& stop,
+    QDeadlineTimer deadline,
+    const QProcessEnvironment& environment)
+{
+    if (stop.stop_requested() || deadline.hasExpired() || command.isEmpty() || command.first().isEmpty()
+        || workingDirectory.contains(QChar(0))
+        || std::ranges::any_of(command, [](const QString& arg) { return arg.contains(QChar(0)); })) {
+        return {};
+    }
+    if (!workingDirectory.isEmpty() && !QDir(workingDirectory).exists())
+        return {};
+
+    QProcess process;
+    process.setProgram(command.first());
+    process.setArguments(command.sliced(1));
+    if (!workingDirectory.isEmpty())
+        process.setWorkingDirectory(workingDirectory);
+    if (!environment.isEmpty())
+        process.setProcessEnvironment(environment);
+    process.setProcessChannelMode(QProcess::SeparateChannels);
+    process.setStandardInputFile(QProcess::nullDevice());
+    process.setStandardErrorFile(QProcess::nullDevice());
+    process.start();
+
+    while (process.state() == QProcess::Starting) {
+        if (stop.stop_requested() || deadline.hasExpired()) {
+            process.kill();
+            process.waitForFinished(1000);
+            return {};
+        }
+        const qint64 remaining = deadline.remainingTime();
+        if (process.waitForStarted(int(std::min<qint64>(remaining, processPollSliceMs))))
+            break;
+        if (process.error() == QProcess::FailedToStart)
+            return {};
+    }
+    if (process.state() == QProcess::NotRunning && process.error() == QProcess::FailedToStart)
+        return {};
+
+    QByteArray output;
+    bool capped = false;
+    int newlineCount = 0;
+    const auto drain = [&] {
+        const QByteArray chunk = process.readAllStandardOutput();
+        if (chunk.isEmpty())
+            return;
+        const qsizetype room = maxDynamicOutputBytes - output.size();
+        if (room <= 0) {
+            capped = true;
+            return;
+        }
+        const qsizetype take = std::min(room, chunk.size());
+        const QByteArrayView slice(chunk.constData(), take);
+        newlineCount += int(slice.count('\n'));
+        output.append(slice);
+        if (take < chunk.size() || newlineCount >= maximumCommandValues)
+            capped = true;
+    };
+
+    while (process.state() != QProcess::NotRunning) {
+        drain();
+        if (capped) {
+            process.kill();
+            process.waitForFinished(1000);
+            break;
+        }
+        if (stop.stop_requested() || deadline.hasExpired()) {
+            process.kill();
+            process.waitForFinished(1000);
+            return {};
+        }
+        const qint64 remaining = deadline.remainingTime();
+        process.waitForReadyRead(int(std::min<qint64>(remaining, processPollSliceMs)));
+    }
+    if (!capped) {
+        drain();
+        if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
+            return {};
+    }
+    return {.lines = parseCommandOutputLines(output, maximumCommandValues), .notice = {}};
+}
+
+CommandCompletion::Acceptance CommandCompletion::computeAcceptance(QStringView lineText, const Candidate& candidate)
+{
+    Q_ASSERT(candidate.replaceOffset >= 0 && candidate.replaceLength >= 0
+             && candidate.replaceOffset + candidate.replaceLength <= lineText.size());
+    if (hasControlCharacters(candidate.insertText))
+        return {};
+    const QStringView replaced = lineText.sliced(candidate.replaceOffset, candidate.replaceLength);
+    if (candidate.insertText.startsWith(replaced))
+        return {.backspaces = 0, .text = candidate.insertText.sliced(replaced.size())};
+    return {
+        .backspaces = replaced.toUcs4().size(),
+        .text = candidate.insertText,
+    };
+}
+
+void CommandCompletion::clearHistoryFilesAsync(const QString& directory, const QString& host,
+                                               std::function<void(QString error)> done)
+{
+    PersistQueue::shared()->post([directory, host, done = std::move(done)]() mutable {
+        const QString error = host.isEmpty()
+            ? CommandHistory::removeAllHostFiles(directory)
+            : CommandHistory::removeHostFile(directory, host);
+        if (done) {
+            if (QCoreApplication* app = QCoreApplication::instance()) {
+                QMetaObject::invokeMethod(app, [done = std::move(done), error]() mutable {
+                    done(error);
+                }, Qt::QueuedConnection);
+            }
+        }
+    });
+}
+
 CommandCompletion::DirectoryResult CommandCompletion::listFileSystem(
     FileSystem& files,
     const QString& directory,
@@ -479,6 +776,8 @@ CommandCompletion::DirectoryResult CommandCompletion::listFileSystem(
         if (toLocalPath) {
             if (const QString mapped = toLocalPath(tildePath); !mapped.isEmpty())
                 return LocalFiles::path(mapped);
+            // Do not fall back to the Windows user directory when a Unix shell's home is unknown.
+            return std::nullopt;
         }
         const auto home = files.home(err);
         if (!home)
@@ -568,6 +867,7 @@ CommandCompletion::CommandCompletion(QString historyDirectory, int historyLimit,
     , historyDirectory_(std::move(historyDirectory))
     , historyLimit_(historyLimit)
     , clock_(std::move(clock))
+    , historyIo_(PersistQueue::shared())
 {
     Q_ASSERT(historyLimit_ > 0);
     Q_ASSERT(bool(clock_));
@@ -575,8 +875,13 @@ CommandCompletion::CommandCompletion(QString historyDirectory, int historyLimit,
 
 CommandCompletion::~CommandCompletion()
 {
-    for (HostCache& cache : hostCaches_)
+    for (HostCache& cache : hostCaches_) {
         cache.stop.request_stop();
+        for (InFlightQuery& q : cache.loadingDirectories)
+            q.stop->request_stop();
+        for (InFlightQuery& q : cache.loadingCommands)
+            q.stop->request_stop();
+    }
 }
 
 CommandCompletion::SessionId CommandCompletion::addSession(Session session, QObject* lifetime)
@@ -590,6 +895,30 @@ CommandCompletion::SessionId CommandCompletion::addSession(Session session, QObj
     return id;
 }
 
+void CommandCompletion::cancelPending(SessionId id)
+{
+    for (HostCache& cache : hostCaches_) {
+        for (auto it = cache.loadingDirectories.begin(); it != cache.loadingDirectories.end();) {
+            it->waiters.remove(id);
+            if (it->waiters.isEmpty()) {
+                it->stop->request_stop();
+                it = cache.loadingDirectories.erase(it);
+            } else {
+                ++it;
+            }
+        }
+        for (auto it = cache.loadingCommands.begin(); it != cache.loadingCommands.end();) {
+            it->waiters.remove(id);
+            if (it->waiters.isEmpty()) {
+                it->stop->request_stop();
+                it = cache.loadingCommands.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    }
+}
+
 void CommandCompletion::removeSession(SessionId id)
 {
     const auto it = sessions_.find(id);
@@ -597,11 +926,13 @@ void CommandCompletion::removeSession(SessionId id)
         return;
     const QString host = it->lastKnownHost;
     sessions_.erase(it);
-    for (HostCache& cache : hostCaches_) {
+    cancelPending(id);
+    for (HostCache& cache : hostCaches_)
         cache.waitingForRemoteHistory.remove(id);
-        for (auto& waiters : cache.loadingDirectories)
-            waiters.remove(id);
-    }
+    for (QSet<SessionId>& waiters : loadingHistory_)
+        waiters.remove(id);
+    for (QSet<SessionId>& waiters : loadingSpecs_)
+        waiters.remove(id);
     if (!host.isEmpty())
         releaseHostIfUnused(host);
     if (sessions_.isEmpty())
@@ -615,19 +946,28 @@ bool CommandCompletion::record(SessionId id, const QString& command, const QStri
     if (it == sessions_.end())
         return false;
     const QString host = resolveHost(*it);
-    if (host.isEmpty())
+    if (host.isEmpty() || !isRecordableCommand(command))
         return false;
-    CommandHistory& history = ensureHistory();
-    const bool recorded = history.record(host, {
+
+    CommandHistory::Execution exec{
         .command = command,
         .directory = directory,
         .exitCode = exitCode,
-        .at = at,
+        .at = (at.isValid() ? at : clock_()).toUTC(),
         .previousCommand = it->previousCommand,
-    });
-    if (recorded)
-        it->previousCommand = command;
-    return recorded;
+    };
+    it->previousCommand = command;
+    // A command may have created or removed tags, containers or resources.
+    if (const auto cacheIt = hostCaches_.find(host); cacheIt != hostCaches_.end())
+        cacheIt->commandValues.clear();
+
+    CommandHistory& history = ensureHistory();
+    if (!history.isLoaded(host)) {
+        pendingRecords_[host].append(std::move(exec));
+        requestHostHistory(0, host);
+        return true;
+    }
+    return history.record(host, exec);
 }
 
 CommandCompletion::Result CommandCompletion::complete(SessionId id, const Request& request)
@@ -658,9 +998,12 @@ CommandCompletion::Result CommandCompletion::complete(SessionId id, const Reques
         historyInput = line.text.sliced(historyOffset);
     }
 
-    const Sources activeSources = line.integrated
+    // When a remote host refused auxiliary exec, fall back to Muxora history per design §3.5.
+    Sources activeSources = line.integrated
         ? request.sources
         : (request.sources & (Sources(Source::History) | Source::RemoteHistory));
+    if (cache.remoteDegraded)
+        activeSources &= Sources(Source::History);
 
     struct ScoredCandidate {
         Candidate candidate;
@@ -682,38 +1025,47 @@ CommandCompletion::Result CommandCompletion::complete(SessionId id, const Reques
     QSet<QString> seenHistoryCommands;
     bool pending = false;
 
-    // 1. Muxora recorded history.
+    // 1. Muxora recorded history (loaded asynchronously on first access so UI never blocks on disk).
     if (activeSources.testFlag(Source::History)) {
-        const auto ranked = ensureHistory().rank(host, {
-            .input = historyInput,
-            .directory = request.directory,
-            .previousCommand = sessionIt->previousCommand,
-            .now = now,
-            .limit = request.limit,
-        });
-        merged.reserve(size_t(ranked.size()));
-        for (const CommandHistory::RankedEntry& item : ranked) {
-            seenHistoryCommands.insert(item.entry.command);
-            merged.push_back({
-                .candidate = {
-                    .kind = Candidate::Kind::History,
-                    .text = item.entry.command,
-                    .insertText = item.entry.command,
-                    .detail = item.entry.lastDirectory,
-                    .replaceOffset = historyOffset,
-                    .replaceLength = line.text.size() - historyOffset,
-                    .matchRanges = {},
-                },
-                .matchQuery = historyInput,
-                .prefix = item.prefix,
-                .hasTypedMatch = !historyInput.isEmpty(),
-                .sourceGroup = 0,
-                .fuzzy = item.fuzzy,
-                .history = item.history,
-                .exactCase = item.prefix && item.entry.command.startsWith(historyInput),
-                .lastUsed = item.entry.lastUsed,
-                .count = item.entry.count,
+        CommandHistory& history = ensureHistory();
+        if (!history.isLoaded(host)) {
+            requestHostHistory(id, host);
+            pending = true;
+        } else {
+            const auto ranked = history.rank(host, {
+                .input = historyInput,
+                .directory = request.directory,
+                .previousCommand = sessionIt->previousCommand,
+                .now = now,
+                .limit = request.limit,
             });
+            merged.reserve(size_t(ranked.size()));
+            for (const CommandHistory::RankedEntry& item : ranked) {
+                // Multi-line commands cannot be inserted losslessly as single-line keystrokes.
+                if (item.entry.command.contains(u'\n') || item.entry.command.contains(u'\r'))
+                    continue;
+                seenHistoryCommands.insert(item.entry.command);
+                merged.push_back({
+                    .candidate = {
+                        .kind = Candidate::Kind::History,
+                        .text = item.entry.command,
+                        .insertText = item.entry.command,
+                        .detail = item.entry.lastDirectory,
+                        .replaceOffset = historyOffset,
+                        .replaceLength = line.text.size() - historyOffset,
+                        .matchRanges = {},
+                    },
+                    .matchQuery = historyInput,
+                    .prefix = item.prefix,
+                    .hasTypedMatch = !historyInput.isEmpty(),
+                    .sourceGroup = 0,
+                    .fuzzy = item.fuzzy,
+                    .history = item.history,
+                    .exactCase = item.prefix && item.entry.command.startsWith(historyInput),
+                    .lastUsed = item.entry.lastUsed,
+                    .count = item.entry.count,
+                });
+            }
         }
     }
 
@@ -760,8 +1112,10 @@ CommandCompletion::Result CommandCompletion::complete(SessionId id, const Reques
             };
 
             for (const StoredRemoteEntry& entry : cache.remoteHistory) {
-                if (seenHistoryCommands.contains(entry.command))
+                if (seenHistoryCommands.contains(entry.command)
+                    || entry.command.contains(u'\n') || entry.command.contains(u'\r')) {
                     continue;
+                }
                 if (entry.folded.startsWith(foldedInput))
                     addRemote(entry, true, 0);
                 else if (!words.isEmpty()) {
@@ -773,38 +1127,136 @@ CommandCompletion::Result CommandCompletion::complete(SessionId id, const Reques
     }
 
     // 3. Subcommands, options and values of commands that are known, in the order of their specs.
-    if (activeSources.testFlag(Source::Specs)) {
-        const CommandSpecs::Completion known = specs_.complete(line.text);
+    CommandSpecs::Completion known;
+    const bool specActive = activeSources.testFlag(Source::Specs);
+    if (specActive) {
+        QString missingSpec;
+        known = specs_.completeLoaded(line.text, &missingSpec);
+        if (!missingSpec.isEmpty()) {
+            requestSpec(id, missingSpec);
+            pending = true;
+        }
         const QString foldedPrefix = known.prefix.toCaseFolded();
         const auto words = splitFuzzyWords(foldedPrefix);
         const std::span<const QStringView> wordSpan(words.constData(), size_t(words.size()));
+        const QStringView rawSpecToken = line.text.sliced(known.replaceStart);
+        QSet<QString> seenSpecValues;
+        int nextSpecOrder = 0;
         for (qsizetype i = 0; i < known.candidates.size(); ++i) {
             const CommandSpecs::Candidate& item = known.candidates.at(i);
+            seenSpecValues.insert(item.text);
             const QString folded = item.text.toCaseFolded();
             const bool prefix = folded.startsWith(foldedPrefix);
+            QString insertText = item.text;
+            qsizetype replaceOffset = known.replaceStart;
+            qsizetype replaceLength = line.text.size() - known.replaceStart;
+            if (item.kind == CommandSpecs::CandidateKind::Value) {
+                formatArgumentValue(item.text, rawSpecToken, known.replaceStart,
+                                    sessionIt->config.pathStyle, insertText, replaceOffset, replaceLength);
+            }
             merged.push_back({
                 .candidate = {
                     .kind = specKind(item.kind),
                     .text = item.text,
-                    .insertText = item.text,
+                    .insertText = std::move(insertText),
                     .detail = item.description,
-                    .replaceOffset = known.replaceStart,
-                    .replaceLength = line.text.size() - known.replaceStart,
+                    .replaceOffset = replaceOffset,
+                    .replaceLength = replaceLength,
                     .matchRanges = {},
                 },
                 .matchQuery = known.prefix,
                 .prefix = prefix,
                 .hasTypedMatch = !known.prefix.isEmpty(),
                 .fuzzy = prefix ? 0 : fuzzyScore(item.text, folded, wordSpan).value_or(0),
-                .specOrder = int(i),
+                .specOrder = nextSpecOrder++,
+                .exactCase = prefix && item.text.startsWith(known.prefix),
             });
+        }
+
+        if (line.integrated && !known.commands.isEmpty() && sessionIt->config.runCommand) {
+            const QString dirKey = resolveDirectoryKey({}, request.directory, sessionIt->config.pathStyle);
+            for (const QStringList& command : known.commands) {
+                if (!isAllowedDynamicCommand(command))
+                    continue;
+                const QString cacheKey = commandCacheKey(dirKey, command);
+                auto cachedIt = cache.commandValues.find(cacheKey);
+                if (cachedIt != cache.commandValues.end()
+                    && cachedIt->fetchedAt.secsTo(now) >= commandCacheSeconds) {
+                    cache.commandValues.erase(cachedIt);
+                    cachedIt = cache.commandValues.end();
+                }
+                if (cachedIt == cache.commandValues.end()) {
+                    requestCommand(id, host, cache, sessionIt->config, cacheKey, command, request.directory);
+                    cachedIt = cache.commandValues.find(cacheKey);
+                }
+                if (cache.loadingCommands.contains(cacheKey))
+                    pending = true;
+                if (cachedIt == cache.commandValues.end())
+                    continue;
+                for (const QString& value : std::as_const(cachedIt->values)) {
+                    if (value.isEmpty() || hasControlCharacters(value) || seenSpecValues.contains(value))
+                        continue;
+                    const QString folded = value.toCaseFolded();
+                    bool prefix = false;
+                    int fuzzy = 0;
+                    if (folded.startsWith(foldedPrefix)) {
+                        prefix = true;
+                    } else if (!words.isEmpty()) {
+                        const auto score = fuzzyScore(value, folded, wordSpan);
+                        if (!score)
+                            continue;
+                        fuzzy = *score;
+                    } else {
+                        continue;
+                    }
+                    seenSpecValues.insert(value);
+                    QString insertText;
+                    qsizetype replaceOffset = known.replaceStart;
+                    qsizetype replaceLength = line.text.size() - known.replaceStart;
+                    formatArgumentValue(value, rawSpecToken, known.replaceStart,
+                                        sessionIt->config.pathStyle, insertText, replaceOffset, replaceLength);
+                    merged.push_back({
+                        .candidate = {
+                            .kind = Candidate::Kind::Value,
+                            .text = value,
+                            .insertText = std::move(insertText),
+                            .detail = {},
+                            .replaceOffset = replaceOffset,
+                            .replaceLength = replaceLength,
+                            .matchRanges = {},
+                        },
+                        .matchQuery = known.prefix,
+                        .prefix = prefix,
+                        .hasTypedMatch = !known.prefix.isEmpty(),
+                        .fuzzy = fuzzy,
+                        .specOrder = nextSpecOrder++,
+                        .exactCase = prefix && value.startsWith(known.prefix),
+                    });
+                }
+            }
         }
     }
 
     // 4. Filesystem paths (cached per directory for 30 seconds, up to 500 entries).
     if (line.integrated && activeSources.testFlag(Source::Paths)
         && (sessionIt->config.listDirectory || sessionIt->config.files)) {
-        const PathQuery pq = parsePathQuery(line.text, sessionIt->config.pathStyle);
+        PathQuery pq = parsePathQuery(line.text, sessionIt->config.pathStyle);
+        if (specActive && (known.files || known.folders) && (!pq.applicable || known.replaceStart > pq.tokenOffset)) {
+            pq = parsePathQuery(u"_ "_s + line.text.sliced(known.replaceStart), sessionIt->config.pathStyle);
+            if (pq.applicable) {
+                pq.tokenOffset += known.replaceStart - 2;
+                pq.nameOffset += known.replaceStart - 2;
+            }
+        }
+        const bool specMatched = specActive && !known.isEmpty();
+        if (specMatched) {
+            if (known.folders && !known.files)
+                pq.directoriesOnly = true;
+            else if (known.files && !known.folders)
+                pq.filesOnly = true;
+            else if (!known.files && !known.folders)
+                pq.applicable = false;
+        }
         if (pq.applicable) {
             const QString cacheKey = resolveDirectoryKey(pq.directory, request.directory, sessionIt->config.pathStyle);
             auto cachedIt = cache.directories.find(cacheKey);
@@ -831,6 +1283,8 @@ CommandCompletion::Result CommandCompletion::complete(SessionId id, const Reques
                     if (entry.name.isEmpty() || hasControlCharacters(entry.name))
                         continue;
                     if (pq.directoriesOnly && !entry.isDirectory)
+                        continue;
+                    if (pq.filesOnly && entry.isDirectory)
                         continue;
                     if (pq.atCommandPosition && !entry.isDirectory && !entry.executable)
                         continue;
@@ -915,7 +1369,7 @@ CommandCompletion::Result CommandCompletion::complete(SessionId id, const Reques
         std::sort(merged.begin(), merged.end(), better);
 
     Result out;
-    out.notice = cache.notice;
+    out.notice = !cache.notice.isEmpty() ? cache.notice : historyProblem(host);
     out.pending = pending;
     out.candidates.reserve(qsizetype(wanted));
     for (size_t i = 0; i < wanted; ++i) {
@@ -932,35 +1386,71 @@ CommandCompletion::Result CommandCompletion::complete(SessionId id, const Reques
     return out;
 }
 
-void CommandCompletion::clearHistory()
+void CommandCompletion::clearHistory(std::function<void(QString error)> done)
 {
     for (SessionState& session : sessions_)
         session.previousCommand.clear();
+    pendingRecords_.clear();
+    loadingHistory_.clear();
+    for (auto it = historyGenerations_.begin(); it != historyGenerations_.end(); ++it)
+        ++(*it);
     if (history_)
-        history_->clearAll();
-    else
-        CommandHistory(historyDirectory_, historyLimit_, clock_).clearAll();
+        history_->clearAllInMemory();
+    const QString dir = historyDirectory_;
+    historyIo_->post([dir, done = std::move(done)]() mutable {
+        const QString error = CommandHistory::removeAllHostFiles(dir);
+        if (done) {
+            if (QCoreApplication* app = QCoreApplication::instance()) {
+                QMetaObject::invokeMethod(app, [done = std::move(done), error]() mutable {
+                    done(error);
+                }, Qt::QueuedConnection);
+            }
+        }
+    });
 }
 
-void CommandCompletion::clearHostHistory(const QString& host)
+void CommandCompletion::clearHostHistory(const QString& host, std::function<void(QString error)> done)
 {
-    if (host.isEmpty())
+    if (host.isEmpty()) {
+        if (done)
+            done({});
         return;
+    }
     for (SessionState& session : sessions_) {
         if (resolveHost(session) == host)
             session.previousCommand.clear();
     }
+    pendingRecords_.remove(host);
+    loadingHistory_.remove(host);
+    ++historyGenerations_[host];
     if (history_)
-        history_->clear(host);
-    else
-        CommandHistory(historyDirectory_, historyLimit_, clock_).clear(host);
+        history_->clearInMemory(host);
+    const QString dir = historyDirectory_;
+    historyIo_->post([dir, host, done = std::move(done)]() mutable {
+        const QString error = CommandHistory::removeHostFile(dir, host);
+        if (done) {
+            if (QCoreApplication* app = QCoreApplication::instance()) {
+                QMetaObject::invokeMethod(app, [done = std::move(done), error]() mutable {
+                    done(error);
+                }, Qt::QueuedConnection);
+            }
+        }
+    });
 }
 
 void CommandCompletion::release()
 {
-    for (HostCache& cache : hostCaches_)
+    for (HostCache& cache : hostCaches_) {
         cache.stop.request_stop();
+        for (InFlightQuery& q : cache.loadingDirectories)
+            q.stop->request_stop();
+        for (InFlightQuery& q : cache.loadingCommands)
+            q.stop->request_stop();
+    }
     hostCaches_.clear();
+    loadingHistory_.clear();
+    pendingRecords_.clear();
+    loadingSpecs_.clear();
     history_.reset();
     specs_.clear();
 }
@@ -972,8 +1462,24 @@ QString CommandCompletion::historyProblem(const QString& host) const
 
 CommandHistory& CommandCompletion::ensureHistory()
 {
-    if (!history_)
-        history_ = std::make_unique<CommandHistory>(historyDirectory_, historyLimit_, clock_);
+    if (!history_) {
+        const std::shared_ptr<PersistQueue> io = historyIo_;
+        CommandHistory::Persistence persistence{
+            .write = [io](const QString& path, std::function<QByteArray()> serialize) {
+                io->post([path, serialize = std::move(serialize)] {
+                    (void)saveFile(path, serialize());
+                });
+            },
+            .remove = [io](const QString& path) {
+                io->post([path] {
+                    QFile file(path);
+                    if (file.exists())
+                        (void)file.remove();
+                });
+            },
+        };
+        history_ = std::make_unique<CommandHistory>(historyDirectory_, historyLimit_, clock_, std::move(persistence));
+    }
     return *history_;
 }
 
@@ -999,8 +1505,82 @@ void CommandCompletion::releaseHostIfUnused(const QString& host)
         return;
     if (const auto it = hostCaches_.find(host); it != hostCaches_.end()) {
         it->stop.request_stop();
+        for (InFlightQuery& q : it->loadingDirectories)
+            q.stop->request_stop();
+        for (InFlightQuery& q : it->loadingCommands)
+            q.stop->request_stop();
         hostCaches_.erase(it);
     }
+}
+
+void CommandCompletion::requestHostHistory(SessionId id, const QString& host)
+{
+    const bool alreadyLoading = loadingHistory_.contains(host);
+    auto& waiters = loadingHistory_[host];
+    if (id != 0)
+        waiters.insert(id);
+    if (alreadyLoading)
+        return;
+
+    const quint64 generation = ++historyGenerations_[host];
+    const QString dir = historyDirectory_;
+    const int limit = historyLimit_;
+    const QDateTime nowUtc = clock_().toUTC();
+    const QPointer<CommandCompletion> self(this);
+    historyIo_->post([self, dir, host, limit, nowUtc, generation] {
+        CommandHistory::LoadedHost loaded = CommandHistory::readHostFile(dir, host, limit, nowUtc);
+        if (QCoreApplication* app = QCoreApplication::instance()) {
+            QMetaObject::invokeMethod(app, [self, host, generation, loaded = std::move(loaded)]() mutable {
+                if (self)
+                    self->applyHostHistory(host, generation, std::move(loaded));
+            }, Qt::QueuedConnection);
+        }
+    });
+}
+
+void CommandCompletion::applyHostHistory(const QString& host, quint64 generation, CommandHistory::LoadedHost loaded)
+{
+    if (historyGenerations_.value(host) != generation)
+        return;
+    const QSet<SessionId> waiters = loadingHistory_.take(host);
+    const QList<CommandHistory::Execution> queued = pendingRecords_.take(host);
+    if (!history_ && waiters.isEmpty() && queued.isEmpty())
+        return;
+    CommandHistory& history = ensureHistory();
+    history.installLoaded(host, std::move(loaded));
+    for (const CommandHistory::Execution& exec : queued)
+        (void)history.record(host, exec);
+    notifySessions(waiters);
+}
+
+void CommandCompletion::requestSpec(SessionId id, const QString& command)
+{
+    auto& waiters = loadingSpecs_[command];
+    const bool alreadyLoading = !waiters.isEmpty();
+    waiters.insert(id);
+    if (alreadyLoading)
+        return;
+
+    const QString dir = specs_.directory();
+    const QPointer<CommandCompletion> self(this);
+    queryJobs_.add([self, dir, command](const std::stop_token& stop) {
+        if (stop.stop_requested())
+            return;
+        CommandSpecs::LoadedSpec loaded = CommandSpecs::loadSpecFile(dir, command);
+        QMetaObject::invokeMethod(qApp, [self, command, loaded = std::move(loaded)]() mutable {
+            if (self)
+                self->applySpec(command, std::move(loaded));
+        }, Qt::QueuedConnection);
+    });
+}
+
+void CommandCompletion::applySpec(const QString& command, CommandSpecs::LoadedSpec spec)
+{
+    const QSet<SessionId> waiters = loadingSpecs_.take(command);
+    if (sessions_.isEmpty())
+        return;
+    specs_.installLoaded(command, std::move(spec));
+    notifySessions(waiters);
 }
 
 void CommandCompletion::requestRemoteHistory(SessionId id, const QString& host, HostCache& cache, const Session& config)
@@ -1024,8 +1604,10 @@ void CommandCompletion::applyRemoteHistory(const QString& host, RemoteHistoryRes
         return;
     it->remoteHistoryLoading = false;
     it->remoteHistoryFetched = true;
-    if (!result.notice.isEmpty())
+    if (!result.notice.isEmpty()) {
         it->notice = result.notice;
+        it->remoteDegraded = true;
+    }
     it->remoteHistory.clear();
     it->remoteHistory.reserve(size_t(result.entries.size()));
     for (ShellHistoryEntry& entry : result.entries) {
@@ -1040,13 +1622,14 @@ void CommandCompletion::applyRemoteHistory(const QString& host, RemoteHistoryRes
 void CommandCompletion::requestDirectory(SessionId id, const QString& host, HostCache& cache, const Session& config,
                                          const QString& cacheKey, const QString& directory, const QString& workingDirectory)
 {
-    auto& waiters = cache.loadingDirectories[cacheKey];
-    const bool alreadyRunning = !waiters.isEmpty();
-    waiters.insert(id);
-    if (alreadyRunning)
+    auto it = cache.loadingDirectories.find(cacheKey);
+    if (it != cache.loadingDirectories.end()) {
+        it->waiters.insert(id);
         return;
-
-    const std::stop_token stop = cache.stop.get_token();
+    }
+    auto queryStop = std::make_shared<std::stop_source>();
+    it = cache.loadingDirectories.insert(cacheKey, InFlightQuery{.stop = queryStop, .waiters = {id}});
+    const std::stop_token stop = queryStop->get_token();
     auto done = [self = QPointer(this), stop, host, cacheKey](DirectoryResult result) {
         deliver(self, stop, [host, cacheKey, result = std::move(result)](CommandCompletion& completion, bool emitSignal) mutable {
             completion.applyDirectory(host, cacheKey, std::move(result), emitSignal);
@@ -1058,12 +1641,15 @@ void CommandCompletion::requestDirectory(SessionId id, const QString& host, Host
         return;
     }
 
-    directoryJobs_.add([files = config.files, directory, workingDirectory,
-                        style = config.pathStyle, toLocal = config.toLocalPath,
-                        done = std::move(done)](const std::stop_token& jobStop) {
-        if (!files || jobStop.stop_requested())
+    queryJobs_.add([files = config.files, directory, workingDirectory,
+                    style = config.pathStyle, toLocal = config.toLocalPath,
+                    stop, done = std::move(done)](const std::stop_token& jobStop) {
+        if (!files || stop.stop_requested() || jobStop.stop_requested())
             return;
-        done(CommandCompletion::listFileSystem(*files, directory, workingDirectory, style, toLocal, jobStop));
+        std::stop_source combined;
+        const std::stop_callback fromQuery(stop, [&] { combined.request_stop(); });
+        const std::stop_callback fromPool(jobStop, [&] { combined.request_stop(); });
+        done(CommandCompletion::listFileSystem(*files, directory, workingDirectory, style, toLocal, combined.get_token()));
     });
 }
 
@@ -1073,9 +1659,11 @@ void CommandCompletion::applyDirectory(const QString& host, const QString& cache
     const auto it = hostCaches_.find(host);
     if (it == hostCaches_.end())
         return;
-    const QSet<SessionId> waiters = it->loadingDirectories.take(cacheKey);
-    if (!result.notice.isEmpty())
+    const InFlightQuery query = it->loadingDirectories.take(cacheKey);
+    if (!result.notice.isEmpty()) {
         it->notice = result.notice;
+        it->remoteDegraded = true;
+    }
     if (it->directories.size() >= maxCachedDirectoriesPerHost && !it->directories.contains(cacheKey)) {
         auto oldest = it->directories.begin();
         for (auto cur = it->directories.begin(); cur != it->directories.end(); ++cur) {
@@ -1091,7 +1679,55 @@ void CommandCompletion::applyDirectory(const QString& host, const QString& cache
         .fetchedAt = clock_().toUTC(),
     });
     if (emitSignal)
-        notifySessions(waiters);
+        notifySessions(query.waiters);
+}
+
+void CommandCompletion::requestCommand(SessionId id, const QString& host, HostCache& cache, const Session& config,
+                                       const QString& cacheKey, const QStringList& command, const QString& workingDirectory)
+{
+    auto it = cache.loadingCommands.find(cacheKey);
+    if (it != cache.loadingCommands.end()) {
+        it->waiters.insert(id);
+        return;
+    }
+    auto queryStop = std::make_shared<std::stop_source>();
+    it = cache.loadingCommands.insert(cacheKey, InFlightQuery{.stop = queryStop, .waiters = {id}});
+    const std::stop_token stop = queryStop->get_token();
+    config.runCommand(command, workingDirectory, stop,
+                      [self = QPointer(this), stop, host, cacheKey](CommandResult result) {
+                          deliver(self, stop, [host, cacheKey, result = std::move(result)](CommandCompletion& completion, bool emitSignal) mutable {
+                              completion.applyCommandValues(host, cacheKey, std::move(result), emitSignal);
+                          });
+                      });
+}
+
+void CommandCompletion::applyCommandValues(const QString& host, const QString& cacheKey,
+                                           CommandResult&& result, bool emitSignal)
+{
+    const auto it = hostCaches_.find(host);
+    if (it == hostCaches_.end())
+        return;
+    const InFlightQuery query = it->loadingCommands.take(cacheKey);
+    if (!result.notice.isEmpty()) {
+        it->notice = result.notice;
+        it->remoteDegraded = true;
+    }
+    if (it->commandValues.size() >= maxCachedCommandsPerHost && !it->commandValues.contains(cacheKey)) {
+        auto oldest = it->commandValues.begin();
+        for (auto cur = it->commandValues.begin(); cur != it->commandValues.end(); ++cur) {
+            if (cur->fetchedAt < oldest->fetchedAt)
+                oldest = cur;
+        }
+        it->commandValues.erase(oldest);
+    }
+    if (result.lines.size() > maximumCommandValues)
+        result.lines.resize(maximumCommandValues);
+    it->commandValues.insert(cacheKey, CachedValues{
+        .values = std::move(result.lines),
+        .fetchedAt = clock_().toUTC(),
+    });
+    if (emitSignal)
+        notifySessions(query.waiters);
 }
 
 void CommandCompletion::deliver(const QPointer<CommandCompletion>& self, const std::stop_token& stop,

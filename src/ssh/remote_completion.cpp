@@ -79,16 +79,30 @@ struct Job {
     QString hostKey;
     QByteArray script;
     std::stop_token stop;
+    QDeadlineTimer deadline{commandTimeout};
     std::function<void(Output)> done;
 };
 
 } // namespace
 
+struct RemoteCompletion::Refusals {
+    mutable std::mutex mutex;
+    QHash<QString, QString> hosts;
+};
+
+std::shared_ptr<RemoteCompletion::Refusals> RemoteCompletion::createRefusals()
+{
+    return std::make_shared<Refusals>();
+}
+
 struct RemoteCompletion::State : std::enable_shared_from_this<State> {
     class AuxChannel;
 
-    explicit State(std::chrono::milliseconds idle)
+    State(std::chrono::milliseconds idle, std::chrono::milliseconds dynamicTimeout,
+          std::shared_ptr<Refusals> sharedRefusals)
         : idleTimeout(idle)
+        , dynamicCommandTimeout(dynamicTimeout)
+        , refusals(sharedRefusals ? std::move(sharedRefusals) : std::make_shared<Refusals>())
     {
     }
 
@@ -96,18 +110,18 @@ struct RemoteCompletion::State : std::enable_shared_from_this<State> {
     {
         if (hostKey.isEmpty())
             return {};
-        const std::scoped_lock lock(mutex);
-        return refusedHosts.value(hostKey);
+        const std::scoped_lock lock(refusals->mutex);
+        return refusals->hosts.value(hostKey);
     }
 
     QString markRefused(const QString& hostKey, QString reason)
     {
         if (hostKey.isEmpty())
             return reason;
-        const std::scoped_lock lock(mutex);
-        auto it = refusedHosts.find(hostKey);
-        if (it == refusedHosts.end())
-            it = refusedHosts.insert(hostKey, std::move(reason));
+        const std::scoped_lock lock(refusals->mutex);
+        auto it = refusals->hosts.find(hostKey);
+        if (it == refusals->hosts.end())
+            it = refusals->hosts.insert(hostKey, std::move(reason));
         return *it;
     }
 
@@ -115,6 +129,7 @@ struct RemoteCompletion::State : std::enable_shared_from_this<State> {
              const std::shared_ptr<SshConnection>& connection,
              QByteArray script,
              const std::stop_token& stop,
+             std::chrono::milliseconds timeout,
              std::function<void(Output)> done);
     void fetchHistory(const QString& host,
                       const std::shared_ptr<SshConnection>& connection,
@@ -127,14 +142,21 @@ struct RemoteCompletion::State : std::enable_shared_from_this<State> {
                        const QString& workingDirectory,
                        const std::stop_token& stop,
                        std::function<void(CommandCompletion::DirectoryResult)> done);
+    void runCommand(const QString& host,
+                    const std::shared_ptr<SshConnection>& connection,
+                    const QStringList& command,
+                    const QString& workingDirectory,
+                    const std::stop_token& stop,
+                    std::function<void(CommandCompletion::CommandResult)> done);
     void dispatch(const std::shared_ptr<SshConnection>& connection, Job job);
     void dispatchMany(const std::shared_ptr<SshConnection>& connection, std::deque<Job> jobs);
     void shutdown();
 
     const std::chrono::milliseconds idleTimeout;
+    const std::chrono::milliseconds dynamicCommandTimeout;
+    const std::shared_ptr<Refusals> refusals;
     mutable std::mutex mutex;
     bool stopping = false;
-    QHash<QString, QString> refusedHosts;
     QHash<SshConnection*, std::weak_ptr<AuxChannel>> channels;
     BackgroundJobs sftpJobs;
 };
@@ -150,6 +172,7 @@ public:
 
     ~AuxChannel() override
     {
+        cancelWake_.reset();
         closeChannel(true);
     }
 
@@ -355,6 +378,7 @@ public:
                         accepting_ = false;
                         leftover.swap(queue_);
                     }
+                    cancelWake_.reset();
                     Job failedJob = std::move(*current_);
                     current_.reset();
                     closeChannel(nowLost);
@@ -411,7 +435,7 @@ private:
             while (!queue_.empty()) {
                 Job front = std::move(queue_.front());
                 queue_.pop_front();
-                if (front.stop.stop_requested()) {
+                if (front.stop.stop_requested() || front.deadline.hasExpired()) {
                     cancelled.push_back(std::move(front));
                     continue;
                 }
@@ -430,7 +454,10 @@ private:
         jobToken_ = QUuid::createUuid().toByteArray(QUuid::Id128);
         buffer_.clear();
         overflow_ = false;
-        commandDeadline_ = QDeadlineTimer(commandTimeout);
+        commandDeadline_ = current_->deadline;
+        cancelWake_.reset();
+        if (current_->stop.stop_possible())
+            cancelWake_.emplace(current_->stop, [conn = connection_] { conn->loop().post([] {}); });
         outgoing_ += "(\n" + current_->script + "\n) </dev/null 2>/dev/null\n"
                      "muxora_s=$?\n"
                      "printf '\\n__MUXORA_DONE_" + jobToken_ + "_%d__\\n' \"$muxora_s\"\n";
@@ -458,6 +485,7 @@ private:
         buffer_.remove(0, nl + 1);
         overflow_ = false;
 
+        cancelWake_.reset();
         Job finished = std::move(*current_);
         current_.reset();
         step_ = Step::Ready;
@@ -508,6 +536,7 @@ private:
 
     void failAll(const QString& notice)
     {
+        cancelWake_.reset();
         std::optional<Job> active = std::exchange(current_, std::nullopt);
         std::deque<Job> pending;
         {
@@ -542,6 +571,7 @@ private:
     QByteArray outgoing_;
     QByteArray buffer_;
     std::optional<Job> current_;
+    std::optional<std::stop_callback<std::function<void()>>> cancelWake_;
     QDeadlineTimer startupDeadline_{QDeadlineTimer::Forever};
     QDeadlineTimer commandDeadline_{QDeadlineTimer::Forever};
     QDeadlineTimer idleDeadline_{QDeadlineTimer::Forever};
@@ -616,6 +646,7 @@ void RemoteCompletion::State::run(const QString& host,
                                   const std::shared_ptr<SshConnection>& connection,
                                   QByteArray script,
                                   const std::stop_token& stop,
+                                  std::chrono::milliseconds timeout,
                                   std::function<void(Output)> done)
 {
     if (!done)
@@ -628,6 +659,7 @@ void RemoteCompletion::State::run(const QString& host,
         .hostKey = normalizeHostKey(host),
         .script = std::move(script),
         .stop = stop,
+        .deadline = QDeadlineTimer(timeout),
         .done = std::move(done),
     });
 }
@@ -666,7 +698,7 @@ void RemoteCompletion::State::fetchHistory(const QString& host,
         "  fi\n"
         "done";
 
-    run(host, connection, script, stop, [mark, done = std::move(done)](Output output) {
+    run(host, connection, script, stop, commandTimeout, [mark, done = std::move(done)](Output output) {
         if (!output.notice.isEmpty()) {
             done({.entries = {}, .notice = std::move(output.notice)});
             return;
@@ -793,9 +825,16 @@ void RemoteCompletion::State::listDirectory(const QString& host,
                 done({});
                 return;
             }
+            std::stop_source combined;
+            const std::stop_callback fromQuery(stop, [&] { combined.request_stop(); });
+            const std::stop_callback fromPool(jobStop, [&] { combined.request_stop(); });
             FileError err;
             auto result = CommandCompletion::listFileSystem(
-                *existingFiles, directory, workingDirectory, CommandCompletion::PathStyle::Unix, {}, jobStop, &err);
+                *existingFiles, directory, workingDirectory, CommandCompletion::PathStyle::Unix, {}, combined.get_token(), &err);
+            if (combined.stop_requested()) {
+                done({});
+                return;
+            }
             if (err.kind == FileError::Kind::Lost) {
                 listViaExec();
                 return;
@@ -808,8 +847,50 @@ void RemoteCompletion::State::listDirectory(const QString& host,
     listViaExec();
 }
 
-RemoteCompletion::RemoteCompletion(std::chrono::milliseconds idleTimeout)
-    : state_(std::make_shared<State>(idleTimeout))
+void RemoteCompletion::State::runCommand(const QString& host,
+                                         const std::shared_ptr<SshConnection>& connection,
+                                         const QStringList& command,
+                                         const QString& workingDirectory,
+                                         const std::stop_token& stop,
+                                         std::function<void(CommandCompletion::CommandResult)> done)
+{
+    if (!done)
+        return;
+    if (command.isEmpty() || command.first().isEmpty() || workingDirectory.contains(QChar(0))
+        || std::ranges::any_of(command, [](const QString& arg) { return arg.contains(QChar(0)); })) {
+        done({});
+        return;
+    }
+
+    QByteArray script;
+    if (!workingDirectory.isEmpty())
+        script = "cd -- " + shellPathExpression(workingDirectory) + " || exit 1\n";
+    QByteArray line;
+    for (const QString& arg : command) {
+        if (!line.isEmpty())
+            line += ' ';
+        line += singleQuote(arg.toUtf8());
+    }
+    script += "exec " + line;
+
+    run(host, connection, std::move(script), stop, dynamicCommandTimeout, [done = std::move(done)](Output output) {
+        if (!output.notice.isEmpty()) {
+            done({.lines = {}, .notice = std::move(output.notice)});
+            return;
+        }
+        if (output.exitCode != 0 || output.stdoutBytes.isEmpty()) {
+            done({});
+            return;
+        }
+        done({.lines = CommandCompletion::parseCommandOutputLines(output.stdoutBytes, CommandCompletion::maximumCommandValues),
+              .notice = {}});
+    });
+}
+
+RemoteCompletion::RemoteCompletion(std::chrono::milliseconds idleTimeout,
+                                   std::chrono::milliseconds dynamicCommandTimeout,
+                                   std::shared_ptr<Refusals> refusals)
+    : state_(std::make_shared<State>(idleTimeout, dynamicCommandTimeout, std::move(refusals)))
 {
 }
 
@@ -847,6 +928,19 @@ CommandCompletion::Session RemoteCompletion::sessionFor(
             state->fetchHistory(
                 host ? host() : QString(),
                 connection ? connection() : nullptr,
+                stop,
+                std::move(done));
+        },
+        .runCommand = [state, host, connection](
+                          const QStringList& command,
+                          const QString& workingDirectory,
+                          const std::stop_token& stop,
+                          std::function<void(CommandCompletion::CommandResult)> done) {
+            state->runCommand(
+                host ? host() : QString(),
+                connection ? connection() : nullptr,
+                command,
+                workingDirectory,
                 stop,
                 std::move(done));
         },

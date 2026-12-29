@@ -884,21 +884,15 @@ const CommandSpecs::Spec* CommandSpecs::ensureLoaded(const QString& command)
     if (missing_.contains(command))
         return nullptr;
 
-    if (auto loaded = loadCommand(command)) {
-        const Spec* ptr = loaded.get();
-        specs_.insert(command, std::move(loaded));
-        return ptr;
-    }
-
-    if (missing_.size() >= maxMissingCacheEntries)
-        missing_.clear();
-    missing_.insert(command);
-    return nullptr;
+    LoadedSpec loaded = loadSpecFile(directory_, command);
+    const Spec* ptr = loaded.get();
+    installLoaded(command, std::move(loaded));
+    return ptr;
 }
 
-std::shared_ptr<const CommandSpecs::Spec> CommandSpecs::loadCommand(const QString& command) const
+CommandSpecs::LoadedSpec CommandSpecs::loadSpecFile(const QString& directory, const QString& command)
 {
-    QFile file(QDir(directory_).filePath(command + u".json"_s));
+    QFile file(QDir(directory).filePath(command + u".json"_s));
     if (!file.open(QIODevice::ReadOnly))
         return nullptr;
 
@@ -913,7 +907,40 @@ std::shared_ptr<const CommandSpecs::Spec> CommandSpecs::loadCommand(const QStrin
     return std::make_shared<const Spec>(std::move(*parsed));
 }
 
+void CommandSpecs::installLoaded(const QString& command, LoadedSpec spec)
+{
+    if (spec) {
+        missing_.remove(command);
+        specs_.insert(command, std::move(spec));
+        return;
+    }
+    if (missing_.size() >= maxMissingCacheEntries)
+        missing_.clear();
+    missing_.insert(command);
+}
+
 CommandSpecs::Completion CommandSpecs::complete(QStringView beforeCursor)
+{
+    return completeWith(beforeCursor, [this](const QString& command) { return ensureLoaded(command); });
+}
+
+CommandSpecs::Completion CommandSpecs::completeLoaded(QStringView beforeCursor, QString* missingCommand) const
+{
+    if (missingCommand)
+        missingCommand->clear();
+    return completeWith(beforeCursor, [this, missingCommand](const QString& command) -> const Spec* {
+        if (const auto it = specs_.constFind(command); it != specs_.cend())
+            return it->get();
+        if (missing_.contains(command))
+            return nullptr;
+        if (missingCommand && missingCommand->isEmpty())
+            *missingCommand = command;
+        return nullptr;
+    });
+}
+
+CommandSpecs::Completion CommandSpecs::completeWith(
+    QStringView beforeCursor, const std::function<const Spec*(const QString&)>& resolve) const
 {
     const ActiveCommand active = tokenizeActiveCommand(beforeCursor);
     if (active.inComment)
@@ -939,14 +966,14 @@ CommandSpecs::Completion CommandSpecs::complete(QStringView beforeCursor)
         if (commandName.isEmpty())
             return {};
 
-        const Spec* current = ensureLoaded(commandName);
+        const Spec* current = resolve(commandName);
         if (!current)
             return {};
 
         QSet<QString> visitedSpecs{commandName};
         while (!current->loadSpec.isEmpty() && !visitedSpecs.contains(current->loadSpec)) {
             visitedSpecs.insert(current->loadSpec);
-            const Spec* delegated = ensureLoaded(current->loadSpec);
+            const Spec* delegated = resolve(current->loadSpec);
             if (!delegated)
                 break;
             current = delegated;
@@ -1019,7 +1046,7 @@ CommandSpecs::Completion CommandSpecs::complete(QStringView beforeCursor)
             const Spec* next = &child;
             while (!next->loadSpec.isEmpty() && !visitedSpecs.contains(next->loadSpec)) {
                 visitedSpecs.insert(next->loadSpec);
-                const Spec* delegated = ensureLoaded(next->loadSpec);
+                const Spec* delegated = resolve(next->loadSpec);
                 if (!delegated)
                     break;
                 next = delegated;

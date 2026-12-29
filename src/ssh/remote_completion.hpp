@@ -20,7 +20,14 @@ class RemoteCompletion {
 public:
     static constexpr auto defaultIdleTimeout = std::chrono::seconds(30);
 
-    explicit RemoteCompletion(std::chrono::milliseconds idleTimeout = defaultIdleTimeout);
+    // Process-lifetime refusal map kept separate from transient auxiliary channels
+    // so releasing idle channels does not retry hosts that already refused exec.
+    struct Refusals;
+    [[nodiscard]] static std::shared_ptr<Refusals> createRefusals();
+
+    explicit RemoteCompletion(std::chrono::milliseconds idleTimeout = defaultIdleTimeout,
+                              std::chrono::milliseconds dynamicCommandTimeout = CommandCompletion::defaultCommandTimeout,
+                              std::shared_ptr<Refusals> refusals = {});
     ~RemoteCompletion();
 
     RemoteCompletion(const RemoteCompletion&) = delete;

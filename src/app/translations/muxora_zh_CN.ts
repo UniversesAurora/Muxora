@@ -4982,6 +4982,114 @@ They are kept in %2</source>
         <source>The destination path is empty.</source>
         <translation>目标路径不能为空。</translation>
     </message>
+    <message>
+        <source>Command autocomplete</source>
+        <translation>命令补全</translation>
+    </message>
+    <message>
+        <source>Enable command autocomplete</source>
+        <translation>启用命令补全</translation>
+    </message>
+    <message>
+        <source>Shows command, path and argument suggestions near the cursor. Nothing is loaded while turned off.</source>
+        <translation>在光标附近显示命令、路径和参数建议。关闭时不加载任何数据。</translation>
+    </message>
+    <message>
+        <source>How autocomplete opens</source>
+        <translation>补全打开方式</translation>
+    </message>
+    <message>
+        <source>Automatically while typing</source>
+        <translation>输入时自动弹出</translation>
+    </message>
+    <message>
+        <source>Only with the shortcut</source>
+        <translation>仅用快捷键打开</translation>
+    </message>
+    <message>
+        <source>Show inline hint</source>
+        <translation>显示行内提示</translation>
+    </message>
+    <message>
+        <source>Shows the rest of the top suggestion in gray after the cursor. Press Right to accept it.</source>
+        <translation>在光标后以灰字显示最佳建议的剩余部分，按右方向键接受。</translation>
+    </message>
+    <message>
+        <source>Autocomplete sources</source>
+        <translation>补全来源</translation>
+    </message>
+    <message>
+        <source>Recorded commands per host</source>
+        <translation>每台主机记录的命令数</translation>
+    </message>
+    <message>
+        <source>Oldest unused commands are dropped once a host reaches this limit.</source>
+        <translation>主机达到上限后，淘汰最久未用的命令。</translation>
+    </message>
+    <message>
+        <source>Open autocomplete</source>
+        <translation>打开补全</translation>
+    </message>
+    <message>
+        <source>Clear autocomplete history</source>
+        <translation>清除补全历史</translation>
+    </message>
+    <message>
+        <source>Clear autocomplete history for current host</source>
+        <translation>清除当前主机的补全历史</translation>
+    </message>
+    <message>
+        <source>Autocomplete: select next</source>
+        <translation>补全：选择下一项</translation>
+    </message>
+    <message>
+        <source>Sources must be a list of names: %1.</source>
+        <translation>补全来源必须是名称列表：%1。</translation>
+    </message>
+    <message>
+        <source>Each source must be a string: %1.</source>
+        <translation>每个补全来源都必须是字符串：%1。</translation>
+    </message>
+    <message>
+        <source>Unknown autocomplete source: %1. Allowed: %2.</source>
+        <translation>未知的补全来源：%1。允许的值：%2。</translation>
+    </message>
+    <message>
+        <source>On SSH servers, completion may open one auxiliary exec channel to read bash/zsh/fish history files, list directories when SFTP is not open, and run audited read-only spec commands: %1. Recorded history is stored as plain files under the command-history folder in Muxora&apos;s state directory; commands starting with a space are not recorded. Clear it anytime via the Command Palette.</source>
+        <translation>在 SSH 服务器上，补全可能会打开一个辅助 exec 通道读取 bash/zsh/fish 历史文件、未打开 SFTP 时列出目录，并执行经过审查的只读规格命令：%1。记录的历史以普通文件保存在 Muxora 状态目录的 command-history 文件夹下；以空格开头的命令不记录，可随时通过命令面板清除。</translation>
+    </message>
+    <message>
+        <source>Allowed values: %1.</source>
+        <translation>允许的值：%1。</translation>
+    </message>
+    <message>
+        <source>Autocomplete: select previous</source>
+        <translation>补全：选择上一项</translation>
+    </message>
+    <message>
+        <source>Autocomplete: accept</source>
+        <translation>补全：接受</translation>
+    </message>
+    <message>
+        <source>Autocomplete: close</source>
+        <translation>补全：关闭</translation>
+    </message>
+    <message>
+        <source>Autocomplete: accept inline hint</source>
+        <translation>补全：接受行内提示</translation>
+    </message>
+    <message>
+        <source>Could not clear autocomplete history: %1</source>
+        <translation>无法清除补全历史：%1</translation>
+    </message>
+    <message>
+        <source>Autocomplete history cleared.</source>
+        <translation>已清除补全历史。</translation>
+    </message>
+    <message>
+        <source>Autocomplete history cleared for this host.</source>
+        <translation>已清除当前主机的补全历史。</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

@@ -13,7 +13,10 @@
 
 namespace muxora {
 
+class BackgroundJobs;
+class FileSystem;
 class TerminalAttention;
+class TerminalAutocomplete;
 class TerminalBackgrounds;
 class TerminalPane;
 
@@ -28,6 +31,7 @@ public:
 
     TerminalSetup(window_system::WindowManager& windows, window_system::QuickWorkspace& workspace,
                   QList<TerminalProfile> detected, QString userDirectory, ShowNotification notify = {});
+    ~TerminalSetup() override;
 
     // Null for content that is not a terminal.
     [[nodiscard]] QQuickItem* create(const window_system::TabOptions& options, window_system::PaneId pane);
@@ -54,6 +58,7 @@ public:
     // What programs on this computer get besides the usual, as "name=value";
     // asked for each new one.
     void setEnvironment(std::function<QStringList()> environment) { environment_ = std::move(environment); }
+    void setAutocomplete(TerminalAutocomplete* autocomplete);
     // With the profile of this name or ID, or the usual one. False when there is none.
     bool open(window_system::WindowId window, const QString& profile, const QString& directory);
     // One for each shell, in the order of menus; an empty one between groups.
@@ -93,6 +98,9 @@ private:
     window_system::QuickWorkspace& workspace_;
     TerminalAttention* attention_;
     TerminalBackgrounds* backgrounds_;
+    TerminalAutocomplete* autocomplete_ = nullptr;
+    std::shared_ptr<FileSystem> completionFiles_;
+    std::shared_ptr<BackgroundJobs> completionJobs_;
     ProfileCatalog profiles_;
     const QString transferKey_ = QUuid::createUuid().toString(QUuid::Id128); // See ShellTransfer.
     std::function<QStringList()> environment_;

@@ -15,6 +15,7 @@
 #include "startup_requests.hpp"
 #include "state_paths.hpp"
 #include "common/system_notifications.hpp"
+#include "terminal_autocomplete.hpp"
 #include "terminal_find.hpp"
 #include "terminal_marks.hpp"
 #include "terminal_histories.hpp"
@@ -80,6 +81,7 @@ int main(int argc, char* argv[])
     window_system::QuickWorkspace workspace(windows);
     QQmlEngine& qml = workspace.engine();
     muxora::TerminalSetup::declareSettings(windows.settings());
+    muxora::TerminalAutocomplete::declareSettings(windows.settings());
     muxora::DropdownTerminal::declareSettings(windows.settings());
     muxora::SessionRestore::declareSettings(windows.settings());
     muxora::StartupRequests::declareSettings(windows.settings());
@@ -102,6 +104,9 @@ int main(int argc, char* argv[])
     QObject::connect(&terminals, &muxora::TerminalSetup::terminalCreated, &qml,
                      [&](muxora::TerminalPane* terminal) { muxora::addScrolling(*terminal, qml); });
     muxora::SshSetup ssh(windows, workspace, terminals, qml, userDirectory, stateRoot);
+    muxora::TerminalAutocomplete autocomplete(windows, workspace, qml, stateRoot + "/command-history");
+    terminals.setAutocomplete(&autocomplete);
+    ssh.setAutocomplete(&autocomplete);
     const muxora::ComposeStrip compose(windows, workspace, qml);
     const muxora::AgentControl agent(windows, QCoreApplication::applicationDirPath() + "/muxora-agent.exe",
         explicitStateDirectory.isEmpty() ? QStringList() : QStringList{"--user-directory", userDirectory}, // Else it finds it by itself.
