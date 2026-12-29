@@ -25,6 +25,17 @@
 | XMODEM、YMODEM、ZMODEM | `rz`、`sz`（Xshell、MobaXterm、Tabby 都支持）和给设备刷固件（Tera Term、electerm），见 [设计](../design/local-terminal-design.md#15-在终端里传文件) |
 | 性能 | 以 vtebench 和 alacritty 的 benchmark 为基准；解析不占 GUI 线程，按帧合并绘制 |
 
+### 同类常见还没决定要不要做的
+
+两家以上的同类终端都有，我们的代码和设计里都没有：
+
+- 文字：双击选词的分隔符、行高和字距、自动提高太低的对比度、粗体用亮色、光标粗细。
+- 输入和粘贴：保存常用命令片段并一键发送、粘贴时去掉首尾空白、粘贴很多内容前先确认、`Alt+单击` 移动命令行光标、Alt／AltGr 的作用、按键录制和回放。
+- 显示：滚动条上标出命令和成败、不活动的窗格变暗、输入时是否滚回底部、滚轮快慢、调整大小时显示行列数。
+- 复制时带格式（HTML）。
+- 应用锁屏或主密码。
+- 定时发送字符防止空闲断开、`trzsz` 传文件。
+
 ## 2. SSH 会话管理
 
 对标 Xshell、MobaXterm、SecureCRT、Tabby。
@@ -62,7 +73,7 @@
 | 属性 | 权限（chmod）、所有者、符号链接、时间戳保留 |
 | 资源管理器拖放 | 上传直接拖入；下载拖到资源管理器需要延迟渲染（`CFSTR_FILEDESCRIPTOR`／`CFSTR_FILECONTENTS`），放在平台层实现 |
 | sudo | 支持 `sudo` 启动 `sftp-server`（WinSCP、MobaXterm 都提供） |
-| 回退 | 服务器不提供 SFTP 时回退 SCP |
+| 回退 | 服务器不提供 SFTP 时改用命令，见 [设计 §9](../design/file-transfer-design.md) |
 | 远端到远端 | V0 设计已有方案（经本机中转，按块背压） |
 
 ## 4. X11
