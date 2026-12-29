@@ -376,10 +376,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>No sessions</translation>
     </message>
     <message>
-        <source>Sessions that you make here and hosts from the OpenSSH configuration (.ssh/config) appear here.</source>
-        <translation>Sessions that you make here and hosts from the OpenSSH configuration (.ssh/config) appear here.</translation>
-    </message>
-    <message>
         <source>Sessions of Muxora</source>
         <translation>Sessions of Muxora</translation>
     </message>

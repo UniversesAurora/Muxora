@@ -62,6 +62,7 @@ public:
     void openAll(); // In a folder.
     void openInWindow();
     Q_INVOKABLE void create();
+    Q_INVOKABLE void runNewSession();
     void edit();
     void chooseIcon();
     void copy();

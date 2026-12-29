@@ -1292,6 +1292,33 @@ private slots:
         QVERIFY(manager_->closeTab(tunnelsAgain));
     }
 
+    // With zero sessions, EmptyNote offers a single action button wired to
+    // sessions.new; when search yields no matches, that button is hidden.
+    void emptyStateOffersNewSessionOnlyWithoutSearch()
+    {
+        configure("");
+        auto* page = content(list_);
+        auto* list = page->findChild<QQuickItem*>(u"SessionsList"_s);
+        QVERIFY(list);
+        QTRY_COMPARE(list->property("count").toInt(), 0);
+
+        QQuickItem* emptyNew = nullptr;
+        QTRY_VERIFY((emptyNew = itemNamed(page, u"SessionsEmptyNew"_s)) && emptyNew->isVisible());
+        clickItem(emptyNew);
+        QQuickWindow* editor = nullptr;
+        QTRY_VERIFY((editor = dialog(u"SessionDialog"_s)));
+        QTest::keyClick(editor, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog(u"SessionDialog"_s));
+
+        configure("Host box\n  HostName 127.0.0.1\n  User me\n  Port " + QByteArray::number(server_->port()) + "\n");
+        QTRY_VERIFY(list->property("count").toInt() > 0);
+        QTRY_VERIFY(!emptyNew->isVisible());
+
+        fill(list_, u"SessionsFilter"_s, u"zzz-no-such-session"_s);
+        QTRY_COMPARE(list->property("count").toInt(), 0);
+        QVERIFY(!emptyNew->isVisible());
+    }
+
 private:
     void configure(const QByteArray& text)
     {

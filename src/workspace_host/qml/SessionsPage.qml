@@ -53,7 +53,12 @@ Page {
         visible: list.count === 0 && !notice.visible
         symbol: search.text ? "search" : "server"
         title: search.text ? qsTranslate("Muxora", "No Results") : qsTranslate("Muxora", "No sessions")
-        detail: search.text ? "" : qsTranslate("Muxora", "Sessions that you make here and hosts from the OpenSSH configuration (.ssh/config) appear here.")
+        Button {
+            objectName: "SessionsEmptyNew"
+            visible: !search.text
+            text: qsTranslate("Muxora", "New session…")
+            onClicked: root.sessions.runNewSession()
+        }
     }
 
     ListView {

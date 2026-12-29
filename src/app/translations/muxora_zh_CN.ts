@@ -376,10 +376,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>没有会话</translation>
     </message>
     <message>
-        <source>Sessions that you make here and hosts from the OpenSSH configuration (.ssh/config) appear here.</source>
-        <translation>这里会列出你新建的会话，以及 OpenSSH 配置（.ssh/config）里的主机。</translation>
-    </message>
-    <message>
         <source>Sessions of Muxora</source>
         <translation>应用会话</translation>
     </message>

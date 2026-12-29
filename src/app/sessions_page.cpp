@@ -214,6 +214,12 @@ void SessionsPage::create()
     editSession(windows_, catalog_, {}, folder());
 }
 
+void SessionsPage::runNewSession()
+{
+    if (!windows_.execute(u"sessions.new"_s))
+        create();
+}
+
 void SessionsPage::edit()
 {
     if (is({Kind::Host})) {
