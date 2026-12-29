@@ -561,7 +561,19 @@ GroupItem* DockSurfaceItem::ensureGroup(GroupId id)
             manager_.updateTabFolder(changed);
         } else manager_.renameTab(item, name);
     });
-    connect(view, &GroupItem::columnChanged, this, [this, id](int width, bool folded) { manager_.setGroupTabStrip(id, width, folded); });
+    connect(view, &GroupItem::columnDraggingChanged, this, [this, id](bool dragging) {
+        if (dragging) {
+            if (const auto* record = manager_.model().group(id))
+                dragColumnWidth_ = {id, record->tabStripWidth};
+        } else if (dragColumnWidth_ && dragColumnWidth_->first == id) {
+            dragColumnWidth_.reset();
+        }
+    });
+    connect(view, &GroupItem::columnChanged, this, [this, id](int width, bool folded, bool restoreWidth) {
+        const int chosen = restoreWidth && dragColumnWidth_ && dragColumnWidth_->first == id
+            ? dragColumnWidth_->second : width;
+        manager_.setGroupTabStrip(id, chosen, folded);
+    });
     connect(view, &GroupItem::columnFoldedChanged, this, [this, id](bool folded) {
         if (const auto* record = manager_.model().group(id)) manager_.setGroupTabStrip(id, record->tabStripWidth, folded);
     });
@@ -739,7 +751,9 @@ void DockSurfaceItem::sync()
         view->setTitlePlace(titleTaken_ ? titlePlace_.data() : nullptr);
         view->setMargins(QMargins(margin_, margin_, margin_, margin_));
         const auto* page = pages_.value(model.group(it.key())->activeTab).data();
-        minima.insert(it.key(), view->minimumSize(page ? page->minimumSize() : QSize{}));
+        const QSize pageMinimum = page ? page->minimumSize() : QSize{};
+        view->setPageMinimum(pageMinimum);
+        minima.insert(it.key(), view->minimumSize(pageMinimum));
     }
     for (const auto id : groups_.keys())
         if (!leaves.contains(id)) releaseGroup(id);

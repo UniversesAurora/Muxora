@@ -18,6 +18,12 @@ Glass {
     property real fullWidth: 240 * GlassTheme.unit
     property real leastWidth: 210 * GlassTheme.unit
     property real greatestWidth: 400 * GlassTheme.unit
+    // Available width inside the group before squeezing content; negative for unlimited.
+    property real roomWidth: -1
+    readonly property real maxDragWidth: roomWidth >= 0 ? Math.min(greatestWidth, Math.max(leastWidth, roomWidth)) : greatestWidth
+    // False when the group cannot fit leastWidth beside its content, so
+    // dragging the folded edge cannot unfold it.
+    property bool canUnfold: true
     property real head: 0
     property real foot: 48 * GlassTheme.unit
     property bool onRight: false
@@ -26,9 +32,16 @@ Glass {
     // What is beside it leaves this much free; it does not follow the pointer.
     property real takenWidth: folded ? foldedWidth : fullWidth
     readonly property real foldedWidth: 52 * GlassTheme.unit
+    // Fraction of the span between foldedWidth and leastWidth where dragging
+    // crosses between the minimum width and icon-only mode (as in macOS
+    // NSSplitView's midpoint collapse rule). Keeps a safety zone inside
+    // leastWidth so stopping at the narrowest width does not collapse by mistake.
+    readonly property real foldThresholdRatio: 0.5
+    readonly property real foldThreshold: foldedWidth + foldThresholdRatio * (leastWidth - foldedWidth)
     readonly property bool narrow: folded && !comesOut
     // Right now, from 0 to 1, for what is only there beside the symbols.
-    readonly property real unfolded: Math.max(0, Math.min(1, (width - foldedWidth) / (fullWidth - foldedWidth)))
+    readonly property real unfolded: Math.max(0, Math.min(1, (width - foldedWidth) / Math.max(1, fullWidth - foldedWidth)))
+    readonly property bool dragging: edge.pressed
     // By its edge: also folded, when that is moved far in, and out again.
     signal widthChosen(width: real, folded: bool)
     signal usualWidthChosen()
@@ -98,25 +111,44 @@ Glass {
     MouseArea {
         id: edge
         property real from: 0
-        property real before: 0
-        property bool wasFolded: false
+        property real before: 0 // Visual width when the drag began.
+        property real remembered: 0 // Expanded width before the drag began.
+        // Started while temporarily hovered open from icon-only mode: keeps it
+        // folded and only resizes the remembered width.
+        property bool wasOverlay: false
         // The width is where the pointer is, except while it folds or unfolds.
         readonly property bool leads: pressed && !folding.running
         function along(event: MouseEvent): real { return mapToItem(null, event.x, 0).x * (root.onRight ? -1 : 1) }
-        visible: !root.narrow || pressed
+        visible: root.canUnfold || pressed
         x: (root.onRight ? 0 : root.width) - width / 2
         width: 8 * GlassTheme.unit
         height: root.height
         cursorShape: Qt.SizeHorCursor
-        onPressed: event => { from = along(event); before = root.fullWidth; wasFolded = root.folded }
-        onPositionChanged: event => {
-            const width = before + along(event) - from
-            const folds = !wasFolded && width < (root.leastWidth + root.foldedWidth) / 2
-            if (!wasFolded && folds !== root.folded) folding.restart()
-            // Folded it keeps the width from before, to have it again.
-            root.widthChosen(folds ? before : Math.max(root.leastWidth, Math.min(root.greatestWidth, width)), folds || wasFolded)
+        onPressed: event => {
+            from = along(event)
+            remembered = root.fullWidth
+            wasOverlay = root.folded && !root.narrow
+            before = root.narrow ? root.foldedWidth : root.fullWidth
         }
-        onDoubleClicked: root.usualWidthChosen()
-        Timer { id: folding; interval: 200 }
+        onPositionChanged: event => {
+            const raw = before + along(event) - from
+            if (wasOverlay) {
+                root.widthChosen(Math.max(root.leastWidth, Math.min(root.maxDragWidth, raw)), true)
+                return
+            }
+            const folds = !root.canUnfold || raw < root.foldThreshold
+            if (folds !== root.folded) {
+                folding.interval = folds ? 200 : 400
+                folding.restart()
+            } else if (!folds && folding.running && raw >= root.leastWidth
+                       && Math.abs(root.width - Math.min(root.maxDragWidth, raw)) < 1) {
+                folding.stop()
+            }
+            if (folds && root.folded) return
+            // Folded it keeps the width from before, to have it again.
+            root.widthChosen(folds ? remembered : Math.max(root.leastWidth, Math.min(root.maxDragWidth, raw)), folds)
+        }
+        onDoubleClicked: if (!root.narrow) root.usualWidthChosen()
+        Timer { id: folding; interval: 400 }
     }
 }

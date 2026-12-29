@@ -22,7 +22,9 @@ Item {
     readonly property rect backgroundArea: Qt.rect(-place.x, 0, card.width, card.height)
     readonly property Item barArea: strip.item?.area ?? sheet.item
     readonly property bool rowsOpen: strip.item?.escapeOpen ?? false
-    readonly property size around: Qt.size(group.width - frame.width + sideRest, group.height - frame.height + barRest)
+    // A vertical tab strip auto-folds to icons when the group narrows, so its
+    // minimum space contribution is the folded width rather than fullWidth.
+    readonly property size around: Qt.size(group.width - frame.width + sideMin, group.height - frame.height + barRest)
     width: group.width
     height: group.height
 
@@ -32,8 +34,12 @@ Item {
     readonly property bool above: strip.item !== null && !inTitle
     readonly property real barNow: above ? strip.item.takenHeight + gap : 0
     readonly property real barRest: above ? strip.item.restHeight + gap : 0
+    readonly property real roomForBar: frame.width - 2 * gap - group.pageMinimumWidth
+    readonly property bool autoFolded: sheet.item !== null && frame.width > 0 && roomForBar < sheet.item.leastWidth
+    readonly property bool effectiveFolded: look.folded || autoFolded
     readonly property real sideNow: sheet.item ? sheet.item.takenWidth + 2 * gap : 0
-    readonly property real sideRest: sheet.item ? (look.folded ? sheet.item.foldedWidth : sheet.item.fullWidth) + 2 * gap : 0
+    readonly property real sideRest: sheet.item ? (effectiveFolded ? sheet.item.foldedWidth : sheet.item.fullWidth) + 2 * gap : 0
+    readonly property real sideMin: sheet.item ? sheet.item.foldedWidth + 2 * gap : 0
 
     GlassBackdrop {
         id: scenery
@@ -122,15 +128,30 @@ Item {
         sourceComponent: TabSheet {
             id: tabs
             objectName: "TabSheet"
+            property bool dragStartedOverlay: false
             height: root.frame.height - 2 * root.gap
             backdrop: below
             onRight: root.look.atEnd
-            folded: root.look.folded
-            fullWidth: root.look.columnWidth * GlassTheme.unit
+            folded: root.effectiveFolded
+            canUnfold: !root.autoFolded
+            roomWidth: root.frame.width > 0 ? root.roomForBar : -1
+            fullWidth: {
+                const wanted = root.look.columnWidth * GlassTheme.unit
+                if (root.frame.width <= 0) return wanted
+                if (root.autoFolded) return Math.min(wanted, Math.max(foldedWidth + GlassTheme.unit, root.frame.width - 2 * root.gap))
+                return Math.max(leastWidth, Math.min(wanted, maxDragWidth))
+            }
             busy: root.group.busy
             head: name.visible ? 34 * GlassTheme.unit : 0
-            onWidthChosen: (width, folded) => root.group.changeColumn(width / GlassTheme.unit, folded)
-            onUsualWidthChosen: root.group.changeColumn(0, root.look.folded)
+            onDraggingChanged: {
+                if (dragging) dragStartedOverlay = root.look.folded && !narrow
+                root.group.setColumnDragging(dragging)
+            }
+            onWidthChosen: (width, folded) => {
+                if (root.autoFolded) return
+                root.group.changeColumn(width / GlassTheme.unit, folded, folded && !dragStartedOverlay)
+            }
+            onUsualWidthChosen: if (!root.autoFolded) root.group.changeColumn(0, root.look.folded)
             bar {
                 strong: root.look.strong
                 plain: root.look.plain
@@ -181,7 +202,8 @@ Item {
                     objectName: "FoldTabsButton"
                     owner: root.group
                     icon.name: "sidebar"
-                    tip: root.look.folded ? qsTranslate("WindowSystem", "Show tab titles") : qsTranslate("WindowSystem", "Show only tab icons")
+                    enabled: !root.autoFolded
+                    tip: root.effectiveFolded ? qsTranslate("WindowSystem", "Show tab titles") : qsTranslate("WindowSystem", "Show only tab icons")
                     onClicked: root.group.setColumnFolded(!root.look.folded)
                 }
             }

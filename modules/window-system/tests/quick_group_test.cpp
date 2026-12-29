@@ -1539,6 +1539,168 @@ private slots:
             QTRY_VERIFY(!f.manager.model().tab(sticky));
         }
     }
+
+    // Dragging a vertical tab strip inward stops in the safety zone at the
+    // narrowest width, folds past the threshold without overwriting the
+    // remembered width (including 0 for the default), and dragging outward from
+    // icon-only unfolds it again.
+    void verticalColumnDragSafetyZoneAndFoldOut_data()
+    {
+        QTest::addColumn<TabBarPlacement>("placement");
+        QTest::newRow("left") << TabBarPlacement::Left;
+        QTest::newRow("right") << TabBarPlacement::Right;
+    }
+
+    void verticalColumnDragSafetyZoneAndFoldOut()
+    {
+        QFETCH(TabBarPlacement, placement);
+        const bool onRight = placement == TabBarPlacement::Right;
+        const int sign = onRight ? -1 : 1;
+
+        WorkspaceFixture f;
+        auto appearance = f.manager.tabAppearance();
+        appearance.centralPlacement = placement;
+        QVERIFY(f.manager.setTabAppearance(appearance));
+
+        const auto window = f.openWindow({940, 480});
+        const auto tab = f.addTab(window, QStringLiteral("First"));
+        f.addTab(window, QStringLiteral("Second"));
+        const auto groupId = f.manager.model().groupForTab(tab);
+
+        auto* view = f.activateView(window);
+        QVERIFY(view);
+        GroupItem* group = nullptr;
+        QQuickItem* sheet = nullptr;
+        QTRY_VERIFY(f.dock(window) && (group = f.dock(window)->group(groupId))
+                    && (sheet = groupControl(view, group, QStringLiteral("TabSheet"))) && sheet->isVisible());
+        const double wide = sheet->property("fullWidth").toDouble();
+        const double least = sheet->property("leastWidth").toDouble();
+        const double foldedW = sheet->property("foldedWidth").toDouble();
+        const double threshold = sheet->property("foldThreshold").toDouble();
+        const auto edgePos = [&] {
+            return sheet->mapToScene(QPointF(onRight ? 0 : sheet->width(), sheet->height() / 2)).toPoint();
+        };
+
+        // Dragging past the threshold from default width (0) folds while preserving tabStripWidth == 0.
+        QCOMPARE(f.manager.model().group(groupId)->tabStripWidth, 0);
+        const QPoint start = edgePos();
+        const QPoint pastFold(start.x() + int(std::lround((threshold - 15 - wide) * sign)), start.y());
+        QTest::mouseMove(view, start);
+        QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseMove(view, pastFold);
+        QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, pastFold);
+        QTRY_VERIFY(f.manager.model().group(groupId)->tabStripIconsOnly);
+        QCOMPARE(f.manager.model().group(groupId)->tabStripWidth, 0);
+        QTest::mouseMove(view, view->mapFromGlobal(group->pageRectGlobal().center()));
+        QTRY_COMPARE(sheet->width(), foldedW);
+
+        // Dragging outward from icon-only unfolds to minimumVerticalTabWidth.
+        const QPoint foldedEdge = edgePos();
+        const QPoint pastUnfold(foldedEdge.x() + int(std::lround((threshold + 15 - foldedW) * sign)), foldedEdge.y());
+        QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, foldedEdge);
+        QTest::mouseMove(view, pastUnfold);
+        QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, pastUnfold);
+        QTRY_VERIFY(!f.manager.model().group(groupId)->tabStripIconsOnly);
+        QCOMPARE(f.manager.model().group(groupId)->tabStripWidth, minimumVerticalTabWidth);
+        QTRY_COMPARE(sheet->width(), least);
+
+        // Releasing in the safety zone from a custom width settles at minimumVerticalTabWidth,
+        // and dragging past the threshold from a custom width preserves that width.
+        QVERIFY(f.manager.setGroupTabStrip(groupId, 290, false));
+        QTRY_COMPARE(int(std::lround(sheet->width())), 290);
+        const QPoint customEdge = edgePos();
+        const QPoint inSafety(customEdge.x() + int(std::lround(((least + threshold) / 2 - 290) * sign)), customEdge.y());
+        QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, customEdge);
+        QTest::mouseMove(view, inSafety);
+        QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, inSafety);
+        QTRY_VERIFY(!f.manager.model().group(groupId)->tabStripIconsOnly);
+        QCOMPARE(f.manager.model().group(groupId)->tabStripWidth, minimumVerticalTabWidth);
+
+        QVERIFY(f.manager.setGroupTabStrip(groupId, 290, false));
+        QTRY_COMPARE(int(std::lround(sheet->width())), 290);
+        const QPoint customEdge2 = edgePos();
+        const QPoint customPastFold(customEdge2.x() + int(std::lround((threshold - 15 - 290) * sign)), customEdge2.y());
+        QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, customEdge2);
+        QTest::mouseMove(view, customPastFold);
+        QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, customPastFold);
+        QTRY_VERIFY(f.manager.model().group(groupId)->tabStripIconsOnly);
+        QCOMPARE(f.manager.model().group(groupId)->tabStripWidth, 290);
+    }
+
+    // Narrowing a window or one group in a split auto-folds its vertical tab
+    // strip to icon-only without changing the user's saved fold state or width,
+    // and widening restores it automatically.
+    void verticalColumnAutoFoldsWhenTooNarrow_data()
+    {
+        QTest::addColumn<TabBarPlacement>("placement");
+        QTest::newRow("left") << TabBarPlacement::Left;
+        QTest::newRow("right") << TabBarPlacement::Right;
+    }
+
+    void verticalColumnAutoFoldsWhenTooNarrow()
+    {
+        QFETCH(TabBarPlacement, placement);
+
+        WorkspaceFixture f;
+        auto appearance = f.manager.tabAppearance();
+        appearance.centralPlacement = placement;
+        QVERIFY(f.manager.setTabAppearance(appearance));
+
+        const auto window = f.openWindow({900, 480});
+        const auto first = f.addTab(window, QStringLiteral("First"));
+        const auto groupId = f.manager.model().groupForTab(first);
+        QVERIFY(f.manager.setGroupTabStrip(groupId, 280, false));
+
+        auto* view = f.activateView(window);
+        QVERIFY(view);
+        GroupItem* group = nullptr;
+        QQuickItem* sheet = nullptr;
+        QTRY_VERIFY(f.dock(window) && (group = f.dock(window)->group(groupId))
+                    && (sheet = groupControl(view, group, QStringLiteral("TabSheet"))) && sheet->isVisible());
+        const double foldedW = sheet->property("foldedWidth").toDouble();
+        QTRY_COMPARE(int(std::lround(sheet->width())), 280);
+
+        // Shrink the window below leastWidth + pageMinimumWidth: auto-folds visually, model untouched.
+        QVERIFY(f.manager.resizeWindow(window, {320, 480}));
+        QTRY_COMPARE(sheet->width(), foldedW);
+        QVERIFY(!f.manager.model().group(groupId)->tabStripIconsOnly);
+        QCOMPARE(f.manager.model().group(groupId)->tabStripWidth, 280);
+        QVERIFY(group->pageRectGlobal().width() >= group->pageMinimumWidth());
+
+        // Widening back restores the expanded bar at the saved width.
+        QVERIFY(f.manager.resizeWindow(window, {900, 480}));
+        QTRY_COMPARE(int(std::lround(sheet->width())), 280);
+        QVERIFY(!f.manager.model().group(groupId)->tabStripIconsOnly);
+
+        // With two split groups, narrowing only the first group auto-folds it while
+        // the wide sibling stays expanded; restoring the split restores the first.
+        const auto second = f.manager.addTabToNewGroup(window, {QStringLiteral("Second")}, groupId, Placement::Right);
+        const auto otherGroupId = f.manager.model().groupForTab(second);
+        GroupItem* otherGroup = nullptr;
+        QQuickItem* otherSheet = nullptr;
+        QTRY_VERIFY((otherGroup = f.dock(window)->group(otherGroupId))
+                    && (otherSheet = groupControl(view, otherGroup, QStringLiteral("TabSheet"))) && otherSheet->isVisible());
+        QTRY_VERIFY(sheet->width() > foldedW && otherSheet->width() > foldedW);
+
+        const auto splitId = f.manager.model().window(window)->central->id;
+        QVERIFY(f.manager.execute(QStringLiteral("layout.setRatio"), {{"node", splitId}, {"ratio", 0.3}}, window));
+        QTRY_COMPARE(sheet->width(), foldedW);
+        QTRY_VERIFY(otherSheet->width() > foldedW);
+        QVERIFY(!f.manager.model().group(groupId)->tabStripIconsOnly);
+        QVERIFY(!f.manager.model().group(otherGroupId)->tabStripIconsOnly);
+
+        QVERIFY(f.manager.execute(QStringLiteral("layout.setRatio"), {{"node", splitId}, {"ratio", 0.5}}, window));
+        QTRY_VERIFY(sheet->width() > foldedW);
+        QTRY_VERIFY(otherSheet->width() > foldedW);
+
+        // A user-folded group stays folded after shrinking and widening again.
+        QVERIFY(f.manager.setGroupTabStrip(groupId, 280, true));
+        QTRY_COMPARE(sheet->width(), foldedW);
+        QVERIFY(f.manager.execute(QStringLiteral("layout.setRatio"), {{"node", splitId}, {"ratio", 0.3}}, window));
+        QVERIFY(f.manager.execute(QStringLiteral("layout.setRatio"), {{"node", splitId}, {"ratio", 0.5}}, window));
+        QTRY_COMPARE(sheet->width(), foldedW);
+        QVERIFY(f.manager.model().group(groupId)->tabStripIconsOnly);
+    }
 };
 
 WINDOW_SYSTEM_TEST_MAIN(QuickGroupTest, "quick-group", Gui)

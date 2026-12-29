@@ -201,6 +201,9 @@ private:
     TabId foldingTab_;
     // Group or pane fullscreen: only this group fills the surface.
     GroupId focusGroup_;
+    // Saved tabStripWidth before a vertical tab-strip edge drag, so folding by
+    // dragging restores the prior width (including 0 for the appearance default).
+    std::optional<QPair<GroupId, int>> dragColumnWidth_;
     bool released_ = false;
     int answering_ = 0;
 };

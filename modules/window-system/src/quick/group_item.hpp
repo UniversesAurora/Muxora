@@ -77,6 +77,9 @@ class GroupItem final : public TabBarOwner {
     // now, and the separators between them. Up to date from the time it was
     // asked for until the bar is no longer busy.
     Q_PROPERTY(QVariantList kinds READ kinds NOTIFY kindsChanged FINAL)
+    // Minimum width the active page content needs, so a vertical tab strip can
+    // fold to icons before squeezing the page below it.
+    Q_PROPERTY(qreal pageMinimumWidth READ pageMinimumWidth NOTIFY pageMinimumWidthChanged FINAL)
 public:
     explicit GroupItem(QQuickItem* parent = nullptr);
     ~GroupItem() override;
@@ -93,6 +96,8 @@ public:
     // The page of the current tab, which belongs to the host.
     void setPage(QQuickItem* page);
     [[nodiscard]] QQuickItem* page() const { return page_; }
+    void setPageMinimum(QSize minimum);
+    [[nodiscard]] qreal pageMinimumWidth() const { return pageMinimumWidth_; }
     // With what the bar takes.
     [[nodiscard]] QSize minimumSize(QSize ofPage) const;
 
@@ -111,7 +116,8 @@ public:
 
     // From the view.
     Q_INVOKABLE void newTab(const QString& kind) { emit kindChosen(kind); }
-    Q_INVOKABLE void changeColumn(double width, bool folded);
+    Q_INVOKABLE void changeColumn(double width, bool folded, bool restoreWidth = false);
+    Q_INVOKABLE void setColumnDragging(bool dragging);
     Q_INVOKABLE void setColumnFolded(bool folded);
 
 signals:
@@ -119,10 +125,12 @@ signals:
     void frameChanged();
     void titlePlaceChanged();
     void kindsChanged();
+    void pageMinimumWidthChanged();
     void minimumChanged(); // of what lies around the page
 
     void kindChosen(const QString& kind);
-    void columnChanged(int width, bool folded);
+    void columnChanged(int width, bool folded, bool restoreWidth);
+    void columnDraggingChanged(bool dragging);
     void columnFoldedChanged(bool folded);
 
 protected:
@@ -140,6 +148,7 @@ private:
     QQuickItem* view_ = nullptr;
     QQuickItem* place_ = nullptr; // of the page, in the view
     QPointer<QQuickItem> page_;
+    qreal pageMinimumWidth_ = 0;
     PictureItem* preview_ = nullptr;
     QObject* accessibility_ = nullptr;
 };

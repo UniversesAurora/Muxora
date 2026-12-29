@@ -75,6 +75,14 @@ void GroupItem::setPage(QQuickItem* page)
     page->setVisible(true);
 }
 
+void GroupItem::setPageMinimum(QSize minimum)
+{
+    const qreal width = std::max(0, minimum.width());
+    if (pageMinimumWidth_ == width) return;
+    pageMinimumWidth_ = width;
+    emit pageMinimumWidthChanged();
+}
+
 void GroupItem::fitBackground()
 {
     if (page_) page_->setProperty("backgroundArea", view_->property("backgroundArea"));
@@ -112,7 +120,11 @@ bool GroupItem::startNaming(QUuid id)
     return true;
 }
 
-void GroupItem::changeColumn(double width, bool folded) { emit columnChanged(qRound(width), folded); }
+void GroupItem::changeColumn(double width, bool folded, bool restoreWidth)
+{
+    emit columnChanged(qRound(width), folded, restoreWidth);
+}
+void GroupItem::setColumnDragging(bool dragging) { emit columnDraggingChanged(dragging); }
 void GroupItem::setColumnFolded(bool folded) { emit columnFoldedChanged(folded); }
 
 QImage GroupItem::pagePicture() const

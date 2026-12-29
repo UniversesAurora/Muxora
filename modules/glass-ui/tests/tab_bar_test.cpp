@@ -53,6 +53,10 @@ private slots:
     void closedTabIsNotThereForThePointer();
     void foldedSheetStaysOutWhileItsWidthIsChanged();
     void sheetFoldsWhenItsEdgeIsMovedFarIn();
+    void sheetSafetyZoneHoldsMinimumWidthAndFoldsPastThreshold_data();
+    void sheetSafetyZoneHoldsMinimumWidthAndFoldsPastThreshold();
+    void foldedSheetUnfoldsWhenDraggedOutward_data();
+    void foldedSheetUnfoldsWhenDraggedOutward();
     void whatIsUnderASheetGetsNothingOfThePointer();
     void clickOnASymbolChoosesTheTabAsTheSheetUnfolds_data();
     void clickOnASymbolChoosesTheTabAsTheSheetUnfolds();
@@ -831,6 +835,144 @@ void TabBarTest::sheetFoldsWhenItsEdgeIsMovedFarIn()
     QCOMPARE(sheet->property("fullWidth").toDouble(), wide);
     move({700, 200});
     QTRY_COMPARE(sheet->width(), sheet->property("foldedWidth").toDouble());
+}
+
+void TabBarTest::sheetSafetyZoneHoldsMinimumWidthAndFoldsPastThreshold_data()
+{
+    QTest::addColumn<bool>("onRight");
+    QTest::newRow("left") << false;
+    QTest::newRow("right") << true;
+}
+
+void TabBarTest::sheetSafetyZoneHoldsMinimumWidthAndFoldsPastThreshold()
+{
+    QFETCH(bool, onRight);
+    QQmlComponent component(engine_.get());
+    component.setData(R"(
+        import QtQuick
+        import GlassUi
+        TabSheet {
+            x: onRight ? parent.width - width : 0
+            y: 100; height: 250
+            backdrop: scenery
+            onWidthChosen: (width, folds) => { fullWidth = width; folded = folds }
+            GlassBackdrop { id: scenery }
+        })", QUrl());
+    const std::unique_ptr<QObject> made(component.createWithInitialProperties(
+        {{"parent", QVariant::fromValue(view_->rootObject())}, {"onRight", onRight}}));
+    auto* sheet = qobject_cast<QQuickItem*>(made.get());
+    QVERIFY2(sheet, qPrintable(component.errorString()));
+    QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+
+    const double wide = sheet->property("fullWidth").toDouble();
+    const double least = sheet->property("leastWidth").toDouble();
+    const double foldedW = sheet->property("foldedWidth").toDouble();
+    const double threshold = sheet->property("foldThreshold").toDouble();
+    QVERIFY(threshold > foldedW && threshold < least);
+    const int sign = onRight ? -1 : 1;
+    const auto edgeAt = [&] {
+        return sheet->mapToScene(QPointF(onRight ? 0 : sheet->width(), sheet->height() / 2)).toPoint();
+    };
+    const auto pointForWidth = [&](const QPoint& start, double startWidth, double targetWidth) {
+        return QPoint(start.x() + int(std::lround((targetWidth - startWidth) * sign)), start.y());
+    };
+
+    // Dragging into the safety zone stops at leastWidth and releasing there stays unfolded at leastWidth.
+    const QPoint start = edgeAt();
+    move(start);
+    press(start);
+    const QPoint inSafety = pointForWidth(start, wide, (least + threshold) / 2);
+    move(inSafety);
+    QVERIFY(!sheet->property("folded").toBool());
+    QCOMPARE(sheet->property("fullWidth").toDouble(), least);
+    QTRY_COMPARE(sheet->width(), least);
+    release(inSafety);
+    QVERIFY(!sheet->property("folded").toBool());
+    QCOMPARE(sheet->property("fullWidth").toDouble(), least);
+
+    // Dragging past foldThreshold folds while keeping the pre-drag width, and
+    // dragging back over the same threshold unfolds to leastWidth repeatedly.
+    sheet->setProperty("fullWidth", wide);
+    QTRY_COMPARE(sheet->width(), wide);
+    const QPoint secondStart = edgeAt();
+    move(secondStart);
+    press(secondStart);
+    const QPoint pastFold = pointForWidth(secondStart, wide, threshold - 10);
+    const QPoint pastUnfold = pointForWidth(secondStart, wide, threshold + 10);
+    move(pastFold);
+    QVERIFY(sheet->property("folded").toBool());
+    QCOMPARE(sheet->property("fullWidth").toDouble(), wide);
+    QTRY_COMPARE(sheet->width(), foldedW);
+
+    move(pastUnfold);
+    QVERIFY(!sheet->property("folded").toBool());
+    QCOMPARE(sheet->property("fullWidth").toDouble(), least);
+    QTRY_COMPARE(sheet->width(), least);
+
+    move(pastFold);
+    QVERIFY(sheet->property("folded").toBool());
+    QCOMPARE(sheet->property("fullWidth").toDouble(), wide);
+    release(pastFold);
+    QVERIFY(sheet->property("folded").toBool());
+    QCOMPARE(sheet->property("fullWidth").toDouble(), wide);
+}
+
+void TabBarTest::foldedSheetUnfoldsWhenDraggedOutward_data()
+{
+    QTest::addColumn<bool>("onRight");
+    QTest::newRow("left") << false;
+    QTest::newRow("right") << true;
+}
+
+void TabBarTest::foldedSheetUnfoldsWhenDraggedOutward()
+{
+    QFETCH(bool, onRight);
+    QQmlComponent component(engine_.get());
+    component.setData(R"(
+        import QtQuick
+        import GlassUi
+        TabSheet {
+            x: onRight ? parent.width - width : 0
+            y: 100; height: 250; folded: true; fullWidth: 280 * GlassTheme.unit
+            backdrop: scenery
+            onWidthChosen: (width, folds) => { fullWidth = width; folded = folds }
+            GlassBackdrop { id: scenery }
+        })", QUrl());
+    const std::unique_ptr<QObject> made(component.createWithInitialProperties(
+        {{"parent", QVariant::fromValue(view_->rootObject())}, {"onRight", onRight}}));
+    auto* sheet = qobject_cast<QQuickItem*>(made.get());
+    QVERIFY2(sheet, qPrintable(component.errorString()));
+    QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+
+    const double remembered = sheet->property("fullWidth").toDouble();
+    const double least = sheet->property("leastWidth").toDouble();
+    const double foldedW = sheet->property("foldedWidth").toDouble();
+    const double threshold = sheet->property("foldThreshold").toDouble();
+    QTRY_COMPARE(sheet->width(), foldedW);
+    const int sign = onRight ? -1 : 1;
+    const QPoint start = sheet->mapToScene(QPointF(onRight ? 0 : sheet->width(), sheet->height() / 2)).toPoint();
+    const auto pointForWidth = [&](double targetWidth) {
+        return QPoint(start.x() + int(std::lround((targetWidth - foldedW) * sign)), start.y());
+    };
+
+    // Moving outward but staying below the threshold keeps it folded with the remembered width.
+    press(start);
+    move(pointForWidth(threshold - 10));
+    QVERIFY(sheet->property("folded").toBool());
+    QCOMPARE(sheet->property("fullWidth").toDouble(), remembered);
+
+    // Crossing the threshold unfolds to leastWidth, and continuing past leastWidth follows the pointer.
+    move(pointForWidth(threshold + 10));
+    QVERIFY(!sheet->property("folded").toBool());
+    QCOMPARE(sheet->property("fullWidth").toDouble(), least);
+    QTRY_COMPARE(sheet->width(), least);
+
+    const double wider = least + 50;
+    const QPoint out = pointForWidth(wider);
+    move(out);
+    release(out);
+    QVERIFY(!sheet->property("folded").toBool());
+    QCOMPARE(sheet->property("fullWidth").toDouble(), wider);
 }
 
 int main(int argc, char** argv)
