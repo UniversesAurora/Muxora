@@ -183,10 +183,11 @@ private:
     QBasicTimer holdTimer_;
     QBasicTimer imageTimer_; // For animated ones.
     QBasicTimer selectionTimer_;
-    // What the pressed button does: the program gets it, it selects, or it
-    // opens a link.
-    enum class Drag : quint8 { None, Program, Selection, Link };
+    // What a locally handled button does: selects text or opens a link.
+    enum class Drag : quint8 { None, Selection, Link };
     Drag drag_ = Drag::None;
+    Qt::MouseButton dragButton_ = Qt::NoButton;
+    Qt::MouseButtons programButtons_;
     bool programTookClick_ = false;
     QPointF pointer_;
     // The link under the pointer while Ctrl is down.
@@ -196,6 +197,7 @@ private:
     bool control_ = false;
     bool rectangle_ = false;
     QPoint wheelRest_;
+    QPointF pixelRest_;
     int shift_ = 0; // How far the rows of `frame_` are moved up, in device pixels; less than a row.
     int nextShift_ = 0; // With the next frame.
 };

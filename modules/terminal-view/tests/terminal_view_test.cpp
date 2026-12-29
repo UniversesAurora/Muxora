@@ -6,6 +6,7 @@
 #include <QInputMethodEvent>
 #include <QQuickWindow>
 #include <QtTest>
+#include <cmath>
 #include <private/qquickitem_p.h>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
@@ -54,9 +55,11 @@ private slots:
     void sendsKeys();
     void keepsInputWhileMarking();
     void selectsWithMouse();
+    void unrelatedButtonReleaseDoesNotEndSelectionOrLinkOrProgramMouse();
     void leavesMouseToProgram();
     void opensLinks();
     void scrollsWithWheel();
+    void purePixelTouchpadScrollsAndPreservesFractions();
     void standsBetweenTwoRows();
     void interactsWithHalfShownRowBelow();
     void showsComposedText();
@@ -802,6 +805,104 @@ void TerminalViewTest::scrollsWithWheel()
     QCOMPARE(sent_, "");
     turn(120);
     QVERIFY(!sent_.isEmpty());
+}
+
+// Prevents releasing a different mouse button from ending an active selection,
+// triggering a link, or clearing program mouse tracking.
+void TerminalViewTest::unrelatedButtonReleaseDoesNotEndSelectionOrLinkOrProgramMouse()
+{
+    write("\x1b]8;;https://example.com\x1b\\link\x1b]8;;\x1b\\ hello world");
+    (void)picture();
+
+    QSignalSpy selected(view_, &TerminalView::selected);
+    QSignalSpy clicked(view_, &TerminalView::clicked);
+    QSignalSpy linkOpened(view_, &TerminalView::linkActivated);
+
+    // Dragging a selection: pressing and releasing RightButton mid-drag must not end selection or emit clicked.
+    const QPoint from = cellCenter(6, 0);
+    const QPoint to = cellCenter(10, 0);
+    QTest::mousePress(window_.get(), Qt::LeftButton, {}, from);
+    QTest::mouseMove(window_.get(), to);
+    QTest::mousePress(window_.get(), Qt::RightButton, {}, to);
+    QTest::mouseRelease(window_.get(), Qt::RightButton, {}, to);
+    QCOMPARE(selected.count(), 0);
+    QCOMPARE(clicked.count(), 0);
+    QTest::mouseRelease(window_.get(), Qt::LeftButton, {}, to);
+    QCOMPARE(selected.count(), 1);
+    QCOMPARE(clicked.count(), 0);
+
+    // Holding Ctrl+Left on a link: pressing and releasing MiddleButton must not activate it.
+    const QPoint onLink = cellCenter(1, 0);
+    QTest::mousePress(window_.get(), Qt::LeftButton, Qt::ControlModifier, onLink);
+    QTest::mousePress(window_.get(), Qt::MiddleButton, Qt::ControlModifier, onLink);
+    QTest::mouseRelease(window_.get(), Qt::MiddleButton, Qt::ControlModifier, onLink);
+    QCOMPARE(linkOpened.count(), 0);
+    QTest::mouseRelease(window_.get(), Qt::LeftButton, Qt::ControlModifier, onLink);
+    QCOMPARE(linkOpened.count(), 1);
+
+    // Program mouse tracking: releasing RightButton while LeftButton stays held keeps tracking LeftButton.
+    write("\x1b[?1002h\x1b[?1006h");
+    (void)picture();
+    sent_.clear();
+    QTest::mousePress(window_.get(), Qt::LeftButton, {}, cellCenter(1, 0));
+    QTest::mousePress(window_.get(), Qt::RightButton, {}, cellCenter(1, 0));
+    QTest::mouseRelease(window_.get(), Qt::RightButton, {}, cellCenter(1, 0));
+    sent_.clear();
+    QMouseEvent moveLeft(QEvent::MouseMove, QPointF(cellCenter(3, 0)), window_->mapToGlobal(QPointF(cellCenter(3, 0))),
+                         Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(view_, &moveLeft);
+    QVERIFY2(!sent_.isEmpty(), "Expected program mouse motion to continue for the still-held left button");
+    sent_.clear();
+    QTest::mouseRelease(window_.get(), Qt::LeftButton, {}, cellCenter(3, 0));
+    QVERIFY2(sent_.endsWith('m'), "Expected program mouse release for left button");
+}
+
+// Prevents pure-pixel touchpad wheel input from being dropped, losing sub-cell remainders,
+// or swallowing events at scrollback boundaries.
+void TerminalViewTest::purePixelTouchpadScrollsAndPreservesFractions()
+{
+    for (int i = 0; i < 60; ++i)
+        write("line\r\n");
+    (void)picture();
+
+    const auto sendPixels = [this](QPoint pixels) {
+        const QPointF position = cellCenter(1, 1);
+        QWheelEvent event(position, window_->mapToGlobal(position), pixels, {}, Qt::NoButton, Qt::NoModifier,
+                          Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(view_, &event);
+        return event.isAccepted();
+    };
+
+    // At the bottom of scrollback, scrolling further down passes to any outer layer.
+    QVERIFY(view_->atEnd());
+    QVERIFY(!sendPixels({0, -10}));
+
+    // Pure-pixel scroll up moves immediately and preserves sub-pixel remainders across events.
+    const qint64 initialAbove = view_->pixelsAbove();
+    const qreal dpr = window_->effectiveDevicePixelRatio();
+    const int row = view_->rowPixels();
+    QVERIFY(sendPixels({0, 5}));
+    QVERIFY(sendPixels({0, 5}));
+    (void)picture();
+    QCOMPARE(initialAbove - view_->pixelsAbove(), qint64(std::trunc(10.0 * dpr)));
+    QVERIFY(sendPixels({0, row}));
+    (void)picture();
+    QCOMPARE(initialAbove - view_->pixelsAbove(), qint64(std::trunc((10.0 + row) * dpr)));
+
+    // On alternate screen, sub-cell pixel deltas accumulate without dropping remainders.
+    sent_.clear();
+    write("\x1b[?1049h");
+    (void)picture();
+    const int cellLogical = std::max(1, qRound(row / window_->effectiveDevicePixelRatio()));
+    const int part = std::max(1, cellLogical / 3);
+    int sentTotal = 0;
+    while (sentTotal + part < cellLogical) {
+        QVERIFY(sendPixels({0, part}));
+        sentTotal += part;
+        QVERIFY(sent_.isEmpty());
+    }
+    QVERIFY(sendPixels({0, cellLogical - sentTotal}));
+    QCOMPARE(sent_, QByteArray("\x1b[A"));
 }
 
 void TerminalViewTest::standsBetweenTwoRows()
