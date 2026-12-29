@@ -188,6 +188,7 @@ private:
     Drag drag_ = Drag::None;
     Qt::MouseButton dragButton_ = Qt::NoButton;
     Qt::MouseButtons programButtons_;
+    Qt::MouseButtons clickButtons_; // Non-left presses accepted as local clicks.
     bool programTookClick_ = false;
     QPointF pointer_;
     // The link under the pointer while Ctrl is down.
@@ -196,6 +197,8 @@ private:
     std::optional<QPointF> hovered_;
     bool control_ = false;
     bool rectangle_ = false;
+    enum class WheelMode : quint8 { None, Scrollback, AltScroll, Program };
+    WheelMode wheelMode_ = WheelMode::None;
     QPoint wheelRest_;
     QPointF pixelRest_;
     int shift_ = 0; // How far the rows of `frame_` are moved up, in device pixels; less than a row.

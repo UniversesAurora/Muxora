@@ -107,6 +107,14 @@ void TerminalView::setTerminal(std::shared_ptr<SharedTerminal> terminal)
         connect(terminal_.get(), &SharedTerminal::changed, this, &TerminalView::requestFrame);
         terminal_->access([this](Terminal& shown) { shown.resize(grid_); });
     }
+    drag_ = Drag::None;
+    dragButton_ = Qt::NoButton;
+    programButtons_ = Qt::NoButton;
+    clickButtons_ = Qt::NoButton;
+    wheelMode_ = WheelMode::None;
+    wheelRest_ = {};
+    pixelRest_ = {};
+    selectionTimer_.stop();
     frame_ = {};
     requestFrame();
 }
@@ -674,8 +682,12 @@ void TerminalView::mousePressEvent(QMouseEvent* event)
             programTookClick_ = true;
         return;
     }
-    if (programButtons_ != Qt::NoButton || button != Qt::LeftButton)
+    if (programButtons_ != Qt::NoButton)
         return;
+    if (button != Qt::LeftButton) {
+        clickButtons_ |= button;
+        return;
+    }
     drag_ = Drag::Selection;
     dragButton_ = button;
     const qint64 interval = QGuiApplication::styleHints()->mouseDoubleClickInterval();
@@ -723,6 +735,7 @@ void TerminalView::mouseReleaseEvent(QMouseEvent* event)
         drag_ = Drag::None;
         dragButton_ = Qt::NoButton;
         programButtons_ = Qt::NoButton;
+        clickButtons_ = Qt::NoButton;
         selectionTimer_.stop();
         return;
     }
@@ -733,8 +746,10 @@ void TerminalView::mouseReleaseEvent(QMouseEvent* event)
         return;
     }
     if (drag_ != Drag::None) {
-        if (button != dragButton_)
+        if (button != dragButton_) {
+            clickButtons_.setFlag(button, false);
             return;
+        }
         const Drag drag = std::exchange(drag_, Drag::None);
         dragButton_ = Qt::NoButton;
         selectionTimer_.stop();
@@ -758,8 +773,11 @@ void TerminalView::mouseReleaseEvent(QMouseEvent* event)
         emit clicked(button, pointer_);
         return;
     }
-    if (programButtons_ == Qt::NoButton)
-        emit clicked(button, pointer_);
+    if (clickButtons_.testFlag(button)) {
+        clickButtons_.setFlag(button, false);
+        if (programButtons_ == Qt::NoButton)
+            emit clicked(button, pointer_);
+    }
 }
 
 void TerminalView::mouseUngrabEvent()
@@ -769,6 +787,7 @@ void TerminalView::mouseUngrabEvent()
     drag_ = Drag::None;
     dragButton_ = Qt::NoButton;
     programButtons_ = Qt::NoButton;
+    clickButtons_ = Qt::NoButton;
     selectionTimer_.stop();
 }
 
@@ -811,16 +830,24 @@ void TerminalView::wheelEvent(QWheelEvent* event)
         terminal_->access([&](Terminal& terminal) {
             const bool program = !marking_ && terminal.wantsMouse() && !(event->modifiers() & Qt::ShiftModifier);
             const bool altScroll = !marking_ && !program && !terminal.wantsMouse() && terminal.alternateScreen();
+            const WheelMode mode = program ? WheelMode::Program : altScroll ? WheelMode::AltScroll : WheelMode::Scrollback;
+            if (std::exchange(wheelMode_, mode) != mode)
+                pixelRest_ = {};
             if (!program && !altScroll) {
                 scrollback = true;
                 return;
             }
-            pixelRest_ += delta;
+            pixelRest_.ry() += delta.y();
             const int stepsY = int(std::trunc(pixelRest_.y() / cellH));
             pixelRest_.ry() -= stepsY * cellH;
-            const int stepsX = program ? int(std::trunc(pixelRest_.x() / cellW)) : 0;
-            if (program)
+            int stepsX = 0;
+            if (program) {
+                pixelRest_.rx() += delta.x();
+                stepsX = int(std::trunc(pixelRest_.x() / cellW));
                 pixelRest_.rx() -= stepsX * cellW;
+            } else {
+                pixelRest_.setX(0);
+            }
             handled = program;
             if (stepsY != 0) {
                 input.button = stepsY > 0 ? MouseInput::Button::WheelUp : MouseInput::Button::WheelDown;
@@ -877,6 +904,9 @@ void TerminalView::wheelEvent(QWheelEvent* event)
     terminal_->access([&](Terminal& terminal) {
         const bool program = !marking_ && terminal.wantsMouse() && !(event->modifiers() & Qt::ShiftModifier);
         const bool altScroll = !marking_ && !program && !terminal.wantsMouse() && terminal.alternateScreen();
+        const WheelMode mode = program ? WheelMode::Program : altScroll ? WheelMode::AltScroll : WheelMode::Scrollback;
+        if (std::exchange(wheelMode_, mode) != mode)
+            wheelRest_ = {};
         if (!program && !altScroll) {
             if (angleDelta.y() == 0 || !canScroll(angleDelta.y())) {
                 wheelRest_.setY(0);
@@ -886,7 +916,11 @@ void TerminalView::wheelEvent(QWheelEvent* event)
         } else {
             handled = program || angleDelta.y() != 0;
         }
-        wheelRest_ += angleDelta;
+        wheelRest_.ry() += angleDelta.y();
+        if (program)
+            wheelRest_.rx() += angleDelta.x();
+        else
+            wheelRest_.setX(0);
         // Whole steps; dividing the point itself would round.
         const QPoint steps(wheelRest_.x() / wheelStep, wheelRest_.y() / wheelStep);
         wheelRest_ -= steps * wheelStep;

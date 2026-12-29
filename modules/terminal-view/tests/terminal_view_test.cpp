@@ -56,10 +56,12 @@ private slots:
     void keepsInputWhileMarking();
     void selectsWithMouse();
     void unrelatedButtonReleaseDoesNotEndSelectionOrLinkOrProgramMouse();
+    void ignoredOrUngrabbedMousePressDoesNotEmitClicked();
     void leavesMouseToProgram();
     void opensLinks();
     void scrollsWithWheel();
     void purePixelTouchpadScrollsAndPreservesFractions();
+    void touchpadHorizontalRemainderDoesNotLeakAcrossModes();
     void standsBetweenTwoRows();
     void interactsWithHalfShownRowBelow();
     void showsComposedText();
@@ -857,6 +859,38 @@ void TerminalViewTest::unrelatedButtonReleaseDoesNotEndSelectionOrLinkOrProgramM
     QVERIFY2(sent_.endsWith('m'), "Expected program mouse release for left button");
 }
 
+// Prevents ignored extra-button presses or ungrabbed presses from emitting a
+// spurious clicked() signal when the button is later released.
+void TerminalViewTest::ignoredOrUngrabbedMousePressDoesNotEmitClicked()
+{
+    write("hello world");
+    (void)picture();
+    QSignalSpy clicks(view_, &TerminalView::clicked);
+
+    // Drag selection with LeftButton; press MiddleButton mid-drag, release Left, then release Middle.
+    const QPoint from = cellCenter(0, 0);
+    const QPoint to = cellCenter(4, 0);
+    QTest::mousePress(window_.get(), Qt::LeftButton, {}, from);
+    QTest::mouseMove(window_.get(), to);
+    QTest::mousePress(window_.get(), Qt::MiddleButton, {}, to);
+    QTest::mouseRelease(window_.get(), Qt::LeftButton, {}, to);
+    QTest::mouseRelease(window_.get(), Qt::MiddleButton, {}, to);
+    QCOMPARE(clicks.count(), 0);
+
+    // Window deactivation ungrabs the mouse after pressing MiddleButton and cancels its click on release.
+    const QPoint spot = cellCenter(2, 0);
+    QTest::mousePress(window_.get(), Qt::MiddleButton, {}, spot);
+    QEvent deactivate(QEvent::WindowDeactivate);
+    QCoreApplication::sendEvent(window_.get(), &deactivate);
+    QTest::mouseRelease(window_.get(), Qt::MiddleButton, {}, spot);
+    QCOMPARE(clicks.count(), 0);
+
+    // A normal MiddleButton click still emits clicked().
+    QTest::mouseClick(window_.get(), Qt::MiddleButton, {}, spot);
+    QCOMPARE(clicks.count(), 1);
+    QCOMPARE(clicks.first().at(0).value<Qt::MouseButton>(), Qt::MiddleButton);
+}
+
 // Prevents pure-pixel touchpad wheel input from being dropped, losing sub-cell remainders,
 // or swallowing events at scrollback boundaries.
 void TerminalViewTest::purePixelTouchpadScrollsAndPreservesFractions()
@@ -903,6 +937,39 @@ void TerminalViewTest::purePixelTouchpadScrollsAndPreservesFractions()
     }
     QVERIFY(sendPixels({0, cellLogical - sentTotal}));
     QCOMPARE(sent_, QByteArray("\x1b[A"));
+}
+
+// Prevents accumulated sub-cell touchpad deltas (especially horizontal deltas on
+// alternate screen) from leaking across wheel mode switches.
+void TerminalViewTest::touchpadHorizontalRemainderDoesNotLeakAcrossModes()
+{
+    const auto sendPixels = [this](QPoint pixels) {
+        const QPointF position = cellCenter(1, 1);
+        QWheelEvent event(position, window_->mapToGlobal(position), pixels, {}, Qt::NoButton, Qt::NoModifier,
+                          Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(view_, &event);
+        return event.isAccepted();
+    };
+
+    write("\x1b[?1049h");
+    (void)picture();
+    sent_.clear();
+    const int row = view_->rowPixels();
+    const int cellLogical = std::max(1, qRound(row / window_->effectiveDevicePixelRatio()));
+
+    // Horizontal swipes in alternate-screen arrow mode do not emit or accumulate.
+    QVERIFY(!sendPixels({cellLogical * 3, 0}));
+    // Sub-cell vertical delta accumulates in AlternateKeys mode.
+    QVERIFY(sendPixels({0, std::max(1, cellLogical - 1)}));
+    QVERIFY(sent_.isEmpty());
+
+    // Enabling program mouse reporting switches wheel mode and clears prior remainders.
+    write("\x1b[?1000h\x1b[?1006h");
+    (void)picture();
+    sent_.clear();
+    QVERIFY(sendPixels({1, 0}));
+    QVERIFY(sendPixels({0, 1}));
+    QCOMPARE(sent_, QByteArray());
 }
 
 void TerminalViewTest::standsBetweenTwoRows()
