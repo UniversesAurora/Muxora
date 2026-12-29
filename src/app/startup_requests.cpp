@@ -50,7 +50,7 @@ void StartupRequests::open(const StartupOptions& options)
             continue;
         const bool opened = kind == Kind::Terminal
             ? terminals_.open(window, name, options.directory)
-            : ssh_.openIn(window, SessionCatalog::sessionId(name).isEmpty() ? ssh_.catalog().referenceTo(name) : name);
+            : ssh_.openIn(window, SessionCatalog::sessionId(name).isEmpty() ? ssh_.catalog().referenceTo(name) : name, options.directory);
         if (opened)
             sessions_.takeInTurn(windows_.context(window).pane);
         else

@@ -260,7 +260,7 @@ WindowSystem 提供通用命令注册、上下文及路由 API 和自己的窗�
 | --- | --- |
 | `--ssh <server>` | 打开服务器终端。可以写会话名、OpenSSH 配置里的主机、`user@host:port`，和快速连接里能输入的一样；会话重名时写 `session:<ID>` |
 | `--profile <profile>` | 用这个配置打开本地终端，写 ID 或名称 |
-| `-d`、`--directory <path>` | 本地终端的起始目录。没写 `--profile` 时用默认配置打开一个 |
+| `-d`、`--directory <path>` | 终端的起始目录，本地终端和 SSH 都适用。没写 `--profile` 和 `--ssh` 时用默认配置打开本地终端；只写了 `--ssh` 时路径按原样交给服务器，不能运行启动命令的服务器从默认目录开始并说明原因 |
 | `--run-script <file>` | 运行 Lua 脚本 |
 | `--command <id>` | 执行一个命令 |
 | `--new-window` | 在新窗口里打开 |

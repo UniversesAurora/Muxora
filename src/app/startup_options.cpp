@@ -21,7 +21,7 @@ void describe(QCommandLineParser& parser)
     parser.addOptions({
         {"ssh", QCoreApplication::translate("Muxora", "Open a terminal on a server: a session, a host of the OpenSSH configuration, or user@host:port. Can be repeated"), "server"},
         {"profile", QCoreApplication::translate("Muxora", "Open a terminal on this computer with this profile, by its name or ID. Can be repeated"), "profile"},
-        {{"d", "directory"}, QCoreApplication::translate("Muxora", "Where terminals on this computer start; opens one with the usual profile unless --profile is given"), "path"},
+        {{"d", "directory"}, QCoreApplication::translate("Muxora", "Where terminals start; opens one with the usual profile unless --profile or --ssh is given"), "path"},
         {"run-script", QCoreApplication::translate("Muxora", "Run a Lua script once all is open. Can be repeated"), "file"},
         {"command", QCoreApplication::translate("Muxora", "Run a registered command after startup"), "id"},
         {"new-window", QCoreApplication::translate("Muxora", "Open in a new window instead of the one used last")},
@@ -89,13 +89,6 @@ std::optional<StartupOptions> readStartupOptions(const QStringList& arguments, c
     }
 
     const QDir base(workingDirectory);
-    if (parser.isSet("directory")) {
-        options.directory = QDir::cleanPath(base.absoluteFilePath(parser.value("directory")));
-        if (!QFileInfo(options.directory).isDir()) {
-            *error = QCoreApplication::translate("Muxora", "There is no such directory: %1").arg(QDir::toNativeSeparators(options.directory));
-            return {};
-        }
-    }
     using Kind = StartupOptions::Request::Kind;
     QHash<QString, qsizetype> seen;
     const QStringList names = parser.optionNames(); // With each repetition, in order.
@@ -108,8 +101,25 @@ std::optional<StartupOptions> readStartupOptions(const QStringList& arguments, c
         else if (name == "run-script"_L1)
             options.requests.append({Kind::Script, base.absoluteFilePath(value())});
     }
-    if (parser.isSet("directory") && !parser.isSet("profile"))
-        options.requests.append({Kind::Terminal, {}});
+    if (parser.isSet("directory")) {
+        const QString raw = parser.value("directory");
+        if (!parser.isSet("profile") && !parser.isSet("ssh"))
+            options.requests.append({Kind::Terminal, {}});
+        const bool hasLocal = std::ranges::any_of(options.requests, [](const StartupOptions::Request& request) { return request.kind == Kind::Terminal; });
+        if (hasLocal) {
+            options.directory = QDir::cleanPath(base.absoluteFilePath(raw));
+            if (!QFileInfo(options.directory).isDir()) {
+                *error = QCoreApplication::translate("Muxora", "There is no such directory: %1").arg(QDir::toNativeSeparators(options.directory));
+                return {};
+            }
+        } else {
+            options.directory = raw;
+            if (options.directory.isEmpty()) {
+                *error = QCoreApplication::translate("Muxora", "There is no such directory: %1").arg(raw);
+                return {};
+            }
+        }
+    }
     return options;
 }
 

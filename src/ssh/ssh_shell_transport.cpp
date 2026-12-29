@@ -206,10 +206,15 @@ private:
     void prepare()
     {
         const SshConfig& config = connection_->config();
-        if (const QString command = config.remoteCommand(); !command.isEmpty())
+        if (const QString command = config.remoteCommand(); !command.isEmpty()) {
+            if (!command_.withoutCommand.isEmpty())
+                notices_ << std::exchange(command_.withoutCommand, {});
             command_ = {.command = command.toUtf8(), .terminal = command_.terminal};
-        else if (!connection_->runsCommands())
+        } else if (!connection_->runsCommands()) {
+            if (!command_.withoutCommand.isEmpty())
+                notices_ << std::exchange(command_.withoutCommand, {});
             command_ = {.terminal = command_.terminal};
+        }
         type_ = "xterm-256color";
         variables_.clear();
         for (const QString& variable : config.environment()) {

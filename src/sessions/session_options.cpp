@@ -16,9 +16,9 @@ namespace muxora::session_options {
 const QStringList& keywords()
 {
     static const QStringList known = u"IdentityFile IdentitiesOnly ProxyCommand ForwardAgent ForwardX11 "
-                                      "ForwardX11Trusted LocalForward RemoteForward DynamicForward ServerAliveInterval "
+                                      "ForwardX11Trusted ForwardX11Timeout LocalForward RemoteForward DynamicForward ServerAliveInterval "
                                       "ServerAliveCountMax ConnectTimeout Compression StrictHostKeyChecking "
-                                      "UserKnownHostsFile RequestTTY RemoteCommand SetEnv CertificateFile IdentityAgent "
+                                      "UserKnownHostsFile RequestTTY RemoteCommand SendEnv SetEnv CertificateFile IdentityAgent "
                                       "PreferredAuthentications Ciphers MACs KexAlgorithms HostKeyAlgorithms "
                                       "PubkeyAcceptedAlgorithms"_s.split(u' ');
     return known;
@@ -46,15 +46,18 @@ bool isValid(const QString& keyword, const QString& value)
     }
     if (keyword == "SetEnv"_L1)
         return std::ranges::all_of(words, [](const QString& word) { return word.contains(u'='); });
+    if (keyword == "SendEnv"_L1)
+        return std::ranges::none_of(words, [](const QString& word) { return word.contains(u'='); });
     // As in readconf.c of OpenSSH. The rest are paths, names and commands.
     if (words.size() > 1 && keyword != "UserKnownHostsFile"_L1)
         return false;
     const auto flag = u"yes|no|true|false"_s;
     const auto time = u"none|(\\d+[smhdw]?)+"_s;
     static const QHash<QString, QString> forms{
-        {u"IdentitiesOnly"_s, flag}, {u"ForwardX11"_s, flag}, {u"ForwardX11Trusted"_s, flag}, {u"Compression"_s, u"yes|no"_s},
-        {u"StrictHostKeyChecking"_s, flag + u"|ask|off|accept-new"_s}, {u"RequestTTY"_s, flag + u"|force|auto"_s},
-        {u"ServerAliveInterval"_s, time}, {u"ConnectTimeout"_s, time}, {u"ServerAliveCountMax"_s, u"\\d+"_s}};
+        {u"IdentitiesOnly"_s, flag}, {u"ForwardX11"_s, flag}, {u"ForwardX11Trusted"_s, flag}, {u"ForwardX11Timeout"_s, time},
+        {u"Compression"_s, u"yes|no"_s}, {u"StrictHostKeyChecking"_s, flag + u"|ask|off|accept-new"_s},
+        {u"RequestTTY"_s, flag + u"|force|auto"_s}, {u"ServerAliveInterval"_s, time}, {u"ConnectTimeout"_s, time},
+        {u"ServerAliveCountMax"_s, u"\\d+"_s}};
     const auto form = forms.constFind(keyword);
     return form == forms.cend()
         || QRegularExpression(QRegularExpression::anchoredPattern(*form), QRegularExpression::CaseInsensitiveOption).match(words.first()).hasMatch();

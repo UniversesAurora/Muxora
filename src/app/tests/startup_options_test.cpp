@@ -40,6 +40,16 @@ private slots:
         QCOMPARE(options->directory, directory.path());
     }
 
+    void keepsRemoteDirectoryForSshWithoutOpeningLocalTerminal()
+    {
+        QTemporaryDir directory;
+        QString error;
+        const auto options = readStartupOptions({u"muxora"_s, u"--ssh"_s, u"prod"_s, u"-d"_s, u"/srv/www"_s}, directory.path(), &error);
+        QVERIFY2(options, qPrintable(error));
+        QCOMPARE(options->requests, QList<Request>({{Kind::Server, u"prod"_s}}));
+        QCOMPARE(options->directory, u"/srv/www"_s);
+    }
+
     void readsWhetherToRestore_data()
     {
         QTest::addColumn<QStringList>("arguments");
@@ -69,6 +79,7 @@ private slots:
         QTest::newRow("unknown") << QStringList{u"--nothing"_s};
         QTest::newRow("without an option") << QStringList{u"web"_s};
         QTest::newRow("no such directory") << QStringList{u"-d"_s, u"missing"_s};
+        QTest::newRow("empty directory for ssh") << QStringList{u"--ssh"_s, u"prod"_s, u"-d"_s, QString()};
     }
     void refusesWhatItCannotUnderstand()
     {

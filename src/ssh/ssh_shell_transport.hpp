@@ -17,6 +17,7 @@ struct SshShellCommand {
     QByteArray mark;
     bool asks = false; // For something that others on the server must not see, after the mark.
     QByteArray terminal; // What to call ours, as in TERM. Empty: as the configuration says.
+    QString withoutCommand; // Notice when the server does not run `command` (or RemoteCommand replaces it).
 };
 
 // A shell on a server. It connects and logs in on a thread of its own, writes

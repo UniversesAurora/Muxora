@@ -328,7 +328,8 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
                   .execute = [this](const CommandContext& context) {
                       terminalAt(context)->session().setShowsBytes(!terminalAt(context)->session().showsBytes());
                       return true;
-                  }});
+                  },
+                  .menuPath = {u"terminal"_s}, .menuOrder = 67});
     addTransfers();
 
     add(u"terminal.toggleLog"_s, QCoreApplication::translate("Muxora", "Start or stop logging"),

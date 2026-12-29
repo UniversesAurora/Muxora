@@ -16,10 +16,6 @@
         <translation>Open a terminal on this computer with this profile, by its name or ID. Can be repeated</translation>
     </message>
     <message>
-        <source>Where terminals on this computer start; opens one with the usual profile unless --profile is given</source>
-        <translation>Where terminals on this computer start; opens one with the usual profile unless --profile is given</translation>
-    </message>
-    <message>
         <source>Run a Lua script once all is open. Can be repeated</source>
         <translation>Run a Lua script once all is open. Can be repeated</translation>
     </message>
@@ -62,6 +58,10 @@
     <message>
         <source>Save a window screenshot after startup</source>
         <translation>Save a window screenshot after startup</translation>
+    </message>
+    <message>
+        <source>Where terminals start; opens one with the usual profile unless --profile or --ssh is given</source>
+        <translation>Where terminals start; opens one with the usual profile unless --profile or --ssh is given</translation>
     </message>
     <message>
         <source>Run a registered command after startup</source>
@@ -378,6 +378,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>Sessions of Muxora</source>
         <translation>Sessions of Muxora</translation>
+    </message>
+    <message>
+        <source>Read-only</source>
+        <translation>Read-only</translation>
     </message>
     <message>
         <source>The folders have changed meanwhile.</source>
@@ -1162,6 +1166,18 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>%1, line %2</translation>
     </message>
     <message>
+        <source>%1 was removed</source>
+        <translation>%1 was removed</translation>
+    </message>
+    <message>
+        <source>%1 is now %2</source>
+        <translation>%1 is now %2</translation>
+    </message>
+    <message>
+        <source>Nothing was written, as the configuration has changed meanwhile: %1.</source>
+        <translation>Nothing was written, as the configuration has changed meanwhile: %1.</translation>
+    </message>
+    <message>
         <source>ssh cannot use this name.</source>
         <translation>ssh cannot use this name.</translation>
     </message>
@@ -1308,6 +1324,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>Change the OpenSSH configuration?</source>
         <translation>Change the OpenSSH configuration?</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
     </message>
     <message>
         <source>It has Match blocks, which can set other values. What changes here may then not count.</source>
@@ -3041,8 +3061,20 @@ This ends these programs.</translation>
         <translation>Keys</translation>
     </message>
     <message>
+        <source>Could not start in %1: the server did not run the startup command.</source>
+        <translation>Could not start in %1: the server did not run the startup command.</translation>
+    </message>
+    <message>
+        <source>Starting in a folder only works for local and SSH terminals.</source>
+        <translation>Starting in a folder only works for local and SSH terminals.</translation>
+    </message>
+    <message>
         <source>Search, or type user@host:port, telnet://host:port or raw://host:port…</source>
         <translation>Search, or type user@host:port, telnet://host:port or raw://host:port…</translation>
+    </message>
+    <message>
+        <source>Skip all</source>
+        <translation>Skip all</translation>
     </message>
     <message>
         <source>This host is not in the OpenSSH configuration any more.</source>
@@ -3498,6 +3530,17 @@ It is remembered, and you are warned should it ever change.</translation>
     <message>
         <source>%1 skipped</source>
         <translation>%1 skipped</translation>
+    </message>
+    <message numerus="yes">
+        <source>Skipped folder links: %1 and %n more</source>
+        <translation>
+            <numerusform>Skipped folder links: %1 and %n more</numerusform>
+            <numerusform>Skipped folder links: %1 and %n more</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Skipped folder links: %1</source>
+        <translation>Skipped folder links: %1</translation>
     </message>
     <message>
         <source>%1 failed</source>

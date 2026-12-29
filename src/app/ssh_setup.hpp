@@ -88,6 +88,7 @@ private:
         SshReply reply;
         std::shared_ptr<LoginSecrets::Held> held; // By the terminal or the tunnel.
         bool onlyKnown = false; // No for an answer rather than ask the user.
+        quint64 loginId = 0; // Of a terminal attempt; skipped when <= skipThrough_.
     };
     // Those used last that are still there.
     [[nodiscard]] QStringList recentServers() const;
@@ -115,6 +116,8 @@ private:
     bool answers(const Question& question);
     // To tell what the server makes of the answer.
     std::function<void(bool right)> judge(const QString& secret, const QString& text);
+    [[nodiscard]] bool hasOtherLogins(window_system::PaneId current) const;
+    void skipAll();
     void askNext();
     void loginOver(const std::stop_token& login);
 
@@ -143,10 +146,14 @@ private:
     };
     std::optional<Turn> turn_;
     std::optional<std::stop_callback<std::function<void()>>> turnEnds_;
+    quint64 nextLogin_ = 0;
+    quint64 skipThrough_ = 0;
     struct ActiveSshPane {
+        window_system::PaneId pane;
         std::shared_ptr<std::function<std::shared_ptr<SshConnection>()>> connection;
         std::shared_ptr<std::function<QString()>> server;
         std::shared_ptr<QString> lastServer;
+        std::shared_ptr<bool> skipNext;
     };
 
     QHash<QString, std::weak_ptr<ServerFiles>> places_;

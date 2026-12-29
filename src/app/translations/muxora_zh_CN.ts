@@ -16,10 +16,6 @@
         <translation>用这个配置打开本地终端，写名称或 ID。可以写多次</translation>
     </message>
     <message>
-        <source>Where terminals on this computer start; opens one with the usual profile unless --profile is given</source>
-        <translation>本地终端的起始目录；没写 --profile 时用默认配置打开一个</translation>
-    </message>
-    <message>
         <source>Run a Lua script once all is open. Can be repeated</source>
         <translation>全部打开后运行 Lua 脚本。可以写多次</translation>
     </message>
@@ -62,6 +58,10 @@
     <message>
         <source>Save a window screenshot after startup</source>
         <translation>启动后保存窗口截图</translation>
+    </message>
+    <message>
+        <source>Where terminals start; opens one with the usual profile unless --profile or --ssh is given</source>
+        <translation>终端的起始目录；没写 --profile 和 --ssh 时用默认配置打开本地终端</translation>
     </message>
     <message>
         <source>Run a registered command after startup</source>
@@ -378,6 +378,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>Sessions of Muxora</source>
         <translation>应用会话</translation>
+    </message>
+    <message>
+        <source>Read-only</source>
+        <translation>只读</translation>
     </message>
     <message>
         <source>The folders have changed meanwhile.</source>
@@ -1155,6 +1159,18 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>%1 第 %2 行</translation>
     </message>
     <message>
+        <source>%1 was removed</source>
+        <translation>%1 已被移除</translation>
+    </message>
+    <message>
+        <source>%1 is now %2</source>
+        <translation>%1 现为 %2</translation>
+    </message>
+    <message>
+        <source>Nothing was written, as the configuration has changed meanwhile: %1.</source>
+        <translation>未写入，配置在此期间已被修改：%1。</translation>
+    </message>
+    <message>
         <source>ssh cannot use this name.</source>
         <translation>ssh 不能用这个名字。</translation>
     </message>
@@ -1301,6 +1317,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>Change the OpenSSH configuration?</source>
         <translation>修改 OpenSSH 配置吗？</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1：%2</translation>
     </message>
     <message>
         <source>It has Match blocks, which can set other values. What changes here may then not count.</source>
@@ -3031,8 +3051,20 @@ This ends these programs.</source>
         <translation>密钥</translation>
     </message>
     <message>
+        <source>Could not start in %1: the server did not run the startup command.</source>
+        <translation>未能在 %1 中打开：服务器未运行启动命令。</translation>
+    </message>
+    <message>
+        <source>Starting in a folder only works for local and SSH terminals.</source>
+        <translation>指定起始目录仅适用于本地和 SSH 终端。</translation>
+    </message>
+    <message>
         <source>Search, or type user@host:port, telnet://host:port or raw://host:port…</source>
         <translation>搜索，或输入 user@host:port、telnet://host:port、raw://host:port…</translation>
+    </message>
+    <message>
+        <source>Skip all</source>
+        <translation>全部跳过</translation>
     </message>
     <message>
         <source>This host is not in the OpenSSH configuration any more.</source>
@@ -3487,6 +3519,16 @@ It is remembered, and you are warned should it ever change.</source>
     <message>
         <source>%1 skipped</source>
         <translation>跳过 %1 个</translation>
+    </message>
+    <message numerus="yes">
+        <source>Skipped folder links: %1 and %n more</source>
+        <translation>
+            <numerusform>跳过了目录链接：%1 等，另有 %n 项</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Skipped folder links: %1</source>
+        <translation>跳过了目录链接：%1</translation>
     </message>
     <message>
         <source>%1 failed</source>

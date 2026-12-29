@@ -1638,6 +1638,146 @@ private slots:
         QCOMPARE(manager_->context(window_).pane, sessionsPane);
     }
 
+    // Prevents protected SSH config hosts from appearing editable in SessionsPage.
+    void protectedHostShowsAsReadOnlyInSessionsList()
+    {
+        QVERIFY(QDir(directory_->path()).mkpath(u"managed"_s));
+        QFile included(directory_->filePath(u"managed/hosts"_s));
+        QVERIFY(included.open(QIODevice::WriteOnly));
+        included.write("Host locked\n  HostName 127.0.0.1\n");
+        included.close();
+        configure("Include managed/*\nHost box\n  HostName 127.0.0.1\n");
+        QVERIFY(manager_->settings().setValue(u"ssh.config.allowEditing"_s, true));
+        QVERIFY(manager_->settings().setValue(u"ssh.config.protectedFiles"_s, QJsonArray{directory_->filePath(u"managed/*"_s)}));
+
+        auto* page = qobject_cast<SessionsPage*>(content(list_)->property("sessions").value<QObject*>());
+        QVERIFY(page);
+        const auto rowOf = [&](const QString& name) {
+            for (int i = 0; i < page->rowCount(); ++i) {
+                if (page->data(page->index(i), Qt::UserRole + 1).toString() == name)
+                    return i;
+            }
+            return -1;
+        };
+        QTRY_VERIFY(rowOf(u"locked"_s) >= 0 && !page->data(page->index(rowOf(u"locked"_s)), Qt::UserRole + 2).toString().isEmpty());
+        QVERIFY(page->data(page->index(rowOf(u"box"_s)), Qt::UserRole + 2).toString().isEmpty());
+
+        const auto enabled = [&](const QString& id) {
+            const Command* cmd = manager_->commands().find(id);
+            return cmd && (!cmd->enabled || cmd->enabled(manager_->context(window_)));
+        };
+        page->setCurrent(rowOf(u"locked"_s));
+        QVERIFY(!enabled(u"sessions.edit"_s));
+        QVERIFY(!enabled(u"sessions.renameHost"_s));
+        QVERIFY(!enabled(u"sessions.delete"_s));
+
+        page->setCurrent(rowOf(u"box"_s));
+        QVERIFY(enabled(u"sessions.edit"_s));
+        QVERIFY(enabled(u"sessions.renameHost"_s));
+        QVERIFY(enabled(u"sessions.delete"_s));
+    }
+
+    // Prevents --directory from being ignored on SSH or failing silently when a server cannot run startup commands.
+    void commandLineDirectoryAppliesToSshAndExplainsFallback()
+    {
+        QVERIFY(manager_->settings().setValue(u"ssh.askForNewHosts"_s, false));
+        QVERIFY(manager_->settings().setValue(u"terminal.shellIntegration.enabled"_s, false));
+        SshTestServer plainServer(directory_->filePath(u"plain_key"_s),
+                                  SshTestServer::Accepts{.password = "secret", .commands = SshTestServer::Commands::Refuse});
+        configure("StrictHostKeyChecking no\nHost box\n  HostName 127.0.0.1\n  User me\n  Port " + QByteArray::number(server_->port())
+                  + "\nHost plain\n  HostName 127.0.0.1\n  User me\n  Port " + QByteArray::number(plainServer.port()) + "\n");
+        QTRY_VERIFY(ssh_->catalog().hosts().names().contains(u"plain"_s));
+
+        StartupRequests requests(*manager_, *terminals_, *ssh_, *sessions_);
+        using Kind = StartupOptions::Request::Kind;
+        StartupOptions runOpts;
+        runOpts.requests = {{Kind::Server, u"box"_s}};
+        runOpts.directory = u"/srv/www"_s;
+        requests.open(runOpts);
+        answer(u"secret"_s);
+        const TabId boxTab = manager_->context().tab;
+        QTRY_VERIFY(text(boxTab).contains(u"/srv/www"_s));
+
+        StartupOptions plainOpts;
+        plainOpts.requests = {{Kind::Server, u"plain"_s}};
+        plainOpts.directory = u"/srv/www"_s;
+        requests.open(plainOpts);
+        answer(u"secret"_s);
+        const TabId plainTab = manager_->context().tab;
+        QTRY_VERIFY(text(plainTab).contains(u"welcome"_s));
+        QVERIFY(text(plainTab).contains(u"/srv/www"_s));
+
+        QTcpServer device;
+        device.setProxy(QNetworkProxy::NoProxy);
+        QVERIFY(device.listen(QHostAddress::LocalHost));
+        StartupOptions telnetOpts;
+        telnetOpts.requests = {{Kind::Server, u"telnet://127.0.0.1:%1"_s.arg(device.serverPort())}};
+        telnetOpts.directory = u"/srv/www"_s;
+        requests.open(telnetOpts);
+        const auto* msg = itemNamed(workspace_->window(window_)->contentItem(), u"StatusPart/message"_s);
+        QTRY_VERIFY(msg && !msg->property("text").toString().isEmpty());
+    }
+
+    // Prevents terminal.toggleBytes from missing the Terminal main menu or cluttering the pane context menu.
+    void toggleBytesLivesInTerminalMenuNotContextMenu()
+    {
+        const Command* cmd = manager_->commands().find(u"terminal.toggleBytes"_s);
+        QVERIFY(cmd);
+        QCOMPARE(cmd->menuPath, QStringList{u"terminal"_s});
+        QVERIFY(cmd->contextMenus.isEmpty());
+    }
+
+    // Prevents "Skip all" from prompting again for remaining pending logins or disturbing non-interactive sessions.
+    void skipAllStopsPendingLoginsAndLeavesOtherSessionsAlone()
+    {
+        QVERIFY(manager_->settings().setValue(u"ssh.askForNewHosts"_s, false));
+        const SshKey key = SshKey::generate(SshKey::Algorithm::Ed25519, {}, {});
+        const QString keyFile = directory_->filePath(u"id_ed25519"_s);
+        QString keyError;
+        QVERIFY2(key.save(keyFile, &keyError), qPrintable(keyError));
+        SshTestServer openServer(directory_->filePath(u"open_key"_s),
+                                 SshTestServer::Accepts{.publicKey = key.publicKey.text.section(u' ', 1).toLatin1(),
+                                                        .commands = SshTestServer::Commands::Run});
+        configure("StrictHostKeyChecking no\nHost box\n  HostName 127.0.0.1\n  User me\n  Port " + QByteArray::number(server_->port())
+                  + "\nHost open\n  HostName 127.0.0.1\n  User me\n  Port " + QByteArray::number(openServer.port())
+                  + "\n  IdentityFile \"" + keyFile.toUtf8() + "\"\n");
+        QTRY_VERIFY(ssh_->catalog().hosts().names().contains(u"open"_s));
+
+        // Restore four tabs: a key-auth session queued last and three tabs needing a password.
+        QVERIFY(manager_->settings().setValue(u"workbench.restoreSessions"_s, u"reconnect"_s));
+        QVERIFY(manager_->settings().setValue(u"ssh.restore.maxConcurrent"_s, 2));
+        WindowManager before;
+        const WindowId w = before.createWindow(WindowKind::Workbench, {u"Test"_s, QSize(900, 600)});
+        const TabId steady = before.addTab(w, {u"open"_s, u"terminal.ssh"_s, {{u"target"_s, u"open"_s}}});
+        const TabId t1 = before.addTab(w, {u"box"_s, u"terminal.ssh"_s, {{u"target"_s, u"box"_s}}});
+        const TabId t2 = before.addTab(w, {u"box"_s, u"terminal.ssh"_s, {{u"target"_s, u"box"_s}}});
+        const TabId t3 = before.addTab(w, {u"you@box"_s, u"terminal.ssh"_s, {{u"target"_s, u"you@box"_s}}});
+        connect(ssh_, &SshSetup::loginWaits, sessions_.get(), &SessionRestore::loginWaits);
+        sessions_->during([&] { QVERIFY(manager_->restoreLayout(before.saveLayout()).ok); });
+
+        QQuickWindow* prompt = nullptr;
+        QTRY_VERIFY((prompt = dialog(u"SshQuestionDialog"_s)) && prompt->activeFocusItem());
+        QQuickItem* skipAllButton = itemNamed(prompt->contentItem(), u"DialogDiscard"_s);
+        QVERIFY(skipAllButton && skipAllButton->isVisible());
+        clickItem(skipAllButton);
+        QTRY_VERIFY(!dialog(u"SshQuestionDialog"_s));
+
+        for (const TabId tab : {t1, t2, t3}) {
+            QTRY_VERIFY(terminal(tab) && !terminal(tab)->session().running() && !terminal(tab)->session().waiting());
+            QTRY_VERIFY(text(tab).contains(u"Enter"_s));
+        }
+        QTRY_VERIFY(text(steady).contains(u"size "_s));
+        QVERIFY(terminal(steady)->session().running());
+        QVERIFY(!dialog(u"SshQuestionDialog"_s));
+
+        // Pressing Enter on a skipped terminal prompts again normally.
+        QVERIFY(manager_->activateTab(t1));
+        QTRY_VERIFY(workspace_->window(w) && content(t1)->hasActiveFocus());
+        QTest::keyClick(workspace_->window(w), Qt::Key_Return);
+        answer(u"secret"_s);
+        QTRY_VERIFY(text(t1).contains(u"size "_s));
+    }
+
 private:
     void configure(const QByteArray& text)
     {

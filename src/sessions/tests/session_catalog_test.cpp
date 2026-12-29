@@ -134,6 +134,11 @@ private slots:
         QTest::newRow("only a port") << u"LocalForward 80"_s << QStringList();
         QTest::newRow("a socket") << u"LocalForward 80 /run/docker.sock"_s << QStringList(u"LocalForward 80 /run/docker.sock"_s);
         QTest::newRow("no variable") << u"SetEnv A"_s << QStringList();
+        QTest::newRow("send env patterns") << u"SendEnv LANG LC_* -LC_ALL"_s << QStringList(u"SendEnv LANG LC_* -LC_ALL"_s);
+        QTest::newRow("send env with value") << u"SendEnv A=1"_s << QStringList();
+        QTest::newRow("x11 timeout") << u"ForwardX11Timeout 20m"_s << QStringList(u"ForwardX11Timeout 20m"_s);
+        QTest::newRow("x11 timeout none") << u"ForwardX11Timeout none"_s << QStringList(u"ForwardX11Timeout none"_s);
+        QTest::newRow("x11 timeout invalid") << u"ForwardX11Timeout soon"_s << QStringList();
     }
     void readsOptions()
     {
@@ -151,7 +156,7 @@ private slots:
     void copiesWhatTheConfigurationSays()
     {
         QVERIFY(configure("Host box\n  HostName box.example\n  Port 2200\n  ProxyJump a,b:22\n  IdentityFile \"my key\"\n"
-                          "  LocalForward 1 a:2\n  LocalForward 3 b:4\n  RemoteCommand echo \"a  b\"\nHost *\n  User me\n"));
+                          "  LocalForward 1 a:2\n  LocalForward 3 b:4\n  SendEnv LANG LC_*\n  ForwardX11Timeout 20m\n  RemoteCommand echo \"a  b\"\nHost *\n  User me\n"));
         const auto before = SshConfig::resolve({.host = u"box"_s, .directory = directory_->path()});
         const auto copy = session_options::copyOf(before);
         QVERIFY(configure(""));
@@ -163,7 +168,7 @@ private slots:
         QCOMPARE(after.host(), u"box.example"_s);
         QCOMPARE(after.user(), u"me"_s);
         QCOMPARE(after.port(), 2200);
-        for (const char* option : {"identityfile", "localforward", "remotecommand"})
+        for (const char* option : {"identityfile", "localforward", "sendenv", "forwardx11timeout", "remotecommand"})
             QCOMPARE(after.lines(option), before.lines(option));
     }
 

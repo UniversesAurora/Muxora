@@ -308,10 +308,7 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         return nullptr;
     // It changes when the user renames the host.
     const auto reference = [this, pane] { return serverOf(windows_.paneOptions(pane)); };
-    // Called on the thread that logs in.
-    const auto askUser = [self = QPointer(this), pane, held = std::make_shared<LoginSecrets::Held>()](const SshQuestion& question, const auto& reply) {
-        askLater(self, {pane, {}, question, reply, held});
-    };
+    const auto held = std::make_shared<LoginSecrets::Held>();
     const auto waits = [self = QPointer(this), pane] {
         QMetaObject::invokeMethod(qApp, [self, pane] {
             if (self)
@@ -323,7 +320,8 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
     const auto connectionOf = std::make_shared<std::function<std::shared_ptr<SshConnection>()>>();
     const auto serverOf = std::make_shared<std::function<QString()>>();
     const auto lastServer = std::make_shared<QString>();
-    const auto connectTo = [this, serverNow = reference, askUser, waits, pane, host, use, connectionOf, serverOf, lastServer](
+    const auto skipNext = std::make_shared<bool>(false);
+    const auto connectTo = [this, serverNow = reference, held, waits, pane, host, use, connectionOf, serverOf, lastServer, skipNext](
                                const terminal_core::Size& size, TerminalTransport::Callbacks callbacks,
                                QString* error) -> std::unique_ptr<TerminalTransport> {
         const QString reference = serverNow();
@@ -355,18 +353,26 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         }
         devices_->forget(pane);
         SshShellCommand command{.terminal = terminalName};
+        const QString directory = windows_.paneOptions(pane).state.value(TerminalSetup::directoryKey).toString();
         const bool reports = terminals_.integratesShells(server->settings);
         const bool lasts = windows_.settings().value(inTmux, server->settings).toBool();
-        if (reports || lasts) {
+        if (reports || lasts || !directory.isEmpty()) {
             command.asks = tunnels_.lendsTo(reference);
-            const RemoteShell shell = remoteShell({.directory = windows_.paneOptions(pane).state.value(TerminalSetup::directoryKey).toString(),
+            const RemoteShell shell = remoteShell({.directory = directory,
                                                    .asksForVariables = command.asks,
                                                    .reports = reports,
                                                    .tmuxSession = lasts ? u"muxora-"_s + pane.toString(QUuid::WithoutBraces).first(8) : QString(),
                                                    .withoutTmux = QCoreApplication::translate("Muxora", "There is no tmux 1.8 or later on this server, so what runs here ends with the connection.")});
             command.command = shell.command;
             command.mark = shell.mark;
+            if (!directory.isEmpty())
+                command.withoutCommand = QCoreApplication::translate("Muxora", "Could not start in %1: the server did not run the startup command.").arg(directory);
         }
+        const quint64 loginId = std::exchange(*skipNext, false) ? skipThrough_ : ++nextLogin_;
+        // Called on the thread that logs in.
+        const auto askUser = [self = QPointer(this), pane, held, loginId](const SshQuestion& question, const auto& reply) {
+            askLater(self, {pane, {}, question, reply, held, false, loginId});
+        };
         auto transport = std::make_unique<SshShellTransport>(std::get<SshTarget>(server->target), command, askUser, size, std::move(callbacks), waits);
         *connectionOf = transport->connectionLater();
         *serverOf = transport->serverLater();
@@ -386,7 +392,7 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         }, server->target);
         return {server->name, host, server->settings, true, symbolOf(reference(), *server)};
     });
-    sshPanes_.insert(item, {connectionOf, serverOf, lastServer});
+    sshPanes_.insert(item, {pane, connectionOf, serverOf, lastServer, skipNext});
     connect(item, &QObject::destroyed, this, [this, item] { sshPanes_.remove(item); });
     connect(item, &QObject::destroyed, devices_, [devices = devices_, pane] { devices->forget(pane); });
     connect(this, &SshSetup::systemChanged, item, [this, pane, reference](const QString& changed) {
@@ -399,7 +405,8 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
                 findSystem(reference(), connection);
         }
     });
-    connect(&item->session(), &TerminalSession::ended, this, [use, connectionOf, serverOf, lastServer] {
+    connect(&item->session(), &TerminalSession::ended, this, [use, connectionOf, serverOf, lastServer, skipNext] {
+        *skipNext = false;
         if (*serverOf) {
             if (const QString resolved = (*serverOf)(); !resolved.isEmpty())
                 *lastServer = resolved;
@@ -504,10 +511,13 @@ bool SshSetup::openIn(WindowId window, const QString& reference, const QString& 
 {
     const auto server = catalog_.find(reference);
     QVariantMap state{{targetKey, reference}};
-    if (!directory.isEmpty())
+    const bool sshServer = server && std::holds_alternative<SshTarget>(server->target);
+    if (!directory.isEmpty() && sshServer)
         state.insert(TerminalSetup::directoryKey, directory);
     if (!server || windows_.addTab(window, {server->name, terminalType, state}).isNull())
         return false;
+    if (!directory.isEmpty() && !sshServer)
+        windows_.setStatus(window, QCoreApplication::translate("Muxora", "Starting in a folder only works for local and SSH terminals."));
     remember(reference);
     return true;
 }
@@ -765,10 +775,16 @@ void SshSetup::askLater(const QPointer<SshSetup>& self, Question question)
     QMetaObject::invokeMethod(qApp, [self, question = std::move(question)] {
         if (!self || question.question.over.stop_requested())
             return;
-        if (question.question.newHost && !self->windows_.settings().value(askForNewHosts).toBool())
+        if (question.question.newHost && !self->windows_.settings().value(askForNewHosts).toBool()) {
             question.reply(QStringList());
-        else
-            self->ask(question);
+            return;
+        }
+        if (question.loginId && question.loginId <= self->skipThrough_) {
+            if (!self->answers(question))
+                question.reply(std::nullopt);
+            return;
+        }
+        self->ask(question);
     });
 }
 
@@ -819,6 +835,32 @@ std::function<void(bool)> SshSetup::judge(const QString& secret, const QString& 
     };
 }
 
+bool SshSetup::hasOtherLogins(PaneId current) const
+{
+    if (!questions_.empty())
+        return true;
+    for (auto it = sshPanes_.cbegin(); it != sshPanes_.cend(); ++it) {
+        if (it->pane == current)
+            continue;
+        const TerminalSession& session = it.key()->session();
+        if (session.connecting() || session.waiting())
+            return true;
+    }
+    return false;
+}
+
+void SshSetup::skipAll()
+{
+    skipThrough_ = ++nextLogin_;
+    for (auto it = sshPanes_.cbegin(); it != sshPanes_.cend(); ++it) {
+        if (it.key()->session().waiting())
+            *it->skipNext = true;
+    }
+    const auto pending = std::exchange(questions_, {});
+    for (const Question& question : pending)
+        question.reply(std::nullopt);
+}
+
 void SshSetup::askNext()
 {
     if (turn_ && turn_->dialog)
@@ -843,6 +885,14 @@ void SshSetup::askNext()
         request.title = next.question.title;
         request.text = next.question.text;
         request.acceptText = next.question.acceptText;
+        if (hasOtherLogins(next.pane)) {
+            request.cancelText = QCoreApplication::translate("Muxora", "Skip");
+            request.discardText = QCoreApplication::translate("Muxora", "Skip all");
+            request.discarded = [self = QPointer(this)] {
+                if (self)
+                    self->skipAll();
+            };
+        }
         request.minimumSize = QSize(380, 0);
         for (const SshQuestion::Prompt& prompt : next.question.prompts)
             request.fields << DialogField{QString::number(request.fields.size()), prompt.label,
