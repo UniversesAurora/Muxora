@@ -16,11 +16,14 @@ T.ComboBox {
 
     font: GlassTheme.fontOf(controlSize)
     implicitHeight: GlassTheme.heightOf(controlSize)
-    implicitWidth: {
+    readonly property real widestText: {
+        void control.model
+        void control.textRole
         let widest = 0
         for (let index = 0; index < count; ++index) widest = Math.max(widest, metrics.advanceWidth(textAt(index)))
-        return Math.ceil(widest) + leftPadding + rightPadding
+        return Math.ceil(widest)
     }
+    implicitWidth: widestText + leftPadding + rightPadding
     FontMetrics { id: metrics; font: control.font }
     padding: 0
     leftPadding: GlassTheme.bySize(controlSize, 8, 10, 12, 14)
@@ -140,7 +143,7 @@ T.ComboBox {
         onClicked: control.chosen = entry
         text: model[control.textRole] ?? model.modelData
         width: ListView.view?.width ?? 0
-        implicitWidth: 25 * GlassTheme.unit + title.implicitWidth + 12 * GlassTheme.unit
+        implicitWidth: title.implicitWidth
         implicitHeight: 24 * GlassTheme.unit
         hoverEnabled: true
         background: MenuRow {
@@ -167,7 +170,7 @@ T.ComboBox {
         y: control.opensAbove ? -2 * GlassTheme.unit - (panel.inWindow ? 0 : height) : -padding - anchorRow * 24 * GlassTheme.unit + (control.height - 24 * GlassTheme.unit) / 2
         // Whole pixels, as its window has, or the list could be scrolled by a part of one.
         implicitHeight: Math.ceil(contentItem.implicitHeight + 2 * padding)
-        width: Math.max(control.width - x, list.widest + 2 * padding)
+        width: Math.min(Math.max(control.width - x, Math.ceil(control.widestText + 37 * GlassTheme.unit + 2 * padding)), panel.available.width)
         height: Math.min(implicitHeight, panel.available.height)
         padding: 5 * GlassTheme.unit
         margins: 4 * GlassTheme.unit
@@ -175,11 +178,6 @@ T.ComboBox {
             id: list
             open: control.popup.opened
             opacity: panel.ready ? 1 : 0
-            readonly property real widest: {
-                let result = 0
-                for (const row of contentItem.children) result = Math.max(result, row.implicitWidth)
-                return result
-            }
             model: control.popup.visible ? control.delegateModel : null
             currentIndex: control.highlightedIndex
         }

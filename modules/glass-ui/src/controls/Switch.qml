@@ -51,7 +51,7 @@ T.Switch {
                 turned = true
             }
         }
-        onReleased: finish(turned ? on : !control.checked)
+        onReleased: event => finish(turned ? on : contains(Qt.point(event.x, event.y)) ? !control.checked : control.checked)
         onCanceled: finish(control.checked)
         function finish(on: bool) {
             held = false

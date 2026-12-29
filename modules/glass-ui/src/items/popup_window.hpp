@@ -61,6 +61,7 @@ private:
     void attach();
     void uncover();
     bool isOutsideOfAll(QPointF at) const; // Also of the menus it belongs to.
+    bool triggerMenuAt(QPointF at) const;
     void closeAll();
 
     QPointer<QObject> popup_;

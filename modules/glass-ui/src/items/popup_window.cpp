@@ -8,7 +8,9 @@
 #include <QRunnable>
 #include <QScreen>
 #include <QtGui/private/qguiapplication_p.h>
+#include <QtQuick/private/qquicklistview_p.h>
 #include <QtQuickTemplates2/private/qquickmenu_p.h>
+#include <QtQuickTemplates2/private/qquickmenuitem_p.h>
 #include <QtQuickTemplates2/private/qquickpopup_p_p.h>
 #include <QtQuickTemplates2/private/qquickpopupwindow_p_p.h>
 
@@ -136,6 +138,28 @@ bool PopupWindow::isOutsideOfAll(QPointF at) const
     return true;
 }
 
+bool PopupWindow::triggerMenuAt(QPointF at) const
+{
+    // QQuickMenuPrivate::handleReleaseWithoutGrab passes viewport coordinates
+    // to ListView::itemAt(), which expects contentItem coordinates and misses
+    // once scrolled. Resolve against contentItem directly.
+    for (QWindow* window = placed_; window && window->type() == Qt::Popup; window = window->transientParent()) {
+        auto* own = qobject_cast<QQuickPopupWindow*>(window);
+        auto* menu = own ? qobject_cast<QQuickMenu*>(own->popup()) : nullptr;
+        if (!menu || !QQuickPopupPrivate::get(menu)->contains(own->contentItem()->mapFromGlobal(at)))
+            continue;
+        if (auto* list = qobject_cast<QQuickListView*>(menu->contentItem()); list && list->contains(list->mapFromGlobal(at))) {
+            const QPointF inside = list->contentItem()->mapFromGlobal(at);
+            if (auto* item = qobject_cast<QQuickMenuItem*>(list->itemAt(inside.x(), inside.y()));
+                item && item->isVisible() && item->isEnabled() && item->isHighlighted() && !item->subMenu()) {
+                item->animateClick();
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
 void PopupWindow::closeAll()
 {
     for (QWindow* window = placed_; window && window->type() == Qt::Popup;) {
@@ -173,8 +197,15 @@ bool PopupWindow::eventFilter(QObject* object, QEvent* event)
         const auto* mouse = event->isSinglePointEvent() ? static_cast<QSinglePointEvent*>(event) : nullptr;
         if (event->type() == QEvent::MouseMove && !pressedHere_ && mouse->buttons())
             emit heldMoved(mouse->globalPosition());
-        else if (event->type() == QEvent::MouseButtonRelease && !std::exchange(pressedHere_, false))
+        else if (event->type() == QEvent::MouseButtonRelease && !std::exchange(pressedHere_, false)) {
+            const QPointF at = mouse->globalPosition();
+            const QPointer<PopupWindow> self(this);
             emit letGo();
+            if (self && !leaving_ && qobject_cast<QQuickMenu*>(popup_) && triggerMenuAt(at)) {
+                event->accept();
+                return true;
+            }
+        }
         return false;
     }
     if (event->isPointerEvent()) {

@@ -34,6 +34,7 @@ private slots:
     void controlsKeepTheirBindings();
     void switchGoesWhereItIsDragged_data();
     void switchGoesWhereItIsDragged();
+    void switchReleaseOutsideWithoutDraggingAcrossDoesNotToggle();
     void switchKnobStaysWithThePointer();
     void switchDoesNotSlideWithReducedMotion();
     void reducedMotionSkipsMenuAlertAndSheetTransitions();
@@ -47,6 +48,9 @@ private slots:
     void popUpListLightsWhatIsUnderThePointer();
     void popUpListScrollsOnlyWhereTheWindowIsTooLow_data();
     void popUpListScrollsOnlyWhereTheWindowIsTooLow();
+    void comboBoxPopupWidthStaysConstantWhileScrolling();
+    void scrolledMenuReleaseActivatesHighlightedRow();
+    void itemDelegateShowsToolTipOnlyWhenTruncated();
     void menuLightsNothingWhereNothingCanBeChosen();
     void menuThatMovesUnderThePointerKeepsItsChoice();
     void heldButtonAndAClickedOneOpenTheMenuInTheSamePlace();
@@ -289,6 +293,25 @@ void ControlsTest::switchGoesWhereItIsDragged()
     for (const double share : way.sliced(1)) move(at(control, share));
     release(at(control, way.last()));
     QTEST(control->property("checked").toBool(), "on");
+}
+
+// Prevents releasing a pressed switch outside the control without dragging across from toggling it.
+void ControlsTest::switchReleaseOutsideWithoutDraggingAcrossDoesNotToggle()
+{
+    load(R"(Switch { objectName: "switch"; x: 100; y: 40 })");
+    auto* control = item("switch");
+    const QPoint start = at(control, 0.25);
+    const QPoint below = start + QPoint(0, 120);
+    press(start);
+    move(below);
+    release(below);
+    QVERIFY(!control->property("checked").toBool());
+
+    const QPoint beforeLeft = start - QPoint(60, 0);
+    press(start);
+    move(beforeLeft);
+    release(beforeLeft);
+    QVERIFY(!control->property("checked").toBool());
 }
 
 void ControlsTest::switchKnobStaysWithThePointer()
@@ -613,6 +636,104 @@ void ControlsTest::popUpListScrollsOnlyWhereTheWindowIsTooLow()
     QTRY_COMPARE(list->property("interactive").toBool(), scrolls);
     if (scrolls) QTRY_VERIFY(popup->property("height").toDouble() > view_->height() - 20);
     QVERIFY(popup->property("height").toDouble() <= view_->height());
+}
+
+// Prevents a ComboBox popup from resizing horizontally when scrolling materializes a wider offscreen item.
+void ControlsTest::comboBoxPopupWidthStaysConstantWhileScrolling()
+{
+    load(popUpButton);
+    auto* combo = item("combo");
+    QStringList model;
+    for (int i = 0; i < 45; ++i)
+        model += i == 40 ? QStringLiteral("A much wider option that starts well outside the initial viewport") : QStringLiteral("Short %1").arg(i);
+    combo->setProperty("model", model);
+    auto* popup = combo->property("popup").value<QObject*>();
+    QVERIFY(QMetaObject::invokeMethod(popup, "open"));
+    QTRY_VERIFY(popup->property("opened").toBool());
+    auto* list = popup->property("contentItem").value<QQuickItem*>();
+    QVERIFY(list && QQuickTest::qWaitForPolish(list->window()));
+    const qreal initialWidth = popup->property("width").toDouble();
+    QVERIFY(initialWidth > 200);
+    QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, 40), Q_ARG(int, 2)));
+    QTRY_VERIFY(showing(list, "A much wider option that starts well outside the initial viewport"));
+    QCOMPARE(popup->property("width").toDouble(), initialWidth);
+}
+
+// Prevents press-drag-release on a scrolled popup-window Menu from missing the highlighted scrolled row.
+void ControlsTest::scrolledMenuReleaseActivatesHighlightedRow()
+{
+    load(R"(
+        property int picked: -1
+        property int triggers: 0
+        Item {
+            objectName: "trigger"
+            x: 20; y: 20; width: 100; height: 40
+            T.ContextMenu.menu: Menu {
+                id: longMenu
+                objectName: "longMenu"
+                Instantiator {
+                    model: 40
+                    delegate: MenuItem {
+                        required property int index
+                        objectName: "item-" + index
+                        text: "Action " + index
+                        onTriggered: { page.picked = index; ++page.triggers }
+                    }
+                    onObjectAdded: (index, object) => longMenu.insertItem(index, object as T.MenuItem)
+                    onObjectRemoved: (index, object) => longMenu.removeItem(object as T.MenuItem)
+                }
+            }
+        })");
+    QTest::mousePress(view_.get(), Qt::RightButton, {}, at(item("trigger"), 0.2));
+    auto* menu = object("longMenu");
+    QTRY_VERIFY(menu && menu->property("opened").toBool());
+    auto* list = menu->property("contentItem").value<QQuickItem*>();
+    QVERIFY(list && list->window() && list->window() != view_.get());
+    QTRY_VERIFY(list->property("contentHeight").toDouble() > list->height() + 100);
+    list->setProperty("contentY", list->property("contentHeight").toDouble() - list->height());
+    QVERIFY(QQuickTest::qWaitForPolish(list->window()));
+    auto* target = named(list, QStringLiteral("item-38"));
+    QTRY_VERIFY((target = named(list, QStringLiteral("item-38"))) && target->height() > 0);
+    const QPoint global = target->mapToGlobal(QPointF(target->width() / 2, target->height() / 2)).toPoint();
+    const QPoint inView = view_->mapFromGlobal(global);
+    QTest::mouseMove(view_.get(), inView - QPoint(4, 0));
+    QTest::mouseMove(view_.get(), inView);
+    QTRY_COMPARE(menu->property("currentIndex").toInt(), 38);
+    QTest::mouseRelease(view_.get(), Qt::RightButton, {}, inView);
+    QTRY_COMPARE(view_->rootObject()->property("picked").toInt(), 38);
+    QCOMPARE(view_->rootObject()->property("triggers").toInt(), 1);
+}
+
+// Prevents ItemDelegate from showing tooltips when text fits or omitting them when elided.
+void ControlsTest::itemDelegateShowsToolTipOnlyWhenTruncated()
+{
+    load(R"(
+        ItemDelegate { objectName: "shortRow"; x: 10; y: 10; width: 240; text: "Fits" }
+        ItemDelegate { objectName: "longRow"; x: 10; y: 50; width: 80; text: "A label far too long to fit inside this narrow delegate" }
+    )");
+    const auto tipOf = [](QQuickItem* row) -> QObject* {
+        for (auto* child : row->findChildren<QObject*>())
+            if (child->inherits("QQuickToolTip")) return child;
+        return nullptr;
+    };
+    auto* shortRow = item("shortRow");
+    auto* longRow = item("longRow");
+    auto* shortTip = tipOf(shortRow);
+    auto* longTip = tipOf(longRow);
+    QVERIFY(shortTip && longTip);
+    shortTip->setProperty("delay", 0);
+    longTip->setProperty("delay", 0);
+    QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+    QVERIFY(!shortRow->property("truncated").toBool());
+    QVERIFY(longRow->property("truncated").toBool());
+
+    move(at(shortRow, 0.5));
+    QTRY_VERIFY(shortRow->property("hovered").toBool());
+    QVERIFY(!shortTip->property("visible").toBool());
+
+    move(at(longRow, 0.5));
+    QTRY_VERIFY(longTip->property("opened").toBool());
+    QCOMPARE(longTip->property("text").toString(), longRow->property("text").toString());
 }
 
 void ControlsTest::menuLightsNothingWhereNothingCanBeChosen()
