@@ -673,11 +673,15 @@ private slots:
         fill(tab, u"TunnelName"_s, u"Panel"_s);
         fill(tab, u"TunnelServer"_s, u"box"_s);
         fill(tab, u"TunnelPort"_s, QString::number(port));
-        click(tab, u"TunnelCreate"_s); // Without where it leads.
-        QTRY_VERIFY(!itemNamed(content(tab), u"TunnelProblem"_s)->property("text").toString().isEmpty());
+        click(tab, u"TunnelApply"_s); // Without where it leads.
+        auto* pageModel = content(tab)->property("tunnels").value<QObject*>();
+        QVERIFY(pageModel);
+        QTRY_COMPARE(pageModel->property("problemField").toString(), u"hostPort"_s);
+        QVERIFY(!pageModel->property("problem").toString().isEmpty());
+        QTRY_VERIFY(itemNamed(content(tab), u"TunnelHostPort"_s)->hasActiveFocus());
         QVERIFY(ssh_->tunnels().store().tunnels().isEmpty());
         fill(tab, u"TunnelHostPort"_s, QString::number(web.serverPort()));
-        click(tab, u"TunnelCreate"_s);
+        click(tab, u"TunnelApply"_s);
         QTRY_VERIFY(itemNamed(content(tab), u"TableRow/Panel"_s));
 
         click(tab, u"TunnelToggle"_s);
@@ -690,7 +694,11 @@ private slots:
         browser.connectToHost(u"127.0.0.1"_s, port);
         QTRY_VERIFY(web.hasPendingConnections());
 
-        fill(tab, u"TunnelName"_s, u"Metrics"_s); // Holds at once, and does not stop it.
+        // Edits stay in a draft until Apply, and renaming does not stop it.
+        fill(tab, u"TunnelName"_s, u"Metrics"_s);
+        QVERIFY(itemNamed(content(tab), u"TableRow/Panel"_s));
+        QCOMPARE(ssh_->tunnels().store().tunnels()[id].name, u"Panel"_s);
+        click(tab, u"TunnelApply"_s);
         QTRY_VERIFY(itemNamed(content(tab), u"TableRow/Metrics"_s));
         QCOMPARE(ssh_->tunnels().state(id).step, Tunnels::State::Step::Open);
         click(tab, u"TunnelToggle"_s);
@@ -704,6 +712,267 @@ private slots:
         QTRY_VERIFY(ssh_->tunnels().store().tunnels().isEmpty());
         QTRY_COMPARE(itemNamed(content(tab), u"TunnelsList"_s)->property("count").toInt(), 0);
         QVERIFY(!itemNamed(content(tab), u"TunnelSettings"_s)->isVisible()); // A change there would bring it back.
+    }
+
+    // Editing a tunnel modifies only a draft; Apply/Revert stay disabled until
+    // edited, invalid Apply points out the offending field without touching the
+    // running tunnel, and valid Apply updates the running tunnel.
+    void tunnelEditsStayInDraftUntilApplied()
+    {
+        QTcpServer web;
+        QVERIFY(web.listen(QHostAddress::LocalHost));
+        auto freePort = [] {
+            QTcpServer probe;
+            probe.listen(QHostAddress::LocalHost);
+            return probe.serverPort();
+        };
+        const quint16 firstPort = freePort();
+        const quint16 secondPort = freePort();
+        QString error;
+        Tunnel tunnel{.name = u"Web"_s, .server = SessionCatalog::hostReference(u"box"_s),
+                      .forward = {.port = firstPort, .route = {.host = u"127.0.0.1"_s, .port = web.serverPort()}}};
+        QVERIFY2(ssh_->tunnels().store().save(tunnel, &error), qPrintable(error));
+
+        const TabId tab = manager_->addTab(window_, {u"Tunnels"_s, u"tunnels"_s, {}});
+        QTRY_VERIFY(content(tab));
+        click(tab, u"TableRow/Web"_s);
+        auto* apply = itemNamed(content(tab), u"TunnelApply"_s);
+        auto* revert = itemNamed(content(tab), u"TunnelRevert"_s);
+        auto* pageModel = content(tab)->property("tunnels").value<QObject*>();
+        QVERIFY(apply && revert && pageModel);
+        QVERIFY(!apply->isEnabled() && !revert->isEnabled());
+
+        // Start tunnel on firstPort.
+        click(tab, u"TunnelPanelToggle"_s);
+        answer({});
+        answer(u"secret"_s);
+        QTRY_COMPARE(ssh_->tunnels().state(tunnel.id).step, Tunnels::State::Step::Open);
+
+        // Editing port enables Apply/Revert but does not save or interrupt the running tunnel.
+        fill(tab, u"TunnelPort"_s, u"99999"_s);
+        QTRY_VERIFY(apply->isEnabled() && revert->isEnabled());
+        QCOMPARE(ssh_->tunnels().store().tunnels()[tunnel.id].forward.port, int(firstPort));
+        QCOMPARE(ssh_->tunnels().state(tunnel.id).step, Tunnels::State::Step::Open);
+
+        // Applying an invalid port points out the port field and does not save.
+        click(tab, u"TunnelApply"_s);
+        QTRY_COMPARE(pageModel->property("problemField").toString(), u"port"_s);
+        QTRY_VERIFY(itemNamed(content(tab), u"TunnelPort"_s)->hasActiveFocus());
+        QCOMPARE(ssh_->tunnels().store().tunnels()[tunnel.id].forward.port, int(firstPort));
+        QCOMPARE(ssh_->tunnels().state(tunnel.id).step, Tunnels::State::Step::Open);
+
+        // Reverting restores the saved port and disables both buttons.
+        click(tab, u"TunnelRevert"_s);
+        QTRY_VERIFY(!apply->isEnabled() && !revert->isEnabled());
+        QCOMPARE(itemNamed(content(tab), u"TunnelPort"_s)->property("text").toString(), QString::number(firstPort));
+
+        // Applying a valid new port saves and moves the running tunnel onto secondPort.
+        fill(tab, u"TunnelPort"_s, QString::number(secondPort));
+        QTRY_VERIFY(apply->isEnabled());
+        click(tab, u"TunnelApply"_s);
+        QTRY_VERIFY(!apply->isEnabled() && !revert->isEnabled());
+        QCOMPARE(ssh_->tunnels().store().tunnels()[tunnel.id].forward.port, int(secondPort));
+        QTRY_COMPARE(ssh_->tunnels().state(tunnel.id).step, Tunnels::State::Step::Open);
+        QTcpSocket probe;
+        probe.setProxy(QNetworkProxy::NoProxy);
+        probe.connectToHost(u"127.0.0.1"_s, secondPort);
+        QTRY_VERIFY(web.hasPendingConnections());
+        ssh_->tunnels().stop(tunnel.id);
+    }
+
+    // A newly created tunnel stays a draft until applied, and Cancel discards it.
+    void newTunnelDraftCancelsWithoutSaving()
+    {
+        const TabId tab = manager_->addTab(window_, {u"Tunnels"_s, u"tunnels"_s, {}});
+        QTRY_VERIFY(content(tab));
+        click(tab, u"TunnelNew"_s);
+        auto* apply = itemNamed(content(tab), u"TunnelApply"_s);
+        QVERIFY(apply && !apply->isEnabled());
+        fill(tab, u"TunnelName"_s, u"Temporary"_s);
+        QTRY_VERIFY(apply->isEnabled());
+        QVERIFY(ssh_->tunnels().store().tunnels().isEmpty());
+        click(tab, u"TunnelCancel"_s);
+        QTRY_VERIFY(!itemNamed(content(tab), u"TunnelSettings"_s)->isVisible());
+        QVERIFY(ssh_->tunnels().store().tunnels().isEmpty());
+    }
+
+    // Switching tunnels or closing the tunnels page/window with unapplied edits
+    // prompts Apply / Don't save / Cancel.
+    void unsavedTunnelDraftPromptsOnSwitchAndClose()
+    {
+        QString error;
+        Tunnel first{.name = u"Alpha"_s, .server = SessionCatalog::hostReference(u"box"_s),
+                     .forward = {.port = 18081, .route = {.host = u"127.0.0.1"_s, .port = 80}}};
+        Tunnel second{.name = u"Beta"_s, .server = SessionCatalog::hostReference(u"box"_s),
+                      .forward = {.port = 18082, .route = {.host = u"127.0.0.1"_s, .port = 81}}};
+        QVERIFY2(ssh_->tunnels().store().save(first, &error), qPrintable(error));
+        QVERIFY2(ssh_->tunnels().store().save(second, &error), qPrintable(error));
+
+        const TabId tab = manager_->addTab(window_, {u"Tunnels"_s, u"tunnels"_s, {}});
+        QTRY_VERIFY(content(tab));
+        click(tab, u"TableRow/Alpha"_s);
+        fill(tab, u"TunnelName"_s, u"AlphaEdited"_s);
+
+        // Switching to Beta: Cancel stays on Alpha with the draft intact.
+        click(tab, u"TableRow/Beta"_s);
+        QQuickWindow* prompt = nullptr;
+        QTRY_VERIFY((prompt = dialog(u"UnsavedTunnelDialog"_s)));
+        clickItem(itemNamed(prompt->contentItem(), u"DialogCancel"_s));
+        QTRY_VERIFY(!dialog(u"UnsavedTunnelDialog"_s));
+        QCOMPARE(itemNamed(content(tab), u"TunnelName"_s)->property("text").toString(), u"AlphaEdited"_s);
+        QCOMPARE(ssh_->tunnels().store().tunnels()[first.id].name, u"Alpha"_s);
+
+        // Switching to Beta: Don't save discards the draft and switches to Beta.
+        click(tab, u"TableRow/Beta"_s);
+        QTRY_VERIFY((prompt = dialog(u"UnsavedTunnelDialog"_s)));
+        clickItem(itemNamed(prompt->contentItem(), u"DialogDiscard"_s));
+        QTRY_VERIFY(!dialog(u"UnsavedTunnelDialog"_s));
+        QTRY_COMPARE(itemNamed(content(tab), u"TunnelName"_s)->property("text").toString(), u"Beta"_s);
+        QCOMPARE(ssh_->tunnels().store().tunnels()[first.id].name, u"Alpha"_s);
+
+        // Switching to Alpha with an invalid draft: Apply keeps Beta open and points out the field.
+        fill(tab, u"TunnelPort"_s, u"0"_s);
+        click(tab, u"TableRow/Alpha"_s);
+        QTRY_VERIFY((prompt = dialog(u"UnsavedTunnelDialog"_s)));
+        clickItem(itemNamed(prompt->contentItem(), u"DialogAccept"_s));
+        QTRY_VERIFY(!dialog(u"UnsavedTunnelDialog"_s));
+        auto* pageModel = content(tab)->property("tunnels").value<QObject*>();
+        QTRY_COMPARE(pageModel->property("problemField").toString(), u"port"_s);
+        QCOMPARE(pageModel->property("selected").toString(), second.id);
+
+        // Switching to Alpha with a valid draft: Apply saves Beta and switches to Alpha.
+        fill(tab, u"TunnelPort"_s, u"18092"_s);
+        click(tab, u"TableRow/Alpha"_s);
+        QTRY_VERIFY((prompt = dialog(u"UnsavedTunnelDialog"_s)));
+        clickItem(itemNamed(prompt->contentItem(), u"DialogAccept"_s));
+        QTRY_VERIFY(!dialog(u"UnsavedTunnelDialog"_s));
+        QTRY_COMPARE(pageModel->property("selected").toString(), first.id);
+        QCOMPARE(ssh_->tunnels().store().tunnels()[second.id].forward.port, 18092);
+
+        // Closing the tab with a draft: Cancel keeps it open, Apply saves and closes it.
+        fill(tab, u"TunnelName"_s, u"AlphaSaved"_s);
+        QVERIFY(!manager_->closeTab(tab));
+        QTRY_VERIFY((prompt = dialog(u"UnsavedTunnelDialog"_s)));
+        clickItem(itemNamed(prompt->contentItem(), u"DialogCancel"_s));
+        QTRY_VERIFY(!dialog(u"UnsavedTunnelDialog"_s));
+        QVERIFY(manager_->model().tab(tab));
+        QCOMPARE(ssh_->tunnels().store().tunnels()[first.id].name, u"Alpha"_s);
+
+        QVERIFY(!manager_->closeTab(tab));
+        QTRY_VERIFY((prompt = dialog(u"UnsavedTunnelDialog"_s)));
+        clickItem(itemNamed(prompt->contentItem(), u"DialogAccept"_s));
+        QTRY_VERIFY(!manager_->model().tab(tab));
+        QCOMPARE(ssh_->tunnels().store().tunnels()[first.id].name, u"AlphaSaved"_s);
+
+        // Closing the window with a draft: Don't save discards and closes the window.
+        const TabId tab2 = manager_->addTab(window_, {u"Tunnels"_s, u"tunnels"_s, {}});
+        QTRY_VERIFY(content(tab2));
+        click(tab2, u"TableRow/AlphaSaved"_s);
+        fill(tab2, u"TunnelName"_s, u"Dropped"_s);
+        QVERIFY(!manager_->requestCloseWindow(window_));
+        QTRY_VERIFY((prompt = dialog(u"UnsavedTunnelDialog"_s)));
+        clickItem(itemNamed(prompt->contentItem(), u"DialogDiscard"_s));
+        QTRY_VERIFY(!manager_->model().window(window_));
+        QCOMPARE(ssh_->tunnels().store().tunnels()[first.id].name, u"AlphaSaved"_s);
+    }
+
+    // External tunnel file changes update an unmodified selection immediately,
+    // while keeping an active draft untouched until reverted.
+    void externalTunnelFileChangeRespectsDraft()
+    {
+        QString error;
+        Tunnel tunnel{.name = u"Initial"_s, .server = SessionCatalog::hostReference(u"box"_s),
+                      .forward = {.port = 18083, .route = {.host = u"127.0.0.1"_s, .port = 80}}};
+        QVERIFY2(ssh_->tunnels().store().save(tunnel, &error), qPrintable(error));
+
+        const TabId tab = manager_->addTab(window_, {u"Tunnels"_s, u"tunnels"_s, {}});
+        QTRY_VERIFY(content(tab));
+        click(tab, u"TableRow/Initial"_s);
+        const auto writeFile = [&](const QByteArray& name, int port) {
+            QFile file(directory_->filePath(u"user/tunnels/%1.json"_s.arg(tunnel.id)));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("{\"name\": \"" + name + "\", \"server\": \"box\", \"type\": \"local\", \"listen\": \""
+                       + QByteArray::number(port) + "\", \"to\": \"127.0.0.1:80\"}");
+        };
+
+        // Without a draft, external changes flow straight into the inspector.
+        writeFile("FromDisk", 18084);
+        QTRY_COMPARE(itemNamed(content(tab), u"TunnelName"_s)->property("text").toString(), u"FromDisk"_s);
+        QCOMPARE(itemNamed(content(tab), u"TunnelPort"_s)->property("text").toString(), u"18084"_s);
+
+        // With a draft, external changes do not overwrite the draft; Revert loads them.
+        fill(tab, u"TunnelName"_s, u"MyDraft"_s);
+        writeFile("ExternalAgain", 18085);
+        QTRY_VERIFY(itemNamed(content(tab), u"TableRow/ExternalAgain"_s));
+        QCOMPARE(itemNamed(content(tab), u"TunnelName"_s)->property("text").toString(), u"MyDraft"_s);
+        QCOMPARE(itemNamed(content(tab), u"TunnelPort"_s)->property("text").toString(), u"18084"_s);
+
+        click(tab, u"TunnelRevert"_s);
+        QTRY_COMPARE(itemNamed(content(tab), u"TunnelName"_s)->property("text").toString(), u"ExternalAgain"_s);
+        QCOMPARE(itemNamed(content(tab), u"TunnelPort"_s)->property("text").toString(), u"18085"_s);
+    }
+
+    // Starting a tunnel with unapplied edits asks to apply first, while stopping
+    // a running tunnel or starting another undrafted tunnel runs directly.
+    void startingDraftedTunnelAsksToApplyFirst()
+    {
+        auto freePort = [] {
+            QTcpServer probe;
+            probe.listen(QHostAddress::LocalHost);
+            return probe.serverPort();
+        };
+        const quint16 oldPort = freePort();
+        const quint16 newPort = freePort();
+        const quint16 otherPort = freePort();
+        QString error;
+        Tunnel first{.name = u"Drafted"_s, .server = SessionCatalog::hostReference(u"box"_s),
+                     .forward = {.port = oldPort}};
+        Tunnel second{.name = u"Clean"_s, .server = SessionCatalog::hostReference(u"box"_s),
+                      .forward = {.port = otherPort}};
+        QVERIFY2(ssh_->tunnels().store().save(first, &error), qPrintable(error));
+        QVERIFY2(ssh_->tunnels().store().save(second, &error), qPrintable(error));
+
+        const TabId tab = manager_->addTab(window_, {u"Tunnels"_s, u"tunnels"_s, {}});
+        QTRY_VERIFY(content(tab));
+        click(tab, u"TableRow/Drafted"_s);
+
+        // Start, then edit: stopping while drafted works directly without asking.
+        click(tab, u"TunnelPanelToggle"_s);
+        answer({});
+        answer(u"secret"_s);
+        QTRY_COMPARE(ssh_->tunnels().state(first.id).step, Tunnels::State::Step::Open);
+
+        fill(tab, u"TunnelPort"_s, QString::number(newPort));
+        click(tab, u"TunnelPanelToggle"_s);
+        QTRY_COMPARE(ssh_->tunnels().state(first.id).step, Tunnels::State::Step::Stopped);
+        QVERIFY(!dialog(u"ApplyTunnelDialog"_s));
+
+        // Starting the drafted tunnel asks to apply first: Cancel leaves it stopped and unapplied.
+        click(tab, u"TunnelPanelToggle"_s);
+        QQuickWindow* prompt = nullptr;
+        QTRY_VERIFY((prompt = dialog(u"ApplyTunnelDialog"_s)));
+        clickItem(itemNamed(prompt->contentItem(), u"DialogCancel"_s));
+        QTRY_VERIFY(!dialog(u"ApplyTunnelDialog"_s));
+        QCOMPARE(ssh_->tunnels().state(first.id).step, Tunnels::State::Step::Stopped);
+        QCOMPARE(ssh_->tunnels().store().tunnels()[first.id].forward.port, int(oldPort));
+
+        // Starting another tunnel without a draft runs immediately without asking.
+        auto* pageModel = content(tab)->property("tunnels").value<QObject*>();
+        QVERIFY(QMetaObject::invokeMethod(pageModel, "toggle", Q_ARG(QString, second.id)));
+        QVERIFY(!dialog(u"ApplyTunnelDialog"_s));
+        answer(u"secret"_s);
+        QTRY_COMPARE(ssh_->tunnels().state(second.id).step, Tunnels::State::Step::Open);
+        ssh_->tunnels().stop(second.id);
+
+        // Accepting ApplyTunnelDialog applies the draft and starts with the new port.
+        click(tab, u"TunnelPanelToggle"_s);
+        QTRY_VERIFY((prompt = dialog(u"ApplyTunnelDialog"_s)));
+        clickItem(itemNamed(prompt->contentItem(), u"DialogAccept"_s));
+        QTRY_VERIFY(!dialog(u"ApplyTunnelDialog"_s));
+        QCOMPARE(ssh_->tunnels().store().tunnels()[first.id].forward.port, int(newPort));
+        answer(u"secret"_s);
+        QTRY_COMPARE(ssh_->tunnels().state(first.id).step, Tunnels::State::Step::Open);
+        ssh_->tunnels().stop(first.id);
     }
 
 
@@ -844,6 +1113,7 @@ private slots:
         QTRY_VERIFY(content(tab));
         click(tab, u"TableRow/Portal"_s);
         fill(tab, u"TunnelName"_s, u"Renamed"_s);
+        click(tab, u"TunnelApply"_s);
         QTRY_VERIFY(itemNamed(content(tab), u"TableRow/Renamed"_s));
         QCOMPARE(ssh_->tunnels().store().tunnels()[tunnel.id].server, hostRef);
     }

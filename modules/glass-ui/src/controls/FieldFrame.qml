@@ -8,6 +8,7 @@ Item {
     required property Item field
     property real cornerRadius: 6 * GlassTheme.unit
     property BackdropItem backdrop
+    property bool invalid: false
     opacity: field.enabled ? 1 : GlassTheme.disabledFill
     RoundRect {
         anchors.fill: parent
@@ -16,7 +17,7 @@ Item {
         radius: root.cornerRadius + 1
         color: "transparent"
         borderWidth: 1
-        borderColor: GlassTheme.fieldBorder
+        borderColor: root.invalid ? GlassTheme.destructive : GlassTheme.fieldBorder
     }
     RoundRect {
         anchors.fill: parent

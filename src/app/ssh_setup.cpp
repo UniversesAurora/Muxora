@@ -225,6 +225,26 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
         const QQuickItem* item = workspace_.content(context.pane);
         return item ? qobject_cast<SessionsPage*>(item->property("sessions").value<QObject*>()) : nullptr;
     });
+    windows_.setCloseGuard([self = QPointer(this), terminals = QPointer(&terminals_)](const QVector<TabId>&) {
+        return (!self || self->mayClose()) && (!terminals || terminals->mayClose());
+    });
+}
+
+bool SshSetup::mayClose()
+{
+    const auto pending = windows_.pendingClose();
+    for (const PaneId pane : pending.panes) {
+        const QQuickItem* item = workspace_.content(pane);
+        auto* page = item ? qobject_cast<TunnelsPage*>(item->property("tunnels").value<QObject*>()) : nullptr;
+        if (!page || !page->dirty())
+            continue;
+        if (page->askToLeave(pending.repeat, [self = QPointer(this), pane] {
+                if (self)
+                    self->windows_.goToPane(pane);
+            }))
+            return false;
+    }
+    return true;
 }
 
 QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
@@ -239,7 +259,7 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         return item;
     }
     if (options.contentType == tunnelsType) {
-        auto* page = new TunnelsPage(windows_, tunnels_, catalog_);
+        auto* page = new TunnelsPage(windows_, tunnels_, catalog_, pane);
         QQuickItem* item = createPage(engine_, u"TunnelsPage"_s, {{u"tunnels"_s, QVariant::fromValue<QObject*>(page)}});
         page->setParent(item);
         return item;

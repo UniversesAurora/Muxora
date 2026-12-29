@@ -2075,6 +2075,14 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>复制命令</translation>
     </message>
     <message>
+        <source>Revert</source>
+        <translation>还原</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>应用</translation>
+    </message>
+    <message>
         <source>Create</source>
         <translation>创建</translation>
     </message>
@@ -2107,8 +2115,60 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>这条隧道已经删除。</translation>
     </message>
     <message>
+        <source>Enter a name for the tunnel.</source>
+        <translation>请填写隧道名称。</translation>
+    </message>
+    <message>
+        <source>Choose or enter a server.</source>
+        <translation>请选择或填写服务器。</translation>
+    </message>
+    <message>
+        <source>This listening address is not valid.</source>
+        <translation>监听地址无效。</translation>
+    </message>
+    <message>
+        <source>Enter a port from 1 to 65535.</source>
+        <translation>端口必须是 1 到 65535 之间的数字。</translation>
+    </message>
+    <message>
         <source>Where should the tunnel lead?</source>
         <translation>还没有填隧道通向哪里。</translation>
+    </message>
+    <message>
+        <source>This destination address is not valid.</source>
+        <translation>目标地址无效。</translation>
+    </message>
+    <message>
+        <source>Enter a password, or turn off the password.</source>
+        <translation>请填写密码，或关闭密码。</translation>
+    </message>
+    <message>
+        <source>Apply the new tunnel?</source>
+        <translation>应用这条新隧道？</translation>
+    </message>
+    <message>
+        <source>Apply changes to “%1”?</source>
+        <translation>应用对“%1”的改动？</translation>
+    </message>
+    <message>
+        <source>Unapplied changes will be lost if you do not apply them.</source>
+        <translation>不应用的话，未保存的改动会丢失。</translation>
+    </message>
+    <message>
+        <source>Don&apos;t save</source>
+        <translation>不保存</translation>
+    </message>
+    <message>
+        <source>Apply changes before starting?</source>
+        <translation>启动前先应用改动？</translation>
+    </message>
+    <message>
+        <source>“%1” has unapplied changes.</source>
+        <translation>“%1”有还没有应用的改动。</translation>
+    </message>
+    <message>
+        <source>Apply and start</source>
+        <translation>应用并启动</translation>
     </message>
     <message>
         <source>Delete the tunnel?</source>

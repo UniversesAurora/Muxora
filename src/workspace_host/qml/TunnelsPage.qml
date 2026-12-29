@@ -2,75 +2,62 @@ import QtQuick
 import QtQuick.Templates as T
 import GlassUi
 
-// The forwarded ports: a table, and beside it the settings of the chosen one,
-// which hold as soon as they are changed.
+// The forwarded ports: a table, and beside it a draft editor for the chosen
+// tunnel whose changes take effect only when applied.
 Page {
     id: root
     required property QtObject tunnels
     readonly property real unit: GlassTheme.unit
     readonly property bool narrow: width < 720 * unit // One of both at a time.
 
-    property string selected // The ID; empty while a new one is made.
-    property bool editing: false
-    property var draft: ({})
-    property string problem
+    readonly property string selected: tunnels.selected
+    readonly property bool editing: tunnels.editing
+    readonly property var draft: tunnels.draft
+    readonly property bool dirty: tunnels.dirty
     readonly property bool running: {
         tunnels.revision
         return selected !== "" && tunnels.runs(selected)
     }
 
-    function edit(id: string) {
-        selected = id
-        draft = tunnels.settings(id)
-        problem = ""
-        editing = true
-        table.currentIndex = tunnels.rowOf(id)
-    }
-    function create() {
-        edit("")
-        name.forceActiveFocus(Qt.OtherFocusReason)
-    }
-    function close() {
-        selected = ""
-        editing = false
-        table.currentIndex = -1
-        table.focus = true
-    }
-    function leave() {
-        close()
-        table.forceActiveFocus(Qt.OtherFocusReason)
-    }
-    function change(name: string, value: var) {
-        const next = Object.assign({}, draft)
-        next[name] = value
-        if (name === "server")
-            next.serverReference = ""
-        if (name === "kind") { // Others may be on the server too.
-            next.password = value === "remote"
-            next.thisComputer = false
-        }
-        draft = next
-        if (selected) keep()
-    }
-    function keep() {
-        problem = ""
-        const id = tunnels.save(draft)
-        if (id) edit(id)
-    }
     // Of a step of the model.
     function light(step: string): int {
         return step === "open" ? StatusDot.On : step === "failed" ? StatusDot.Failed
             : step === "connecting" || step === "waiting" ? StatusDot.Busy : StatusDot.Off
     }
+    function syncSelection() {
+        table.currentIndex = editing && selected !== "" ? tunnels.rowOf(selected) : -1
+    }
+    function showField(key: string) {
+        const targets = {
+            name: [nameRow, name],
+            server: [serverRow, server],
+            address: [addressRow, addressChoice],
+            port: [portRow, portField],
+            host: [hostRow, hostField],
+            hostPort: [hostPortRow, hostPortField],
+            secret: [secretRow, secret]
+        }
+        const entry = targets[key]
+        if (!entry) return
+        const row = entry[0], control = entry[1]
+        const top = row.mapToItem(flick.contentItem, 0, 0).y
+        if (top < flick.contentY)
+            flick.contentY = Math.max(0, top - 8 * root.unit)
+        else if (top + row.height > flick.contentY + flick.height)
+            flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, top + row.height - flick.height + 8 * root.unit))
+        control.forceActiveFocus(Qt.OtherFocusReason)
+    }
 
     Connections {
         target: root.tunnels
-        function onFailed(text) { root.problem = text }
-        function onTunnelChanged(id) { if (id === root.selected && !root.problem) root.draft = root.tunnels.settings(id) }
-        function onUpdated() {
-            if (root.selected && !root.tunnels.has(root.selected)) root.close()
-            else table.currentIndex = root.tunnels.rowOf(root.selected)
+        function onDraftChanged() {
+            const hadPanelFocus = panel.activeFocus
+            root.syncSelection()
+            if (!root.editing && hadPanelFocus)
+                table.forceActiveFocus(Qt.OtherFocusReason)
         }
+        function onUpdated() { root.syncSelection() }
+        function onFocusField(field) { root.showField(field) }
     }
     onVisibleChanged: tunnels.watch(visible)
     Component.onCompleted: tunnels.watch(visible)
@@ -91,7 +78,7 @@ Page {
                     objectName: "TunnelNew"
                     icon.name: "add"
                     tip: qsTranslate("Muxora", "New tunnel")
-                    onClicked: root.create()
+                    onClicked: root.tunnels.create()
                 }
             }
             ToolGroup {
@@ -120,7 +107,12 @@ Page {
             focus: true
             model: root.tunnels
             readonly property real room: width / root.unit
-            onSelectionRequested: index => index < 0 ? root.leave() : root.edit(root.tunnels.idOf(index))
+            onSelectionRequested: index => {
+                const target = index < 0 ? "" : root.tunnels.idOf(index)
+                root.syncSelection()
+                if (index < 0) root.tunnels.leave()
+                else root.tunnels.edit(target)
+            }
             onActivated: index => root.tunnels.toggle(root.tunnels.idOf(index))
             Keys.onSpacePressed: if (root.selected) root.tunnels.toggle(root.selected)
             Keys.onDeletePressed: if (root.selected) root.tunnels.remove(root.selected)
@@ -234,22 +226,22 @@ Page {
             menu: Menu {
                 MenuItem {
                     text: root.running ? qsTranslate("Muxora", "Stop") : qsTranslate("Muxora", "Start")
-                    onTriggered: root.tunnels.toggle(root.selected)
+                    onTriggered: if (root.selected) root.tunnels.toggle(root.selected)
                 }
                 MenuSeparator {}
                 MenuItem {
                     text: qsTranslate("Muxora", "Copy the address")
-                    onTriggered: root.tunnels.copy(root.tunnels.address(root.selected))
+                    onTriggered: if (root.selected) root.tunnels.copy(root.tunnels.address(root.selected))
                 }
                 MenuItem {
                     text: qsTranslate("Muxora", "Open in the browser")
                     enabled: (table.currentEntry?.opens ?? false) && table.currentEntry.step === "open"
-                    onTriggered: root.tunnels.openInBrowser(root.selected)
+                    onTriggered: if (root.selected) root.tunnels.openInBrowser(root.selected)
                 }
                 MenuSeparator {}
                 MenuItem {
                     text: qsTranslate("Muxora", "Delete…")
-                    onTriggered: root.tunnels.remove(root.selected)
+                    onTriggered: if (root.selected) root.tunnels.remove(root.selected)
                 }
             }
         }
@@ -261,7 +253,7 @@ Page {
             Button {
                 visible: !root.editing
                 text: qsTranslate("Muxora", "New tunnel")
-                onClicked: root.create()
+                onClicked: root.tunnels.create()
             }
         }
     }
@@ -278,6 +270,9 @@ Page {
         readonly property bool remote: root.draft.kind === "remote"
         readonly property bool proxy: root.draft.kind === "dynamic" || (remote && root.draft.proxy)
         readonly property real fieldWidth: 0.6 * (form.width - 20 * root.unit)
+        function fieldProblem(key: string): string {
+            return root.tunnels.problemField === key ? root.tunnels.problem : ""
+        }
 
         Rectangle {
             visible: !root.narrow
@@ -289,18 +284,19 @@ Page {
             id: head
             x: root.narrow ? 0 : 1
             width: parent.width - x
-            title: root.selected ? root.draft.name : qsTranslate("Muxora", "New tunnel")
+            title: root.selected ? (root.draft.name || root.tunnels.savedName(root.selected)) : qsTranslate("Muxora", "New tunnel")
             leading: ToolGroup {
                 visible: root.narrow
                 ToolButton {
                     icon.name: "back"
                     tip: qsTranslate("Muxora", "Back")
-                    onClicked: root.leave()
+                    onClicked: root.tunnels.leave()
                 }
             }
             ToolGroup {
                 visible: root.selected !== ""
                 ToolButton {
+                    objectName: "TunnelPanelToggle"
                     icon.name: root.running ? "stop" : "play"
                     text: root.running ? qsTranslate("Muxora", "Stop") : qsTranslate("Muxora", "Start")
                     onClicked: root.tunnels.toggle(root.selected)
@@ -316,12 +312,16 @@ Page {
         }
         // What it holds, unless somebody types there.
         component Field: TextField {
+            id: field
             property string value
             signal changed(value: string)
             width: panel.fieldWidth
             Binding on text { value: field.value; when: !field.activeFocus; restoreMode: Binding.RestoreNone }
-            id: field
-            onEditingFinished: if (text !== value) changed(text)
+            Connections {
+                target: root.tunnels
+                function onDraftReset() { field.text = field.value }
+            }
+            onTextEdited: changed(text)
         }
         // One of some values.
         component Choice: ComboBox {
@@ -384,22 +384,27 @@ Page {
                     visible: text !== ""
                     wrapMode: Text.Wrap
                     color: GlassTheme.destructive
-                    text: root.problem
+                    text: root.tunnels.problemField === "" ? root.tunnels.problem : ""
                 }
                 Card {
                     width: parent.width
                     CardRow {
+                        id: nameRow
                         title: qsTranslate("Muxora", "Name")
+                        problem: panel.fieldProblem("name")
                         Field {
                             id: name
                             objectName: "TunnelName"
                             Accessible.name: qsTranslate("Muxora", "Name")
                             value: root.draft.name ?? ""
-                            onChanged: value => root.change("name", value)
+                            invalid: root.tunnels.problemField === "name"
+                            onChanged: value => root.tunnels.change("name", value)
                         }
                     }
                     CardRow {
+                        id: serverRow
                         title: qsTranslate("Muxora", "Server")
+                        problem: panel.fieldProblem("server")
                         ChoiceField {
                             id: server
                             objectName: "TunnelServer"
@@ -407,9 +412,14 @@ Page {
                             Accessible.name: qsTranslate("Muxora", "Server")
                             choices: root.editing ? root.tunnels.servers() : []
                             readonly property string value: root.draft.server ?? ""
+                            invalid: root.tunnels.problemField === "server"
                             Binding on text { value: server.value; when: !server.activeFocus; restoreMode: Binding.RestoreNone }
-                            onEditingFinished: if (text !== value) root.change("server", text)
-                            onPicked: text => { if (text !== value) root.change("server", text) }
+                            Connections {
+                                target: root.tunnels
+                                function onDraftReset() { server.text = server.value }
+                            }
+                            onTextEdited: root.tunnels.change("server", text)
+                            onPicked: text => root.tunnels.change("server", text)
                         }
                     }
                 }
@@ -420,13 +430,16 @@ Page {
                     readonly property list<string> kinds: ["local", "dynamic", "remote"]
                     segments: [qsTranslate("Muxora", "Local"), qsTranslate("Muxora", "Dynamic"), qsTranslate("Muxora", "Remote")]
                     currentIndex: Math.max(0, kinds.indexOf(root.draft.kind))
-                    onActivated: index => root.change("kind", kinds[index])
+                    onActivated: index => root.tunnels.change("kind", kinds[index])
                 }
                 Card {
                     width: parent.width
                     CardRow {
+                        id: addressRow
                         title: qsTranslate("Muxora", "Listens at")
+                        problem: panel.fieldProblem("address")
                         Choice {
+                            id: addressChoice
                             readonly property string address: root.draft.address ?? ""
                             Accessible.name: qsTranslate("Muxora", "Listens at")
                             model: {
@@ -435,18 +448,22 @@ Page {
                                 return known.some(choice => choice.value === address) ? known : known.concat([{ text: address, value: address }])
                             }
                             value: address
-                            onChosen: value => root.change("address", value)
+                            onChosen: value => root.tunnels.change("address", value)
                         }
                     }
                     CardRow {
+                        id: portRow
                         title: qsTranslate("Muxora", "Port")
+                        problem: panel.fieldProblem("port")
                         Field {
+                            id: portField
                             objectName: "TunnelPort"
                             width: 80 * root.unit
                             Accessible.name: qsTranslate("Muxora", "Port")
                             inputMethodHints: Qt.ImhDigitsOnly
                             value: root.draft.port ?? ""
-                            onChanged: value => root.change("port", value)
+                            invalid: root.tunnels.problemField === "port"
+                            onChanged: value => root.tunnels.change("port", value)
                         }
                     }
                 }
@@ -461,30 +478,37 @@ Page {
                             Accessible.name: qsTranslate("Muxora", "Leads to")
                             model: [{ text: qsTranslate("Muxora", "A fixed address"), value: false }, { text: qsTranslate("Muxora", "Network of this computer (proxy)"), value: true }]
                             value: root.draft.proxy ?? false
-                            onChosen: value => root.change("proxy", value)
+                            onChosen: value => root.tunnels.change("proxy", value)
                         }
                     }
                     CardRow {
                         id: hostRow
                         visible: !panel.proxy
                         title: panel.remote ? qsTranslate("Muxora", "Address") : qsTranslate("Muxora", "Leads to")
+                        problem: panel.fieldProblem("host")
                         Field {
+                            id: hostField
                             objectName: "TunnelHost"
                             Accessible.name: hostRow.title
                             value: root.draft.host ?? ""
-                            onChanged: value => root.change("host", value)
+                            invalid: root.tunnels.problemField === "host"
+                            onChanged: value => root.tunnels.change("host", value)
                         }
                     }
                     CardRow {
+                        id: hostPortRow
                         visible: !panel.proxy
                         title: qsTranslate("Muxora", "Port")
+                        problem: panel.fieldProblem("hostPort")
                         Field {
+                            id: hostPortField
                             objectName: "TunnelHostPort"
                             width: 80 * root.unit
                             Accessible.name: qsTranslate("Muxora", "Port")
                             inputMethodHints: Qt.ImhDigitsOnly
                             value: root.draft.hostPort ?? ""
-                            onChanged: value => root.change("hostPort", value)
+                            invalid: root.tunnels.problemField === "hostPort"
+                            onChanged: value => root.tunnels.change("hostPort", value)
                         }
                     }
                 }
@@ -503,23 +527,23 @@ Page {
                             controlSize: GlassTheme.Mini
                             Accessible.name: qsTranslate("Muxora", "Password")
                             checked: root.draft.password ?? false
-                            onToggled: root.change("password", checked)
+                            onToggled: root.tunnels.change("password", checked)
                         }
                     }
                     CardRow {
-                        visible: root.selected !== "" && root.draft.password === true
+                        id: secretRow
+                        visible: root.draft.password === true
+                        problem: panel.fieldProblem("secret")
                         Row {
                             spacing: 2 * root.unit
                             Field {
                                 id: secret
+                                objectName: "TunnelSecret"
                                 Accessible.name: qsTranslate("Muxora", "Password")
                                 echoMode: TextInput.Password
-                                // To ask for the password makes one if there is none.
-                                value: {
-                                    root.draft
-                                    return root.selected && panel.proxy && root.draft.password ? root.tunnels.password(root.selected) : ""
-                                }
-                                onChanged: value => root.tunnels.setPassword(root.selected, value)
+                                value: root.draft.secret ?? ""
+                                invalid: root.tunnels.problemField === "secret"
+                                onChanged: value => root.tunnels.change("secret", value)
                             }
                             IconButton {
                                 icon.name: "copy"
@@ -527,9 +551,10 @@ Page {
                                 onClicked: root.tunnels.copy(secret.text)
                             }
                             IconButton {
+                                objectName: "TunnelRegeneratePassword"
                                 icon.name: "reload"
                                 tip: qsTranslate("Muxora", "Another one")
-                                onClicked: root.tunnels.setPassword(root.selected, "")
+                                onClicked: root.tunnels.regeneratePassword()
                             }
                         }
                     }
@@ -541,7 +566,7 @@ Page {
                             controlSize: GlassTheme.Mini
                             Accessible.name: environmentRow.title
                             checked: root.draft.environment ?? false
-                            onToggled: root.change("environment", checked)
+                            onToggled: root.tunnels.change("environment", checked)
                         }
                     }
                     CardRow {
@@ -549,7 +574,7 @@ Page {
                         Field {
                             Accessible.name: qsTranslate("Muxora", "Except for")
                             value: root.draft.noProxy ?? ""
-                            onChanged: value => root.change("noProxy", value)
+                            onChanged: value => root.tunnels.change("noProxy", value)
                         }
                     }
                     CardRow {
@@ -560,7 +585,7 @@ Page {
                             controlSize: GlassTheme.Mini
                             Accessible.name: localRow.title
                             checked: root.draft.thisComputer ?? false
-                            onToggled: root.change("thisComputer", checked)
+                            onToggled: root.tunnels.change("thisComputer", checked)
                         }
                     }
                 }
@@ -573,18 +598,18 @@ Page {
                             model: [{ text: qsTranslate("Muxora", "By hand"), value: 0 }, { text: qsTranslate("Muxora", "With Muxora"), value: 1 },
                                 { text: qsTranslate("Muxora", "With terminals of the server"), value: 2 }]
                             value: root.draft.start ?? 0
-                            onChosen: value => root.change("start", value)
+                            onChosen: value => root.tunnels.change("start", value)
                         }
                     }
                 }
                 Card {
                     width: parent.width
-                    visible: panel.proxy && root.selected !== ""
+                    visible: root.selected !== "" && root.tunnels.appliedProxy
                     CardRow {
                         title: qsTranslate("Muxora", "For terminals that are open already:")
                         detail: {
-                            root.draft
-                            return panel.proxy && root.selected ? root.tunnels.command(root.selected, true) : ""
+                            root.tunnels.revision
+                            return root.selected !== "" && root.tunnels.appliedProxy ? root.tunnels.command(root.selected, true) : ""
                         }
                         IconButton {
                             icon.name: "copy"
@@ -597,7 +622,7 @@ Page {
         }
         Item {
             id: foot
-            visible: !root.selected
+            visible: root.editing
             anchors.bottom: parent.bottom
             width: parent.width
             height: visible ? 48 * root.unit : 0
@@ -613,16 +638,19 @@ Page {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 8 * root.unit
                 Button {
-                    text: qsTranslate("Muxora", "Cancel")
-                    onClicked: root.leave()
+                    objectName: root.selected ? "TunnelRevert" : "TunnelCancel"
+                    text: root.selected ? qsTranslate("Muxora", "Revert") : qsTranslate("Muxora", "Cancel")
+                    enabled: !root.selected || root.dirty
+                    onClicked: root.selected ? root.tunnels.revert() : root.tunnels.cancel()
                 }
                 Button {
-                    objectName: "TunnelCreate"
+                    objectName: "TunnelApply"
                     highlighted: true
-                    text: qsTranslate("Muxora", "Create")
+                    text: qsTranslate("Muxora", "Apply")
+                    enabled: root.dirty
                     onClicked: {
-                        forceActiveFocus() // Ends the typing.
-                        root.keep()
+                        forceActiveFocus()
+                        root.tunnels.apply()
                     }
                 }
             }

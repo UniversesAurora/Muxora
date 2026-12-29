@@ -8,6 +8,7 @@ T.TextField {
     property int controlSize: GlassTheme.Regular
     property BackdropItem backdrop
     property real cornerRadius: Math.min(height / 2, GlassTheme.fieldRadiusOf(controlSize))
+    property bool invalid: false
 
     font: GlassTheme.fontOf(controlSize)
     implicitWidth: 160 * GlassTheme.unit
@@ -27,6 +28,7 @@ T.TextField {
         field: control
         cornerRadius: control.cornerRadius
         backdrop: control.backdrop
+        invalid: control.invalid
     }
     TextPointer { editor: control }
     Text {

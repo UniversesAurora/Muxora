@@ -2084,6 +2084,14 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Copy the command</translation>
     </message>
     <message>
+        <source>Revert</source>
+        <translation>Revert</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>Apply</translation>
+    </message>
+    <message>
         <source>Create</source>
         <translation>Create</translation>
     </message>
@@ -2116,8 +2124,60 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>This tunnel was deleted.</translation>
     </message>
     <message>
+        <source>Enter a name for the tunnel.</source>
+        <translation>Enter a name for the tunnel.</translation>
+    </message>
+    <message>
+        <source>Choose or enter a server.</source>
+        <translation>Choose or enter a server.</translation>
+    </message>
+    <message>
+        <source>This listening address is not valid.</source>
+        <translation>This listening address is not valid.</translation>
+    </message>
+    <message>
+        <source>Enter a port from 1 to 65535.</source>
+        <translation>Enter a port from 1 to 65535.</translation>
+    </message>
+    <message>
         <source>Where should the tunnel lead?</source>
         <translation>Where should the tunnel lead?</translation>
+    </message>
+    <message>
+        <source>This destination address is not valid.</source>
+        <translation>This destination address is not valid.</translation>
+    </message>
+    <message>
+        <source>Enter a password, or turn off the password.</source>
+        <translation>Enter a password, or turn off the password.</translation>
+    </message>
+    <message>
+        <source>Apply the new tunnel?</source>
+        <translation>Apply the new tunnel?</translation>
+    </message>
+    <message>
+        <source>Apply changes to “%1”?</source>
+        <translation>Apply changes to “%1”?</translation>
+    </message>
+    <message>
+        <source>Unapplied changes will be lost if you do not apply them.</source>
+        <translation>Unapplied changes will be lost if you do not apply them.</translation>
+    </message>
+    <message>
+        <source>Don&apos;t save</source>
+        <translation>Don&apos;t save</translation>
+    </message>
+    <message>
+        <source>Apply changes before starting?</source>
+        <translation>Apply changes before starting?</translation>
+    </message>
+    <message>
+        <source>“%1” has unapplied changes.</source>
+        <translation>“%1” has unapplied changes.</translation>
+    </message>
+    <message>
+        <source>Apply and start</source>
+        <translation>Apply and start</translation>
     </message>
     <message>
         <source>Delete the tunnel?</source>

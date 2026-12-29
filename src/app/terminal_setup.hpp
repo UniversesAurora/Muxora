@@ -58,6 +58,7 @@ public:
     bool open(window_system::WindowId window, const QString& profile, const QString& directory);
     // One for each shell, in the order of menus; an empty one between groups.
     [[nodiscard]] QStringList creationMenu() const;
+    [[nodiscard]] bool mayClose();
 
 signals:
     // Nothing has been written to it yet.
@@ -81,7 +82,6 @@ private:
     void addProfile(const TerminalProfile& original);
     // Fills in the pattern that the user has set.
     [[nodiscard]] QString tabTitle(const Description& description, const QString& title, const QString& directory) const;
-    [[nodiscard]] bool mayClose();
     // Empty when the user wants none.
     void askForReceiveFolder(window_system::PaneId pane, TerminalPane* terminal, const QString& name, const QJsonObject& own,
                              std::function<void(const QString& folder)> done);

@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QPointer>
 #include <QRandomGenerator>
+#include <QScopeGuard>
 #include <QUrl>
 #include <algorithm>
 
@@ -149,6 +150,13 @@ void Tunnels::stop(const QString& id)
         emit changed(id);
 }
 
+void Tunnels::restart(const QString& id)
+{
+    // Erases without emitting Stopped so held login secrets stay alive across a settings restart.
+    if (running_.erase(id))
+        start(id);
+}
+
 void Tunnels::set(const QString& id, State state)
 {
     running_[id].state = std::move(state);
@@ -165,23 +173,27 @@ void Tunnels::startOwn()
 
 void Tunnels::storeChanged()
 {
+    if (!saving_)
+        applyStoreChange();
+}
+
+void Tunnels::applyStoreChange(const QString& passwordChangedId)
+{
     QStringList stopped;
     QStringList restarted;
     for (auto& [id, running] : running_) {
         const auto now = store_.tunnels().constFind(id);
         if (now == store_.tunnels().constEnd())
             stopped << id;
-        else if (!now->forwardsLike(running.tunnel))
+        else if (!now->forwardsLike(running.tunnel) || (!passwordChangedId.isEmpty() && id == passwordChangedId && now->password))
             restarted << id;
         else
             running.tunnel = *now;
     }
     for (const QString& id : std::as_const(stopped))
         stop(id);
-    for (const QString& id : std::as_const(restarted)) {
-        stop(id);
-        start(id);
-    }
+    for (const QString& id : std::as_const(restarted))
+        restart(id);
 }
 
 std::shared_ptr<void> Tunnels::terminalOpens(const QString& server)
@@ -298,6 +310,18 @@ QStringList Tunnels::variables(const Tunnel& tunnel, const QString& password)
     return variables;
 }
 
+QString Tunnels::makePassword()
+{
+    return newPassword();
+}
+
+std::optional<QString> Tunnels::existingPassword(const QString& id, QString* error) const
+{
+    error->clear();
+    const auto known = secrets_->read(secretName(id), error);
+    return known && !known->isEmpty() ? known : std::nullopt;
+}
+
 QString Tunnels::password(const QString& id, QString* error)
 {
     error->clear();
@@ -313,9 +337,28 @@ bool Tunnels::setPassword(const QString& id, const QString& password, QString* e
 {
     if (!secrets_->write(secretName(id), password.isEmpty() ? newPassword() : password, error))
         return false;
-    if (running_.contains(id)) {
-        stop(id);
-        start(id);
+    if (running_.contains(id))
+        restart(id);
+    return true;
+}
+
+bool Tunnels::save(Tunnel& tunnel, const std::optional<QString>& password, QString* error)
+{
+    saving_ = true;
+    bool written = false;
+    QString changedPasswordId;
+    const auto finish = qScopeGuard([&] {
+        saving_ = false;
+        if (written)
+            applyStoreChange(changedPasswordId);
+    });
+    if (!store_.save(tunnel, error))
+        return false;
+    written = true;
+    if (password && tunnel.password) {
+        if (!secrets_->write(secretName(tunnel.id), *password, error))
+            return false;
+        changedPasswordId = tunnel.id;
     }
     return true;
 }

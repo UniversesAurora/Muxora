@@ -60,6 +60,7 @@ public:
     [[nodiscard]] std::pair<bool, int> retries() const;
     // Commands that open the servers used last, the latest first.
     [[nodiscard]] QStringList creationMenu() const;
+    [[nodiscard]] bool mayClose();
 
 signals:
     void creationCommandsChanged();

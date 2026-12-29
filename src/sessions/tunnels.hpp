@@ -59,8 +59,13 @@ public:
 
     // Of the proxy of a tunnel; one is made up when there is none yet.
     static constexpr auto proxyUser = "muxora";
+    [[nodiscard]] static QString makePassword();
+    // Reads the stored proxy password without generating one.
+    [[nodiscard]] std::optional<QString> existingPassword(const QString& id, QString* error) const;
     [[nodiscard]] QString password(const QString& id, QString* error);
     bool setPassword(const QString& id, const QString& password, QString* error); // Empty: a new one.
+    // Saves the tunnel and, when given, its proxy password before restarting a running one.
+    bool save(Tunnel& tunnel, const std::optional<QString>& password, QString* error);
     bool remove(const QString& id, QString* error);
 
 signals:
@@ -85,9 +90,11 @@ private:
     [[nodiscard]] static bool concerns(const Tunnel& tunnel, const std::optional<QString>& server);
     void tellThose();
     void open(const QString& id);
+    void restart(const QString& id);
     void set(const QString& id, State state);
     void end(const QString& id, const SshError& error);
     void storeChanged();
+    void applyStoreChange(const QString& passwordChangedId = {});
     [[nodiscard]] static QStringList variables(const Tunnel& tunnel, const QString& password);
 
     TunnelStore store_;
@@ -98,6 +105,7 @@ private:
     QHash<QString, SshTunnelEnd> ends_; // Of the last one of each.
     std::vector<Asking> asking_;
     std::vector<std::pair<QString, std::weak_ptr<void>>> servers_; // With terminals.
+    bool saving_ = false;
 };
 
 } // namespace muxora

@@ -318,6 +318,33 @@ private slots:
         QVERIFY(!store.read(name, &error));
     }
 
+    // Saving tunnel settings and a new proxy password together restarts a running
+    // tunnel with both, and leaves the password untouched if the file changed elsewhere.
+    void savesTunnelAndPasswordTogether()
+    {
+        Tunnel tunnel = make(true, {QString::number(freePort())});
+        tunnel.password = tunnel.environment = true;
+        QString error;
+        QVERIFY2(tunnels_->save(tunnel, u"firstPass"_s, &error), qPrintable(error));
+        QCOMPARE(tunnels_->existingPassword(tunnel.id, &error), u"firstPass"_s);
+
+        tunnels_->start(tunnel.id);
+        QTRY_COMPARE(tunnels_->state(tunnel.id).step, Step::Open);
+        QVERIFY(tunnels_->environment(tunnel.server).contains(u"http_proxy=http://muxora:firstPass@127.0.0.1:%1"_s.arg(tunnel.forward.port)));
+
+        tunnel.forward.port = freePort();
+        QVERIFY2(tunnels_->save(tunnel, u"secondPass"_s, &error), qPrintable(error));
+        QTRY_COMPARE(tunnels_->state(tunnel.id).step, Step::Open);
+        QVERIFY(tunnels_->environment(tunnel.server).contains(u"http_proxy=http://muxora:secondPass@127.0.0.1:%1"_s.arg(tunnel.forward.port)));
+
+        // External file change causes save() to fail without clobbering the stored password.
+        write(tunnel.id, "{\"name\": \"External\", \"server\": \"box\", \"type\": \"remote\", \"listen\": \""
+            + QByteArray::number(tunnel.forward.port) + "\", \"password\": true, \"environment\": true}");
+        tunnel.name = u"Stale"_s;
+        QVERIFY(!tunnels_->save(tunnel, u"thirdPass"_s, &error));
+        QCOMPARE(tunnels_->existingPassword(tunnel.id, &error), u"secondPass"_s);
+    }
+
 private:
     static Tunnel make(bool atServer, const QStringList& words)
     {
