@@ -20,6 +20,7 @@ constexpr auto refreshEvery = 200ms;
 constexpr auto speedOver = 3s;
 constexpr std::chrono::seconds keepOpenFor = 5s; // For what a folder that is being read may contain.
 constexpr auto graceAtEnd = 2s; // To write down how far it got.
+constexpr qsizetype maxSkippedLinks = 100;
 
 
 
@@ -63,6 +64,8 @@ struct TransferQueue::Item {
     qint64 files = 0;
     qint64 allFiles = 0;
     qint64 skipped = 0;
+    QStringList skippedLinks;
+    qint64 skippedLinkCount = 0;
     std::atomic<qint64> moved = 0; // Now and before, for the speed.
     std::deque<std::pair<Clock::time_point, qint64>> samples;
 
@@ -251,6 +254,7 @@ private:
                     task.copy.sourceInfo = info;
                 task.newDirectory = created;
                 task.relative = isDir ? (work.task.relative.isEmpty() ? info.name : work.task.relative + '/' + info.name) : work.task.relative;
+                task.link = info.kind == FileInfo::Kind::Link;
                 work.found.push_back(std::move(task));
             }
             return !work.stop.stop_requested();
@@ -474,6 +478,16 @@ void TransferQueue::settle(Work& work, FileCopy::Result result, const FileError&
     case FileCopy::Result::Skipped:
         ++item.skipped;
         item.bytes += work.task.size;
+        if (work.task.link && work.task.copy.sourceInfo && work.task.copy.sourceInfo->kind == FileInfo::Kind::Directory) {
+            ++item.skippedLinkCount;
+            if (item.skippedLinks.size() < maxSkippedLinks) {
+                const QByteArray base = (item.roots == 1 ? item.from : item.from.parent()).child({}).bytes;
+                const FilePath& link = work.task.copy.from;
+                item.skippedLinks.append(!base.isEmpty() && link.bytes.startsWith(base) && link.bytes.size() > base.size()
+                                             ? QString::fromUtf8(link.bytes.sliced(base.size()))
+                                             : item.source->text(link));
+            }
+        }
         break;
     case FileCopy::Result::Exists:
         // Another answer may have been given for all meanwhile.
@@ -616,6 +630,8 @@ TransferQueue::Status TransferQueue::status(const Item& item) const
     status.files = item.files;
     status.allFiles = item.allFiles;
     status.skipped = item.skipped;
+    status.skippedLinks = item.skippedLinks;
+    status.skippedLinkCount = item.skippedLinkCount;
     status.failed = qint64(item.failed.size());
     status.text = item.text;
     if (status.state == State::Running && item.samples.size() > 1) {
@@ -803,6 +819,18 @@ QJsonArray TransferQueue::save() const
             }
             if (!task.relative.isEmpty())
                 saved[u"relative"_s] = FilePath{task.relative}.encoded();
+            if (task.link)
+                saved[u"link"_s] = true;
+            if (task.copied) {
+                saved[u"copied"_s] = true;
+                if (task.copy.sourceInfo) {
+                    saved[u"sourceSize"_s] = qint64(task.copy.sourceInfo->size);
+                    if (task.copy.sourceInfo->modified)
+                        saved[u"sourceModified"_s] = *task.copy.sourceInfo->modified;
+                }
+                if (task.copy.targetInfo)
+                    saved[u"hadTarget"_s] = true;
+            }
             tasks.append(saved);
         };
         std::ranges::for_each(item->asking, add);
@@ -822,6 +850,10 @@ QJsonArray TransferQueue::save() const
             for (const FilePath& folder : item->sourceFolders)
                 folders.append(folder.encoded());
             entry[u"sourceFolders"_s] = folders;
+        }
+        if (item->skippedLinkCount > 0) {
+            entry[u"skippedLinkCount"_s] = item->skippedLinkCount;
+            entry[u"skippedLinks"_s] = QJsonArray::fromStringList(item->skippedLinks);
         }
         items.append(entry);
     }
@@ -859,16 +891,30 @@ void TransferQueue::restore(const QJsonArray& saved, const std::function<std::sh
         item->files = value[u"files"_s].toInteger();
         item->allFiles = value[u"allFiles"_s].toInteger();
         item->skipped = value[u"skipped"_s].toInteger();
+        item->skippedLinkCount = value[u"skippedLinkCount"_s].toInteger();
+        for (const QJsonValue& name : value[u"skippedLinks"_s].toArray())
+            item->skippedLinks.append(name.toString());
         for (const QJsonValue& from : value[u"tasks"_s].toArray()) {
             Task task{Task::Kind(from[u"kind"_s].toInt()),
                       {FilePath::decoded(from[u"from"_s].toString()), FilePath::decoded(from[u"to"_s].toString()), WhenExists(from[u"whenExists"_s].toInt())},
                       from[u"named"_s].toBool(), quint64(from[u"size"_s].toInteger())};
             if (const QJsonValue rel = from[u"relative"_s]; !rel.isUndefined())
                 task.relative = FilePath::decoded(rel.toString()).bytes;
+            task.link = from[u"link"_s].toBool();
             if (const QJsonValue part = from[u"part"_s]; !part.isUndefined()) {
                 task.copy.part = {FilePath::decoded(part.toString()), quint64(from[u"partSize"_s].toInteger()), quint64(from[u"sourceSize"_s].toInteger())};
                 if (const QJsonValue modified = from[u"sourceModified"_s]; !modified.isUndefined())
                     task.copy.part->sourceModified = modified.toInteger();
+            }
+            if (from[u"copied"_s].toBool() && !from[u"sourceSize"_s].isUndefined()) {
+                task.copied = true;
+                FileInfo info;
+                info.size = quint64(from[u"sourceSize"_s].toInteger());
+                if (const QJsonValue modified = from[u"sourceModified"_s]; !modified.isUndefined())
+                    info.modified = modified.toInteger();
+                task.copy.sourceInfo = info;
+                if (from[u"hadTarget"_s].toBool())
+                    task.copy.targetInfo = FileInfo();
             }
             item->tasks.push_back(std::move(task));
         }

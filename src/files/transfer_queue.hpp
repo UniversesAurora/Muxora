@@ -52,6 +52,8 @@ public:
         qint64 files = 0;
         qint64 allFiles = 0;
         qint64 skipped = 0;
+        QStringList skippedLinks; // Relative names of skipped links to folders, capped.
+        qint64 skippedLinkCount = 0;
         qint64 failed = 0;
         QString text; // What went wrong first.
         qint64 bytesPerSecond = 0;
@@ -117,6 +119,7 @@ private:
         bool newDirectory = false;
         QByteArray relative; // Relative folder below the root, for masks.
         bool copied = false; // Only the original is still to be deleted.
+        bool link = false; // Listed as a link inside a folder; directory links are skipped and reported.
     };
     struct Item;
     struct Work;

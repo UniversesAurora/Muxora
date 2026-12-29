@@ -826,6 +826,88 @@ private slots:
         QCOMPARE(queue.status(id)->skipped, 3);
     }
 
+    // Prevents a move interrupted between copy and source deletion from re-copying
+    // or skipping source removal after the queue is saved and restored.
+    void copiedFlagSurvivesRestartBeforeSourceDeletion()
+    {
+        put(u"from/a"_s, content_);
+        put(u"to/a"_s, "old");
+        QVERIFY(files_.setModified(path(u"to/a"_s), aLongTimeAgo, &error_));
+        QJsonArray saved;
+        {
+            struct FailTrash : LocalFiles {
+                bool trash(const FilePath&, FileError* error) override
+                {
+                    *error = {Kind::Lost, u"gone"_s};
+                    return false;
+                }
+            };
+            const auto source = std::make_shared<Place>(u"src"_s);
+            source->files = [files = std::make_shared<FailTrash>()](FileError*) { return files; };
+            TransferQueue queue;
+            queue.setThreads(1);
+            TransferQueue::Request move = request({u"from/a"_s});
+            move.source = source;
+            move.deleteSource = true;
+            move.whenExists = WhenExists::ReplaceOlder;
+            const quint64 id = queue.add(move);
+            QTRY_COMPARE(state(queue, id), State::Failed);
+            QCOMPARE(names(u"from"_s), QStringList{u"a"_s});
+            QVERIFY(get(u"to/a"_s) == content_);
+            queue.stop();
+            saved = queue.save();
+        }
+        std::atomic<int> writes = 0;
+        struct AfterRestart : LocalFiles {
+            std::atomic<int>& writes;
+            explicit AfterRestart(std::atomic<int>& writes) : writes(writes) {}
+            std::unique_ptr<FileWriter> write(const FilePath& file, Open open, quint64 from, FileError* error) override
+            {
+                ++writes;
+                return LocalFiles::write(file, open, from, error);
+            }
+            bool trash(const FilePath& path, FileError* error) override { return remove(path, false, error); }
+        };
+        TransferQueue queue;
+        queue.setThreads(1);
+        queue.restore(saved, [&](const QString& id) {
+            auto place = std::make_shared<Place>(id);
+            place->files = [&](FileError*) { return std::make_shared<AfterRestart>(writes); };
+            return place;
+        });
+        QCOMPARE(queue.list().size(), 1);
+        const quint64 id = queue.list().first().id;
+        queue.resume(id);
+        QTRY_COMPARE(state(queue, id), State::Done);
+        QCOMPARE(writes.load(), 1); // Only the sameFile probe; the file itself was not re-copied.
+        QVERIFY(names(u"from"_s).isEmpty());
+        QCOMPARE(queue.status(id)->skipped, 0);
+    }
+
+    // Prevents skipped directory links inside a copied folder from being hidden in a plain count.
+    void reportsSkippedFolderLinks()
+    {
+        put(u"outside/secret.txt"_s, "do-not-copy");
+        put(u"from/tree/keep.txt"_s, "keep");
+        QVERIFY(QDir(directory_->path()).mkpath(u"from/tree/sub"_s));
+        QVERIFY(linkFolder(directory_->filePath(u"from/tree/top-link"_s), directory_->filePath(u"outside"_s)));
+        QVERIFY(linkFolder(directory_->filePath(u"from/tree/sub/deep-link"_s), directory_->filePath(u"outside"_s)));
+
+        TransferQueue queue;
+        queue.setThreads(2);
+        const quint64 id = queue.add(request({u"from/tree"_s}));
+        QTRY_COMPARE(state(queue, id), State::Done);
+        QCOMPARE(get(u"to/tree/keep.txt"_s), "keep");
+        QVERIFY(!QFileInfo::exists(directory_->filePath(u"to/tree/top-link"_s)));
+        QVERIFY(!QFileInfo::exists(directory_->filePath(u"to/tree/sub/deep-link"_s)));
+        const auto status = queue.status(id);
+        QVERIFY(status);
+        QCOMPARE(status->skippedLinkCount, 2);
+        QStringList links = status->skippedLinks;
+        links.sort();
+        QCOMPARE(links, (QStringList{u"sub/deep-link"_s, u"top-link"_s}));
+    }
+
 private:
     [[nodiscard]] FilePath path(const QString& name) const { return LocalFiles::path(directory_->filePath(name)); }
     Result runHalf(FileCopy& copy)

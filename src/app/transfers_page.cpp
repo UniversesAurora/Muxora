@@ -47,8 +47,15 @@ QString detail(const Status& status, const QString& route)
                                           : QCoreApplication::translate("Muxora", "%1 of %2 copied").arg(size(status.bytes), size(status.allBytes) + (status.counting ? u"+"_s : QString())));
     if (status.allFiles > 1)
         parts << QCoreApplication::translate("Muxora", "%1 of %2 files").arg(status.files).arg(status.allFiles);
-    if (status.skipped > 0)
-        parts << QCoreApplication::translate("Muxora", "%1 skipped").arg(status.skipped);
+    if (const qint64 otherSkipped = status.skipped - status.skippedLinkCount; otherSkipped > 0)
+        parts << QCoreApplication::translate("Muxora", "%1 skipped").arg(otherSkipped);
+    if (status.skippedLinkCount > 0) {
+        const qint64 extra = status.skippedLinkCount - status.skippedLinks.size();
+        const QString names = status.skippedLinks.join(u", "_s);
+        parts << (extra > 0
+            ? QCoreApplication::translate("Muxora", "Skipped folder links: %1 and %n more", nullptr, int(extra)).arg(names)
+            : QCoreApplication::translate("Muxora", "Skipped folder links: %1").arg(names));
+    }
     if (status.failed > 0)
         parts << QCoreApplication::translate("Muxora", "%1 failed").arg(status.failed);
     if (status.state == State::Running && status.bytesPerSecond > 0 && !status.counting) {

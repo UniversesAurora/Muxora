@@ -5,9 +5,11 @@
 #include "page_items.hpp"
 
 #include "../../files/local_files.hpp"
+#include "../../files/tests/folder_link.hpp"
 #include "../../ssh/tests/ssh_test_server.hpp"
 #include "ssh_setup.hpp"
 #include "terminal_setup.hpp"
+#include "transfers_page.hpp"
 
 #include <window_system/window_manager.hpp>
 
@@ -1034,6 +1036,27 @@ private slots:
         QTRY_VERIFY(file(after, u"large.txt"_s));
         QCOMPARE(page(after)->left()->sortedBy(), int(FileBrowser::Size));
         QVERIFY(page(after)->left()->descending());
+    }
+
+    // Prevents skipped directory links from disappearing from the TransfersPage detail text.
+    void transfersPageListsSkippedFolderLinks()
+    {
+        QVERIFY(QDir(directory_->path()).mkpath(u"outside"_s));
+        put(u"outside/nested.txt"_s, "outside");
+        QVERIFY(QDir(directory_->path()).mkpath(u"here/pack/sub"_s));
+        put(u"here/pack/ok.txt"_s, "ok");
+        QVERIFY(linkFolder(directory_->filePath(u"here/pack/sub/loop"_s), directory_->filePath(u"outside"_s)));
+
+        const TabId transfers = manager_->addTab(window_, {u"Transfers"_s, u"transfers"_s, {}});
+        auto* model = qobject_cast<TransfersPage*>(content(transfers)->property("transfers").value<QObject*>());
+        QVERIFY(model);
+        files_->copyHere({directory_->filePath(u"here/pack"_s)}, directory_->filePath(u"server"_s), false);
+        QTRY_COMPARE(files_->transfers().list().size(), 1);
+        QTRY_COMPARE(files_->transfers().list().first().state, TransferQueue::State::Done);
+        QTRY_COMPARE(model->rowCount(), 1);
+        const auto roles = model->roleNames();
+        const int detailRole = roles.key("detail");
+        QTRY_VERIFY(model->data(model->index(0), detailRole).toString().contains(u"sub/loop"_s));
     }
 
 private:
