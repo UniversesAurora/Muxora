@@ -1956,14 +1956,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Stop</translation>
     </message>
     <message>
-        <source>Copy the address</source>
-        <translation>Copy the address</translation>
-    </message>
-    <message>
-        <source>Open in the browser</source>
-        <translation>Open in the browser</translation>
-    </message>
-    <message>
         <source>No tunnels</source>
         <translation>No tunnels</translation>
     </message>

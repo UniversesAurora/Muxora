@@ -207,7 +207,7 @@ Page {
                                 anchors.verticalCenter: parent.verticalCenter
                                 icon.name: "copy"
                                 accented: actions.accented
-                                tip: qsTranslate("Muxora", "Copy the address")
+                                tip: qsTranslate("Muxora", "Copy address")
                                 onClicked: root.tunnels.copy(root.tunnels.address(actions.entry.tunnelId))
                             },
                             IconButton {
@@ -216,7 +216,7 @@ Page {
                                 enabled: actions.step === "open"
                                 icon.name: "browser"
                                 accented: actions.accented
-                                tip: qsTranslate("Muxora", "Open in the browser")
+                                tip: qsTranslate("Muxora", "Open in browser")
                                 onClicked: root.tunnels.openInBrowser(actions.entry.tunnelId)
                             }
                         ]
