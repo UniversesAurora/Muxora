@@ -9,6 +9,8 @@
 #include <functional>
 #include <memory>
 
+class QMimeData;
+
 namespace terminal_view {
 class TerminalView;
 }
@@ -33,6 +35,7 @@ class TerminalPane final : public QQuickItem {
 
 public:
     using FolderChosen = std::function<void(const QString& folder)>;
+    using DropFormatter = std::function<QString(const QMimeData&)>;
     static constexpr double usualFontSize = 12; // In points, as Windows Terminal.
     static QFont usualFont();
     static constexpr QSizeF unseenSize{800, 600}; // Until it is shown.
@@ -46,6 +49,8 @@ public:
     void setBackgroundArea(const QRectF& area);
     [[nodiscard]] const TerminalBehavior& behavior() const { return behavior_; }
     void setBehavior(const TerminalBehavior& behavior) { behavior_ = behavior; }
+    // Converts dropped MIME data into text to paste; empty rejects the drop.
+    void setDropFormatter(DropFormatter formatter) { formatDrop_ = std::move(formatter); }
 
     // Whether something is being looked for; terminalFind in contextKeys().
     void setFinding(bool finding) { finding_ = finding; }
@@ -96,8 +101,12 @@ protected:
     bool event(QEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
     void geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) override;
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dragMoveEvent(QDragMoveEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
 
 private:
+    [[nodiscard]] QString dropText(const QMimeData* mime) const;
     void showEnd(const TransportEnd& end);
     void showRetry(const TransportEnd& end, int attempt, int seconds);
 
@@ -105,6 +114,7 @@ private:
     terminal_view::TerminalView* view_ = nullptr;
     QQuickItem* togetherFrame_ = nullptr; // Shown while there are others.
     TerminalBehavior behavior_;
+    DropFormatter formatDrop_;
     QList<QPointer<TerminalPane>> companions_;
     QList<QPointer<TerminalPane>> unconfirmed_; // Those to paste into after the question.
     bool started_ = false;

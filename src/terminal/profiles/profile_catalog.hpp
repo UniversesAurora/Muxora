@@ -23,6 +23,8 @@ public:
         QString userDirectory; // Empty: neither own profiles nor changes to others.
         QString preferred;     // The profile to use without a choice; empty for the first.
         QStringList order;     // IDs of those that come first.
+        // Overrides with these ID prefixes are kept until setExtraDetected() finishes.
+        QStringList pendingDetectedPrefixes = {};
     };
     // Where Windows Terminal keeps its settings, in each way to install it.
     [[nodiscard]] static QStringList windowsTerminalFiles();
@@ -32,6 +34,8 @@ public:
     void useWindowsTerminal(bool use);
     void setOrder(const QStringList& order);
     void setPreferred(const QString& id) { sources_.preferred = id; }
+    // Appends asynchronously detected profiles and clears pending override protection.
+    void setExtraDetected(QList<TerminalProfile> profiles);
 
     // Those to offer, in the order of menus.
     [[nodiscard]] const QList<TerminalProfile>& profiles() const { return profiles_; }
@@ -62,6 +66,7 @@ private:
     void addProblem(const QString& path, const QString& error);
 
     Sources sources_;
+    QList<TerminalProfile> extraDetected_;
     OverridesFile overrides_;
     QList<TerminalProfile> profiles_;
     int ordered_ = 0;

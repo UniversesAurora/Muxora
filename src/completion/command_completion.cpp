@@ -1,6 +1,7 @@
 #include "command_completion.hpp"
 
 #include "common/save_file.hpp"
+#include "common/shell_quote.hpp"
 #include "files/local_files.hpp"
 
 #include <QCoreApplication>
@@ -320,44 +321,8 @@ PathQuery parsePathQuery(QStringView input, CommandCompletion::PathStyle style)
     return result;
 }
 
-bool isPosixSpecial(QChar ch) noexcept
-{
-    if (ch.isSpace())
-        return true;
-    switch (ch.unicode()) {
-    case u'"':
-    case u'\'':
-    case u'\\':
-    case u'$':
-    case u'`':
-    case u'&':
-    case u'|':
-    case u';':
-    case u'<':
-    case u'>':
-    case u'(':
-    case u')':
-    case u'*':
-    case u'?':
-    case u'[':
-    case u']':
-    case u'{':
-    case u'}':
-    case u'!':
-    case u'#':
-    case u'~':
-        return true;
-    default:
-        return false;
-    }
-}
-
-bool needsWindowsQuotes(QStringView text) noexcept
-{
-    return std::ranges::any_of(text, [](QChar ch) {
-        return ch.isSpace() || u"'\"`$&|;<>()[]{}#,"_s.contains(ch);
-    });
-}
+using shell_quote::isPosixSpecial;
+using shell_quote::needsPowerShellQuotes;
 
 QString escapePosixUnquoted(QStringView text)
 {
@@ -443,7 +408,7 @@ void formatArgumentValue(const QString& value,
         insertText = escapePowerShellDoubleQuoted(value) + u'"';
         return;
     case QuoteKind::None:
-        if (!needsWindowsQuotes(value)) {
+        if (!needsPowerShellQuotes(value)) {
             insertText = value;
             return;
         }
@@ -498,7 +463,7 @@ void formatPathCandidate(const CommandCompletion::DirectoryEntry& entry,
         insertText = escapePowerShellDoubleQuoted(entry.name) + (entry.isDirectory ? suffix : u"\""_s);
         return;
     case QuoteKind::None:
-        if (!needsWindowsQuotes(entry.name) && !needsWindowsQuotes(pathQuery.unescapedDirPrefix)) {
+        if (!needsPowerShellQuotes(entry.name) && !needsPowerShellQuotes(pathQuery.unescapedDirPrefix)) {
             insertText = entry.name + suffix;
             return;
         }

@@ -112,6 +112,30 @@ private slots:
         QVERIFY(!overrides().contains("windows-terminal"));
     }
 
+    void keepsPendingAsyncOverridesUntilDetectionCompletes()
+    {
+        write(u"terminal-profile-overrides.json"_s,
+              "{'vs-cmd:keep': {'name': 'My VS'}, 'vs-cmd:gone': {'name': 'Old VS'}, 'stale': {'name': 'x'}}\n");
+        const auto overrides = [this] {
+            QFile file(path(u"terminal-profile-overrides.json"_s));
+            return file.open(QIODevice::ReadOnly) ? file.readAll().replace('"', '\'') : QByteArray();
+        };
+        ProfileCatalog catalog({{shell}, {}, directory_->path(), {}, {}, {u"vs-"_s}});
+        // Stale non-pending overrides are removed, while pending vs-* overrides survive.
+        QVERIFY(!overrides().contains("stale"));
+        QVERIFY(overrides().contains("vs-cmd:keep"));
+        QVERIFY(overrides().contains("vs-cmd:gone"));
+
+        QSignalSpy changed(&catalog, &ProfileCatalog::changed);
+        const TerminalProfile vs{u"vs-cmd:keep"_s, u"Developer Command Prompt for VS 2022"_s, u"cmd.exe /k VsDevCmd.bat"_s};
+        catalog.setExtraDetected({vs});
+        QCOMPARE(changed.count(), 1);
+        QVERIFY(catalog.find(u"vs-cmd:keep"_s));
+        QCOMPARE(catalog.find(u"vs-cmd:keep"_s)->name, u"My VS"_s);
+        QVERIFY(overrides().contains("vs-cmd:keep"));
+        QVERIFY(!overrides().contains("vs-cmd:gone"));
+    }
+
     void readsSettingsOfOneProfile()
     {
         write(u"terminals/mine.json"_s, "{'commandLine': 'x', 'settings': {'a': 1, 'b': 1}}");

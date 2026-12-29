@@ -146,6 +146,29 @@ private slots:
         QTRY_VERIFY(columns() < before);
     }
 
+    void scrollbackLimitChangesOpenTerminals()
+    {
+        const auto historyRows = [this] {
+            return terminal(tab_)->session().terminal()->access([](const Terminal& t) { return t.bufferSize().historyRows; });
+        };
+        const QByteArray batch = QByteArray(60, 'x').append("\r\n").repeated(1000);
+        for (int i = 0; i < 6; ++i)
+            terminal(tab_)->session().terminal()->write(batch);
+        const qint64 initial = historyRows();
+        QVERIFY2(initial >= 5000, qPrintable(QString::number(initial)));
+
+        QVERIFY(manager_->settings().setValue(u"terminal.scrollbackLines"_s, 1000));
+        QTRY_VERIFY2(historyRows() < 2000, qPrintable(QString::number(historyRows())));
+
+        QVERIFY(manager_->settings().setValue(u"terminal.scrollbackLines"_s, 0));
+        QTRY_COMPARE(historyRows(), 0);
+
+        QVERIFY(manager_->settings().setValue(u"terminal.scrollbackLines"_s, 20'000));
+        for (int i = 0; i < 15; ++i)
+            terminal(tab_)->session().terminal()->write(batch);
+        QTRY_VERIFY2(historyRows() > 10'000, qPrintable(QString::number(historyRows())));
+    }
+
     void showsTheBackgroundPictureOfTheUser()
     {
         const auto shown = [this](PaneId pane) { return terminal(pane)->view().backgroundPicture().image; };

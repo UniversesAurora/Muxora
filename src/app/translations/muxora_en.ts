@@ -1238,6 +1238,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Configuration files that Muxora never writes to</translation>
     </message>
     <message>
+        <source>X11 forwarding</source>
+        <translation>X11 forwarding</translation>
+    </message>
+    <message>
         <source>For those that another program makes, for example [&quot;~/.ssh/ansible/*&quot;]. * stands for anything.</source>
         <translation>For those that another program makes, for example [&quot;~/.ssh/ansible/*&quot;]. * stands for anything.</translation>
     </message>
@@ -1548,10 +1552,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Left out, as they have no valid address: %1</translation>
     </message>
     <message>
-        <source>The proxy of these does not work here and has to be changed: %1</source>
-        <translation>The proxy of these does not work here and has to be changed: %1</translation>
-    </message>
-    <message>
         <source>Import sessions</source>
         <translation>Import sessions</translation>
     </message>
@@ -1770,6 +1770,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>Left out, as Muxora cannot open or read their kind: %1</source>
         <translation>Left out, as Muxora cannot open or read their kind: %1</translation>
+    </message>
+    <message>
+        <source>The proxy or key of these does not work here and has to be changed: %1</source>
+        <translation>The proxy or key of these does not work here and has to be changed: %1</translation>
     </message>
     <message>
         <source>Import sessions from %1</source>
@@ -2356,6 +2360,14 @@ Ctrl+Shift+D     Move to floating window
     <message>
         <source>${profile}: the name of the terminal or server, ${title}: what the program in it says, ${host}: the server, ${cwd}: the folder. A tab that you rename keeps its name.</source>
         <translation>${profile}: the name of the terminal or server, ${title}: what the program in it says, ${host}: the server, ${cwd}: the folder. A tab that you rename keeps its name.</translation>
+    </message>
+    <message>
+        <source>Scrollback lines</source>
+        <translation>Scrollback lines</translation>
+    </message>
+    <message>
+        <source>How many lines of earlier output each terminal keeps. 0 disables scrollback. Dropped in blocks of a few hundred lines.</source>
+        <translation>How many lines of earlier output each terminal keeps. 0 disables scrollback. Dropped in blocks of a few hundred lines.</translation>
     </message>
     <message>
         <source>Selecting copies</source>

@@ -1231,6 +1231,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>Muxora 从不写入的配置文件</translation>
     </message>
     <message>
+        <source>X11 forwarding</source>
+        <translation>X11 转发</translation>
+    </message>
+    <message>
         <source>For those that another program makes, for example [&quot;~/.ssh/ansible/*&quot;]. * stands for anything.</source>
         <translation>用于其他程序生成的文件，例如 [&quot;~/.ssh/ansible/*&quot;]，* 代表任意内容。</translation>
     </message>
@@ -1539,10 +1543,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>没有有效地址而跳过：%1 个</translation>
     </message>
     <message>
-        <source>The proxy of these does not work here and has to be changed: %1</source>
-        <translation>这些会话的代理在这里用不了，需要修改：%1</translation>
-    </message>
-    <message>
         <source>Import sessions</source>
         <translation>导入会话</translation>
     </message>
@@ -1761,6 +1761,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>Left out, as Muxora cannot open or read their kind: %1</source>
         <translation>跳过了 Muxora 不能打开或读不了的类型：%1 个</translation>
+    </message>
+    <message>
+        <source>The proxy or key of these does not work here and has to be changed: %1</source>
+        <translation>这些会话的代理或密钥在这里用不了，需要修改：%1</translation>
     </message>
     <message>
         <source>Import sessions from %1</source>
@@ -2347,6 +2351,14 @@ Ctrl+Shift+D     移到轻量浮窗
     <message>
         <source>${profile}: the name of the terminal or server, ${title}: what the program in it says, ${host}: the server, ${cwd}: the folder. A tab that you rename keeps its name.</source>
         <translation>${profile}：终端或服务器的名称，${title}：程序设置的标题，${host}：服务器，${cwd}：当前目录。自己改过名的标签不变。</translation>
+    </message>
+    <message>
+        <source>Scrollback lines</source>
+        <translation>回滚历史行数</translation>
+    </message>
+    <message>
+        <source>How many lines of earlier output each terminal keeps. 0 disables scrollback. Dropped in blocks of a few hundred lines.</source>
+        <translation>每个终端保留的历史输出行数，0 表示关闭回滚。超出时按整块（几百行）丢弃。</translation>
     </message>
     <message>
         <source>Selecting copies</source>

@@ -31,6 +31,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QMimeData>
 #include <QPointer>
 #include <QProcess>
 #include <QProcessEnvironment>
@@ -83,6 +84,17 @@ QVector<SettingDefinition::Choice> schemeChoices(const QList<ColorScheme>& own)
 
 const auto contentType = u"terminal.local"_s;
 const auto profileKey = u"profile"_s;
+constexpr int maxScrollbackLines = 100000;
+
+qsizetype historyBytesFor(int lines)
+{
+    if (lines <= 0)
+        return 0;
+    // Measured at ~1 KiB/line at 120 columns before idle compression; allow
+    // 2 KiB/line (at least the 64 MiB default) so wide terminals reach the
+    // line cap while keeping memory bounded.
+    return std::max<qsizetype>(terminal_core::Options().historyBytes, qsizetype(lines) * 2048);
+}
 
 QString profileSymbol(const TerminalProfile& profile)
 {
@@ -207,6 +219,15 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .description = QCoreApplication::translate("Muxora", "${profile}: the name of the terminal or server, ${title}: what the program in it says, ${host}: the server, ${cwd}: the folder. A tab that you rename keeps its name."),
                   .kind = Kind::Text,
                   .defaultValue = u"${profile}"_s,
+                  .perContent = true});
+    settings.add({.category = category,
+                  .id = u"terminal.scrollbackLines"_s,
+                  .title = QCoreApplication::translate("Muxora", "Scrollback lines"),
+                  .description = QCoreApplication::translate("Muxora", "How many lines of earlier output each terminal keeps. 0 disables scrollback. Dropped in blocks of a few hundred lines."),
+                  .kind = Kind::Integer,
+                  .defaultValue = int(terminal_core::Options().historyLines),
+                  .minimum = 0,
+                  .maximum = maxScrollbackLines,
                   .perContent = true});
     settings.add({.category = mouse,
                   .id = u"terminal.copyOnSelect"_s,
@@ -412,7 +433,7 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
 }
 
 TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, QList<TerminalProfile> detected,
-                             QString userDirectory, ShowNotification notify)
+                             QString userDirectory, ShowNotification notify, bool detectVisualStudio)
     : QObject(&workspace)
     , windows_(windows)
     , workspace_(workspace)
@@ -421,7 +442,8 @@ TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, 
     , profiles_({std::move(detected),
                  setting("windowsTerminalProfiles.enabled"_L1).toBool() ? ProfileCatalog::windowsTerminalFiles() : QStringList(),
                  std::move(userDirectory), setting("defaultProfile"_L1).toString(),
-                 setting("profileOrder"_L1).toVariant().toStringList()})
+                 setting("profileOrder"_L1).toVariant().toStringList(),
+                 detectVisualStudio && !vswherePath(SystemProbe()).isEmpty() ? QStringList{u"vs-"_s} : QStringList()})
 {
     windows_.setContentSymbol(contentType, u"terminal"_s);
     FileIconProvider::addTo(QuickWorkspace::engine());
@@ -444,6 +466,13 @@ TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, 
         if (autocomplete_)
             autocomplete_->refreshSettings();
     });
+    if (detectVisualStudio && !vswherePath(SystemProbe()).isEmpty()) {
+        if (!detectVisualStudioProfiles(this, [this](QList<TerminalProfile> found) {
+                profiles_.setExtraDetected(std::move(found));
+            })) {
+            profiles_.setExtraDetected({});
+        }
+    }
     QMetaObject::invokeMethod(this, report, Qt::QueuedConnection); // Once there is a window.
     windows_.setCloseGuard([this](const QVector<TabId>&) { return mayClose(); });
     connect(backgrounds_, &TerminalBackgrounds::failed, this, [this](const QString& file, const QString& error) {
@@ -625,6 +654,19 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
         return profile ? Description{.name = profile->name, .settings = profile->settings, .symbol = profileSymbol(*profile)}
                        : Description{.name = title};
     });
+    item->setDropFormatter([this, id, paths](const QMimeData& mime) -> QString {
+        QStringList local;
+        for (const QUrl& url : mime.urls()) {
+            if (url.isLocalFile())
+                local.append(url.toLocalFile());
+        }
+        if (local.isEmpty())
+            return {};
+        if (*paths)
+            return (*paths)->formatDroppedPaths(local);
+        const TerminalProfile* profile = profiles_.find(id);
+        return ShellPaths(profile ? profile->commandLine : QString(), SystemProbe()).formatDroppedPaths(local);
+    });
     connect(&item->session(), &TerminalSession::directoryReported, this, [this, pane, paths](const QString& location) {
         const QString directory = *paths ? (*paths)->toWindows(location) : QString();
         QVariantMap state = windows_.paneOptions(pane).state;
@@ -667,11 +709,14 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
 TerminalPane* TerminalSetup::createPane(terminal_core::Options options, TerminalSession::Connect connectTo, PaneId pane,
                                         const std::function<Description()>& describe)
 {
+    const auto description = std::make_shared<Description>(describe());
+    const int initialScrollback = setting("scrollbackLines"_L1, description->settings).toInt();
+    options.historyLines = initialScrollback;
+    options.historyBytes = historyBytesFor(initialScrollback);
     options.imageBytes = 320'000'000; // As kitty and Ghostty.
     (void)prepareFont(TerminalPane::usualFont()); // The pane measures it before the settings apply.
     auto* item = new TerminalPane(std::make_unique<TerminalSession>(options, std::move(connectTo)));
     emit terminalCreated(item, pane); // What it shows from earlier is no output for the log and triggers.
-    const auto description = std::make_shared<Description>(describe());
     const auto useTextOptions = [this, item, pane, description] {
         if (!description->remote)
             return;
@@ -704,10 +749,12 @@ TerminalPane* TerminalSetup::createPane(terminal_core::Options options, Terminal
         const ColorScheme scheme = ColorScheme::find(setting("colorScheme"_L1, own).toString(), ColorScheme::read(setting("colorSchemes"_L1)));
         item->view().setSelectionColors(scheme.selectionBackground, scheme.selectionForeground);
         item->view().setBackgroundPicture(backgrounds_->picture(windows_.settings(), own));
+        const int scrollbackLines = setting("scrollbackLines"_L1, own).toInt();
         item->session().terminal()->access([&](terminal_core::Terminal& terminal) {
             terminal.setColors(scheme.colors);
             terminal.setHighlights(Trigger::highlights(triggers, scheme.colors));
             terminal.setUsualCursor(cursorShape(setting("cursorStyle"_L1, own).toString()), setting("cursorBlinking"_L1, own).toBool());
+            terminal.setHistoryLimit(scrollbackLines, historyBytesFor(scrollbackLines));
         });
         item->session().terminal()->notifyChanged();
         const int seconds = setting("longCommandSeconds"_L1, own).toInt();

@@ -24,10 +24,11 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 | 命令提示符 | 固定位置 `%SystemRoot%\System32\cmd.exe` | `cmd.exe` | |
 | WSL 发行版 | 注册表 `HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss\{GUID}` 下的 `DistributionName`（不运行 `wsl.exe -l`，避免在检测时唤醒 WSL 虚拟机）；跳过 `docker-desktop`、`docker-desktop-data` | `wsl.exe -d <发行版> --cd ~`，发行版名字不加引号，WSL 会把引号当成名字的一部分 | 每个发行版一个配置；默认发行版排在前面 |
 | Git Bash | 注册表 `HKLM\SOFTWARE\GitForWindows` 或 `HKCU\SOFTWARE\GitForWindows` 的 `InstallPath`；回退 `%ProgramFiles%\Git` | `<安装目录>\bin\bash.exe -i -l` | 必须用 `bin\bash.exe`，不能用 `git-bash.exe`：后者是 mintty 启动器，会另开一个自己的窗口 |
-| Visual Studio 开发者命令行 | `vswhere.exe -products * -format json`（位于 `%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\`） | cmd：`cmd.exe /k "<安装目录>\Common7\Tools\VsDevCmd.bat"`；PowerShell：加载 `Microsoft.VisualStudio.DevShell.dll` 后 `Enter-VsDevShell <实例 ID>` | 每个 VS 安装各两个配置；后续阶段 |
-| MSYS2、Cygwin | 常见安装目录 | 各自的 `bash.exe --login -i` | 后续阶段 |
+| Visual Studio 开发者命令行 | `%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe` 存在时在后台运行 `vswhere.exe -products * -format json -utf8` | cmd：`cmd.exe /k "<安装目录>\Common7\Tools\VsDevCmd.bat" -startdir=none -arch=... -host_arch=...`；PowerShell：加载 `Microsoft.VisualStudio.DevShell.dll` 后 `Enter-VsDevShell <实例 ID> -SkipAutomaticLocation` | 按版本号倒序，每个完整安装各生成 cmd 与 PowerShell 两个配置 |
+| MSYS2 | `MSYS2_ROOT`、`%SystemDrive%\msys64`、`%SystemDrive%\msys32` | `<安装目录>\usr\bin\bash.exe --login -i`（带 `CHERE_INVOKING=1`） | |
+| Cygwin | 注册表 `HKLM`/`HKCU` `SOFTWARE\Cygwin\setup`（及 `WOW6432Node`）的 `rootdir`；回退 `%SystemDrive%\cygwin64`、`cygwin` | `<安装目录>\bin\bash.exe --login -i`（带 `CHERE_INVOKING=1`） | |
 
-检测只读文件系统和注册表，不启动任何 shell，不到一毫秒，所以应用启动时直接做一次；之后安装的 shell 重新打开应用后出现。
+除 Visual Studio 外，检测只读文件系统和注册表，不启动任何外部进程，启动时同步完成；`vswhere.exe` 存在时在后台线程运行，不拖慢启动，完成后把检测到的 Visual Studio 配置合入列表（在此之前保留已有的 `vs-*` 附加设置不被误删）。之后安装的 shell 重新打开应用后出现。
 
 ## 3. 配置来源与可编辑性
 
@@ -41,7 +42,7 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 
 命令行、起始目录和环境变量都相同的配置只显示一个，比较命令行时不管引号和 `-NoLogo`，程序路径还不管大小写和斜杠方向；参数里的大小写和斜杠有意义，照原样比。应用自建的优先，其次是 Windows Terminal 的，位置仍是原来那个的；外部配置没有自带图标时保留自动检测到的默认图标。
 
-**配置图标**：本地程序（PowerShell、Windows PowerShell、cmd、Git Bash）默认取系统里的程序图标（商店版 PowerShell 先解析应用执行别名指向的实际程序；Git Bash 取 `git-for-windows.ico`，没有时取 `git-bash.exe`）；WSL 按发行版名称对应系统徽标，认不出的用 Linux 徽标；其余回退到通用终端符号。用户可通过标签或窗格右键菜单和命令面板里的“图标…”（`terminal.profileIcon`）改选为“自动”、任一内置系统徽标、常用符号或本机图片文件；用户自选图标存在 `icon` 字段（内置符号名、`os/<系统 ID>` 或本机图片路径），优先于自动图标。
+**配置图标**：本地程序（PowerShell、Windows PowerShell、cmd、Git Bash、MSYS2、Cygwin、Visual Studio）默认取系统里的程序或发行包图标（商店版 PowerShell 先解析应用执行别名指向的实际程序；Git Bash 优先取 `git-for-windows.ico`，MSYS2 优先取 `msys2.ico`，Cygwin 优先取 `Cygwin-Terminal.ico`，Visual Studio 优先取 `devenv.exe`）；WSL 按发行版名称对应系统徽标，认不出的用 Linux 徽标；其余回退到通用终端符号。用户可通过标签或窗格右键菜单和命令面板里的“图标…”（`terminal.profileIcon`）改选为“自动”、任一内置系统徽标、常用符号或本机图片文件；用户自选图标存在 `icon` 字段（内置符号名、`os/<系统 ID>` 或本机图片路径），优先于自动图标。
 
 文件变化后自动重新读取。写坏的文件保留它上次有效的内容，并在状态栏说明。
 
@@ -72,7 +73,7 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 | --- | --- | --- |
 | PowerShell | 命令行加 `-NoExit -Command`，在用户的配置加载完之后包住提示函数，输出 OSC 9;9（Windows Terminal 约定）。不用脚本文件，所以执行策略不允许脚本的电脑也能用 | 直接是 Windows 路径 |
 | cmd | 环境变量 `PROMPT`，在用户原来的提示符前后加上 OSC 9;9 | 直接是 Windows 路径 |
-| Git Bash、WSL 里的 bash | 以 `--posix` 启动，`ENV` 指向一个管道，里面的脚本先关掉这个模式、读登录 shell 该读的文件，再输出 OSC 7。这样它仍是登录 shell，`logout` 和 `.bash_logout` 照常 | MSYS 路径：`/c/Users/u` → `C:\Users\u`；`/tmp` 是系统的临时目录；其他绝对路径相对 Git 安装目录换算。WSL 路径：`/home/u` → `\\wsl.localhost\<发行版>\home\u`；`/mnt/c/...` → `C:\...` |
+| Git Bash、MSYS2、Cygwin、WSL 里的 bash | 以 `--posix` 启动，`ENV` 指向一个管道，里面的脚本先关掉这个模式、读登录 shell 该读的文件，再输出 OSC 7。这样它仍是登录 shell，`logout` 和 `.bash_logout` 照常 | MSYS／Git Bash 路径：`/c/Users/u` → `C:\Users\u`，`/tmp` 是系统的临时目录，其他绝对路径相对安装目录换算；Cygwin 路径：`/cygdrive/c/Users/u` → `C:\Users\u`，其他相对安装目录换算；WSL 路径：`/home/u` → `\\wsl.localhost\<发行版>\home\u`，`/mnt/c/...` → `C:\...` |
 | WSL 里的 zsh | `ZDOTDIR` 指向一个临时目录，里面的 `.zshenv` 先删掉这个目录，再让 zsh 照常读用户自己的文件，到第一个提示符时才开始输出 OSC 7 | 同上 |
 | 其他 shell | 照常启动。自己会报告的（如 fish 4）直接能用 | 同上 |
 
@@ -84,7 +85,7 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 
 ## 6. 界面入口
 
-- 标签栏“+”按钮旁的下拉菜单列出全部本地配置和最近使用的 SSH 会话，每项带对应图标，按检测到的、自建的、Windows Terminal 的、SSH 分组，中间有分隔线；“+”本身打开默认配置。
+- 标签栏“+”按钮旁的下拉菜单列出全部本地配置和最近使用的 SSH 会话，每项带对应图标，按检测到的、自建的、Windows Terminal 的、SSH、通用标签页分组，底部经分隔线列出“设置”（`window.settings`）；“+”本身打开默认配置。
 - 顺序可以由用户排：设置 `terminal.profileOrder` 按配置 ID 列出，没列到的按上面的默认顺序跟在后面。菜单、选择列表和 `Ctrl+Shift+1` … `9` 用同一个顺序，看着菜单就知道按哪个数字。
 - 命令：`terminal.new`（打开默认配置；它是窗口系统“新建标签”的默认命令，所以也绑着 `Ctrl+T` 和 `Ctrl+Shift+T`；焦点在终端里时 `Ctrl+T` 归终端里的程序，只有 `Ctrl+Shift+T` 有效）、`terminal.newWithProfile`（快速输入选择配置）、`terminal.addProfile`（填名称、命令行和起始目录，新建一个配置）、`terminal.duplicateProfile`（同上，先填好当前终端的内容）、`terminal.profileIcon`（为当前终端的配置选择图标）、`terminal.openProfile.1`、`.2`……（按新建菜单中的顺序，每个配置一个；前九个默认绑 `Ctrl+Shift+1` … `9`）。
 - 会话树中有“本地”分组，按来源和类型排列；右键：在新标签／新窗口中打开、设为默认、复制为新配置、隐藏、在资源管理器中打开起始目录。
@@ -95,6 +96,8 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 - **标签标题**：设置 `terminal.tabTitle` 是一个模板，默认 `${profile}`，也就是配置或会话的名字。还能写 `${title}`（程序用 OSC 0／2 设的标题）、`${host}`（服务器）和 `${cwd}`（当前目录）。程序能不能改标题就看模板里有没有 `${title}`，不另设开关。算出来是空的就显示名字。用户改过名的标签一直用那个名字，把名字清空就恢复按模板显示。
 - **鼠标**：选中即复制（`terminal.copyOnSelect`），中键粘贴，右键默认粘贴，`terminal.rightClickBehavior` 设为 `menu` 时打开菜单，最前面是复制和粘贴。程序自己用鼠标时点击只给程序，按住 `Shift` 就归终端。
 - **粘贴多行**：程序会把每一行当场执行时先问（`terminal.confirmMultilinePaste`）；程序支持整段粘贴时不问。
+- **回滚历史**：设置 `terminal.scrollbackLines` 控制每个终端保留的历史行数，默认 `10000`，范围 `0`–`100000`（`0` 关闭回滚并清空已有历史），按整页（数百行）裁剪，可按配置或主机单独设，改后立即作用于已打开的终端。空闲时终端核心会增量压缩历史以控制内存。
+- **拖入文件**：把文件拖到终端窗格时按当前 shell 换算路径并引用（PowerShell 单引号、cmd 双引号、Git Bash／MSYS2 `/c/...`、Cygwin `/cygdrive/c/...`、WSL `/mnt/c/...` 及本发行版 `\\wsl.localhost\<发行版>\...` → `/...`、SSH 远端条目用远端 POSIX 路径而本机文件保留本机路径并按 POSIX 引用），多个文件以空格分隔且不自动回车；程序开启括号粘贴时经括号粘贴发送。
 
 ### 单独的设置
 

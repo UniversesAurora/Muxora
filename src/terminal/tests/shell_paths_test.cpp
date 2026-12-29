@@ -20,11 +20,18 @@ public:
             return u"{1}"_s;
         return key.endsWith(u"\\{1}"_s) ? u"Debian"_s : QString();
     }
+    bool fileExists(const QString& path) const override
+    {
+        return path.compare(u"C:/cygwin64/bin/cygwin1.dll"_s, Qt::CaseInsensitive) == 0;
+    }
 };
 
 const auto cmd = u"\"C:\\Windows\\System32\\cmd.exe\""_s;
+const auto pwsh = u"\"C:\\Program Files\\PowerShell\\7\\pwsh.exe\" -NoLogo"_s;
 const auto wsl = u"\"C:\\Windows\\System32\\wsl.exe\" -d My-Linux --cd ~"_s;
 const auto git = u"\"C:\\Program Files\\Git\\bin\\bash.exe\" -i -l"_s;
+const auto msys2 = u"\"C:\\msys64\\usr\\bin\\bash.exe\" --login -i"_s;
+const auto cygwin = u"\"C:\\cygwin64\\bin\\bash.exe\" --login -i"_s;
 
 } // namespace
 
@@ -58,6 +65,10 @@ private slots:
         QTest::newRow("git own") << git << u"/etc"_s << u"C:\\Program Files\\Git\\etc"_s;
         QTest::newRow("git usr") << u"C:/Git/usr/bin/bash.exe"_s << u"/etc"_s << u"C:\\Git\\etc"_s;
         QTest::newRow("git temporary") << git << u"/tmp/a"_s << u"C:\\Temp\\a"_s;
+        QTest::newRow("cygwin drive") << cygwin << u"/cygdrive/c/Users/u"_s << u"C:\\Users\\u"_s;
+        QTest::newRow("cygwin whole drive") << cygwin << u"/cygdrive/d"_s << u"D:\\"_s;
+        QTest::newRow("cygwin own") << cygwin << u"/home/u"_s << u"C:\\cygwin64\\home\\u"_s;
+        QTest::newRow("cygwin temporary") << cygwin << u"/tmp/a"_s << u"C:\\cygwin64\\tmp\\a"_s;
         // Opening it would log in to that server.
         QTest::newRow("share") << cmd << u"\\\\server\\share"_s << QString();
         QTest::newRow("share as url") << wsl << u"file:////server/share"_s << QString();
@@ -88,6 +99,62 @@ private slots:
         QVERIFY(hasCommand(u"wsl.exe -d Arch top"_s));
         QVERIFY(!ShellPaths(wsl, FakeSystem()).followsWorkingDirectory());
         QVERIFY(ShellPaths(cmd, FakeSystem()).followsWorkingDirectory());
+    }
+
+    void formatsDroppedPathsByShell_data()
+    {
+        QTest::addColumn<QString>("shell");
+        QTest::addColumn<QStringList>("paths");
+        QTest::addColumn<QString>("expected");
+
+        QTest::newRow("pwsh plain") << pwsh << QStringList{u"C:/work/file.txt"_s} << u"C:\\work\\file.txt"_s;
+        QTest::newRow("pwsh spaces and quotes")
+            << pwsh << QStringList{u"C:/My Docs/it's $1.txt"_s, u"D:/a.log"_s}
+            << u"'C:\\My Docs\\it''s $1.txt' D:\\a.log"_s;
+        QTest::newRow("cmd plain") << cmd << QStringList{u"C:/work/file.txt"_s} << u"C:\\work\\file.txt"_s;
+        QTest::newRow("cmd spaces and ampersand")
+            << cmd << QStringList{u"C:/Program Files/a&b.txt"_s, u"D:/plain.txt"_s}
+            << u"\"C:\\Program Files\\a&b.txt\" D:\\plain.txt"_s;
+        QTest::newRow("git bash")
+            << git << QStringList{u"C:/work/a.txt"_s, u"D:/My Docs/it's.txt"_s}
+            << u"/c/work/a.txt '/d/My Docs/it'\\''s.txt'"_s;
+        QTest::newRow("msys2")
+            << msys2 << QStringList{u"C:\\Users\\Alice Smith\\doc.md"_s}
+            << u"'/c/Users/Alice Smith/doc.md'"_s;
+        QTest::newRow("git bash unc")
+            << git << QStringList{u"\\\\server\\share\\my file.txt"_s}
+            << u"'//server/share/my file.txt'"_s;
+        QTest::newRow("cygwin")
+            << cygwin << QStringList{u"C:/work/a.txt"_s, u"D:/a b/c.txt"_s}
+            << u"/cygdrive/c/work/a.txt '/cygdrive/d/a b/c.txt'"_s;
+        QTest::newRow("wsl drives")
+            << wsl << QStringList{u"C:/work/a.txt"_s, u"D:/My Docs/b.txt"_s}
+            << u"/mnt/c/work/a.txt '/mnt/d/My Docs/b.txt'"_s;
+        QTest::newRow("wsl own share")
+            << wsl << QStringList{u"\\\\wsl.localhost\\My-Linux\\home\\u\\a b.txt"_s,
+                                  u"\\\\wsl$\\my-linux\\etc\\hosts"_s,
+                                  u"\\\\wsl.localhost\\My-Linux"_s}
+            << u"'/home/u/a b.txt' /etc/hosts /"_s;
+        QTest::newRow("wsl private range")
+            << wsl << QStringList{u"\\\\wsl.localhost\\My-Linux\\home\\a\uf03ab"_s}
+            << u"/home/a:b"_s;
+        QTest::newRow("wsl other distro stays unc")
+            << wsl << QStringList{u"\\\\wsl.localhost\\Other\\etc\\hosts"_s}
+            << u"//wsl.localhost/Other/etc/hosts"_s;
+    }
+
+    void formatsDroppedPathsByShell()
+    {
+        QFETCH(QString, shell);
+        QFETCH(QStringList, paths);
+        QTEST(ShellPaths(shell, FakeSystem()).formatDroppedPaths(paths), "expected");
+    }
+
+    void quotesPosixPathsForRemoteShells()
+    {
+        QCOMPARE(ShellPaths::quote(u"/var/log/syslog"_s, ShellPaths::Kind::Posix), u"/var/log/syslog"_s);
+        QCOMPARE(ShellPaths::quote(u"/var/log/my app's.log"_s, ShellPaths::Kind::Posix), u"'/var/log/my app'\\''s.log'"_s);
+        QCOMPARE(ShellPaths::quote(u"C:\\Users\\me\\file.txt"_s, ShellPaths::Kind::Posix), u"'C:\\Users\\me\\file.txt'"_s);
     }
 };
 

@@ -5,14 +5,19 @@
 #include <terminal_view/terminal_view.hpp>
 
 #include <QClipboard>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
 #include <QFile>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QMimeData>
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QUrl>
 
 using namespace Qt::StringLiterals;
 using namespace muxora;
@@ -550,6 +555,60 @@ private slots:
         end({std::nullopt, u"KILL\x1b[2J\x9b" "2J\x1b]52;c;aGVsbG8=\x07\nwhy"_s});
         QTRY_VERIFY(text().contains(u"KILL[2J2J]52;c;aGVsbG8=\nwhy"_s));
         QVERIFY(text().contains(u"before"_s));
+    }
+
+    void insertsDroppedFilePaths()
+    {
+        show();
+        pane_->setDropFormatter([](const QMimeData& mime) {
+            QStringList paths;
+            for (const QUrl& url : mime.urls()) {
+                if (url.isLocalFile())
+                    paths << url.toLocalFile();
+            }
+            return paths.join(u' ');
+        });
+        const QPointF center = pane_->mapToScene(pane_->boundingRect().center());
+        const auto sendDrop = [&](const QMimeData& mime) {
+            QDragEnterEvent enter(center.toPoint(), Qt::CopyAction | Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(window_.get(), &enter);
+            if (!enter.isAccepted())
+                return std::pair(false, Qt::IgnoreAction);
+            QDragMoveEvent move(center.toPoint(), Qt::CopyAction | Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(window_.get(), &move);
+            QDropEvent drop(center, Qt::CopyAction | Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(window_.get(), &drop);
+            return std::pair(drop.isAccepted(), drop.dropAction());
+        };
+
+        // Focus elsewhere first: dropping onto the terminal brings focus back.
+        QQuickItem elsewhere(window_->contentItem());
+        elsewhere.forceActiveFocus();
+        QVERIFY(!pane_->view().hasActiveFocus());
+
+        QMimeData files;
+        files.setUrls({QUrl::fromLocalFile(u"C:/work/a.txt"_s), QUrl::fromLocalFile(u"C:/work/b.txt"_s)});
+        const auto [accepted, action] = sendDrop(files);
+        QVERIFY(accepted);
+        QCOMPARE(action, Qt::CopyAction);
+        QVERIFY(pane_->view().hasActiveFocus());
+        QCOMPARE(programs_.first()->received, "C:/work/a.txt C:/work/b.txt");
+
+        // With bracketed paste enabled, dropped paths are wrapped as a paste.
+        programs_.first()->received.clear();
+        output("\x1b[?2004h");
+        const auto [bracketed, bracketedAction] = sendDrop(files);
+        QVERIFY(bracketed);
+        QCOMPARE(bracketedAction, Qt::CopyAction);
+        QCOMPARE(programs_.first()->received, "\x1b[200~C:/work/a.txt C:/work/b.txt\x1b[201~");
+
+        // Unhandled MIME data and disconnected panes reject drops.
+        QMimeData plain;
+        plain.setText(u"ignored"_s);
+        QVERIFY(!sendDrop(plain).first);
+        end({1, {}});
+        QTRY_VERIFY(!pane_->session().acceptsInput());
+        QVERIFY(!sendDrop(files).first);
     }
 
 private:

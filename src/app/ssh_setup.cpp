@@ -1,8 +1,11 @@
 #include "ssh_setup.hpp"
 
 #include "agent_control.hpp"
+#include "common/shell_quote.hpp"
 #include "config_sync.hpp"
 #include "devices/serial_transport.hpp"
+#include "files/local_files.hpp"
+#include "files_page.hpp"
 #include "keys_page.hpp"
 #include "sessions_page.hpp"
 #include "ssh/remote_completion.hpp"
@@ -19,7 +22,13 @@
 #include <window_system/window_manager.hpp>
 
 #include <QCoreApplication>
+#include <QDir>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMimeData>
 #include <QRegularExpression>
+#include <QUrl>
 #include <algorithm>
 #include <utility>
 
@@ -391,6 +400,27 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
                 return target.host;
         }, server->target);
         return {server->name, host, server->settings, true, symbolOf(reference(), *server)};
+    });
+    item->setDropFormatter([](const QMimeData& mime) -> QString {
+        QStringList paths;
+        // Remote files from the SFTP browser carry their remote POSIX paths;
+        // local drops keep the local path POSIX-quoted without uploading.
+        if (const QByteArray ours = mime.data(FilesPage::dragType); !ours.isEmpty()) {
+            const QJsonObject object = QJsonDocument::fromJson(ours).object();
+            const QString place = object.value(u"place"_s).toString();
+            if (!place.isEmpty() && place != LocalPlace::localId) {
+                for (const QJsonValue& value : object.value(u"paths"_s).toArray()) {
+                    if (const QString path = FilePath::decoded(value.toString()).text(); !path.isEmpty())
+                        paths.append(shell_quote::quotePosix(path));
+                }
+                return paths.join(u' ');
+            }
+        }
+        for (const QUrl& url : mime.urls()) {
+            if (url.isLocalFile())
+                paths.append(shell_quote::quotePosix(QDir::toNativeSeparators(url.toLocalFile())));
+        }
+        return paths.join(u' ');
     });
     sshPanes_.insert(item, {pane, connectionOf, serverOf, lastServer, skipNext});
     connect(item, &QObject::destroyed, this, [this, item] { sshPanes_.remove(item); });

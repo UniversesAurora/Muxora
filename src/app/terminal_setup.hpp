@@ -30,7 +30,8 @@ public:
     static void declareSettings(window_system::SettingsRegistry& settings);
 
     TerminalSetup(window_system::WindowManager& windows, window_system::QuickWorkspace& workspace,
-                  QList<TerminalProfile> detected, QString userDirectory, ShowNotification notify = {});
+                  QList<TerminalProfile> detected, QString userDirectory, ShowNotification notify = {},
+                  bool detectVisualStudio = false);
     ~TerminalSetup() override;
 
     // Null for content that is not a terminal.

@@ -1,5 +1,6 @@
 #include "shell_paths.hpp"
 
+#include "common/shell_quote.hpp"
 #include "platform/windows/system_probe.hpp"
 #include "terminal/shell_integration/unix_shell.hpp"
 
@@ -30,6 +31,34 @@ QString fromDrive(const QString& path, const QString& drives)
     return isDrivePath(drive) ? drive : QString();
 }
 
+// Matches //wsl.localhost/<distribution> or //wsl$/<distribution> and returns
+// the Linux path inside that distribution, decoding WSL's private-use characters.
+QString fromWslShare(const QString& forwardPath, const QString& distribution)
+{
+    if (distribution.isEmpty())
+        return {};
+    for (const QStringView prefix : {QStringView(u"//wsl.localhost/"), QStringView(u"//wsl$/")}) {
+        if (!forwardPath.startsWith(prefix, Qt::CaseInsensitive))
+            continue;
+        const QStringView rest = QStringView(forwardPath).sliced(prefix.size());
+        if (!rest.startsWith(distribution, Qt::CaseInsensitive))
+            continue;
+        const QStringView tail = rest.sliced(distribution.size());
+        if (!tail.isEmpty() && tail.front() != u'/')
+            continue;
+        QString linuxPath = tail.isEmpty() ? u"/"_s : tail.toString();
+        for (QChar& c : linuxPath) {
+            if (c.unicode() >= 0xF000 && c.unicode() <= 0xF07F) {
+                const QChar decoded(c.unicode() - 0xF000);
+                if (u"\\\"*:<>?|"_s.contains(decoded))
+                    c = decoded;
+            }
+        }
+        return linuxPath;
+    }
+    return {};
+}
+
 } // namespace
 
 WslArguments::WslArguments(const QStringList& arguments)
@@ -58,6 +87,7 @@ ShellPaths::ShellPaths(const QString& commandLine, const SystemProbe& system)
     const QString program = QDir::fromNativeSeparators(arguments.value(0));
     const QString name = program.section(u'/', -1).toLower();
     if (name == u"wsl.exe" || name == u"wsl") {
+        kind_ = Kind::Wsl;
         const WslArguments wsl(arguments.sliced(1));
         distribution_ = wsl.distribution;
         user_ = wsl.user;
@@ -73,6 +103,11 @@ ShellPaths::ShellPaths(const QString& commandLine, const SystemProbe& system)
         root_ = program.chopped(QLatin1StringView("/bin/bash.exe").size());
         if (root_.endsWith(u"/usr"_s, Qt::CaseInsensitive))
             root_.chop(4);
+        kind_ = system.fileExists(root_ + u"/bin/cygwin1.dll"_s) ? Kind::Cygwin : Kind::GitBash;
+    } else if (name == u"pwsh.exe" || name == u"pwsh" || name == u"powershell.exe" || name == u"powershell") {
+        kind_ = Kind::PowerShell;
+    } else {
+        kind_ = Kind::Cmd;
     }
 }
 
@@ -103,6 +138,67 @@ QString ShellPaths::toWindows(const QString& reported) const
     return usable ? QDir::toNativeSeparators(path) : QString();
 }
 
+QString ShellPaths::fromWindows(const QString& windowsPath) const
+{
+    if (windowsPath.isEmpty())
+        return {};
+    switch (kind_) {
+    case Kind::PowerShell:
+    case Kind::Cmd:
+        return QDir::toNativeSeparators(windowsPath);
+    case Kind::Posix:
+        return windowsPath;
+    case Kind::GitBash: {
+        const QString forward = QDir::fromNativeSeparators(windowsPath);
+        if (isDrivePath(forward))
+            return u'/' + forward.at(0).toLower() + forward.sliced(2);
+        return forward;
+    }
+    case Kind::Cygwin: {
+        const QString forward = QDir::fromNativeSeparators(windowsPath);
+        if (isDrivePath(forward))
+            return u"/cygdrive/"_s + forward.at(0).toLower() + forward.sliced(2);
+        return forward;
+    }
+    case Kind::Wsl: {
+        const QString forward = QDir::fromNativeSeparators(windowsPath);
+        if (const QString linuxPath = fromWslShare(forward, distribution_); !linuxPath.isEmpty())
+            return linuxPath;
+        if (isDrivePath(forward))
+            return u"/mnt/"_s + forward.at(0).toLower() + forward.sliced(2);
+        return forward;
+    }
+    }
+    Q_UNREACHABLE_RETURN({});
+}
+
+QString ShellPaths::quote(const QString& path, Kind kind)
+{
+    switch (kind) {
+    case Kind::PowerShell:
+        return shell_quote::quotePowerShell(path);
+    case Kind::Cmd:
+        return shell_quote::quoteCmd(path);
+    case Kind::GitBash:
+    case Kind::Cygwin:
+    case Kind::Wsl:
+    case Kind::Posix:
+        return shell_quote::quotePosix(path);
+    }
+    Q_UNREACHABLE_RETURN({});
+}
+
+QString ShellPaths::formatDroppedPaths(const QStringList& paths) const
+{
+    QStringList formatted;
+    formatted.reserve(paths.size());
+    for (const QString& path : paths) {
+        if (const QString converted = fromWindows(path); !converted.isEmpty())
+            formatted.append(quote(converted, kind_));
+    }
+    return formatted.join(u' ');
+}
+
 QString ShellPaths::fromUnix(const QString& path) const
 {
     if (!distribution_.isEmpty()) {
@@ -118,6 +214,10 @@ QString ShellPaths::fromUnix(const QString& path) const
         return wslShare + distribution_ + there;
     }
     if (!root_.isEmpty()) {
+        if (kind_ == Kind::Cygwin) {
+            const QString drive = fromDrive(path, u"/cygdrive/"_s);
+            return !drive.isEmpty() ? drive : root_ + path;
+        }
         if (path == u"/tmp" || path.startsWith(u"/tmp/"_s))
             return temporary_ + path.sliced(4); // As its /etc/fstab says.
         const QString drive = fromDrive(path, u"/"_s);

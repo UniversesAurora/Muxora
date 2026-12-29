@@ -123,6 +123,13 @@ void ProfileCatalog::setOrder(const QStringList& order)
     read();
 }
 
+void ProfileCatalog::setExtraDetected(QList<TerminalProfile> profiles)
+{
+    extraDetected_ = std::move(profiles);
+    sources_.pendingDetectedPrefixes.clear();
+    read();
+}
+
 const TerminalProfile* ProfileCatalog::preferred() const
 {
     const TerminalProfile* chosen = find(sources_.preferred);
@@ -160,7 +167,7 @@ void ProfileCatalog::read()
     const QString problemBefore = std::exchange(problem_, {});
     const auto profilesBefore = std::exchange(profiles_, {});
     const int orderedBefore = ordered_;
-    all_ = sources_.detected;
+    all_ = sources_.detected + extraDetected_;
     QStringList watched = sources_.windowsTerminalFiles;
     for (const QString& path : std::as_const(sources_.windowsTerminalFiles)) {
         // The preview usually has the same ones.
@@ -235,7 +242,12 @@ void ProfileCatalog::forgetOverrides()
         return;
     QString error;
     const auto gone = [this](const QString& id) {
-        return !find(id) && !(sources_.windowsTerminalFiles.isEmpty() && id.startsWith(windowsTerminalPrefix));
+        if (find(id))
+            return false;
+        if (sources_.windowsTerminalFiles.isEmpty() && id.startsWith(windowsTerminalPrefix))
+            return false;
+        return std::ranges::none_of(sources_.pendingDetectedPrefixes,
+                                    [&](const QString& prefix) { return id.startsWith(prefix); });
     };
     if (!overrides_.forget(gone, &error))
         addProblem(overrides_.path(), error);

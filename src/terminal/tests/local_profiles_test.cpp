@@ -32,13 +32,16 @@ public:
     }
 
     QString path;
+    QString msys2Root;
     QHash<QString, QString> registry; // "key|value"; machine keys start with "HKLM\".
 
     QString environment(const QString& name) const override
     {
         return QHash<QString, QString>{{u"ProgramFiles"_s, u"C:/Program Files"_s},
+                                       {u"ProgramFiles(x86)"_s, u"C:/Program Files (x86)"_s},
                                        {u"LOCALAPPDATA"_s, u"C:/Users/me/AppData/Local"_s},
                                        {u"SystemRoot"_s, u"C:/Windows"_s},
+                                       {u"MSYS2_ROOT"_s, msys2Root},
                                        {u"PATH"_s, path}}
             .value(name);
     }
@@ -211,6 +214,127 @@ private slots:
         system.add(u"C:/Program Files/Git/mingw64/share/git/git-for-windows.ico"_s);
         QCOMPARE(defaultIconOf(detectProfiles(system), u"git-bash"_s),
                  connection_icons::programIcon(u"C:\\Program Files\\Git\\mingw64\\share\\git\\git-for-windows.ico"_s));
+    }
+
+    void findsMsys2_data()
+    {
+        QTest::addColumn<QString>("envRoot");
+        QTest::addColumn<QString>("directory");
+        QTest::newRow("env MSYS2_ROOT") << u"D:/tools/msys64"_s << u"D:/tools/msys64"_s;
+        QTest::newRow("msys64") << QString() << u"C:/msys64"_s;
+        QTest::newRow("msys32") << QString() << u"C:/msys32"_s;
+    }
+
+    void findsMsys2()
+    {
+        QFETCH(QString, envRoot);
+        QFETCH(QString, directory);
+        FakeSystem system;
+        system.msys2Root = envRoot;
+        system.add(directory + u"/usr/bin/bash.exe"_s);
+        system.add(directory + u"/msys2.ico"_s);
+        const auto profiles = detectProfiles(system);
+        QCOMPARE(commandOf(profiles, u"msys2"_s),
+                 u'"' + QString(directory).replace(u'/', u'\\') + u"\\usr\\bin\\bash.exe\" --login -i"_s);
+        const auto found = std::ranges::find(profiles, u"msys2"_s, &TerminalProfile::id);
+        QVERIFY(found != profiles.end());
+        QCOMPARE(found->environment, (QMap<QString, QString>{{u"CHERE_INVOKING"_s, u"1"_s}}));
+        QCOMPARE(found->defaultIcon, connection_icons::programIcon(QString(directory + u"/msys2.ico"_s).replace(u'/', u'\\')));
+    }
+
+    void findsCygwin_data()
+    {
+        QTest::addColumn<QString>("registryKey");
+        QTest::addColumn<QString>("directory");
+        QTest::newRow("machine registry") << u"HKLM\\SOFTWARE\\Cygwin\\setup"_s << u"D:/cygwin64"_s;
+        QTest::newRow("user registry") << u"SOFTWARE\\Cygwin\\setup"_s << u"E:/cygwin"_s;
+        QTest::newRow("wow6432 registry") << u"HKLM\\SOFTWARE\\WOW6432Node\\Cygwin\\setup"_s << u"D:/cygwin32"_s;
+        QTest::newRow("default cygwin64") << QString() << u"C:/cygwin64"_s;
+        QTest::newRow("default cygwin") << QString() << u"C:/cygwin"_s;
+    }
+
+    void findsCygwin()
+    {
+        QFETCH(QString, registryKey);
+        QFETCH(QString, directory);
+        FakeSystem system;
+        if (!registryKey.isEmpty())
+            system.registry[registryKey + u"|rootdir"_s] = directory;
+        system.add(directory + u"/bin/bash.exe"_s);
+        system.add(directory + u"/Cygwin-Terminal.ico"_s);
+        const auto profiles = detectProfiles(system);
+        QCOMPARE(commandOf(profiles, u"cygwin"_s),
+                 u'"' + QString(directory).replace(u'/', u'\\') + u"\\bin\\bash.exe\" --login -i"_s);
+        const auto found = std::ranges::find(profiles, u"cygwin"_s, &TerminalProfile::id);
+        QVERIFY(found != profiles.end());
+        QCOMPARE(found->environment, (QMap<QString, QString>{{u"CHERE_INVOKING"_s, u"1"_s}}));
+        QCOMPARE(found->defaultIcon,
+                 connection_icons::programIcon(QString(directory + u"/Cygwin-Terminal.ico"_s).replace(u'/', u'\\')));
+    }
+
+    void locatesVswhereAndParsesVisualStudioProfiles()
+    {
+        FakeSystem system;
+        QCOMPARE(vswherePath(system), QString());
+        system.add(u"C:/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"_s);
+        QCOMPARE(vswherePath(system), u"C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe"_s);
+
+        system.add(u"C:/Program Files/PowerShell/7/pwsh.exe"_s);
+        system.add(u"C:/VS2019/Common7/Tools/VsDevCmd.bat"_s);
+        system.add(u"C:/VS2019/Common7/Tools/vsdevshell/Microsoft.VisualStudio.DevShell.dll"_s);
+        system.add(u"C:/VS2022/Common7/Tools/VsDevCmd.bat"_s);
+        system.add(u"C:/VS2022/Common7/Tools/Microsoft.VisualStudio.DevShell.dll"_s);
+        system.add(u"C:/VS2022/Common7/IDE/devenv.exe"_s);
+        system.add(u"C:/VSBad/Common7/Tools/VsDevCmd.bat"_s);
+
+        const QByteArray json = R"([
+            {
+                "instanceId": "old11111",
+                "installationPath": "C:\\VS2019",
+                "installationVersion": "16.2.1.0",
+                "installDate": "2020-01-01T00:00:00Z",
+                "channelId": "VisualStudio.16.Preview",
+                "isComplete": true,
+                "isLaunchable": true,
+                "catalog": {"productLineVersion": "2019"},
+                "properties": {}
+            },
+            {
+                "instanceId": "new22222",
+                "installationPath": "C:\\VS2022",
+                "productPath": "C:\\VS2022\\Common7\\IDE\\devenv.exe",
+                "installationVersion": "17.12.0.1",
+                "installDate": "2025-01-01T00:00:00Z",
+                "channelId": "VisualStudio.17.Release",
+                "isComplete": true,
+                "isLaunchable": true,
+                "catalog": {"productLineVersion": "2022"},
+                "properties": {"nickname": "Work"}
+            },
+            {
+                "instanceId": "broken00",
+                "installationPath": "C:\\VSBad",
+                "installationVersion": "18.0.0.0",
+                "isComplete": false,
+                "isLaunchable": true,
+                "catalog": {"productLineVersion": "2026"}
+            }
+        ])";
+
+        const auto profiles = parseVisualStudioProfiles(json, system);
+        QCOMPARE(ids(profiles), (QStringList{u"vs-cmd:new22222"_s, u"vs-pwsh:new22222"_s,
+                                             u"vs-cmd:old11111"_s, u"vs-pwsh:old11111"_s}));
+        QCOMPARE(profiles[0].name, u"Developer Command Prompt for VS 2022 (Work)"_s);
+        QVERIFY(profiles[0].commandLine.startsWith(u"\"C:\\Windows\\System32\\cmd.exe\" /k \"C:\\VS2022\\Common7\\Tools\\VsDevCmd.bat\" -startdir=none"_s));
+        QCOMPARE(profiles[0].defaultIcon, connection_icons::programIcon(u"C:\\VS2022\\Common7\\IDE\\devenv.exe"_s));
+
+        QCOMPARE(profiles[1].name, u"Developer PowerShell for VS 2022 (Work)"_s);
+        QVERIFY(profiles[1].commandLine.startsWith(u"\"C:\\Program Files\\PowerShell\\7\\pwsh.exe\" -NoExit -Command"_s));
+        QVERIFY(profiles[1].commandLine.contains(u"Import-Module 'C:\\VS2022\\Common7\\Tools\\Microsoft.VisualStudio.DevShell.dll'"_s));
+        QVERIFY(profiles[1].commandLine.contains(u"Enter-VsDevShell new22222 -SkipAutomaticLocation"_s));
+
+        QCOMPARE(profiles[2].name, u"Developer Command Prompt for VS 2019 [Preview]"_s);
+        QVERIFY(profiles[3].commandLine.contains(u"vsdevshell\\Microsoft.VisualStudio.DevShell.dll"_s));
     }
 };
 

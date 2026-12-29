@@ -4,9 +4,13 @@
 
 #include <QClipboard>
 #include <QCoreApplication>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
 #include <QFont>
 #include <QGuiApplication>
 #include <QKeyEvent>
+#include <QMimeData>
 #include <QSGSimpleRectNode>
 #include <utility>
 
@@ -71,6 +75,7 @@ TerminalPane::TerminalPane(std::unique_ptr<TerminalSession> session, QQuickItem*
     , session_(std::move(session))
 {
     setFlag(ItemIsFocusScope); // Before it has children.
+    setFlag(ItemAcceptsDrops);
     view_ = new TerminalView(this);
     view_->setFocus(true);
     view_->setPadding(padding);
@@ -249,6 +254,56 @@ void TerminalPane::geometryChange(const QRectF& newGeometry, const QRectF& oldGe
         started_ = true;
         session_->start(view_->gridSize());
     }
+}
+
+QString TerminalPane::dropText(const QMimeData* mime) const
+{
+    return mime && formatDrop_ && session_->acceptsInput() ? formatDrop_(*mime) : QString();
+}
+
+void TerminalPane::dragEnterEvent(QDragEnterEvent* event)
+{
+    if (dropText(event->mimeData()).isEmpty()) {
+        event->ignore();
+        return;
+    }
+    if (event->possibleActions().testFlag(Qt::CopyAction)) {
+        event->setDropAction(Qt::CopyAction);
+        event->accept();
+    } else {
+        event->acceptProposedAction();
+    }
+}
+
+void TerminalPane::dragMoveEvent(QDragMoveEvent* event)
+{
+    if (dropText(event->mimeData()).isEmpty()) {
+        event->ignore();
+        return;
+    }
+    if (event->possibleActions().testFlag(Qt::CopyAction)) {
+        event->setDropAction(Qt::CopyAction);
+        event->accept();
+    } else {
+        event->acceptProposedAction();
+    }
+}
+
+void TerminalPane::dropEvent(QDropEvent* event)
+{
+    const QString text = dropText(event->mimeData());
+    if (text.isEmpty()) {
+        event->ignore();
+        return;
+    }
+    if (event->possibleActions().testFlag(Qt::CopyAction)) {
+        event->setDropAction(Qt::CopyAction);
+        event->accept();
+    } else {
+        event->acceptProposedAction();
+    }
+    view_->forceActiveFocus(Qt::OtherFocusReason);
+    pasteText(text);
 }
 
 void TerminalPane::startOnEnter(const QString& text)
