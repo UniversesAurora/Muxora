@@ -830,7 +830,7 @@ void RemoteCompletion::State::listDirectory(const QString& host,
             const std::stop_callback fromPool(jobStop, [&] { combined.request_stop(); });
             FileError err;
             auto result = CommandCompletion::listFileSystem(
-                *existingFiles, directory, workingDirectory, CommandCompletion::PathStyle::Unix, {}, combined.get_token(), &err);
+                *existingFiles, directory, workingDirectory, {}, combined.get_token(), &err);
             if (combined.stop_requested()) {
                 done({});
                 return;
@@ -907,7 +907,6 @@ CommandCompletion::Session RemoteCompletion::sessionFor(
     const std::shared_ptr<State> state = state_;
     return {
         .host = host,
-        .pathStyle = CommandCompletion::PathStyle::Unix,
         .listDirectory = [state, host, connection, existingFiles = std::move(existingFiles)](
                              const QString& directory,
                              const QString& workingDirectory,

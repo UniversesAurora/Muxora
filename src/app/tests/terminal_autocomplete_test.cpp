@@ -173,7 +173,6 @@ private slots:
                     ++makeSessionCalls_;
                     return {
                         .host = [this] { return hostName_; },
-                        .pathStyle = CommandCompletion::PathStyle::Unix,
                         .listDirectory = [this](const QString& dir, const QString& prefix, const std::stop_token& stop, auto done) {
                             if (listDirectoryHandler_)
                                 listDirectoryHandler_(dir, prefix, stop, std::move(done));

@@ -56,11 +56,6 @@ public:
     };
     Q_DECLARE_FLAGS(Sources, Source)
 
-    enum class PathStyle : quint8 {
-        Unix,
-        Windows,
-    };
-
     struct DirectoryEntry {
         QString name;
         bool isDirectory = false;
@@ -105,7 +100,6 @@ public:
     struct Session {
         // Empty for connections whose commands are neither recorded nor completed (Telnet, serial, CMD).
         std::function<QString()> host;
-        PathStyle pathStyle = PathStyle::Unix;
         // Maps a shell path (for example "/etc/ssh" in WSL) to a path for `files`.
         // Must be thread-safe and capture only immutable value copies.
         std::function<QString(const QString&)> toLocalPath;
@@ -164,7 +158,6 @@ public:
         FileSystem& files,
         const QString& directory,
         const QString& workingDirectory,
-        PathStyle style = PathStyle::Unix,
         const std::function<QString(const QString&)>& toLocalPath = {},
         const std::stop_token& stop = {},
         FileError* error = nullptr);

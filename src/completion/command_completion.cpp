@@ -99,22 +99,14 @@ struct PathQuery {
     bool directoriesOnly = false;
     bool filesOnly = false;
     QuoteKind quote = QuoteKind::None;
-    QChar separator = u'/';
     QString directory; // As written in the shell (unescaped), without trailing file prefix.
     QString namePrefix;
-    QString unescapedDirPrefix; // With trailing separator when non-empty, for Windows full-token quoting.
     qsizetype tokenOffset = 0;
     qsizetype nameOffset = 0;
 };
 
-bool isSeparator(QChar ch, CommandCompletion::PathStyle style) noexcept
+PathQuery parsePathQuery(QStringView input)
 {
-    return ch == u'/' || (style == CommandCompletion::PathStyle::Windows && ch == u'\\');
-}
-
-PathQuery parsePathQuery(QStringView input, CommandCompletion::PathStyle style)
-{
-    const bool unixStyle = style == CommandCompletion::PathStyle::Unix;
     QuoteKind quote = QuoteKind::None;
     QString currentWord;
     QString commandName;
@@ -150,20 +142,14 @@ PathQuery parsePathQuery(QStringView input, CommandCompletion::PathStyle style)
     for (qsizetype i = 0; i < input.size(); ++i) {
         const QChar ch = input[i];
         if (quote == QuoteKind::Single) {
-            if (ch == u'\'') {
-                if (!unixStyle && i + 1 < input.size() && input[i + 1] == u'\'') {
-                    currentWord.append(u'\'');
-                    ++i;
-                } else {
-                    quote = QuoteKind::None;
-                }
-            } else {
+            if (ch == u'\'')
+                quote = QuoteKind::None;
+            else
                 currentWord.append(ch);
-            }
             continue;
         }
         if (quote == QuoteKind::Double) {
-            if (unixStyle && ch == u'\\' && i + 1 < input.size()) {
+            if (ch == u'\\' && i + 1 < input.size()) {
                 const QChar next = input[i + 1];
                 if (next == u'"' || next == u'\\' || next == u'$' || next == u'`') {
                     currentWord.append(next);
@@ -178,7 +164,7 @@ PathQuery parsePathQuery(QStringView input, CommandCompletion::PathStyle style)
             continue;
         }
 
-        if (unixStyle && ch == u'\\') {
+        if (ch == u'\\') {
             if (i + 1 < input.size())
                 currentWord.append(input[++i]);
             continue;
@@ -215,7 +201,7 @@ PathQuery parsePathQuery(QStringView input, CommandCompletion::PathStyle style)
         if (eq > 0) {
             const QStringView lhs = rawToken.first(eq);
             const bool optionValue = !atCommand && lhs.startsWith(u'-')
-                && std::ranges::none_of(lhs, [&](QChar c) { return isSeparator(c, style) || c == u'\'' || c == u'"'; });
+                && std::ranges::none_of(lhs, [](QChar c) { return c == u'/' || c == u'\'' || c == u'"'; });
             const bool envValue = looksLikeAssignmentName(lhs);
             if (optionValue || envValue) {
                 pathStart = tokenStart + eq + 1;
@@ -236,7 +222,6 @@ PathQuery parsePathQuery(QStringView input, CommandCompletion::PathStyle style)
     QString unescaped;
     qsizetype lastSepUnescaped = -1;
     qsizetype afterLastSepRaw = contentStart;
-    QChar chosenSep = unixStyle ? u'/' : u'\\';
     bool sawSeparator = false;
 
     QuoteKind innerQuote = activeQuote;
@@ -245,17 +230,12 @@ PathQuery parsePathQuery(QStringView input, CommandCompletion::PathStyle style)
     for (qsizetype i = contentStart; i < input.size(); ++i) {
         const QChar ch = input[i];
         if (innerQuote == QuoteKind::Single) {
-            if (!unixStyle && ch == u'\'' && i + 1 < input.size() && input[i + 1] == u'\'') {
-                unescaped.append(u'\'');
-                ++i;
-                continue;
-            }
             if (ch == u'\'') {
                 innerQuote = QuoteKind::None;
                 continue;
             }
         } else if (innerQuote == QuoteKind::Double) {
-            if (unixStyle && ch == u'\\' && i + 1 < input.size()) {
+            if (ch == u'\\' && i + 1 < input.size()) {
                 const QChar next = input[i + 1];
                 if (next == u'"' || next == u'\\' || next == u'$' || next == u'`') {
                     unescaped.append(next);
@@ -268,7 +248,7 @@ PathQuery parsePathQuery(QStringView input, CommandCompletion::PathStyle style)
                 continue;
             }
         } else {
-            if (unixStyle && ch == u'\\') {
+            if (ch == u'\\') {
                 if (i + 1 < input.size())
                     unescaped.append(input[++i]);
                 continue;
@@ -279,9 +259,8 @@ PathQuery parsePathQuery(QStringView input, CommandCompletion::PathStyle style)
             }
         }
 
-        if (isSeparator(ch, style)) {
+        if (ch == u'/') {
             sawSeparator = true;
-            chosenSep = ch;
             lastSepUnescaped = unescaped.size();
             afterLastSepRaw = i + 1;
         }
@@ -303,17 +282,11 @@ PathQuery parsePathQuery(QStringView input, CommandCompletion::PathStyle style)
     const QString baseCmd = QDir::fromNativeSeparators(commandName).section(u'/', -1).toLower();
     result.directoriesOnly = baseCmd == u"cd" || baseCmd == u"pushd" || baseCmd == u"rmdir";
     result.quote = activeQuote;
-    result.separator = chosenSep;
     result.tokenOffset = pathStart;
     result.nameOffset = afterLastSepRaw;
 
     if (lastSepUnescaped >= 0) {
-        result.unescapedDirPrefix = unescaped.first(lastSepUnescaped + 1);
-        result.directory = lastSepUnescaped == 0
-            ? QString(chosenSep)
-            : (lastSepUnescaped == 2 && isWindowsDrivePrefix(unescaped)
-                   ? unescaped.first(3)
-                   : unescaped.first(lastSepUnescaped));
+        result.directory = lastSepUnescaped == 0 ? u"/"_s : unescaped.first(lastSepUnescaped);
         result.namePrefix = unescaped.sliced(lastSepUnescaped + 1);
     } else {
         result.namePrefix = unescaped;
@@ -322,7 +295,6 @@ PathQuery parsePathQuery(QStringView input, CommandCompletion::PathStyle style)
 }
 
 using shell_quote::isPosixSpecial;
-using shell_quote::needsPowerShellQuotes;
 
 QString escapePosixUnquoted(QStringView text)
 {
@@ -348,24 +320,11 @@ QString escapePosixDoubleQuoted(QStringView text)
     return out;
 }
 
-QString escapePowerShellDoubleQuoted(QStringView text)
-{
-    QString out;
-    out.reserve(text.size() + 4);
-    for (const QChar ch : text) {
-        if (ch == u'`' || ch == u'"' || ch == u'$')
-            out.append(u'`');
-        out.append(ch);
-    }
-    return out;
-}
-
-// Formats a single shell argument value (such as a dynamic spec candidate) for
-// keystroke insertion according to the active shell style and quote state.
+// Formats a single POSIX shell argument value (such as a dynamic spec candidate)
+// for keystroke insertion according to the active quote state.
 void formatArgumentValue(const QString& value,
                          QStringView rawToken,
                          qsizetype tokenOffset,
-                         CommandCompletion::PathStyle style,
                          QString& insertText,
                          qsizetype& replaceOffset,
                          qsizetype& replaceLength)
@@ -380,111 +339,59 @@ void formatArgumentValue(const QString& value,
         --replaceLength;
     }
 
-    if (style == CommandCompletion::PathStyle::Unix) {
-        switch (quote) {
-        case QuoteKind::None:
-            insertText = escapePosixUnquoted(value);
-            return;
-        case QuoteKind::Double:
-            insertText = escapePosixDoubleQuoted(value) + u'"';
-            return;
-        case QuoteKind::Single: {
-            QString escaped = value;
-            escaped.replace(u'\'', u"'\\''"_s);
-            insertText = escaped + u'\'';
-            return;
-        }
-        }
-    }
-
     switch (quote) {
+    case QuoteKind::None:
+        insertText = escapePosixUnquoted(value);
+        return;
+    case QuoteKind::Double:
+        insertText = escapePosixDoubleQuoted(value) + u'"';
+        return;
     case QuoteKind::Single: {
         QString escaped = value;
-        escaped.replace(u'\'', u"''"_s);
+        escaped.replace(u'\'', u"'\\''"_s);
         insertText = escaped + u'\'';
         return;
     }
-    case QuoteKind::Double:
-        insertText = escapePowerShellDoubleQuoted(value) + u'"';
-        return;
-    case QuoteKind::None:
-        if (!needsPowerShellQuotes(value)) {
-            insertText = value;
-            return;
-        }
-        QString escaped = value;
-        escaped.replace(u'\'', u"''"_s);
-        insertText = u'\'' + escaped + u'\'';
-        return;
     }
 }
 
 // Formats a directory entry for display and for keystroke insertion.
 void formatPathCandidate(const CommandCompletion::DirectoryEntry& entry,
                          const PathQuery& pathQuery,
-                         CommandCompletion::PathStyle style,
                          qsizetype inputLength,
                          QString& displayText,
                          QString& insertText,
                          qsizetype& replaceOffset,
                          qsizetype& replaceLength)
 {
-    const QString suffix = entry.isDirectory ? QString(pathQuery.separator) : QString();
+    const QString suffix = entry.isDirectory ? u"/"_s : QString();
     displayText = entry.name + suffix;
     replaceOffset = pathQuery.nameOffset;
     replaceLength = inputLength - pathQuery.nameOffset;
 
-    if (style == CommandCompletion::PathStyle::Unix) {
-        switch (pathQuery.quote) {
-        case QuoteKind::None:
-            insertText = escapePosixUnquoted(entry.name) + suffix;
-            return;
-        case QuoteKind::Double:
-            insertText = escapePosixDoubleQuoted(entry.name) + (entry.isDirectory ? suffix : u"\""_s);
-            return;
-        case QuoteKind::Single: {
-            QString escaped = entry.name;
-            escaped.replace(u'\'', u"'\\''"_s);
-            insertText = escaped + (entry.isDirectory ? suffix : u"'"_s);
-            return;
-        }
-        }
-    }
-
-    // Windows / PowerShell path rules.
     switch (pathQuery.quote) {
+    case QuoteKind::None:
+        insertText = escapePosixUnquoted(entry.name) + suffix;
+        return;
+    case QuoteKind::Double:
+        insertText = escapePosixDoubleQuoted(entry.name) + (entry.isDirectory ? suffix : u"\""_s);
+        return;
     case QuoteKind::Single: {
         QString escaped = entry.name;
-        escaped.replace(u'\'', u"''"_s);
+        escaped.replace(u'\'', u"'\\''"_s);
         insertText = escaped + (entry.isDirectory ? suffix : u"'"_s);
         return;
     }
-    case QuoteKind::Double:
-        insertText = escapePowerShellDoubleQuoted(entry.name) + (entry.isDirectory ? suffix : u"\""_s);
-        return;
-    case QuoteKind::None:
-        if (!needsPowerShellQuotes(entry.name) && !needsPowerShellQuotes(pathQuery.unescapedDirPrefix)) {
-            insertText = entry.name + suffix;
-            return;
-        }
-        replaceOffset = pathQuery.tokenOffset;
-        replaceLength = inputLength - pathQuery.tokenOffset;
-        QString full = pathQuery.unescapedDirPrefix + entry.name + suffix;
-        full.replace(u'\'', u"''"_s);
-        insertText = u'\'' + full + u'\'';
-        return;
     }
 }
 
-QString resolveDirectoryKey(const QString& directory, const QString& workingDirectory, CommandCompletion::PathStyle style)
+QString resolveDirectoryKey(const QString& directory, const QString& workingDirectory)
 {
     if (directory.isEmpty())
         return workingDirectory.isEmpty() ? u"."_s : QDir::fromNativeSeparators(workingDirectory);
     const QString norm = QDir::fromNativeSeparators(directory);
-    if (norm == u"~" || norm.startsWith(u"~/"_s) || norm.startsWith(u'/')
-        || (style == CommandCompletion::PathStyle::Windows && (isWindowsDrivePrefix(norm) || norm.startsWith(u"//"_s)))) {
+    if (norm == u"~" || norm.startsWith(u"~/"_s) || norm.startsWith(u'/'))
         return QDir::cleanPath(norm);
-    }
     if (workingDirectory.isEmpty())
         return QDir::cleanPath(norm);
     return QDir::cleanPath(QDir::fromNativeSeparators(workingDirectory) + u'/' + norm);
@@ -713,7 +620,6 @@ CommandCompletion::DirectoryResult CommandCompletion::listFileSystem(
     FileSystem& files,
     const QString& directory,
     const QString& workingDirectory,
-    PathStyle style,
     const std::function<QString(const QString&)>& toLocalPath,
     const std::stop_token& stop,
     FileError* error)
@@ -732,7 +638,7 @@ CommandCompletion::DirectoryResult CommandCompletion::listFileSystem(
                 return LocalFiles::path(shellPath);
             return std::nullopt;
         }
-        if (style == PathStyle::Windows || isWindowsDrivePrefix(shellPath) || shellPath.startsWith(u"\\\\"_s))
+        if (isWindowsDrivePrefix(shellPath) || shellPath.startsWith(u"\\\\"_s))
             return LocalFiles::path(shellPath);
         return FilePath{QDir::fromNativeSeparators(shellPath).toUtf8()};
     };
@@ -781,10 +687,8 @@ CommandCompletion::DirectoryResult CommandCompletion::listFileSystem(
     } else if (workingDirectory.isEmpty() || isTilde(workingDirectory)) {
         const auto base = workingDirectory.isEmpty() ? files.home(err) : expandHome(workingDirectory);
         if (base) {
-            const QString baseText = QDir::fromNativeSeparators(
-                style == PathStyle::Windows ? LocalFiles::native(*base) : base->text());
-            const QString cleaned = QDir::cleanPath(baseText + u'/' + normDir);
-            target = style == PathStyle::Windows ? LocalFiles::path(cleaned) : FilePath{cleaned.toUtf8()};
+            const QString cleaned = QDir::cleanPath(QDir::fromNativeSeparators(base->text()) + u'/' + normDir);
+            target = FilePath{cleaned.toUtf8()};
         }
     } else if (workingDirectory.startsWith(u"\\\\"_s) || isWindowsDrivePrefix(workingDirectory)) {
         target = LocalFiles::path(QDir::cleanPath(QDir(workingDirectory).filePath(normDir)));
@@ -1117,7 +1021,7 @@ CommandCompletion::Result CommandCompletion::complete(SessionId id, const Reques
             qsizetype replaceLength = line.text.size() - known.replaceStart;
             if (item.kind == CommandSpecs::CandidateKind::Value) {
                 formatArgumentValue(item.text, rawSpecToken, known.replaceStart,
-                                    sessionIt->config.pathStyle, insertText, replaceOffset, replaceLength);
+                                    insertText, replaceOffset, replaceLength);
             }
             merged.push_back({
                 .candidate = {
@@ -1139,7 +1043,7 @@ CommandCompletion::Result CommandCompletion::complete(SessionId id, const Reques
         }
 
         if (line.integrated && !known.commands.isEmpty() && sessionIt->config.runCommand) {
-            const QString dirKey = resolveDirectoryKey({}, request.directory, sessionIt->config.pathStyle);
+            const QString dirKey = resolveDirectoryKey({}, request.directory);
             for (const QStringList& command : known.commands) {
                 if (!isAllowedDynamicCommand(command))
                     continue;
@@ -1179,7 +1083,7 @@ CommandCompletion::Result CommandCompletion::complete(SessionId id, const Reques
                     qsizetype replaceOffset = known.replaceStart;
                     qsizetype replaceLength = line.text.size() - known.replaceStart;
                     formatArgumentValue(value, rawSpecToken, known.replaceStart,
-                                        sessionIt->config.pathStyle, insertText, replaceOffset, replaceLength);
+                                        insertText, replaceOffset, replaceLength);
                     merged.push_back({
                         .candidate = {
                             .kind = Candidate::Kind::Value,
@@ -1205,9 +1109,9 @@ CommandCompletion::Result CommandCompletion::complete(SessionId id, const Reques
     // 4. Filesystem paths (cached per directory for 30 seconds, up to 500 entries).
     if (line.integrated && activeSources.testFlag(Source::Paths)
         && (sessionIt->config.listDirectory || sessionIt->config.files)) {
-        PathQuery pq = parsePathQuery(line.text, sessionIt->config.pathStyle);
+        PathQuery pq = parsePathQuery(line.text);
         if (specActive && (known.files || known.folders) && (!pq.applicable || known.replaceStart > pq.tokenOffset)) {
-            pq = parsePathQuery(u"_ "_s + line.text.sliced(known.replaceStart), sessionIt->config.pathStyle);
+            pq = parsePathQuery(u"_ "_s + line.text.sliced(known.replaceStart));
             if (pq.applicable) {
                 pq.tokenOffset += known.replaceStart - 2;
                 pq.nameOffset += known.replaceStart - 2;
@@ -1223,7 +1127,7 @@ CommandCompletion::Result CommandCompletion::complete(SessionId id, const Reques
                 pq.applicable = false;
         }
         if (pq.applicable) {
-            const QString cacheKey = resolveDirectoryKey(pq.directory, request.directory, sessionIt->config.pathStyle);
+            const QString cacheKey = resolveDirectoryKey(pq.directory, request.directory);
             auto cachedIt = cache.directories.find(cacheKey);
             if (cachedIt != cache.directories.end()
                 && cachedIt->fetchedAt.secsTo(now) >= directoryCacheSeconds) {
@@ -1277,7 +1181,7 @@ CommandCompletion::Result CommandCompletion::complete(SessionId id, const Reques
                     QString insertText;
                     qsizetype replaceOffset = 0;
                     qsizetype replaceLength = 0;
-                    formatPathCandidate(entry, pq, sessionIt->config.pathStyle, line.text.size(),
+                    formatPathCandidate(entry, pq, line.text.size(),
                                         displayText, insertText, replaceOffset, replaceLength);
 
                     merged.push_back({
@@ -1607,14 +1511,14 @@ void CommandCompletion::requestDirectory(SessionId id, const QString& host, Host
     }
 
     queryJobs_.add([files = config.files, directory, workingDirectory,
-                    style = config.pathStyle, toLocal = config.toLocalPath,
+                    toLocal = config.toLocalPath,
                     stop, done = std::move(done)](const std::stop_token& jobStop) {
         if (!files || stop.stop_requested() || jobStop.stop_requested())
             return;
         std::stop_source combined;
         const std::stop_callback fromQuery(stop, [&] { combined.request_stop(); });
         const std::stop_callback fromPool(jobStop, [&] { combined.request_stop(); });
-        done(CommandCompletion::listFileSystem(*files, directory, workingDirectory, style, toLocal, combined.get_token()));
+        done(CommandCompletion::listFileSystem(*files, directory, workingDirectory, toLocal, combined.get_token()));
     });
 }
 

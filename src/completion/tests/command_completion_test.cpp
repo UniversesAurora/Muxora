@@ -133,8 +133,8 @@ private slots:
             << u"root@prod:/etc# systemctl reload nginx"_s;
         QTest::newRow("zsh percent prompt")
             << u"box% cargo te"_s << u"cargo test"_s << u"box% cargo test"_s;
-        QTest::newRow("powershell prompt")
-            << u"PS C:\\work> git st"_s << u"git status"_s << u"PS C:\\work> git status"_s;
+        QTest::newRow("greater-than prompt")
+            << u"box> git st"_s << u"git status"_s << u"box> git status"_s;
         QTest::newRow("bare shell redirection is not stripped as prompt")
             << u"echo hi > out"_s << u"echo hi > out.txt"_s << u"echo hi > out.txt"_s;
         QTest::newRow("fd redirection is not stripped as prompt")
@@ -265,75 +265,53 @@ private slots:
 
     void formatsAndFiltersPaths_data()
     {
-        QTest::addColumn<CommandCompletion::PathStyle>("style");
         QTest::addColumn<QString>("input");
         QTest::addColumn<QStringList>("expectedTexts");
         QTest::addColumn<QString>("expectedFirstApplied");
 
         QTest::newRow("bare command name does not list working directory files")
-            << CommandCompletion::PathStyle::Unix
             << u"readme"_s
             << QStringList{}
             << QString();
 
         QTest::newRow("explicit ./ at command position keeps only directories and executables")
-            << CommandCompletion::PathStyle::Unix
             << u"./"_s
             << QStringList{u"docs/"_s, u"my dir/"_s, u"run.sh"_s}
             << u"./docs/"_s;
 
         QTest::newRow("cd lists only directories")
-            << CommandCompletion::PathStyle::Unix
             << u"cd "_s
             << QStringList{u"docs/"_s, u"my dir/"_s}
             << u"cd docs/"_s;
 
         QTest::newRow("dotfiles stay hidden until dot is typed")
-            << CommandCompletion::PathStyle::Unix
             << u"cat ."_s
             << QStringList{u".env"_s}
             << u"cat .env"_s;
 
         QTest::newRow("unix unquoted escapes spaces and specials")
-            << CommandCompletion::PathStyle::Unix
             << u"cat my"_s
             << QStringList{u"my dir/"_s, u"my file$1.txt"_s}
             << u"cat my\\ dir/"_s;
 
         QTest::newRow("unix unquoted file with dollar and space")
-            << CommandCompletion::PathStyle::Unix
             << u"cat \"my f"_s
             << QStringList{u"my file$1.txt"_s}
             << u"cat \"my file\\$1.txt\""_s;
 
         QTest::newRow("unix single-quoted file with apostrophe closes quote")
-            << CommandCompletion::PathStyle::Unix
             << u"cat 'o"_s
             << QStringList{u"o'hare.txt"_s, u"docs/"_s}
             << u"cat 'o'\\''hare.txt'"_s;
 
         QTest::newRow("option equals path replaces after equals")
-            << CommandCompletion::PathStyle::Unix
             << u"app --config=./r"_s
             << QStringList{u"readme.md"_s, u"run.sh"_s, u"o'hare.txt"_s, u"my dir/"_s}
             << u"app --config=./readme.md"_s;
-
-        QTest::newRow("windows unquoted path with spaces wraps whole token in single quotes")
-            << CommandCompletion::PathStyle::Windows
-            << u"Get-Content sub\\my"_s
-            << QStringList{u"my dir\\"_s, u"my file$1.txt"_s}
-            << u"Get-Content 'sub\\my dir\\'"_s;
-
-        QTest::newRow("windows single-quoted file doubles apostrophe and closes quote")
-            << CommandCompletion::PathStyle::Windows
-            << u"Get-Content 'o'"_s
-            << QStringList{u"o'hare.txt"_s, u"docs\\"_s}
-            << u"Get-Content 'o''hare.txt'"_s;
     }
 
     void formatsAndFiltersPaths()
     {
-        QFETCH(CommandCompletion::PathStyle, style);
         QFETCH(QString, input);
         QFETCH(QStringList, expectedTexts);
         QFETCH(QString, expectedFirstApplied);
@@ -343,7 +321,6 @@ private slots:
         CommandCompletion completion(dir.path(), 100, [] { return utcAt(10'000); });
         const auto session = completion.addSession({
             .host = [] { return u"local"_s; },
-            .pathStyle = style,
             .listDirectory = [](const QString&, const QString&, const std::stop_token&, auto done) {
                 done({.entries = {
                     {.name = u".env"_s, .isDirectory = false, .executable = false},
@@ -383,7 +360,6 @@ private slots:
 
         const auto session = completion.addSession({
             .host = [] { return u"local:wsl"_s; },
-            .pathStyle = CommandCompletion::PathStyle::Unix,
             .toLocalPath = [root = rootDir.path()](const QString& shellPath) -> QString {
                 if (shellPath == u"/etc" || shellPath.startsWith(u"/etc/"_s))
                     return QDir(root).filePath(shellPath.sliced(1));
@@ -421,19 +397,18 @@ private slots:
         QVERIFY(crowdedDir.isValid());
         for (int i = 0; i < 530; ++i)
             QVERIFY(writeFile(crowdedDir.filePath(u"f-%1.txt"_s.arg(i, 3, 10, u'0'))));
-        const auto winSession = completion.addSession({
-            .host = [] { return u"local:pwsh"_s; },
-            .pathStyle = CommandCompletion::PathStyle::Windows,
+        const auto crowdedSession = completion.addSession({
+            .host = [] { return u"local:crowded"_s; },
             .files = std::make_shared<LocalFiles>(),
         });
         const CommandCompletion::Request crowdedReq{
-            .commandLine = CommandLine{.text = u"dir "_s, .integrated = true},
+            .commandLine = CommandLine{.text = u"ls "_s, .integrated = true},
             .directory = crowdedDir.path(),
             .sources = CommandCompletion::Source::Paths,
         };
-        QVERIFY(completion.complete(winSession, crowdedReq).pending);
+        QVERIFY(completion.complete(crowdedSession, crowdedReq).pending);
         QTRY_COMPARE(updatedSpy.count(), 3);
-        QCOMPARE(completion.complete(winSession, crowdedReq).candidates.size(),
+        QCOMPARE(completion.complete(crowdedSession, crowdedReq).candidates.size(),
                  CommandCompletion::maximumDirectoryEntries);
     }
 
@@ -649,7 +624,6 @@ private slots:
         CommandCompletion completion(dir.path(), 100, [] { return utcAt(10'000); });
         const auto session = completion.addSession({
             .host = [] { return u"local"_s; },
-            .pathStyle = CommandCompletion::PathStyle::Unix,
             .listDirectory = [](const QString&, const QString&, const std::stop_token&, auto done) {
                 done({.entries = {
                     {.name = u"docs"_s, .isDirectory = true, .executable = true},
@@ -769,54 +743,38 @@ private slots:
         QCOMPARE(acc.text, expectedText);
     }
 
-    void excludesMultilineHistoryAndFormatsPowerShellAndDynamicValues()
+    void excludesMultilineHistoryAndFormatsDynamicValues()
     {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         CommandCompletion completion(dir.path(), 100, [] { return utcAt(10'000); });
-        const auto psSession = completion.addSession({
-            .host = [] { return u"local:pwsh"_s; },
-            .pathStyle = CommandCompletion::PathStyle::Windows,
-            .listDirectory = [](const QString&, const QString&, const std::stop_token&, auto done) {
-                done({.entries = {
-                    {.name = u"my file$1`tick\"q.txt"_s, .isDirectory = false},
-                }});
-            },
+        const auto session = completion.addSession({
+            .host = [] { return u"local:bash"_s; },
             .runCommand = [](const QStringList&, const QString&, const std::stop_token&, auto done) {
                 done({.lines = {u"v 1$tag"_s}});
             },
         });
-        QVERIFY(completion.record(psSession, u"echo first\necho second"_s, u"C:\\work"_s, 0, utcAt(5'000)));
-        QVERIFY(completion.record(psSession, u"echo single"_s, u"C:\\work"_s, 0, utcAt(6'000)));
+        QVERIFY(completion.record(session, u"echo first\necho second"_s, u"/work"_s, 0, utcAt(5'000)));
+        QVERIFY(completion.record(session, u"echo single"_s, u"/work"_s, 0, utcAt(6'000)));
 
         const CommandCompletion::Request histReq{
             .commandLine = CommandLine{.text = u"echo"_s, .integrated = true},
             .sources = CommandCompletion::Source::History,
         };
-        QTRY_VERIFY(!completion.complete(psSession, histReq).pending);
-        QCOMPARE(textsOf(completion.complete(psSession, histReq).candidates), QStringList{u"echo single"_s});
+        QTRY_VERIFY(!completion.complete(session, histReq).pending);
+        QCOMPARE(textsOf(completion.complete(session, histReq).candidates), QStringList{u"echo single"_s});
 
-        // PowerShell double-quoted paths escape backtick, double-quote, and dollar sign.
-        const auto pathRes = completion.complete(psSession, {
-            .commandLine = CommandLine{.text = u"Get-Content \"my f"_s, .integrated = true},
-            .directory = u"C:\\work"_s,
-            .sources = CommandCompletion::Source::Paths,
-        });
-        QCOMPARE(pathRes.candidates.size(), 1);
-        QCOMPARE(applyCandidate(u"Get-Content \"my f"_s, pathRes.candidates.first()),
-                 u"Get-Content \"my file`$1``tick`\"q.txt\""_s);
-
-        // Dynamic spec values are formatted as safe shell arguments instead of raw unquoted text.
+        // Dynamic spec values are formatted as safe POSIX shell arguments instead of raw unquoted text.
         const CommandCompletion::Request tagReq{
             .commandLine = CommandLine{.text = u"git tag "_s, .integrated = true},
-            .directory = u"C:\\work"_s,
+            .directory = u"/work"_s,
             .sources = CommandCompletion::Source::Specs,
         };
-        QTRY_VERIFY(!completion.complete(psSession, tagReq).pending);
-        const auto tagRes = completion.complete(psSession, tagReq);
+        QTRY_VERIFY(!completion.complete(session, tagReq).pending);
+        const auto tagRes = completion.complete(session, tagReq);
         const auto found = std::ranges::find(tagRes.candidates, u"v 1$tag"_s, &CommandCompletion::Candidate::text);
         QVERIFY(found != tagRes.candidates.end());
-        QCOMPARE(applyCandidate(u"git tag "_s, *found), u"git tag 'v 1$tag'"_s);
+        QCOMPARE(applyCandidate(u"git tag "_s, *found), u"git tag v\\ 1\\$tag"_s);
     }
 
     void wslTildeDoesNotFallBackToWindowsHome()
@@ -826,7 +784,6 @@ private slots:
         CommandCompletion completion(dir.path(), 100, [] { return utcAt(10'000); });
         const auto session = completion.addSession({
             .host = [] { return u"local:wsl"_s; },
-            .pathStyle = CommandCompletion::PathStyle::Unix,
             .toLocalPath = [](const QString&) { return QString(); },
             .files = std::make_shared<LocalFiles>(),
         });
