@@ -273,6 +273,41 @@ private slots:
         QTRY_VERIFY(!dialog(u"ConfigChangesDialog"_s));
     }
 
+    void togglesX11ForwardingWithoutTouchingOtherForms()
+    {
+        write("Host box\n  User me\n");
+        editor_->edit(u"box"_s);
+        QTRY_VERIFY(dialog(u"HostDialog"_s) && dialog(u"HostDialog"_s)->activeFocusItem());
+        auto* x11 = itemNamed(dialog(u"HostDialog"_s)->contentItem(), u"ForwardX11"_s);
+        QVERIFY(x11 && !x11->property("checked").toBool());
+        x11->forceActiveFocus();
+        QTest::keyClick(dialog(u"HostDialog"_s), Qt::Key_Space);
+        QTRY_VERIFY(x11->property("checked").toBool());
+        accept(u"HostDialog"_s);
+        accept(u"ConfigChangesDialog"_s);
+        QCOMPARE(read(), "Host box\n  User me\n  ForwardX11 yes\n");
+
+        // Reopening shows it checked; unchecking removes the line.
+        editor_->edit(u"box"_s);
+        QTRY_VERIFY(dialog(u"HostDialog"_s) && dialog(u"HostDialog"_s)->activeFocusItem());
+        x11 = itemNamed(dialog(u"HostDialog"_s)->contentItem(), u"ForwardX11"_s);
+        QVERIFY(x11 && x11->property("checked").toBool());
+        x11->forceActiveFocus();
+        QTest::keyClick(dialog(u"HostDialog"_s), Qt::Key_Space);
+        QTRY_VERIFY(!x11->property("checked").toBool());
+        accept(u"HostDialog"_s);
+        accept(u"ConfigChangesDialog"_s);
+        QCOMPARE(read(), "Host box\n  User me\n");
+
+        // Explicit ForwardX11 no stays intact when editing another field.
+        write("Host box\n  ForwardX11 no\n");
+        editor_->edit(u"box"_s);
+        enter(u"HostDialog"_s, u"User"_s, u"alice"_s);
+        accept(u"HostDialog"_s);
+        accept(u"ConfigChangesDialog"_s);
+        QCOMPARE(read(), "Host box\n  ForwardX11 no\n  User alice\n");
+    }
+
 private:
     static QQuickWindow* dialog(const QString& name)
     {

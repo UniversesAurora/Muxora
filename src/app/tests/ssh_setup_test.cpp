@@ -280,6 +280,44 @@ private slots:
         QVERIFY(terminal(tab)->session().running());
     }
 
+    void sessionDialogTogglesX11Forwarding()
+    {
+        click(list_, u"SessionsNew"_s);
+        QQuickWindow* editor = nullptr;
+        QTRY_VERIFY((editor = dialog(u"SessionDialog"_s)) && editor->activeFocusItem());
+        const auto field = [&](const QString& name) { return itemNamed(editor->contentItem(), name); };
+        const auto enter = [&](const QString& name, const QString& text) {
+            field(name)->forceActiveFocus();
+            type(editor, text);
+        };
+        enter(u"name"_s, u"GuiBox"_s);
+        enter(u"host"_s, u"127.0.0.1"_s);
+        QQuickItem* x11 = field(u"forwardX11"_s);
+        QVERIFY(x11 && x11->isVisible() && !x11->property("checked").toBool());
+        x11->forceActiveFocus();
+        QTest::keyClick(editor, Qt::Key_Space);
+        QTRY_VERIFY(x11->property("checked").toBool());
+        QTest::keyClick(editor, Qt::Key_Return);
+        QTRY_COMPARE(ssh_->catalog().sessions().sessions().size(), 1);
+        QCOMPARE(ssh_->catalog().sessions().sessions().first().options.value(u"ForwardX11"_s).toArray(), QJsonArray{u"yes"_s});
+
+        // Reopen: checkbox reflects ForwardX11 yes without duplicating it in the free-form options box.
+        click(list_, u"Session-GuiBox"_s);
+        QVERIFY(manager_->execute(u"sessions.edit"_s));
+        QTRY_VERIFY((editor = dialog(u"SessionDialog"_s)) && editor->activeFocusItem());
+        x11 = field(u"forwardX11"_s);
+        QVERIFY(x11 && x11->property("checked").toBool());
+        auto* optionsEditor = field(u"options"_s)->property("editor").value<QQuickItem*>();
+        QVERIFY(optionsEditor && !optionsEditor->property("text").toString().contains(u"ForwardX11"_s));
+
+        // Unchecking removes ForwardX11.
+        x11->forceActiveFocus();
+        QTest::keyClick(editor, Qt::Key_Space);
+        QTRY_VERIFY(!x11->property("checked").toBool());
+        QTest::keyClick(editor, Qt::Key_Return);
+        QTRY_VERIFY(!ssh_->catalog().sessions().sessions().first().options.contains(u"ForwardX11"_s));
+    }
+
     // From the dialog to what the other side gets of it.
     void aTelnetSessionOfTheUsersOwn()
     {

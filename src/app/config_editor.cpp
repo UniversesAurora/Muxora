@@ -29,6 +29,7 @@ const auto nameField = u"name"_s;
 const auto fileField = u"file"_s;
 const auto portField = u"Port"_s;
 const auto jumpsField = u"ProxyJump"_s;
+const auto x11Field = u"ForwardX11"_s;
 const auto commandOption = u"ProxyCommand"_s;
 const auto optionsField = u"options"_s;
 const auto choiceField = u"choice"_s;
@@ -61,6 +62,12 @@ Values valuesOf(const QList<ssh::Option>& options, QStringList* others)
     return result;
 }
 
+bool hasX11Forwarding(const Values& values)
+{
+    const QString first = values.value(x11Field).value(0).trimmed();
+    return first.compare(u"yes"_s, Qt::CaseInsensitive) == 0 || first.compare(u"true"_s, Qt::CaseInsensitive) == 0;
+}
+
 Values entered(const QVariantMap& fields, const Values& before, QString* problem)
 {
     Values result;
@@ -82,6 +89,12 @@ Values entered(const QVariantMap& fields, const Values& before, QString* problem
         for (auto it = options->begin(); it != options->end(); ++it)
             result.insert(it.key(), it->toVariant().toStringList());
     }
+    if (fields.value(x11Field).toBool()) {
+        if (hasX11Forwarding(before) && !result.contains(x11Field))
+            result.insert(x11Field, before.value(x11Field));
+        else
+            result.insert(x11Field, {u"yes"_s});
+    }
     const auto changed = [&](const QString& keyword) { return result.value(keyword) != before.value(keyword); };
     if (result.contains(jumpsField) && result.contains(commandOption) && (changed(jumpsField) || changed(commandOption)))
         *problem = QCoreApplication::translate("Muxora", "ssh takes only the first of ProxyJump and ProxyCommand. Leave one of them out.");
@@ -98,9 +111,10 @@ ssh::Option option(const QString& keyword, const QStringList& values)
 
 QVector<DialogField> fieldsFor(const Values& values)
 {
+    const bool forwardX11 = hasX11Forwarding(values);
     QStringList further;
     for (auto it = values.begin(); it != values.end(); ++it) {
-        if (single.contains(it.key()))
+        if (single.contains(it.key()) || (forwardX11 && it.key() == x11Field))
             continue;
         for (const QString& value : *it)
             further << it.key() + u' ' + value;
@@ -112,6 +126,7 @@ QVector<DialogField> fieldsFor(const Values& values)
             text(single[1], QCoreApplication::translate("Muxora", "User")),
             text(portField, QCoreApplication::translate("Muxora", "Port")),
             text(jumpsField, QCoreApplication::translate("Muxora", "Through these servers (user@host:port, separated by commas; none for directly)")),
+            {x11Field, QCoreApplication::translate("Muxora", "X11 forwarding"), DialogField::Kind::Check, forwardX11},
             {optionsField, QCoreApplication::translate("Muxora", "Further options as in an OpenSSH configuration, one in each line"),
              DialogField::Kind::Lines, further.join(u'\n')}};
 }

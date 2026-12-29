@@ -7,6 +7,7 @@
 #include "terminal_text.hpp"
 
 #include <QCoreApplication>
+#include <QJsonArray>
 #include <QPointer>
 #include <QUuid>
 #include <type_traits>
@@ -31,6 +32,8 @@ const auto portField = u"port"_s;
 const auto userField = u"user"_s;
 const auto jumpsField = u"jumps"_s;
 const auto proxyField = u"proxy"_s;
+const auto x11Field = u"forwardX11"_s;
+const auto x11Option = u"ForwardX11"_s;
 const auto optionsField = u"options"_s;
 const auto aliasField = u"alias"_s;
 const auto syncedField = u"synced"_s;
@@ -66,6 +69,15 @@ std::optional<int> port(const QVariantMap& values, int usual, QString* problem)
     return number ? std::optional(port) : std::nullopt;
 }
 
+bool hasX11Forwarding(const QJsonObject& options)
+{
+    const QJsonArray values = options.value(x11Option).toArray();
+    if (values.isEmpty())
+        return false;
+    const QString first = values.first().toString().trimmed();
+    return first.compare(u"yes"_s, Qt::CaseInsensitive) == 0 || first.compare(u"true"_s, Qt::CaseInsensitive) == 0;
+}
+
 void readSsh(Session& session, const QVariantMap& values, QString* problem)
 {
     SshTarget target{.host = text(values, hostField), .user = text(values, userField),
@@ -75,8 +87,11 @@ void readSsh(Session& session, const QVariantMap& values, QString* problem)
     else if (!jumps.isEmpty())
         target.jumps = QString(jumps).remove(u' ').split(u',');
     session.target = target;
-    if (const auto options = session_options::read(values.value(optionsField).toString(), problem))
+    if (const auto options = session_options::read(values.value(optionsField).toString(), problem)) {
         session.options = *options;
+        if (values.value(x11Field).toBool())
+            session.options.insert(x11Option, QJsonArray{u"yes"_s});
+    }
     if (values.contains(aliasField)) {
         session.synced = values.value(syncedField).toBool();
         session.alias = text(values, aliasField);
@@ -188,8 +203,13 @@ QVector<DialogField> fields(const SettingsRegistry& settings, const Session& ses
     add(all, {jumpsField, QCoreApplication::translate("Muxora", "Through these servers (user@host:port, separated by commas; none for directly)"),
               Field::Text, !server.jumps ? QString() : server.jumps->isEmpty() ? direct : server.jumps->join(u", "_s)}, of({Ssh}));
     add(all, {proxyField, QCoreApplication::translate("Muxora", "Proxy (socks5://host:port, socks4:// or http://)"), Field::Text, server.proxy}, of({Ssh}));
+    const bool forwardX11 = hasX11Forwarding(session.options);
+    QJsonObject furtherOptions = session.options;
+    if (forwardX11)
+        furtherOptions.remove(x11Option);
+    add(all, {x11Field, QCoreApplication::translate("Muxora", "X11 forwarding"), Field::Check, forwardX11}, of({Ssh}));
     add(all, {optionsField, QCoreApplication::translate("Muxora", "Further options as in an OpenSSH configuration, one in each line"),
-              Field::Lines, session_options::lines(session.options).join(u'\n')}, of({Ssh}));
+              Field::Lines, session_options::lines(furtherOptions).join(u'\n')}, of({Ssh}));
 
     DialogField port{serialPortField, QCoreApplication::translate("Muxora", "Serial port"), Field::Text, device.port};
     for (const auto& [name, description] : serialPorts())

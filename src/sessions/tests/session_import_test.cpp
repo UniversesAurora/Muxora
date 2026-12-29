@@ -1,4 +1,5 @@
 #include "sessions/session_import.hpp"
+#include "sessions/session_options.hpp"
 #include "sessions/session_tree.hpp"
 
 #include <QDir>
@@ -94,6 +95,82 @@ private slots:
         QCOMPARE(result.sessions.first().name, u"primary"_s);
         QCOMPARE(session_target::text(result.sessions.first().target), u"开发@db.example:2222"_s);
         QCOMPARE(foldersOf(result, 0), QStringList({u"work"_s, u"db"_s}));
+    }
+
+    void readsXshellForwardsProxyJumpAndKeys()
+    {
+        QTemporaryDir directory;
+        write(directory.filePath(u"SECSH/UserKeys/deploy"_s), "-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----\n");
+        write(directory.filePath(u"SECSH/UserKeys/proprietary"_s), "Xshell encrypted key blob");
+        write(directory.filePath(u"Common/Proxy/Proxy.ini"_s),
+              "[CorpSocks]\nType=SOCKS5\nHost=proxy.corp\nPort=1080\nUserName=alice\n"
+              "[Bastion]\nType=JumpHost\nHost=jump.corp\nPort=2222\nUserName=ops\n");
+
+        write(directory.filePath(u"Xshell/Sessions/full.xsh"_s),
+              "[CONNECTION]\nProtocol=SSH\nHost=app.internal\nPort=22\n"
+              "[CONNECTION:AUTHENTICATION]\nUserName=dev\nUserKey=deploy\n"
+              "[CONNECTION:SSH]\n"
+              "FwdReqCount=4\n"
+              "FwdReq_0_Incoming=0\nFwdReq_0_Source=localhost\nFwdReq_0_Port=8080\nFwdReq_0_LocalOnly=1\nFwdReq_0_Host=db.internal\nFwdReq_0_HostPort=5432\n"
+              "FwdReq_1_Incoming=1\nFwdReq_1_Source=\nFwdReq_1_Port=9000\nFwdReq_1_LocalOnly=0\nFwdReq_1_Host=127.0.0.1\nFwdReq_1_HostPort=3000\n"
+              "FwdReq_2_Incoming=2\nFwdReq_2_Source=127.0.0.1\nFwdReq_2_Port=1080\n"
+              "FwdReq_3_Incoming=0\nFwdReq_3_Source=::1\nFwdReq_3_Port=8443\nFwdReq_3_Host=::1\nFwdReq_3_HostPort=443\n"
+              "ForwardX11=1\nAgentForwarding=1\nCompression=1\n"
+              "[CONNECTION:KEEPALIVE]\nKeepAlive=1\nKeepAliveInterval=45\n"
+              "[CONNECTION:PROXY]\nProxy=CorpSocks\n");
+
+        write(directory.filePath(u"Xshell/Sessions/via-jump.xsh"_s),
+              "[CONNECTION]\nProtocol=SSH\nHost=target.internal\n"
+              "[CONNECTION:AUTHENTICATION]\nUserName=ops\nUserKey=C:\\my keys\\id_ed25519\n"
+              "[CONNECTION:PROXY]\nProxy=Bastion\n");
+
+        write(directory.filePath(u"Xshell/Sessions/inline-jump.xsh"_s),
+              "[CONNECTION]\nProtocol=SSH\nHost=leaf.internal\n"
+              "[CONNECTION:SSH]\nUseJumpHost=1\nJumpHostName=gw.example\nJumpHostPort=2200\nJumpHostUser=admin\n"
+              "[CONNECTION:PROXY]\nType=HTTP\nHost=http-proxy.local\nPort=3128\n");
+
+        write(directory.filePath(u"Xshell/Sessions/incomplete-proxy.xsh"_s),
+              "[CONNECTION]\nProtocol=SSH\nHost=other.internal\n"
+              "[CONNECTION:PROXY]\nProxy=MissingProxy\n");
+
+        write(directory.filePath(u"Xshell/Sessions/incomplete-key.xsh"_s),
+              "[CONNECTION]\nProtocol=SSH\nHost=keyed.internal\n"
+              "[CONNECTION:AUTHENTICATION]\nUserKey=proprietary\n");
+
+        const auto result = session_import::xshell(directory.filePath(u"Xshell/Sessions"_s));
+        QCOMPARE(result.sessions.size(), 5);
+        QStringList incomplete = result.incomplete;
+        incomplete.sort();
+        QCOMPARE(incomplete, (QStringList{u"incomplete-key"_s, u"incomplete-proxy"_s}));
+
+        const auto named = [&](const QString& name) {
+            return *std::ranges::find(result.sessions, name, &AppSessionStore::Session::name);
+        };
+
+        const auto full = named(u"full"_s);
+        const auto& fullTarget = std::get<SshTarget>(full.target);
+        QCOMPARE(fullTarget.proxy, u"socks5://alice@proxy.corp:1080"_s);
+        const QString resolvedKey = session_options::quoted(QDir::fromNativeSeparators(directory.filePath(u"SECSH/UserKeys/deploy"_s)));
+        const QJsonObject expectedFull{
+            {u"LocalForward"_s, QJsonArray{u"8080 db.internal:5432"_s, u"[::1]:8443 [::1]:443"_s}},
+            {u"RemoteForward"_s, QJsonArray{u"*:9000 127.0.0.1:3000"_s}},
+            {u"DynamicForward"_s, QJsonArray{u"127.0.0.1:1080"_s}},
+            {u"ForwardX11"_s, QJsonArray{u"yes"_s}},
+            {u"ForwardAgent"_s, QJsonArray{u"yes"_s}},
+            {u"Compression"_s, QJsonArray{u"yes"_s}},
+            {u"ServerAliveInterval"_s, QJsonArray{u"45"_s}},
+            {u"IdentityFile"_s, QJsonArray{resolvedKey}},
+        };
+        QCOMPARE(full.options, expectedFull);
+
+        const auto viaJump = named(u"via-jump"_s);
+        QCOMPARE(std::get<SshTarget>(viaJump.target).jumps, QStringList{u"ops@jump.corp:2222"_s});
+        QCOMPARE(viaJump.options, (QJsonObject{{u"IdentityFile"_s, QJsonArray{u"\"C:/my keys/id_ed25519\""_s}}}));
+
+        const auto inlineJump = named(u"inline-jump"_s);
+        const auto& inlineTarget = std::get<SshTarget>(inlineJump.target);
+        QCOMPARE(inlineTarget.jumps, QStringList{u"admin@gw.example:2200"_s});
+        QCOMPARE(inlineTarget.proxy, u"http://http-proxy.local:3128"_s);
     }
 
     void readsMobaXterm()

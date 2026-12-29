@@ -2,16 +2,19 @@
 
 #include "common/system_encoding.hpp"
 #include "session_options.hpp"
+#include "ssh/ssh_forward.hpp"
 
 #include <QDir>
 #include <QDirListing>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QStringDecoder>
 #include <QUrl>
 #include <QUuid>
+#include <algorithm>
 
 using namespace Qt::StringLiterals;
 
@@ -54,6 +57,238 @@ void useKey(Session& session, const QString& file)
     if (file.isEmpty())
         return;
     session.options.insert(u"IdentityFile"_s, QJsonArray{session_options::quoted(QDir::fromNativeSeparators(file))});
+}
+
+QMap<QString, QString> readIniValues(const QString& fileName)
+{
+    QString section;
+    QMap<QString, QString> values;
+    for (const QString& line : linesOf(fileName)) {
+        if (line.startsWith(u'['))
+            section = line.trimmed().toUpper() + u' ';
+        else if (const qsizetype equal = line.indexOf(u'='); equal > 0)
+            values.insert(section + line.first(equal).trimmed().toLower(), line.sliced(equal + 1).trimmed());
+    }
+    return values;
+}
+
+bool isReadableKeyFile(const QString& fileName)
+{
+    QFile file(fileName);
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
+    const QByteArray head = file.read(64);
+    return head.startsWith("-----BEGIN ") || head.startsWith("PuTTY-User-Key-File-");
+}
+
+QStringList xshellRoots(const QString& directory)
+{
+    QStringList roots;
+    QDir current(directory);
+    for (int depth = 0; depth < 3; ++depth) {
+        const QString path = current.absolutePath();
+        if (!roots.contains(path, Qt::CaseInsensitive))
+            roots << path;
+        if (!current.cdUp())
+            break;
+    }
+    return roots;
+}
+
+QString findXshellUserKey(const QString& keyName, const QStringList& roots)
+{
+    for (const QString& root : roots) {
+        for (const QString& sub : {u"/SECSH/UserKeys"_s, u"/UserKeys"_s}) {
+            const QDir dir(root + sub);
+            if (!dir.exists())
+                continue;
+            for (const QString& suffix : {QString(), u".pri"_s, u".pem"_s, u".key"_s}) {
+                const QString candidate = dir.filePath(keyName + suffix);
+                if (QFileInfo::exists(candidate))
+                    return candidate;
+            }
+        }
+    }
+    return {};
+}
+
+struct XshellProxy {
+    QString proxyUrl;
+    QString jump;
+};
+
+std::optional<XshellProxy> parseXshellProxySpec(const QString& rawType, const QString& host, int port, const QString& user)
+{
+    if (host.isEmpty())
+        return std::nullopt;
+    const QString type = rawType.trimmed().toLower();
+    if (type == "jumphost"_L1 || type == "ssh"_L1 || type == "tunnel"_L1)
+        return XshellProxy{.jump = SshTarget{.host = host, .user = user, .port = port}.text()};
+    const QString scheme = (type == "http"_L1 || type == "0"_L1)                                     ? u"http"_s
+        : (type == "socks4"_L1 || type == "socks4a"_L1 || type == "1"_L1)                            ? u"socks4"_s
+        : (type == "socks5"_L1 || type == "2"_L1)                                                    ? u"socks5"_s
+                                                                                                     : QString();
+    if (scheme.isEmpty() || port <= 0 || port > 65535)
+        return std::nullopt;
+    QUrl proxy;
+    proxy.setScheme(scheme);
+    proxy.setHost(host);
+    proxy.setPort(port);
+    proxy.setUserName(user);
+    return XshellProxy{.proxyUrl = proxy.toString(QUrl::FullyEncoded)};
+}
+
+QHash<QString, XshellProxy> readXshellProxies(const QStringList& roots)
+{
+    QHash<QString, XshellProxy> proxies;
+    for (const QString& root : roots) {
+        for (const QString& sub : {u"/Common/Proxy"_s, u"/Proxy"_s}) {
+            const QDir dir(root + sub);
+            if (!dir.exists())
+                continue;
+            for (const QString& name : dir.entryList({u"*.ini"_s, u"*.xpr"_s}, QDir::Files)) {
+                const QString file = dir.filePath(name);
+                QString section;
+                QMap<QString, QMap<QString, QString>> sections;
+                for (const QString& line : linesOf(file)) {
+                    const QString trimmed = line.trimmed();
+                    if (trimmed.startsWith(u'[') && trimmed.endsWith(u']'))
+                        section = trimmed.mid(1, trimmed.size() - 2).trimmed();
+                    else if (const qsizetype equal = line.indexOf(u'='); equal > 0 && !section.isEmpty())
+                        sections[section].insert(line.first(equal).trimmed().toLower(), line.sliced(equal + 1).trimmed());
+                }
+                for (auto it = sections.cbegin(); it != sections.cend(); ++it) {
+                    const QString proxyName = it.key().compare(u"PROXY"_s, Qt::CaseInsensitive) == 0
+                        ? QFileInfo(name).completeBaseName()
+                        : it.key();
+                    const auto& fields = it.value();
+                    const QString host = fields.value(u"host"_s, fields.value(u"address"_s));
+                    const int port = fields.value(u"port"_s).toInt();
+                    const QString user = fields.value(u"username"_s, fields.value(u"user"_s));
+                    if (const auto parsed = parseXshellProxySpec(fields.value(u"type"_s), host, port, user))
+                        proxies.insert(proxyName.toLower(), *parsed);
+                }
+            }
+        }
+    }
+    return proxies;
+}
+
+void readXshellOptions(Session& session, SshTarget& target, const QMap<QString, QString>& values,
+                       const QStringList& roots, const QHash<QString, XshellProxy>& proxies, Result& result)
+{
+    const auto appendOption = [&](const QString& keyword, const QString& value) {
+        QJsonArray list = session.options.value(keyword).toArray();
+        list.append(value);
+        session.options.insert(keyword, list);
+    };
+
+    // Port forwarding rules: FwdReqCount + FwdReq_<i>_{Incoming,Source,Port,LocalOnly,Host,HostPort}.
+    const int forwardCount = std::clamp(values.value(u"[CONNECTION:SSH] fwdreqcount"_s).toInt(), 0, 256);
+    for (int i = 0; i < forwardCount; ++i) {
+        const QString prefix = u"[CONNECTION:SSH] fwdreq_%1_"_s.arg(i);
+        const int incoming = values.value(prefix + u"incoming"_s).toInt();
+        const int port = values.value(prefix + u"port"_s).toInt();
+        if (port <= 0 || port > 65535)
+            continue;
+        const QString source = values.value(prefix + u"source"_s);
+        const QString localOnly = values.value(prefix + u"localonly"_s);
+        const QString destHost = values.value(prefix + u"host"_s);
+        const int destPort = values.value(prefix + u"hostport"_s).toInt();
+
+        SshForward forward;
+        forward.port = port;
+        if (source.isEmpty()) {
+            if (localOnly == "0"_L1)
+                forward.address = u"*"_s;
+        } else if (source.compare(u"localhost"_s, Qt::CaseInsensitive) != 0) {
+            forward.address = source;
+        }
+
+        const bool dynamic = incoming == 2 || (incoming == 0 && destHost.isEmpty() && destPort == 0);
+        if (dynamic) {
+            appendOption(u"DynamicForward"_s, forward.words().join(u' '));
+        } else if (incoming == 0 || incoming == 1) {
+            if (!destHost.isEmpty()) {
+                if (destPort <= 0 || destPort > 65535)
+                    continue;
+                forward.route.host = destHost;
+                forward.route.port = destPort;
+            } else if (incoming == 0) {
+                continue;
+            }
+            appendOption(incoming == 0 ? u"LocalForward"_s : u"RemoteForward"_s, forward.words().join(u' '));
+        }
+    }
+
+    if (values.value(u"[CONNECTION:SSH] forwardx11"_s) == "1"_L1)
+        session.options.insert(u"ForwardX11"_s, QJsonArray{u"yes"_s});
+    if (values.value(u"[CONNECTION:SSH] agentforwarding"_s) == "1"_L1
+        || values.value(u"[CONNECTION:SSH] forwardagent"_s) == "1"_L1)
+        session.options.insert(u"ForwardAgent"_s, QJsonArray{u"yes"_s});
+    if (values.value(u"[CONNECTION:SSH] compression"_s) == "1"_L1)
+        session.options.insert(u"Compression"_s, QJsonArray{u"yes"_s});
+
+    int keepAliveInterval = 0;
+    if (values.value(u"[CONNECTION:KEEPALIVE] keepalive"_s) == "1"_L1)
+        keepAliveInterval = values.value(u"[CONNECTION:KEEPALIVE] keepaliveinterval"_s).toInt();
+    else if (values.value(u"[CONNECTION] keepalive"_s) == "1"_L1)
+        keepAliveInterval = values.value(u"[CONNECTION] keepaliveinterval"_s).toInt();
+    if (keepAliveInterval > 0)
+        session.options.insert(u"ServerAliveInterval"_s, QJsonArray{QString::number(keepAliveInterval)});
+
+    // User key: direct file path or named key in Xshell's SECSH/UserKeys store.
+    if (const QString key = values.value(u"[CONNECTION:AUTHENTICATION] userkey"_s); !key.isEmpty()) {
+        if (QDir::isAbsolutePath(key) || key.contains(u'/') || key.contains(u'\\')) {
+            useKey(session, key);
+        } else if (const QString found = findXshellUserKey(key, roots); !found.isEmpty() && isReadableKeyFile(found)) {
+            useKey(session, found);
+        } else {
+            result.incomplete << session.name;
+        }
+    }
+
+    // Jump host fields when written directly in the session.
+    const QString jumpHost = values.value(u"[CONNECTION:SSH] jumphostname"_s,
+                                          values.value(u"[CONNECTION:SSH] jumphost"_s,
+                                                       values.value(u"[CONNECTION:PROXY] jumphostname"_s,
+                                                                    values.value(u"[CONNECTION:PROXY] jumphost"_s))));
+    const bool jumpEnabled = values.value(u"[CONNECTION:SSH] usejumphost"_s) == "1"_L1
+        || values.value(u"[CONNECTION:PROXY] usejumphost"_s) == "1"_L1
+        || (!jumpHost.isEmpty() && !values.contains(u"[CONNECTION:SSH] usejumphost"_s)
+            && !values.contains(u"[CONNECTION:PROXY] usejumphost"_s));
+    if (jumpEnabled && !jumpHost.isEmpty()) {
+        const int jumpPort = values.value(u"[CONNECTION:SSH] jumphostport"_s,
+                                          values.value(u"[CONNECTION:PROXY] jumphostport"_s)).toInt();
+        const QString jumpUser = values.value(u"[CONNECTION:SSH] jumphostuser"_s,
+                                              values.value(u"[CONNECTION:PROXY] jumphostuser"_s));
+        target.jumps = QStringList{SshTarget{.host = jumpHost, .user = jumpUser, .port = jumpPort}.text()};
+    }
+
+    // Proxy: inline [CONNECTION:PROXY] fields or named reference to Xshell's proxy manager.
+    const QString inlineHost = values.value(u"[CONNECTION:PROXY] host"_s);
+    const QString proxyName = values.value(u"[CONNECTION:PROXY] proxy"_s, values.value(u"[CONNECTION] proxy"_s));
+    if (!inlineHost.isEmpty()) {
+        const auto parsed = parseXshellProxySpec(values.value(u"[CONNECTION:PROXY] type"_s), inlineHost,
+                                                 values.value(u"[CONNECTION:PROXY] port"_s).toInt(),
+                                                 values.value(u"[CONNECTION:PROXY] username"_s));
+        if (!parsed) {
+            result.incomplete << session.name;
+        } else if (!parsed->jump.isEmpty()) {
+            target.jumps = QStringList{parsed->jump};
+        } else {
+            target.proxy = parsed->proxyUrl;
+        }
+    } else if (!proxyName.isEmpty() && proxyName.compare(u"none"_s, Qt::CaseInsensitive) != 0) {
+        if (const auto found = proxies.constFind(proxyName.toLower()); found != proxies.cend()) {
+            if (!found->jump.isEmpty())
+                target.jumps = QStringList{found->jump};
+            else
+                target.proxy = found->proxyUrl;
+        } else {
+            result.incomplete << session.name;
+        }
+    }
 }
 
 void readPuttyOptions(Session& session, SshTarget& target, const QSettings& key, Result& result)
@@ -155,16 +390,11 @@ Result xshell(const QString& directory)
 {
     Result result;
     const QDir root(directory);
+    const QStringList roots = xshellRoots(directory);
+    const QHash<QString, XshellProxy> proxies = readXshellProxies(roots);
     using Flag = QDirListing::IteratorFlag;
     for (const auto& entry : QDirListing(directory, {u"*.xsh"_s}, Flag::Recursive | Flag::FilesOnly)) {
-        QString section;
-        QMap<QString, QString> values;
-        for (const QString& line : linesOf(entry.filePath())) {
-            if (line.startsWith(u'['))
-                section = line.trimmed().toUpper() + u' ';
-            else if (const qsizetype equal = line.indexOf(u'='); equal > 0)
-                values.insert(section + line.first(equal).trimmed().toLower(), line.sliced(equal + 1).trimmed());
-        }
+        const QMap<QString, QString> values = readIniValues(entry.filePath());
         if (const QString protocol = values[u"[CONNECTION] protocol"_s]; !protocol.isEmpty() && protocol.toLower() != "ssh"_L1) {
             ++result.otherKinds;
             continue;
@@ -173,13 +403,16 @@ Result xshell(const QString& directory)
         QString folder = root.relativeFilePath(entry.absolutePath());
         if (const qsizetype sessions = folder.indexOf("Sessions"_L1); sessions >= 0)
             folder = folder.sliced(sessions + 8);
-        add(result,
-            {.name = entry.completeBaseName(),
-             .target = SshTarget{.host = values[u"[CONNECTION] host"_s],
-                                 .user = values[u"[CONNECTION:AUTHENTICATION] username"_s],
-                                 .port = values[u"[CONNECTION] port"_s].toInt()}},
+        Session session{.name = entry.completeBaseName()};
+        SshTarget target{.host = values[u"[CONNECTION] host"_s],
+                         .user = values[u"[CONNECTION:AUTHENTICATION] username"_s],
+                         .port = values[u"[CONNECTION] port"_s].toInt()};
+        readXshellOptions(session, target, values, roots, proxies, result);
+        session.target = std::move(target);
+        add(result, std::move(session),
             folder == u"." ? QStringList() : folder.split(u'/', Qt::SkipEmptyParts));
     }
+    result.incomplete.removeDuplicates();
     return result;
 }
 
