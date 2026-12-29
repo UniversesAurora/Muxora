@@ -100,11 +100,20 @@ Item {
             message: root.dialog.text
             acceptable: root.dialog.acceptable
             destructive: root.dialog.destructive
-            buttons: root.dialog.cancellable
-                ? [{ name: "DialogAccept", text: root.dialog.acceptText },
-                   { name: "DialogCancel", text: root.dialog.cancelText, cancel: true }]
-                : [{ name: "DialogAccept", text: root.dialog.acceptText }]
-            onChosen: index => index === 0 ? root.dialog.accept() : root.dialog.reject()
+            buttons: {
+                const items = [{ name: "DialogAccept", text: root.dialog.acceptText }]
+                if (root.dialog.discardText.length > 0)
+                    items.push({ name: "DialogDiscard", text: root.dialog.discardText, destructive: root.dialog.discardDestructive })
+                if (root.dialog.cancellable)
+                    items.push({ name: "DialogCancel", text: root.dialog.cancelText, cancel: true })
+                return items
+            }
+            onChosen: index => {
+                const chosen = buttons[index]?.name
+                if (chosen === "DialogAccept") root.dialog.accept()
+                else if (chosen === "DialogDiscard") root.dialog.discard()
+                else root.dialog.reject()
+            }
             Repeater {
                 model: root.dialog.fields
                 delegate: Column {

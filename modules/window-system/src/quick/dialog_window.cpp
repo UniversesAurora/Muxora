@@ -225,12 +225,13 @@ void DialogWindow::accept()
     const QPointer<QQuickItem> field = window_ ? window_->activeFocusItem() : nullptr;
     // A number being typed counts once its box gives up the focus.
     if (content_) content_->forceActiveFocus();
-    if (acceptable()) return finish(true);
+    if (acceptable()) return finish(Result::Accepted);
     emit valuesChanged(); // What it was judged by may have changed instead.
     if (field) field->forceActiveFocus(); // To go on typing.
 }
 
-void DialogWindow::reject() { finish(false); }
+void DialogWindow::discard() { finish(Result::Discarded); }
+void DialogWindow::reject() { finish(Result::Rejected); }
 
 void DialogWindow::raise()
 {
@@ -239,7 +240,7 @@ void DialogWindow::raise()
     window_->requestActivate();
 }
 
-void DialogWindow::finish(bool accepted)
+void DialogWindow::finish(Result result)
 {
     if (done_) return;
     done_ = true;
@@ -249,7 +250,10 @@ void DialogWindow::finish(bool accepted)
     // The window is gone first, so what accepting does (a script that opens
     // or activates windows) is not undone by the owner taking focus back.
     // Hiding the window may have made the workspace go away.
-    if (accepted && !abandoned_ && request_.accepted) request_.accepted(values_);
+    if (!abandoned_) {
+        if (result == Result::Accepted && request_.accepted) request_.accepted(values_);
+        else if (result == Result::Discarded && request_.discarded) request_.discarded();
+    }
     deleteLater();
 }
 

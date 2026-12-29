@@ -38,6 +38,8 @@ class DialogWindow final : public QObject {
     Q_PROPERTY(QString problem READ problem NOTIFY valuesChanged)
     Q_PROPERTY(QString note READ note NOTIFY valuesChanged)
     Q_PROPERTY(QString acceptText READ acceptText CONSTANT)
+    Q_PROPERTY(QString discardText READ discardText CONSTANT)
+    Q_PROPERTY(bool discardDestructive READ discardDestructive CONSTANT)
     Q_PROPERTY(QString cancelText READ cancelText CONSTANT)
     Q_PROPERTY(bool cancellable READ cancellable CONSTANT)
 public:
@@ -57,11 +59,14 @@ public:
     QString problem() const;
     QString note() const;
     QString acceptText() const;
+    QString discardText() const { return request_.discardText; }
+    bool discardDestructive() const { return request_.discardDestructive; }
     QString cancelText() const;
     bool cancellable() const { return request_.cancellable && !request_.required; }
     Q_INVOKABLE void setValue(const QString& id, const QVariant& value);
     Q_INVOKABLE void triggerAction(const QString& id);
     Q_INVOKABLE void accept();
+    Q_INVOKABLE void discard();
     Q_INVOKABLE void reject();
     void updateField(const QString& id, const QVariant& value, const std::optional<QString>& actionText);
     void show();
@@ -77,7 +82,8 @@ protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
-    void finish(bool accepted);
+    enum class Result { Rejected, Accepted, Discarded };
+    void finish(Result result);
     QStringList fieldsToShow() const;
     void fitHeight();
     void tellFinished();

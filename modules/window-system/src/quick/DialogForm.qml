@@ -178,6 +178,15 @@ FocusScope {
         y: root.height - height - root.margin
         spacing: 8 * root.unit
         Button {
+            objectName: "DialogDiscard"
+            controlSize: GlassTheme.Large
+            visible: root.dialog.discardText.length > 0
+            destructive: root.dialog.discardDestructive
+            width: Math.max(84 * root.unit, implicitWidth)
+            text: root.dialog.discardText
+            onClicked: root.dialog.discard()
+        }
+        Button {
             objectName: "DialogCancel"
             controlSize: GlassTheme.Large
             visible: root.dialog.cancellable

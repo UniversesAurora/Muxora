@@ -885,6 +885,50 @@ private slots:
         QCOMPARE(children.constFirst()->property("shown").toDouble(), 1.0);
         QTRY_COMPARE(children.constFirst()->opacity(), 1.0);
     }
+
+    // A dialog with a third discard button invokes discarded() without accepted(),
+    // while accept and cancel keep their own outcomes.
+    void discardButtonRunsDiscardedWithoutAccepting_data()
+    {
+        QTest::addColumn<bool>("form");
+        QTest::newRow("alert") << false;
+        QTest::newRow("form") << true;
+    }
+
+    void discardButtonRunsDiscardedWithoutAccepting()
+    {
+        QFETCH(bool, form);
+        Workspace w;
+        QVERIFY(w.show());
+        const auto run = [&](const char* buttonName, int expectAccept, int expectDiscard) {
+            int accepted = 0, discarded = 0, finished = 0;
+            DialogRequest request;
+            request.name = QStringLiteral("ThreeWayDialog");
+            request.title = QStringLiteral("Apply changes?");
+            request.text = QStringLiteral("Unsaved edits will be lost.");
+            request.acceptText = QStringLiteral("Apply");
+            request.discardText = QStringLiteral("Don't save");
+            request.discardDestructive = true;
+            request.cancelText = QStringLiteral("Cancel");
+            if (form) request.minimumSize = QSize(440, 0);
+            request.accepted = [&](const QVariantMap&) { ++accepted; };
+            request.discarded = [&] { ++discarded; };
+            request.finished = [&] { ++finished; };
+            QVERIFY(w.manager.openDialog(w.window, std::move(request)));
+            QQuickWindow* dialog = nullptr;
+            QTRY_VERIFY((dialog = dialogWindow(QStringLiteral("ThreeWayDialog"))));
+            QVERIFY(QTest::qWaitForWindowActive(dialog));
+            auto* button = namedItem(dialog->contentItem(), QString::fromLatin1(buttonName));
+            QVERIFY(button && button->isVisible());
+            QTest::mouseClick(dialog, Qt::LeftButton, {}, centre(button));
+            QTRY_COMPARE(finished, 1);
+            QCOMPARE(accepted, expectAccept);
+            QCOMPARE(discarded, expectDiscard);
+        };
+        run("DialogDiscard", 0, 1);
+        run("DialogAccept", 1, 0);
+        run("DialogCancel", 0, 0);
+    }
 };
 
 WINDOW_SYSTEM_TEST_MAIN(QuickDialogsTest, "quick-dialogs", Gui)

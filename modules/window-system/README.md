@@ -198,7 +198,7 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 命令新增、移除和改标题／图标（`setTitle`、`setIcon`）通过 `setCatalogChangedHandler` 通知，绑定修改通过 `setBindingsChangedHandler` 通知。WindowManager 将目录的界面刷新合并到下一事件循环；注册过程中不提前调用命令的 `enabled`，批量注册也不会递归刷新菜单。需要观察界面贡献的宿主应等待该提交，命令本身注册后即可查询和执行。
 
-表单对话框 [DialogRequest](include/window_system/dialog_request.hpp) 另支持只读信息行（`DialogField::Kind::Info`，初始焦点自动跳过）、字段旁的内联动作按钮（`DialogField::actionText` / `action`）、用户编辑通知（`DialogRequest::changed`）以及运行中由宿主更新字段值和按钮文案（`WindowManager::setDialogField()`，不触发 `changed`）。
+表单对话框 [DialogRequest](include/window_system/dialog_request.hpp) 另支持只读信息行（`DialogField::Kind::Info`，初始焦点自动跳过）、字段旁的内联动作按钮（`DialogField::actionText` / `action`）、用户编辑通知（`DialogRequest::changed`）、可选的第三按钮（`discardText` / `discardDestructive` / `discarded`，用于“不保存”等三选一提问）以及运行中由宿主更新字段值和按钮文案（`WindowManager::setDialogField()`，不触发 `changed`）。
 
 ## 界面字体与缩放
 

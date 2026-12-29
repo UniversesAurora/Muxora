@@ -44,9 +44,11 @@ struct DialogRequest {
     QString title;
     QString text;  // Plain text above the fields.
     QVector<DialogField> fields;
-    QString acceptText; // Empty: OK.
-    QString cancelText; // Empty: Cancel.
+    QString acceptText;  // Empty: OK.
+    QString discardText; // Optional third action (e.g. "Don't save"); hidden when empty.
+    QString cancelText;  // Empty: Cancel.
     bool destructive = false; // Accepting deletes something.
+    bool discardDestructive = false; // The third action drops unsaved work.
     // Like `destructive`, when that depends on the current field values.
     std::function<bool(const QVariantMap& values)> destructiveWhen;
     bool cancellable = true; // False: only the accept button.
@@ -67,6 +69,8 @@ struct DialogRequest {
     // Runs when the user edits a field; must not destroy the dialog.
     std::function<void(const QString& id, const QVariantMap& values)> changed;
     std::function<void(const QVariantMap& values)> accepted;
+    // Runs when the user chooses the optional third action.
+    std::function<void()> discarded;
     // Runs once the dialog has closed, accepted or not.
     std::function<void()> finished;
 };
