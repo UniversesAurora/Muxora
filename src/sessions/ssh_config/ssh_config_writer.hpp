@@ -13,10 +13,18 @@ struct WriteOptions {
 };
 
 enum class Status { Written, Conflict, Blocked, BackupFailed, ReplaceFailed, RestoreFailed };
+struct Conflict {
+    QString alias;
+    QByteArray keyword;       // Empty when the conflict is not on a single option.
+    QList<QByteArray> before; // Values when the edit began.
+    QList<QByteArray> latest; // Values now in the configuration.
+    bool operator==(const Conflict&) const = default;
+};
 struct Result {
     Status status;
     Plan current;
     QStringList written;
+    QList<Conflict> conflicts;
 };
 
 Result write(const Documents& original, const QList<Operation>& operations, const WriteOptions& options);

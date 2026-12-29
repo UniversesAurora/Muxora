@@ -121,6 +121,27 @@ QString placeText(const ssh::Location& place)
     return QCoreApplication::translate("Muxora", "%1, line %2").arg(native(place.file)).arg(place.line + 1);
 }
 
+QString conflictText(const QList<ssh::Conflict>& conflicts)
+{
+    QStringList parts;
+    for (const ssh::Conflict& conflict : conflicts) {
+        if (conflict.keyword.isEmpty())
+            continue;
+        const QString keyword = QString::fromUtf8(conflict.keyword);
+        if (conflict.latest.isEmpty()) {
+            parts << QCoreApplication::translate("Muxora", "%1 was removed").arg(keyword);
+        } else {
+            QStringList values;
+            for (const QByteArray& value : conflict.latest)
+                values << QString::fromUtf8(value);
+            parts << QCoreApplication::translate("Muxora", "%1 is now %2").arg(keyword, values.join(u", "_s));
+        }
+    }
+    return parts.isEmpty()
+        ? QCoreApplication::translate("Muxora", "Nothing was written, as the configuration has changed meanwhile.")
+        : QCoreApplication::translate("Muxora", "Nothing was written, as the configuration has changed meanwhile: %1.").arg(parts.join(u"; "_s));
+}
+
 // Why it cannot be written; empty when that is still to be asked.
 QString problemOf(const ssh::Documents& docs, const ssh::Plan& plan)
 {
@@ -223,6 +244,18 @@ ssh::WriteOptions ConfigEditor::options() const
     return result;
 }
 
+QHash<QString, QString> ConfigEditor::protectedHosts() const
+{
+    QHash<QString, QString> result;
+    const ssh::Documents docs = read();
+    const QStringList patterns = options().protectedFiles;
+    for (const QString& host : catalog_.hosts().names()) {
+        if (const QString file = ssh::protectedHost(docs, host, patterns); !file.isEmpty())
+            result.insert(host, file);
+    }
+    return result;
+}
+
 void ConfigEditor::tell(const QString& problem)
 {
     windows_.setStatus(windows_.context().window, problem);
@@ -269,10 +302,11 @@ void ConfigEditor::create()
         return add;
     };
     request.acceptable = [](const QVariantMap& fields) { return !fields.value(nameField).toString().trimmed().isEmpty(); };
-    request.problem = [docs, adding](const QVariantMap& fields) {
+    const QStringList protectedList = options().protectedFiles;
+    request.problem = [docs, protectedList, adding](const QVariantMap& fields) {
         QString problem;
         const auto add = adding(fields, &problem);
-        return problem.isEmpty() && !add.alias.isEmpty() ? problemOf(docs, ssh::plan(docs, {add})) : problem;
+        return problem.isEmpty() && !add.alias.isEmpty() ? problemOf(docs, ssh::plan(docs, {add}, protectedList)) : problem;
     };
     request.accepted = [self = QPointer(this), docs, adding](const QVariantMap& fields) {
         QString problem;
@@ -285,6 +319,11 @@ void ConfigEditor::create()
 void ConfigEditor::edit(const QString& host)
 {
     const ssh::Documents docs = read();
+    const QStringList protectedList = options().protectedFiles;
+    if (const QString file = ssh::protectedHost(docs, host, protectedList); !file.isEmpty()) {
+        tell(QCoreApplication::translate("Muxora", "Muxora does not write to this file: %1").arg(native(file)));
+        return;
+    }
     QStringList others;
     const Values before = valuesOf(ssh::ownOptions(docs, host), &others);
     DialogRequest request;
@@ -306,10 +345,10 @@ void ConfigEditor::edit(const QString& host)
         }
         return result;
     };
-    request.problem = [docs, changes](const QVariantMap& fields) {
+    request.problem = [docs, protectedList, changes](const QVariantMap& fields) {
         QString problem;
         const auto operations = changes(fields, &problem);
-        return problem.isEmpty() ? problemOf(docs, ssh::plan(docs, operations)) : problem;
+        return problem.isEmpty() ? problemOf(docs, ssh::plan(docs, operations, protectedList)) : problem;
     };
     request.accepted = [self = QPointer(this), docs, changes](const QVariantMap& fields) {
         QString problem;
@@ -322,6 +361,11 @@ void ConfigEditor::edit(const QString& host)
 void ConfigEditor::rename(const QString& host)
 {
     const ssh::Documents docs = read();
+    const QStringList protectedList = options().protectedFiles;
+    if (const QString file = ssh::protectedHost(docs, host, protectedList); !file.isEmpty()) {
+        tell(QCoreApplication::translate("Muxora", "Muxora does not write to this file: %1").arg(native(file)));
+        return;
+    }
     DialogRequest request;
     request.name = u"RenameHostDialog"_s;
     request.title = QCoreApplication::translate("Muxora", "Rename the host");
@@ -330,9 +374,9 @@ void ConfigEditor::rename(const QString& host)
     request.acceptText = QCoreApplication::translate("Muxora", "Rename");
     const auto renaming = [host](const QVariantMap& fields) { return ssh::RenameHost{host, fields.value(nameField).toString().trimmed()}; };
     request.acceptable = [host, renaming](const QVariantMap& fields) { return !renaming(fields).to.isEmpty() && renaming(fields).to != host; };
-    request.problem = [docs, host, renaming](const QVariantMap& fields) {
+    request.problem = [docs, protectedList, host, renaming](const QVariantMap& fields) {
         const auto rename = renaming(fields);
-        return rename.to.isEmpty() || rename.to == host ? QString() : problemOf(docs, ssh::plan(docs, {rename}));
+        return rename.to.isEmpty() || rename.to == host ? QString() : problemOf(docs, ssh::plan(docs, {rename}, protectedList));
     };
     request.accepted = [self = QPointer(this), docs, host, renaming](const QVariantMap& fields) {
         if (!self)
@@ -462,6 +506,8 @@ void ConfigEditor::confirm(const ssh::Documents& before, const ssh::Plan& plan, 
         case ssh::Status::Written:
             break;
         case ssh::Status::Conflict:
+            self->tell(conflictText(result.conflicts));
+            break;
         case ssh::Status::Blocked:
             self->tell(QCoreApplication::translate("Muxora", "Nothing was written, as the configuration has changed meanwhile."));
             break;
@@ -484,8 +530,17 @@ void ConfigEditor::confirm(const ssh::Documents& before, const ssh::Plan& plan, 
     DialogRequest request;
     request.name = u"ConfigChangesDialog"_s;
     request.title = QCoreApplication::translate("Muxora", "Change the OpenSSH configuration?");
-    if (!plan.conditions.isEmpty())
-        request.text = QCoreApplication::translate("Muxora", "It has Match blocks, which can set other values. What changes here may then not count.");
+    if (!plan.conditions.isEmpty()) {
+        QStringList blocks;
+        for (const ssh::Location& place : plan.conditions) {
+            const QString line = QString::fromUtf8(before.files.value(place.file).lines.value(place.line).raw).trimmed();
+            const QString entry = line.isEmpty() ? placeText(place) : QCoreApplication::translate("Muxora", "%1: %2").arg(placeText(place), line);
+            if (!blocks.contains(entry))
+                blocks << entry;
+        }
+        request.text = QCoreApplication::translate("Muxora", "It has Match blocks, which can set other values. What changes here may then not count.")
+            + u"\n"_s + blocks.join(u'\n');
+    }
     for (auto it = plan.changes.begin(); it != plan.changes.end(); ++it) {
         request.fields << DialogField{.id = it.key(), .label = native(it.key()), .kind = DialogField::Kind::Lines,
                                       .value = lineDiff(QString::fromUtf8(before.files.value(it.key()).toText()), QString::fromUtf8(*it)),

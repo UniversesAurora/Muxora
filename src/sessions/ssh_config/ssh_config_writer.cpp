@@ -141,6 +141,42 @@ Result commit(const Documents& docs, Plan current, const WriteOptions& options)
     return result;
 }
 
+QList<Conflict> findConflicts(const Documents& original, const Documents& latest, const QList<Operation>& operations)
+{
+    const auto valuesOf = [](const Documents& docs, const QString& alias, const QByteArray& keyword) {
+        const auto lowered = keyword.toLower();
+        for (const Option& opt : ownOptions(docs, alias)) {
+            if (opt.keyword.toLower() == lowered)
+                return opt.values;
+        }
+        return QList<QByteArray>{};
+    };
+    QList<Conflict> conflicts;
+    for (const Operation& op : operations) {
+        QString alias;
+        QByteArray keyword;
+        if (const auto* set = std::get_if<SetOption>(&op)) {
+            alias = set->alias;
+            keyword = set->option.keyword;
+        } else if (const auto* remove = std::get_if<RemoveOption>(&op)) {
+            alias = remove->alias;
+            keyword = remove->keyword;
+        } else {
+            continue;
+        }
+        if (analyze(latest, alias, {}).definitions.isEmpty())
+            continue;
+        const QList<QByteArray> was = valuesOf(original, alias, keyword);
+        const QList<QByteArray> now = valuesOf(latest, alias, keyword);
+        if (was != now) {
+            const Conflict item{alias, keyword, was, now};
+            if (!conflicts.contains(item))
+                conflicts << item;
+        }
+    }
+    return conflicts;
+}
+
 } // namespace
 
 QStringList backups(const QString& target, const QString& directory)
@@ -160,18 +196,21 @@ Result write(const Documents& original, const QList<Operation>& operations, cons
 {
     const auto before = plan(original, operations, options.protectedFiles);
     if (before.issue != Issue::None)
-        return {Status::Blocked, before, {}};
+        return {Status::Blocked, before, {}, {}};
     const auto latest = Documents::read(original.root);
     auto current = plan(latest, operations, options.protectedFiles);
     if (current.issue != Issue::None || current.conditions.size() != before.conditions.size()
         || current.previous != before.previous
         || current.shared != before.shared || current.changes.keys() != before.changes.keys())
-        return {Status::Conflict, current, {}};
+        return {Status::Conflict, current, {}, findConflicts(original, latest, operations)};
     for (const auto& file : current.changes.keys()) {
         if (original.targets.value(file) != latest.targets.value(file))
-            return {Status::Conflict, current, {}};
+            return {Status::Conflict, current, {}, findConflicts(original, latest, operations)};
     }
-    return commit(latest, std::move(current), options);
+    Result committed = commit(latest, std::move(current), options);
+    if (committed.status == Status::Conflict)
+        committed.conflicts = findConflicts(original, Documents::read(original.root), operations);
+    return committed;
 }
 
 Result writeManaged(const Documents& original, const QByteArray& bytes, const WriteOptions& options)

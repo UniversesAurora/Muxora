@@ -75,7 +75,7 @@ QByteArray prefix(const Document& doc, qsizetype block, const QByteArray& keywor
 // Those that ssh takes more than one of.
 bool isList(const QByteArray& key)
 {
-    return key == "identityfile" || key == "certificatefile" || key.endsWith("forward");
+    return key == "identityfile" || key == "certificatefile" || key == "sendenv" || key.endsWith("forward");
 }
 
 // Whether the file has an empty line between each block and what is above it.
@@ -113,25 +113,46 @@ Analysis analyze(const Documents& docs, const QString& alias, const QByteArray& 
     QSet<QString> visited;
     bool defined = false;
     const auto key = keyword.toLower();
+    const bool list = isList(key);
+    const auto affects = [&](const QByteArray& lineKey) {
+        return key.isEmpty() || lineKey == key
+            || ((key == "proxyjump" || key == "proxycommand") && (lineKey == "proxyjump" || lineKey == "proxycommand"));
+    };
+    QList<Location> conditions; // Match blocks before the target that may alter `keyword`.
     const auto visit = [&](auto&& self, const QString& file) -> void {
         if (visited.contains(file))
             return;
         visited.insert(file);
         const auto& lines = docs.files.constFind(file)->lines;
         bool active = true, exact = false;
+        std::optional<Location> inMatch;
+        bool matchRecorded = false;
         for (qsizetype i = 0; i < lines.size(); ++i) {
             const auto& line = lines[i];
             const Location here{file, line.block, i};
             if (line.kind == Kind::Match) {
-                a.conditions << here;
                 active = exact = false;
+                inMatch = here;
+                matchRecorded = false;
+                if (key.isEmpty()) {
+                    conditions << here;
+                    matchRecorded = true;
+                }
             } else if (line.kind == Kind::Host) {
+                inMatch.reset();
                 active = matches(line, alias);
                 exact = active && std::ranges::any_of(line.args, [&](const Token& t) { return t.text == alias; });
                 if (exact) {
                     a.definitions << here;
-                    if (a.target.file.isEmpty())
+                    if (a.target.file.isEmpty()) {
                         a.target = here;
+                        a.conditions = conditions;
+                    }
+                }
+            } else if (inMatch) {
+                if (!matchRecorded && (line.kind == Kind::Include || (line.kind == Kind::Option && affects(line.key)))) {
+                    conditions << *inMatch;
+                    matchRecorded = true;
                 }
             } else if (active && line.kind == Kind::Include) {
                 for (const auto& token : line.args) {
@@ -146,8 +167,11 @@ Analysis analyze(const Documents& docs, const QString& alias, const QByteArray& 
                 }
                 if (exact && !defined) {
                     a.target = {file, line.block, line.block};
+                    a.conditions = conditions;
                     defined = true;
                     a.shadowed = a.source != here;
+                } else if (exact && list) {
+                    a.conditions = conditions;
                 }
             }
         }
@@ -159,22 +183,19 @@ Analysis analyze(const Documents& docs, const QString& alias, const QByteArray& 
 QList<Option> ownOptions(const Documents& docs, const QString& alias)
 {
     QList<Option> result;
-    QSet<QByteArray> known; // From an earlier block.
+    QHash<QByteArray, qsizetype> seen;
     for (const auto& block : analyze(docs, alias, {}).definitions) {
-        QHash<QByteArray, qsizetype> here;
         for (const auto& line : docs.files.constFind(block.file)->lines) {
-            if (line.block != block.block || line.kind != Kind::Option || known.contains(line.key))
+            if (line.block != block.block || line.kind != Kind::Option)
                 continue;
-            const auto found = here.constFind(line.key);
-            if (found == here.cend()) {
-                here.insert(line.key, result.size());
+            const auto found = seen.constFind(line.key);
+            if (found == seen.cend()) {
+                seen.insert(line.key, result.size());
                 result << Option{line.keyword, {line.value()}};
             } else if (isList(line.key)) {
                 result[*found].values << line.value();
             }
         }
-        for (const auto& key : here.keys())
-            known << key;
     }
     return result;
 }
@@ -195,6 +216,15 @@ bool protectedFile(const Documents& docs, const QString& file, const QStringList
             return true;
     }
     return false;
+}
+
+QString protectedHost(const Documents& docs, const QString& alias, const QStringList& patterns)
+{
+    for (const auto& block : analyze(docs, alias, {}).definitions) {
+        if (protectedFile(docs, block.file, patterns))
+            return block.file;
+    }
+    return {};
 }
 
 namespace {
@@ -256,6 +286,14 @@ struct Editor {
         return true;
     }
 
+    void addConditions(const QList<Location>& conditions)
+    {
+        for (const Location& condition : conditions) {
+            if (!result.conditions.contains(condition))
+                result.conditions << condition;
+        }
+    }
+
     void operator()(const SetOption& op)
     {
         const auto& [key, values] = op.option;
@@ -263,21 +301,26 @@ struct Editor {
             result.issue = Issue::InvalidValue;
             return;
         }
+        const auto lowered = key.toLower();
+        const bool list = isList(lowered);
         const auto a = analyze(docs, op.alias, key);
-        result.conditions.append(a.conditions);
+        addConditions(a.conditions);
         const auto& loc = a.target;
         if (loc.file.isEmpty()) {
             result.issue = Issue::Missing;
             return;
         }
-        const auto& header = docs.files.constFind(loc.file)->lines[loc.block];
-        for (const auto& arg : header.args) {
-            if (arg.text != op.alias)
-                result.shared << arg.text;
-        }
-        if (header.args.size() > 1)
-            result.alternatives << Operation(SplitAlias{op.alias, a.definitions.indexOf(loc)});
+        const auto addShared = [&](const Location& where, qsizetype occurrence) {
+            const auto& header = docs.files.constFind(where.file)->lines[where.block];
+            for (const auto& arg : header.args) {
+                if (arg.text != op.alias)
+                    result.shared << arg.text;
+            }
+            if (header.args.size() > 1)
+                result.alternatives << Operation(SplitAlias{op.alias, occurrence});
+        };
         if (a.shadowed && !values.isEmpty()) {
+            addShared(loc, a.definitions.indexOf(loc));
             result.occurrences << a.source;
             result.file = loc.file;
             if (protectedFile(docs, loc.file, protectedFiles)) {
@@ -291,30 +334,87 @@ struct Editor {
             }
             return;
         }
-        edit(loc.file, [&](const Document& doc, auto& rows) {
-            auto end = blockEnd(doc.lines, loc.block);
+        struct BlockEdit {
+            qsizetype occurrence = -1;
+            Location loc;
             QList<qsizetype> indices;
-            for (auto i = loc.block + 1; i < end; ++i) {
-                if (doc.lines[i].kind == Kind::Option && doc.lines[i].key == key.toLower())
+            QList<QByteArray> values;
+            bool changed = false;
+        };
+        const auto collectIndices = [&](const Location& where) {
+            const auto& doc = docs.files.constFind(where.file).value();
+            const auto end = blockEnd(doc.lines, where.block);
+            QList<qsizetype> indices;
+            for (auto i = where.block + 1; i < end; ++i) {
+                if (doc.lines[i].kind == Kind::Option && doc.lines[i].key == lowered)
                     indices << i;
             }
-            if (!isList(key.toLower()) && !indices.isEmpty() && !values.isEmpty())
+            if (!list && !indices.isEmpty() && !values.isEmpty())
                 indices.resize(1);
-            if (indices.isEmpty())
-                result.previous << QByteArray();
-            qsizetype n = 0;
-            for (const auto i : indices) {
-                const auto& line = doc.lines[i];
-                result.previous << line.value();
-                if (n < values.size() && !line.args.isEmpty())
-                    rows[i].replace(line.args.first().start, line.value().size(), values[n++]);
-                else
-                    rows[i].clear();
+            return indices;
+        };
+        QList<BlockEdit> blocks;
+        if (list) {
+            for (qsizetype occ = 0; occ < a.definitions.size(); ++occ) {
+                if (auto indices = collectIndices(a.definitions[occ]); !indices.isEmpty())
+                    blocks << BlockEdit{occ, a.definitions[occ], std::move(indices)};
             }
-            for (; n < values.size(); ++n)
-                rows.insert(end++, prefix(doc, loc.block, key) + values[n]);
-            rows.removeAll(QByteArray());
-        });
+        }
+        if (blocks.isEmpty())
+            blocks << BlockEdit{a.definitions.indexOf(loc), loc, collectIndices(loc)};
+
+        qsizetype n = 0;
+        bool hadAny = false;
+        for (qsizetype b = 0; b < blocks.size(); ++b) {
+            auto& target = blocks[b];
+            const auto& doc = docs.files.constFind(target.loc.file).value();
+            for (const auto i : target.indices) {
+                hadAny = true;
+                const auto existing = doc.lines[i].value();
+                result.previous << existing;
+                if (n < values.size()) {
+                    target.values << values[n];
+                    if (values[n] != existing)
+                        target.changed = true;
+                    ++n;
+                } else {
+                    target.changed = true;
+                }
+            }
+            if (b + 1 == blocks.size() && n < values.size()) {
+                for (; n < values.size(); ++n)
+                    target.values << values[n];
+                target.changed = true;
+            }
+        }
+        if (!hadAny)
+            result.previous << QByteArray();
+
+        for (const auto& target : std::as_const(blocks)) {
+            if (target.changed || !list)
+                addShared(target.loc, target.occurrence);
+        }
+        // Reverse order: editing a later block in the same file leaves earlier line numbers intact.
+        for (const auto& target : std::views::reverse(std::as_const(blocks))) {
+            if (!target.changed && list)
+                continue;
+            edit(target.loc.file, [&](const Document& doc, auto& rows) {
+                auto end = blockEnd(doc.lines, target.loc.block);
+                qsizetype k = 0;
+                for (const auto i : target.indices) {
+                    const auto& line = doc.lines[i];
+                    if (k < target.values.size() && !line.args.isEmpty())
+                        rows[i].replace(line.args.first().start, line.value().size(), target.values[k++]);
+                    else
+                        rows[i].clear();
+                }
+                for (; k < target.values.size(); ++k)
+                    rows.insert(end++, prefix(doc, target.loc.block, key) + target.values[k]);
+                rows.removeAll(QByteArray());
+            });
+            if (result.issue != Issue::None)
+                return;
+        }
         if (result.issue == Issue::None && !values.isEmpty() && analyze(docs, op.alias, key).value != values.first())
             result.issue = Issue::InvalidValue;
     }
@@ -367,6 +467,7 @@ struct Editor {
             result.issue = Issue::Unreached;
         for (const auto& opt : op.options) {
             const auto a = analyze(docs, op.alias, opt.keyword);
+            addConditions(a.conditions);
             if (result.issue == Issue::None && a.shadowed) {
                 result.issue = Issue::GlobalValue;
                 result.occurrences << a.source;

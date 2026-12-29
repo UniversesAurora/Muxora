@@ -222,6 +222,57 @@ private slots:
         QCOMPARE(read(), "Include " + file.toUtf8() + "\n");
     }
 
+    void blocksProtectedHostBeforeOpeningEditor()
+    {
+        QVERIFY(QDir(directory_->path()).mkpath(u"made"_s));
+        write("Host box\n  Port 22\n", u"made/hosts"_s);
+        write("Include made/*\n");
+        QVERIFY(manager_->settings().setValue(u"ssh.config.protectedFiles"_s, QJsonArray{directory_->filePath(u"made/*"_s)}));
+        editor_->edit(u"box"_s);
+        QVERIFY(!dialog(u"HostDialog"_s));
+        QTRY_VERIFY(statusText().contains(u"hosts"_s));
+        editor_->rename(u"box"_s);
+        QVERIFY(!dialog(u"RenameHostDialog"_s));
+    }
+
+    void showsExternalValuesOnConflict()
+    {
+        write("Host box\n  Port 1\n");
+        editor_->edit(u"box"_s);
+        enter(u"HostDialog"_s, u"Port"_s, u"2222"_s);
+        accept(u"HostDialog"_s);
+        QTRY_VERIFY(dialog(u"ConfigChangesDialog"_s));
+        write("Host box\n  Port 3333\n");
+        accept(u"ConfigChangesDialog"_s);
+        QTRY_VERIFY(!dialog(u"ConfigChangesDialog"_s));
+        QCOMPARE(read(), "Host box\n  Port 3333\n");
+        QTRY_VERIFY(statusText().contains(u"Port"_s) && statusText().contains(u"3333"_s));
+    }
+
+    void namesMatchBlocksInPreview()
+    {
+        write("Match exec 'false'\n  Port 3\nHost box\n  Port 1\nMatch exec 'after'\n  Port 9\n");
+        editor_->edit(u"box"_s);
+        enter(u"HostDialog"_s, u"Port"_s, u"2222"_s);
+        accept(u"HostDialog"_s);
+        QQuickWindow* preview = nullptr;
+        QTRY_VERIFY((preview = dialog(u"ConfigChangesDialog"_s)));
+        QStringList labels;
+        QList<QQuickItem*> items{preview->contentItem()};
+        while (!items.isEmpty()) {
+            auto* item = items.takeFirst();
+            if (item->isVisible() && item->inherits("QQuickText"))
+                labels << item->property("text").toString();
+            items += item->childItems();
+        }
+        const QString text = labels.join(u'\n');
+        QVERIFY(text.contains(u"Match exec 'false'"_s));
+        QVERIFY(text.contains(u"1"_s));
+        QVERIFY(!text.contains(u"Match exec 'after'"_s));
+        QTest::keyClick(preview, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog(u"ConfigChangesDialog"_s));
+    }
+
 private:
     static QQuickWindow* dialog(const QString& name)
     {
@@ -256,6 +307,12 @@ private:
     {
         QTRY_VERIFY(dialog(name) && dialog(name)->activeFocusItem());
         QTest::keyClick(dialog(name), Qt::Key_Return);
+    }
+    QString statusText() const
+    {
+        const auto* window = workspace_->window(window_);
+        const auto* message = window ? itemNamed(window->contentItem(), u"StatusPart/message"_s) : nullptr;
+        return message ? message->property("text").toString() : QString();
     }
     void write(const QByteArray& text, const QString& name = u"config"_s)
     {

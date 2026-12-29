@@ -7,6 +7,8 @@
 #include "ssh/ssh_config.hpp"
 #include "terminal/connection_icons.hpp"
 
+#include <window_system/settings_registry.hpp>
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QLocale>
@@ -30,6 +32,10 @@ SessionsPage::SessionsPage(WindowManager& windows, QuickWorkspace& workspace, Se
 {
     connect(&catalog_, &SessionCatalog::changed, this, &SessionsPage::read);
     connect(&catalog_, &SessionCatalog::changed, this, &SessionsPage::problemChanged);
+    connect(&windows_.settings(), &SettingsRegistry::changed, this, [this](const QStringList& ids) {
+        if (ids.contains(u"ssh.config.allowEditing"_s) || ids.contains(u"ssh.config.protectedFiles"_s))
+            read();
+    });
     read();
 }
 
@@ -45,12 +51,15 @@ void SessionsPage::read()
             rows.removeLast();
     };
     group(QCoreApplication::translate("Muxora", "Sessions of Muxora"), [&] { addRows(rows, catalog_.sessions().tree(), {}); });
+    const QHash<QString, QString> readOnlyHosts = ConfigEditor::allowed(windows_.settings()) ? hosts_.protectedHosts() : QHash<QString, QString>{};
     group(u"SSH config"_s, [&] {
         for (const QString& host : catalog_.hosts().names()) {
             if (host.contains(filter_, Qt::CaseInsensitive)) {
                 const QString reference = SessionCatalog::hostReference(host);
+                const bool readOnly = readOnlyHosts.contains(host);
                 rows.append({.kind = Kind::Host, .name = host, .reference = reference,
-                             .symbol = symbol(SshTarget(), catalog_.hostIcon(host), systemOf_(reference)), .key = host});
+                             .address = readOnly ? QCoreApplication::translate("Muxora", "Read-only") : QString(),
+                             .symbol = symbol(SshTarget(), catalog_.hostIcon(host), systemOf_(reference)), .key = host, .readOnly = readOnly});
             }
         }
     });
@@ -327,7 +336,7 @@ void SessionsPage::remove()
         return;
     }
     if (is({Kind::Host})) {
-        if (ConfigEditor::allowed(windows_.settings()))
+        if (ConfigEditor::allowed(windows_.settings()) && !row()->readOnly)
             hosts_.remove(row()->name);
         return;
     }
@@ -439,7 +448,8 @@ void SessionsPage::addCommands(WindowManager& windows, SessionCatalog& catalog, 
         windows.commands().add({.id = id, .title = title, .category = u"ssh"_s,
                                 .enabled = [at, kindMatches, allowed, &settings = windows.settings()](const CommandContext& context) {
                                     const SessionsPage* page = at(context);
-                                    return kindMatches(context) && (allowed || !page->is({Kind::Host}) || ConfigEditor::allowed(settings));
+                                    return kindMatches(context)
+                                        && (allowed || !page->is({Kind::Host}) || (ConfigEditor::allowed(settings) && !page->row()->readOnly));
                                 },
                                 .execute = [at, run](const CommandContext& context) {
                                     (at(context)->*run)();

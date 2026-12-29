@@ -61,6 +61,8 @@ struct Plan {
 };
 
 bool protectedFile(const Documents& docs, const QString& file, const QStringList& patterns);
+// First protected file that defines `alias`, or empty when all of its blocks can be written.
+[[nodiscard]] QString protectedHost(const Documents& docs, const QString& alias, const QStringList& patterns);
 Plan plan(Documents docs, const QList<Operation>& operations, const QStringList& protectedFiles = {});
 
 } // namespace muxora::ssh

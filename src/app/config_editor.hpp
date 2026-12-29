@@ -24,6 +24,8 @@ public:
     [[nodiscard]] static bool allowed(const window_system::SettingsRegistry& settings);
     // How to write to the files of the user.
     [[nodiscard]] static ssh::WriteOptions options(const window_system::SettingsRegistry& settings, const QString& backupDirectory);
+    // Hosts defined in a protected file, mapped to that file.
+    [[nodiscard]] QHash<QString, QString> protectedHosts() const;
 
     void create();
     void edit(const QString& host);

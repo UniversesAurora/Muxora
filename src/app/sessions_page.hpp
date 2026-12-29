@@ -88,6 +88,7 @@ private:
         session_tree::Path path; // Of a session or folder.
         QString key; // Tells it from others while names stay.
         bool open = true;
+        bool readOnly = false;
     };
 
     void addRows(QList<Row>& rows, const QList<session_tree::Node>& nodes, const session_tree::Path& path);

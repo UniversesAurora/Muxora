@@ -170,14 +170,80 @@ private slots:
     {
         QTemporaryDir dir;
         const auto path = dir.filePath(u"config"_s);
-        save(path, "Host *\n Compression yes\nHost dev b\n port 1\n Port 2\n IdentityFile a\n IdentityFile \"b c\" # new\n"
-                   "Host dev\n IdentityFile d\n User me\n");
+        save(path, "Host *\n Compression yes\nHost dev b\n port 1\n Port 2\n IdentityFile a\n IdentityFile \"b c\" # new\n LocalForward 8080 a:80\n"
+                   "Host dev\n IdentityFile d\n LocalForward 9090 b:90\n User me\n");
         QStringList lines;
         for (const auto& option : ownOptions(Documents::read(path), dev)) {
             for (const auto& value : option.values)
                 lines << QString::fromUtf8(option.keyword + ' ' + value);
         }
-        QCOMPARE(lines, (QStringList{u"port 1"_s, u"IdentityFile a"_s, u"IdentityFile \"b c\""_s, u"User me"_s}));
+        QCOMPARE(lines, (QStringList{u"port 1"_s, u"IdentityFile a"_s, u"IdentityFile \"b c\""_s, u"IdentityFile d"_s,
+                                     u"LocalForward 8080 a:80"_s, u"LocalForward 9090 b:90"_s, u"User me"_s}));
+    }
+
+    void editsMultiValueOptionsAcrossBlocks()
+    {
+        QTemporaryDir dir;
+        const auto path = dir.filePath(u"config"_s);
+        save(path, "Host dev b\n  IdentityFile a\nHost dev\n  IdentityFile d\n");
+        const auto docs = Documents::read(path);
+
+        // Appending leaves the shared first block untouched.
+        const auto appended = plan(docs, {SetOption{dev, {"IdentityFile", {"a", "d", "e"}}}});
+        QCOMPARE(appended.issue, Issue::None);
+        QVERIFY(appended.shared.isEmpty());
+        QCOMPARE(appended.changes.value(path), "Host dev b\n  IdentityFile a\nHost dev\n  IdentityFile d\n  IdentityFile e\n");
+
+        // Changing a value in the shared first block still flags the shared host.
+        const auto editedFirst = plan(docs, {SetOption{dev, {"IdentityFile", {"x", "d"}}}});
+        QCOMPARE(editedFirst.issue, Issue::None);
+        QCOMPARE(editedFirst.shared, QStringList{u"b"_s});
+        QCOMPARE(editedFirst.changes.value(path), "Host dev b\n  IdentityFile x\nHost dev\n  IdentityFile d\n");
+
+        // Removing values removes directives from later blocks too.
+        const auto trimmed = plan(docs, {SetOption{dev, {"IdentityFile", {"a"}}}});
+        QCOMPARE(trimmed.issue, Issue::None);
+        QVERIFY(trimmed.shared.isEmpty());
+        QCOMPARE(trimmed.changes.value(path), "Host dev b\n  IdentityFile a\nHost dev\n");
+
+        const auto removed = plan(docs, {RemoveOption{dev, "IdentityFile"}});
+        QCOMPARE(removed.issue, Issue::None);
+        QCOMPARE(removed.shared, QStringList{u"b"_s});
+        QCOMPARE(removed.changes.value(path), "Host dev b\nHost dev\n");
+    }
+
+    void protectedHostFindsProtectedBlock()
+    {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath(u"gen"_s));
+        const auto root = dir.filePath(u"config"_s);
+        const auto gen = dir.filePath(u"gen/hosts"_s);
+        save(gen, "Host managed\n  User bot\nHost mixed\n  User bot\n");
+        save(root, "Include gen/*\nHost mine\n  User me\nHost mixed\n  Port 22\n");
+        const auto docs = Documents::read(root);
+        const QStringList patterns{dir.filePath(u"gen/*"_s)};
+        QVERIFY(protectedHost(docs, u"mine"_s, patterns).isEmpty());
+        QCOMPARE(protectedHost(docs, u"managed"_s, patterns), gen);
+        QCOMPARE(protectedHost(docs, u"mixed"_s, patterns), gen);
+    }
+
+    void matchConditionTracksOnlyPrecedingRelevantBlocks()
+    {
+        QTemporaryDir dir;
+        const auto path = dir.filePath(u"config"_s);
+        save(path, "Match exec 'one'\n  User other\nMatch exec 'two'\n  Port 3\nHost dev\n  User me\nMatch exec 'three'\n  Port 4\nHost dev\n  Port 5\nMatch exec 'four'\n  Port 6\n");
+        const auto docs = Documents::read(path);
+
+        // User is in the first block: only Match 'one' precedes it and touches User.
+        const auto userAnalysis = analyze(docs, dev, "User");
+        QCOMPARE(userAnalysis.conditions, (QList<Location>{{path, 0, 0}}));
+
+        // Port is defined in the second block: Match 'two' and 'three' precede it and touch Port; 'four' is after it.
+        const auto portAnalysis = analyze(docs, dev, "Port");
+        QCOMPARE(portAnalysis.conditions, (QList<Location>{{path, 2, 2}, {path, 6, 6}}));
+
+        // Compression is touched by no Match block and would go into the first block.
+        QVERIFY(analyze(docs, dev, "Compression").conditions.isEmpty());
     }
 
     // What ssh would take from elsewhere is not written as if it counted.
@@ -355,7 +421,13 @@ private slots:
         const auto conflict = write(docs, {port}, opts);
         QCOMPARE(conflict.status, Status::Conflict);
         QCOMPARE(conflict.current.previous.first(), "3");
+        QCOMPARE(conflict.conflicts, (QList<Conflict>{{dev, "Port", {"1"}, {"3"}}}));
         QCOMPARE(load(path), "Host dev\n Port 3\n");
+        // Removing an option externally reports an empty latest list.
+        save(path, "Host dev\n");
+        const auto removedConflict = write(docs, {port}, opts);
+        QCOMPARE(removedConflict.status, Status::Conflict);
+        QCOMPARE(removedConflict.conflicts, (QList<Conflict>{{dev, "Port", {"1"}, {}}}));
         const QByteArray latest = "\xef\xbb\xbfHost b\r\nHost dev\r\n Port 1\r\n User x";
         save(path, latest);
         QCOMPARE(write(docs, {port}, opts).status, Status::Written);
