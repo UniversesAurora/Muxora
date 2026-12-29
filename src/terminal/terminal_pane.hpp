@@ -84,6 +84,7 @@ signals:
     void linkActivated(const QString& address);
     // The user wants to get files, and may have a folder for them already.
     void receiveFolderNeeded(const muxora::TerminalPane::FolderChosen& done);
+    void companionsChanged();
 
 protected:
     bool event(QEvent* event) override;

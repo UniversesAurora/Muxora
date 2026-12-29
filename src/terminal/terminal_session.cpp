@@ -552,18 +552,22 @@ void TerminalSession::beginTransfer(ActiveTransfer kind)
     const int number = ++transferNumber_;
     callbacks.finished = [this, number] {
         QMetaObject::invokeMethod(this, [this, number] {
-            const std::lock_guard lock(transferMutex_);
-            if (!transfer_ || number != transferNumber_) // The connection has ended since.
-                return;
-            const QByteArray rest = transfer_->rest();
-            transfer_.reset();
-            transferring_ = ActiveTransfer::None;
-            take(rest);
+            {
+                const std::lock_guard lock(transferMutex_);
+                if (!transfer_ || number != transferNumber_) // The connection has ended since.
+                    return;
+                const QByteArray rest = transfer_->rest();
+                transfer_.reset();
+                transferring_ = ActiveTransfer::None;
+                take(rest);
+            }
+            emit transferChanged();
         }, Qt::QueuedConnection);
     };
     transferStart_ = {};
     transfer_ = std::make_unique<FileTransfer>(std::move(callbacks));
     transferring_ = kind;
+    QMetaObject::invokeMethod(this, &TerminalSession::transferChanged, Qt::QueuedConnection);
 }
 
 void TerminalSession::receiveFiles(int transfer, const QString& folder)
@@ -676,14 +680,17 @@ void TerminalSession::leave()
     }
     over.reset(); // Now, as it may still be writing to the terminal.
     std::unique_ptr<FileTransfer> transfer;
+    bool hadTransfer = false;
     {
         const std::lock_guard lock(transferMutex_);
+        hadTransfer = transferring_.exchange(ActiveTransfer::None) != ActiveTransfer::None;
         transfer = std::move(transfer_);
         transferStart_ = {};
         output_.setOptions(output_.options()); // Without the rest of a character.
-        transferring_ = ActiveTransfer::None;
     }
     transfer.reset();
+    if (hadTransfer)
+        emit transferChanged();
     if (!retrying_) {
         terminal_->access([](Terminal& terminal) { terminal.leaveProgram(); });
         terminal_->notifyChanged();

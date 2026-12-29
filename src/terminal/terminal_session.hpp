@@ -165,6 +165,8 @@ signals:
     // The program wants to send files (sz), or to get some (rz), with ZMODEM.
     void filesOffered(int transfer);
     void filesRequested(int transfer);
+    // A file transfer started or ended, changing whether normal input is accepted.
+    void transferChanged();
 
 private:
     enum class ActiveTransfer { None, Zmodem, Xmodem, Ymodem };

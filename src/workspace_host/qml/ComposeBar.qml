@@ -54,7 +54,7 @@ FocusScope {
         objectName: "ComposeTarget"
         x: root.gap
         width: row.implicitWidth + 18 * root.unit
-        text: root.targets[root.bar.target].name
+        text: qsTranslate("Muxora", "%1 (%2)").arg(root.targets[root.bar.target].name).arg(root.bar.receiverCount)
         Accessible.description: qsTranslate("Muxora", "Where the text is sent")
         onClicked: menu.show()
         contentItem: Item {
@@ -103,7 +103,7 @@ FocusScope {
         property int number: 0
         objectName: "ComposeTarget/" + row
         icon.name: root.targets[row].symbol
-        text: row === 0 ? root.targets[row].name : qsTranslate("Muxora", "%1 (%2)").arg(root.targets[row].name).arg(number)
+        text: qsTranslate("Muxora", "%1 (%2)").arg(root.targets[row].name).arg(number)
         checkable: true
         checked: root.bar.target === row
         enabled: row === 0 || number > 0
@@ -124,7 +124,7 @@ FocusScope {
         id: text
         objectName: "ComposeText"
         x: target.x + target.width + 4 * root.unit
-        width: sender.x - x - 4 * root.unit
+        width: Math.max(0, sender.x - x - 4 * root.unit)
         // At once as high as it will be: it would scroll as the glass follows.
         y: root.height - height
         height: root.implicitHeight
@@ -158,7 +158,7 @@ FocusScope {
     End {
         id: sender
         objectName: "ComposeSend"
-        readonly property bool ready: text.text !== ""
+        readonly property bool ready: text.text !== "" && root.bar.receiverCount > 0
         x: root.width - width - root.gap
         width: 30 * root.unit
         text: qsTranslate("Muxora", "Send")

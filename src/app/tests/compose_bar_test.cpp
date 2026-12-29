@@ -1,4 +1,5 @@
 #include "compose_bar.hpp"
+#include "compose_strip.hpp"
 #include "terminal_commands.hpp"
 
 #include "terminal/terminal_pane.hpp"
@@ -8,7 +9,9 @@
 
 #include <QHash>
 #include <QMap>
+#include <QQuickItem>
 #include <QQuickWindow>
+#include <QSignalSpy>
 #include <QTest>
 #include <memory>
 #include <utility>
@@ -363,6 +366,78 @@ private slots:
         QCOMPARE(bar.count(ComposeBar::Ssh), 1);
         QVERIFY(bar.send(u"ls"_s));
         QCOMPARE(endpoint.received, "ls\r"_ba);
+    }
+
+    // Target button displays the live receiver count from the same source as its
+    // menu, updates as terminals connect/change/end, and disables sending at 0.
+    void receiverCountTracksLiveChangesAndDisablesSendWhenZero()
+    {
+        manager_->settings().add({.category = u"terminal"_s,
+                                  .id = u"terminal.fontFamily"_s,
+                                  .title = u"Terminal font"_s,
+                                  .kind = SettingDefinition::Kind::Text,
+                                  .defaultValue = QString(),
+                                  .perContent = true});
+        ComposeStrip strip(*manager_, *workspace_, QuickWorkspace::engine());
+        QQuickWindow* view = nullptr;
+        QTRY_VERIFY((view = workspace_->window(window_)));
+        manager_->setToolbarsVisible(window_, true);
+        QVERIFY(manager_->setToolbarVisible(window_, u"compose"_s, true));
+        deferOpen_ = true;
+        const PaneId first = openTerminal(window_, {u"Server"_s, u"terminal.ssh"_s});
+        Endpoint& firstEp = *endpoints_.value(first);
+
+        QQuickItem* targetButton = nullptr;
+        QQuickItem* sendButton = nullptr;
+        QQuickItem* composeText = nullptr;
+        QTRY_VERIFY((targetButton = view->contentItem()->findChild<QQuickItem*>(u"ComposeTarget"_s)));
+        QTRY_VERIFY((sendButton = view->contentItem()->findChild<QQuickItem*>(u"ComposeSend"_s)));
+        QTRY_VERIFY((composeText = view->contentItem()->findChild<QQuickItem*>(u"ComposeText"_s)));
+
+        ComposeBar* bar = nullptr;
+        for (auto* candidate : view->contentItem()->findChildren<ComposeBar*>())
+            bar = candidate;
+        QVERIFY(bar);
+        QSignalSpy countSpy(bar, &ComposeBar::receiverCountChanged);
+
+        // Connecting terminal: 0 receivers, target button reflects 0, send disabled even with text.
+        QCOMPARE(bar->receiverCount(), 0);
+        QCOMPARE(bar->receiverCount(), bar->count(bar->target()));
+        QVERIFY(targetButton->property("text").toString().contains(u"(0)"_s));
+        composeText->setProperty("text", u"uptime"_s);
+        QVERIFY(!sendButton->isEnabled());
+
+        // Connection opens -> live count becomes 1 and send enables.
+        firstEp.callbacks.opened();
+        QTRY_COMPARE(bar->receiverCount(), 1);
+        QVERIFY(countSpy.count() >= 1);
+        QCOMPARE(bar->receiverCount(), bar->count(bar->target()));
+        QTRY_VERIFY(targetButton->property("text").toString().contains(u"(1)"_s));
+        QTRY_VERIFY(sendButton->isEnabled());
+
+        // Adding a second ready terminal in the same group and targeting Group updates count to 2.
+        deferOpen_ = false;
+        const TabId firstTab = manager_->context(window_).tab;
+        const PaneId second = splitTerminal(firstTab, first, {u"Local"_s, u"terminal.local"_s});
+        bar->setTarget(ComposeBar::Group);
+        QTRY_COMPARE(bar->receiverCount(), 2);
+        QCOMPARE(bar->receiverCount(), bar->count(ComposeBar::Group));
+        QTRY_VERIFY(targetButton->property("text").toString().contains(u"(2)"_s));
+
+        // Marking mode excludes the terminal live and restoring brings it back.
+        endpoints_.value(second)->pane->view().startMarking();
+        QTRY_COMPARE(bar->receiverCount(), 1);
+        QTRY_VERIFY(targetButton->property("text").toString().contains(u"(1)"_s));
+        endpoints_.value(second)->pane->view().stopMarking();
+        QTRY_COMPARE(bar->receiverCount(), 2);
+
+        // Ending all terminals drops receiverCount to 0 and disables Send again.
+        firstEp.callbacks.ended({0, {}});
+        endpoints_.value(second)->callbacks.ended({0, {}});
+        QTRY_COMPARE(bar->receiverCount(), 0);
+        QCOMPARE(bar->receiverCount(), bar->count(bar->target()));
+        QTRY_VERIFY(targetButton->property("text").toString().contains(u"(0)"_s));
+        QTRY_VERIFY(!sendButton->isEnabled());
     }
 
 private:

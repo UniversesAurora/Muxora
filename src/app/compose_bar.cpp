@@ -6,6 +6,7 @@
 #include <terminal_view/terminal_view.hpp>
 
 #include <QCoreApplication>
+#include <QTimer>
 
 using namespace window_system;
 
@@ -18,6 +19,13 @@ ComposeBar::ComposeBar(WindowManager& windows, QuickWorkspace& workspace, Window
     , window_(window)
     , sent_(sent)
 {
+    connect(&windows_, &WindowManager::layoutChanged, this, [this] {
+        refresh();
+        // Newly added panes are mounted asynchronously when QuickWorkspace syncs.
+        queueRefresh();
+    });
+    connect(&windows_, &WindowManager::commandsChanged, this, &ComposeBar::refresh);
+    refresh();
 }
 
 void ComposeBar::setTarget(Target target)
@@ -26,6 +34,48 @@ void ComposeBar::setTarget(Target target)
         return;
     target_ = target;
     emit targetChanged();
+    refresh();
+}
+
+void ComposeBar::queueRefresh()
+{
+    if (refreshQueued_)
+        return;
+    refreshQueued_ = true;
+    QTimer::singleShot(0, this, [this] {
+        refreshQueued_ = false;
+        refresh();
+    });
+}
+
+void ComposeBar::watchTerminals()
+{
+    for (TerminalPane* pane : terminalsOf(windows_, workspace_, allTabs(windows_.model()))) {
+        if (watched_.contains(pane))
+            continue;
+        watched_.insert(pane);
+        connect(pane, &QObject::destroyed, this, [this, pane] {
+            watched_.remove(pane);
+            refresh();
+        });
+        connect(pane, &TerminalPane::companionsChanged, this, &ComposeBar::refresh);
+        connect(&pane->view(), &terminal_view::TerminalView::markingChanged, this, &ComposeBar::refresh);
+        TerminalSession& session = pane->session();
+        connect(&session, &TerminalSession::started, this, &ComposeBar::refresh);
+        connect(&session, &TerminalSession::opened, this, &ComposeBar::refresh);
+        connect(&session, &TerminalSession::ended, this, &ComposeBar::refresh);
+        connect(&session, &TerminalSession::transferChanged, this, &ComposeBar::refresh);
+    }
+}
+
+void ComposeBar::refresh()
+{
+    watchTerminals();
+    const int next = count(target_);
+    if (next == receiverCount_)
+        return;
+    receiverCount_ = next;
+    emit receiverCountChanged();
 }
 
 int ComposeBar::count(Target target) const

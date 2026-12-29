@@ -5,6 +5,7 @@
 
 #include <QList>
 #include <QObject>
+#include <QSet>
 #include <QStringList>
 
 namespace muxora {
@@ -16,6 +17,7 @@ class TerminalPane;
 class ComposeBar final : public QObject {
     Q_OBJECT
     Q_PROPERTY(Target target READ target WRITE setTarget NOTIFY targetChanged)
+    Q_PROPERTY(int receiverCount READ receiverCount NOTIFY receiverCountChanged)
 
 public:
     enum Target { Current, Group, Ssh, All };
@@ -28,6 +30,7 @@ public:
 
     [[nodiscard]] Target target() const { return target_; }
     void setTarget(Target target);
+    [[nodiscard]] int receiverCount() const { return receiverCount_; }
 
     [[nodiscard]] Q_INVOKABLE int count(Target target) const;
     // False when no terminal got it.
@@ -41,8 +44,12 @@ public:
 
 signals:
     void targetChanged();
+    void receiverCountChanged();
 
 private:
+    void refresh();
+    void queueRefresh();
+    void watchTerminals();
     [[nodiscard]] QList<TerminalPane*> receivers(Target target) const;
 
     window_system::WindowManager& windows_;
@@ -50,6 +57,9 @@ private:
     window_system::WindowId window_;
     QStringList& sent_;
     Target target_ = Current;
+    int receiverCount_ = 0;
+    bool refreshQueued_ = false;
+    QSet<TerminalPane*> watched_;
     QString draft_;
     qsizetype shown_ = -1; // Of sent_; the draft is shown otherwise.
 };
