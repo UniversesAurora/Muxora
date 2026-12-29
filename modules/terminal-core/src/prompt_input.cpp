@@ -107,4 +107,86 @@ std::optional<CommandLine> PromptInput::read(bool manual) const
     return CommandLine{text, QPoint(isAtEdge ? 0 : startColumn, int(startRow + isAtEdge - shownRow(terminal_)))};
 }
 
+QString PromptInput::readAfterCursor(bool manual) const
+{
+    const int columns = get<uint16_t>(terminal_, GHOSTTY_TERMINAL_DATA_COLS);
+    const qint64 endRow = cursorRow(terminal_);
+    const int endColumn = cursorColumn(terminal_);
+    const auto promptEnd = pointOf(promptEnd_);
+    if (!promptEnd) {
+        if (!manual || integrated_)
+            return {};
+        QString text;
+        GhosttyGridRef ref = cellAt(terminal_, 0, endRow);
+        for (int column = endColumn; column < columns; ++column) {
+            ref.x = uint16_t(column);
+            GhosttyCell cell = 0;
+            ghostty_grid_ref_cell(&ref, &cell);
+            const qsizetype before = text.size();
+            if (appendCell(ref, cell, text) && text.size() == before)
+                text += u' ';
+        }
+        while (!text.isEmpty() && text.back().isSpace())
+            text.chop(1);
+        return text;
+    }
+
+    const qint64 startRow = promptEnd->y;
+    const int startColumn = promptEnd->x + hasPrompt_;
+    if (std::pair(endRow, endColumn) < std::pair(startRow, startColumn) || endRow - startRow > mostRows)
+        return {};
+
+    const qint64 lastScreenRow = shownRow(terminal_) + get<uint16_t>(terminal_, GHOSTTY_TERMINAL_DATA_ROWS) - 1;
+    QString text;
+    for (qint64 row = endRow; row <= lastScreenRow && row - startRow <= mostRows; ++row) {
+        GhosttyGridRef ref = cellAt(terminal_, 0, row);
+        bool hitBoundary = false;
+        for (int column = row == endRow ? endColumn : 0; column < columns; ++column) {
+            ref.x = uint16_t(column);
+            GhosttyCell cell = 0;
+            ghostty_grid_ref_cell(&ref, &cell);
+            GhosttyCellSemanticContent content = GHOSTTY_CELL_SEMANTIC_OUTPUT;
+            ghostty_cell_get(cell, GHOSTTY_CELL_DATA_SEMANTIC_CONTENT, &content);
+            const qsizetype before = text.size();
+            if (content != GHOSTTY_CELL_SEMANTIC_INPUT || (appendCell(ref, cell, text) && text.size() == before)) {
+                hitBoundary = true;
+                break;
+            }
+        }
+        if (hitBoundary || !wraps(terminal_, row))
+            break;
+    }
+    while (!text.isEmpty() && text.back().isSpace())
+        text.chop(1);
+    return text;
+}
+
+QString PromptInput::promptText(bool manual) const
+{
+    const int columns = get<uint16_t>(terminal_, GHOSTTY_TERMINAL_DATA_COLS);
+    const auto promptEnd = pointOf(promptEnd_);
+    qint64 row = 0;
+    int limit = 0;
+    if (promptEnd) {
+        row = promptEnd->y;
+        limit = std::min(promptEnd->x + hasPrompt_, columns);
+    } else if (manual && !integrated_) {
+        row = cursorRow(terminal_);
+        limit = std::min(cursorColumn(terminal_), columns);
+    } else {
+        return {};
+    }
+    QString text;
+    GhosttyGridRef ref = cellAt(terminal_, 0, row);
+    for (int column = 0; column < limit; ++column) {
+        ref.x = uint16_t(column);
+        GhosttyCell cell = 0;
+        ghostty_grid_ref_cell(&ref, &cell);
+        const qsizetype before = text.size();
+        if (appendCell(ref, cell, text) && text.size() == before)
+            text += u' ';
+    }
+    return text;
+}
+
 } // namespace terminal_core::detail

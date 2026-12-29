@@ -49,6 +49,12 @@ public:
 
     // Whether something is being looked for; terminalFind in contextKeys().
     void setFinding(bool finding) { finding_ = finding; }
+    // Whether the command autocomplete popup or its inline hint is shown.
+    void setAutocompleteState(bool visible, bool inlineHint)
+    {
+        autocompleteVisible_ = visible;
+        autocompleteInlineHint_ = inlineHint;
+    }
     // While marking: whether a count was typed, terminalMarkCount there, and
     // whether the next key is a character and no command.
     void setMarkInput(bool counted, bool character) { markCounted_ = counted; markCharacter_ = character; }
@@ -103,6 +109,8 @@ private:
     QList<QPointer<TerminalPane>> unconfirmed_; // Those to paste into after the question.
     bool started_ = false;
     bool finding_ = false;
+    bool autocompleteVisible_ = false;
+    bool autocompleteInlineHint_ = false;
     bool markCounted_ = false;
     bool markCharacter_ = false;
 };

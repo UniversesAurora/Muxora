@@ -21,6 +21,8 @@ public:
     // From its start to the cursor; `manual` falls back to the cursor's row
     // only when the shell has not reported prompts at all.
     [[nodiscard]] std::optional<CommandLine> read(bool manual = false) const;
+    [[nodiscard]] QString readAfterCursor(bool manual = false) const;
+    [[nodiscard]] QString promptText(bool manual = false) const;
 
 private:
     void start();

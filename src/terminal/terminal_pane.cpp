@@ -108,12 +108,18 @@ QVariantMap TerminalPane::contextKeys() const
 {
     using terminal_core::MarkSelection;
     const auto& marking = view_->marking();
-    return {{QStringLiteral("contentCapturesKeys"), !marking || markCharacter_}, {QStringLiteral("terminalFocus"), true},
-            {QStringLiteral("terminalFind"), finding_},
-            {QStringLiteral("terminalMode"), modeName(marking)},
-            {QStringLiteral("terminalMarkMode"), marking.has_value()},
-            {QStringLiteral("terminalVisualMode"), marking.value_or(MarkSelection::None) != MarkSelection::None},
-            {QStringLiteral("terminalMarkCount"), markCounted_}};
+    QVariantMap keys{{QStringLiteral("contentCapturesKeys"), !marking || markCharacter_},
+                     {QStringLiteral("terminalFocus"), true},
+                     {QStringLiteral("terminalFind"), finding_},
+                     {QStringLiteral("terminalMode"), modeName(marking)},
+                     {QStringLiteral("terminalMarkMode"), marking.has_value()},
+                     {QStringLiteral("terminalVisualMode"), marking.value_or(MarkSelection::None) != MarkSelection::None},
+                     {QStringLiteral("terminalMarkCount"), markCounted_}};
+    if (autocompleteVisible_)
+        keys.insert(QStringLiteral("terminalAutocompleteVisible"), true);
+    if (autocompleteInlineHint_)
+        keys.insert(QStringLiteral("terminalAutocompleteInlineHint"), true);
+    return keys;
 }
 
 QString TerminalPane::modeName(const std::optional<terminal_core::MarkSelection>& marking)

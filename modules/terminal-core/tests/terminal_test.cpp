@@ -182,6 +182,7 @@ private slots:
     void identifiesCommandLine();
     void identifiesManualCommandLine_data();
     void identifiesManualCommandLine();
+    void readsCommandLineAfterCursorAndPromptText();
     void commandLineFollowsResize_data();
     void commandLineFollowsResize();
     void hidesCommandLineWhileMarkingSelectingOrReset();
@@ -1845,6 +1846,53 @@ void TerminalTest::identifiesManualCommandLine()
     Terminal terminal(screen(20, 4));
     terminal.write(output);
     QCOMPARE(terminal.commandLine(true), expected);
+}
+
+void TerminalTest::readsCommandLineAfterCursorAndPromptText()
+{
+    // Integrated prompt with cursor inside a word reads the suffix right of cursor and the prompt text.
+    {
+        Terminal terminal(screen(20, 4));
+        terminal.write("\x1b]133;A\x07$ \x1b]133;B\x07git status\x1b[4D");
+        QCOMPARE(terminal.commandLine(false), (CommandLine{u"git st"_s, {2, 0}, true}));
+        QCOMPARE(terminal.commandLineAfterCursor(false), u"atus"_s);
+        QCOMPARE(terminal.promptText(false), u"$ "_s);
+    }
+
+    // Cursor before whitespace preserves leading spaces right of cursor.
+    {
+        Terminal terminal(screen(20, 4));
+        terminal.write("\x1b]133;A\x07$ \x1b]133;B\x07git  foo\x1b[5D");
+        QCOMPARE(terminal.commandLineAfterCursor(false), u"  foo"_s);
+    }
+
+    // Marked right prompt (RPROMPT) is excluded from text after cursor.
+    {
+        Terminal terminal(screen(20, 4));
+        terminal.write("\x1b]133;A\x07$ \x1b]133;B\x07\x1b]133;P;k=r\x07\x1b[15G[main]\x1b[3G\x1b]133;B\x07git st");
+        QCOMPARE(terminal.commandLineAfterCursor(false), QString());
+    }
+
+    // Wrapped input keeps reading across wrapped rows right of cursor.
+    {
+        Terminal terminal(screen(10, 4));
+        terminal.write("\x1b]133;A\x07$ \x1b]133;B\x07" "0123456789ab\x1b[1;7H");
+        QCOMPARE(terminal.commandLine(false), (CommandLine{u"0123"_s, {2, 0}, true}));
+        QCOMPARE(terminal.commandLineAfterCursor(false), u"456789ab"_s);
+    }
+
+    // Manual mode reads prompt text and suffix right of cursor on the current row.
+    {
+        Terminal terminal(screen(40, 4));
+        terminal.write("[sudo] password for dev: ");
+        QCOMPARE(terminal.promptText(true), u"[sudo] password for dev: "_s);
+        QCOMPARE(terminal.commandLineAfterCursor(true), QString());
+    }
+    {
+        Terminal terminal(screen(40, 4));
+        terminal.write("$ git status\x1b[4D");
+        QCOMPARE(terminal.commandLineAfterCursor(true), u"atus"_s);
+    }
 }
 
 void TerminalTest::commandLineFollowsResize_data()

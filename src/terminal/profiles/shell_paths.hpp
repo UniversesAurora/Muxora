@@ -13,6 +13,7 @@ struct WslArguments {
 
     QString distribution;
     QString distributionId;
+    QString user;
     bool hasCommand = false; // Runs something else than the user's shell.
 };
 
@@ -28,11 +29,15 @@ public:
     [[nodiscard]] QString toWindows(const QString& reported) const;
     // Whether the shell starts in its working directory.
     [[nodiscard]] bool followsWorkingDirectory() const { return distribution_.isEmpty(); }
+    [[nodiscard]] const QString& wslDistribution() const { return distribution_; }
+    [[nodiscard]] const QString& wslUser() const { return user_; }
+    [[nodiscard]] const QString& gitBashRoot() const { return root_; }
 
 private:
     [[nodiscard]] QString fromUnix(const QString& path) const;
 
     QString distribution_; // Of WSL.
+    QString user_;         // Of WSL (--user / -u), empty for default user.
     QString root_;         // Of Git Bash, where its / is.
     QString computer_;
     QString temporary_;

@@ -94,6 +94,8 @@ struct CommandMark {
     std::optional<int> exitCode;     // CommandEnd only, when reported.
     QString commandLine;             // OutputStart only: as reported, or as it was on the screen.
     std::optional<LineRange> output; // CommandEnd, or PromptStart instead of it: what is there of it.
+    QString prompt;                  // OutputStart only: text on the prompt row before input start.
+    bool screenCommandEmpty = false; // OutputStart only: no visible characters were echoed after 133;B.
 };
 
 // What the user has typed at the prompt of a shell with integration (OSC 133),
@@ -378,6 +380,10 @@ public:
     // while marking. Without the shell's integration, `manual` takes the text
     // left of the cursor on its row.
     [[nodiscard]] std::optional<CommandLine> commandLine(bool manual = false) const;
+    // Input text to the right of the cursor on the active command line (trailing blanks stripped).
+    [[nodiscard]] QString commandLineAfterCursor(bool manual = false) const;
+    // Prompt text before the current command input, or before the cursor on a non-integrated row.
+    [[nodiscard]] QString promptText(bool manual = false) const;
     void clearCommandLine();
     // Address of the link in a cell of the shown frame; empty without one.
     [[nodiscard]] QString hyperlinkAt(int column, int row) const;

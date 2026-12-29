@@ -181,6 +181,57 @@ private slots:
         h.program->callbacks.opened();
         QTRY_VERIFY(h.session->acceptsInput());
     }
+
+    void detectsPasswordPrompts_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<bool>("expected");
+
+        QTest::newRow("plain password") << u"Password:"_s << true;
+        QTest::newRow("sudo prompt") << u"[sudo] password for dev: "_s << true;
+        QTest::newRow("ssh key passphrase") << u"Enter passphrase for key '/home/dev/.ssh/id_ed25519': "_s << true;
+        QTest::newRow("pin prompt") << u"Enter PIN: "_s << true;
+        QTest::newRow("chinese password") << u"请输入密码："_s << true;
+        QTest::newRow("shell prompt in password dir") << u"dev@box:~/password$ "_s << false;
+        QTest::newRow("command in password dir") << u"dev@box:~/password$ echo a:"_s << false;
+        QTest::newRow("ordinary command") << u"echo password: hi"_s << false;
+    }
+
+    void detectsPasswordPrompts()
+    {
+        QFETCH(QString, text);
+        QFETCH(bool, expected);
+        QCOMPARE(looksLikePasswordPrompt(text), expected);
+    }
+
+    void marksSensitiveFinishedCommandsOnPasswordPromptAndEchoOff()
+    {
+        Harness h;
+        h.startAndOpen();
+
+        // 1. Password prompt with explicit 133;C cmdline_url command text is marked sensitive.
+        h.program->callbacks.received(
+            "\x1b]133;A\x07[sudo] password for dev: \x1b]133;B\x07\x1b]133;C;cmdline_url=my-secret\x07\r\n\x1b]133;D;0\x07");
+
+        // 2. Normal prompt where printable input was sent without being echoed on screen (echo off).
+        h.program->callbacks.received("\x1b]133;A\x07$ \x1b]133;B\x07");
+        h.session->terminal()->access([](terminal_core::Terminal& t) { t.sendText(u"hunter2"_s); });
+        h.program->callbacks.received("\x1b]133;C;cmdline_url=hunter2\x07\r\n\x1b]133;D;0\x07");
+
+        // 3. Normal echoed command is not marked sensitive.
+        h.program->callbacks.received("\x1b]133;A\x07$ \x1b]133;B\x07");
+        h.session->terminal()->access([](terminal_core::Terminal& t) { t.sendText(u"ls"_s); });
+        h.program->callbacks.received("ls\r\n\x1b]133;C\x07\x1b]133;D;0\x07");
+        QCoreApplication::processEvents();
+
+        QCOMPARE(h.finished.size(), 3);
+        QCOMPARE(h.finished.at(0).command, u"my-secret"_s);
+        QVERIFY(h.finished.at(0).sensitive);
+        QCOMPARE(h.finished.at(1).command, u"hunter2"_s);
+        QVERIFY(h.finished.at(1).sensitive);
+        QCOMPARE(h.finished.at(2).command, u"ls"_s);
+        QVERIFY(!h.finished.at(2).sensitive);
+    }
 };
 
 QTEST_GUILESS_MAIN(TerminalSessionTest)

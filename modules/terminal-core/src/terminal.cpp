@@ -415,9 +415,13 @@ void Terminal::Private::connectEvents()
                 if (event->has_exit_code)
                     mark.exitCode = event->exit_code;
                 if (primary && mark.kind == CommandMark::Kind::OutputStart) {
-                    if (mark.commandLine.isEmpty())
-                        if (const auto typed = d->promptInput.read()) // Its first blanks may tell shells not to remember it.
-                            mark.commandLine = typed->text.first(typed->text.lastIndexOf(QRegularExpression(u"\\S"_s)) + 1);
+                    const auto typed = d->promptInput.read();
+                    mark.prompt = d->promptInput.promptText();
+                    mark.screenCommandEmpty = !typed || typed->text.trimmed().isEmpty();
+                    if (mark.commandLine.isEmpty() && typed) {
+                        // Its first blanks may tell shells not to remember it.
+                        mark.commandLine = typed->text.first(typed->text.lastIndexOf(QRegularExpression(u"\\S"_s)) + 1);
+                    }
                     keep(d->outputStart, terminal, cursorPlace(terminal));
                 } else if (primary && d->outputStart.cell
                            && (mark.kind == CommandMark::Kind::CommandEnd || mark.kind == CommandMark::Kind::PromptStart)) {
@@ -1056,6 +1060,16 @@ bool Terminal::alternateScreen() const
 std::optional<CommandLine> Terminal::commandLine(bool manual) const
 {
     return d->marking || alternateScreen() || d->selection.active() ? std::nullopt : d->promptInput.read(manual);
+}
+
+QString Terminal::commandLineAfterCursor(bool manual) const
+{
+    return d->marking || alternateScreen() || d->selection.active() ? QString() : d->promptInput.readAfterCursor(manual);
+}
+
+QString Terminal::promptText(bool manual) const
+{
+    return d->marking || alternateScreen() || d->selection.active() ? QString() : d->promptInput.promptText(manual);
 }
 
 void Terminal::clearCommandLine()

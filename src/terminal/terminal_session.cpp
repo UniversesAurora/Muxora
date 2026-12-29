@@ -23,7 +23,30 @@ bool hasDrivePrefix(QStringView path) noexcept
         && (path[2] == u'/' || path[2] == u'\\');
 }
 
+bool containsPrintableInput(QByteArrayView bytes) noexcept
+{
+    if (bytes.isEmpty() || bytes.front() == '\x1b')
+        return false;
+    for (const char ch : bytes) {
+        const unsigned char byte = static_cast<unsigned char>(ch);
+        if (byte >= 0x21 && byte != 0x7f)
+            return true;
+    }
+    return false;
+}
+
 } // namespace
+
+bool looksLikePasswordPrompt(QStringView text) noexcept
+{
+    text = text.trimmed();
+    if (text.isEmpty() || (!text.endsWith(u':') && !text.endsWith(QChar(0xff1a))))
+        return false;
+    static const QRegularExpression pattern(
+        QStringLiteral(R"((?:\b(?:password|passphrase|passcode|pin)\b|(?:\x{5bc6}\x{7801}|\x{53e3}\x{4ee4}))[^$#>%\r\n]*[:\x{ff1a}]$)"),
+        QRegularExpression::CaseInsensitiveOption);
+    return pattern.matchView(text).hasMatch();
+}
 
 TerminalSession::TerminalSession(const terminal_core::Options& options, Connect connect, QObject* parent)
     : QObject(parent)
@@ -81,8 +104,17 @@ TerminalSession::TerminalSession(const terminal_core::Options& options, Connect 
                 finished->durationMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - commandStart_).count();
                 finished->output = mark.output;
             }
+            if (mark.kind == Kind::PromptStart || mark.kind == Kind::InputStart)
+                typedPrintable_ = false;
             if (mark.kind == Kind::OutputStart) {
-                runningCommand_ = FinishedCommand{.command = mark.commandLine, .directory = currentDirectory_, .broadcast = broadcasting_};
+                const bool echoOff = typedPrintable_.exchange(false) && mark.screenCommandEmpty;
+                const bool sensitive = echoOff || looksLikePasswordPrompt(mark.prompt);
+                runningCommand_ = FinishedCommand{
+                    .command = mark.commandLine,
+                    .directory = currentDirectory_,
+                    .broadcast = broadcasting_,
+                    .sensitive = sensitive,
+                };
                 commandStart_ = now;
             }
         }
@@ -279,6 +311,7 @@ void TerminalSession::start(const Size& size)
     retryTimer_.stop();
     waiting_ = false;
     connecting_ = true;
+    typedPrintable_ = false;
     {
         const std::lock_guard lock(postedMutex_);
         reportedHost_.clear();
@@ -327,6 +360,7 @@ void TerminalSession::start(const Size& size)
         terminal_->access([](Terminal& terminal) { terminal.clearCommandLine(); });
         connecting_ = false;
         retrying_ = false;
+        typedPrintable_ = false;
         beginLogin(script);
         QMetaObject::invokeMethod(this, [this, connection] {
             if (connection != connection_)
@@ -467,8 +501,11 @@ void TerminalSession::send(QByteArrayView bytes)
     if (transferring_ != ActiveTransfer::None) {
         if (bytes.contains('\x03'))
             QMetaObject::invokeMethod(this, &TerminalSession::cancelTransfer, Qt::QueuedConnection);
-    } else if (!pass(bytes)) {
-        emit inputRefused();
+    } else {
+        if (containsPrintableInput(bytes))
+            typedPrintable_ = true;
+        if (!pass(bytes))
+            emit inputRefused();
     }
 }
 
@@ -669,6 +706,7 @@ void TerminalSession::leave()
 {
     running_ = false;
     connecting_ = false;
+    typedPrintable_ = false;
     {
         const std::lock_guard lock(postedMutex_);
         runningCommand_.reset();

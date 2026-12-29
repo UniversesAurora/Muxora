@@ -34,7 +34,6 @@ QString fromDrive(const QString& path, const QString& drives)
 
 WslArguments::WslArguments(const QStringList& arguments)
 {
-    static const QStringList others{u"-u"_s, u"--user"_s, u"--cd"_s};
     // What follows the options is a command with its own.
     for (qsizetype i = 0; i < arguments.size() && !hasCommand; ++i) {
         const QString& option = arguments.at(i);
@@ -42,7 +41,9 @@ WslArguments::WslArguments(const QStringList& arguments)
             distribution = arguments.value(++i);
         else if (option == u"--distribution-id"_s)
             distributionId = arguments.value(++i);
-        else if (others.contains(option))
+        else if (option == u"-u"_s || option == u"--user"_s)
+            user = arguments.value(++i);
+        else if (option == u"--cd"_s)
             ++i;
         else
             hasCommand = option != u"~" && option != u"--system";
@@ -59,6 +60,7 @@ ShellPaths::ShellPaths(const QString& commandLine, const SystemProbe& system)
     if (name == u"wsl.exe" || name == u"wsl") {
         const WslArguments wsl(arguments.sliced(1));
         distribution_ = wsl.distribution;
+        user_ = wsl.user;
         if (distribution_.isEmpty()) {
             const QString key = u"Software\\Microsoft\\Windows\\CurrentVersion\\Lxss"_s;
             const QString id = !wsl.distributionId.isEmpty()

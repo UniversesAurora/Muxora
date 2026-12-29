@@ -22,6 +22,10 @@
 
 namespace muxora {
 
+// Recognizes prompts asking for a password, passphrase or PIN.
+// Shared by popup suppression and history recording so both agree.
+[[nodiscard]] bool looksLikePasswordPrompt(QStringView text) noexcept;
+
 struct FinishedCommand {
     QString command;             // Empty when the shell does not tell.
     QString directory;           // Where it began, as far as reported.
@@ -29,6 +33,7 @@ struct FinishedCommand {
     qint64 durationMs = 0;
     std::optional<terminal_core::CommandMark::LineRange> output; // See Terminal::rowsNow().
     bool broadcast = false; // Typed into several terminals at once.
+    bool sensitive = false; // Entered at a password prompt or while echo was off.
 
     friend bool operator==(const FinishedCommand&, const FinishedCommand&) = default;
 };
@@ -216,6 +221,7 @@ private:
     std::atomic<bool> retrying_ = false;
     std::atomic<bool> connecting_ = false;
     std::atomic<bool> broadcasting_ = false;
+    std::atomic<bool> typedPrintable_ = false;
     std::atomic<bool> hasNewOutput_ = false;
     bool showsEarlier_ = false;
     bool showsBytes_ = false;
