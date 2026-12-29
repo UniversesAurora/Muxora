@@ -52,11 +52,11 @@ struct Fixture {
     }
     [[nodiscard]] quick::MainMenu* menu() const { return mainMenu(view); }
     [[nodiscard]] QQuickItem* content() const { return workspace->content(manager.model().tab(tab)->activePane); }
-    // "test.run" in the menu Tools.
+    // "test.run" in the menu Window.
     void addCommand()
     {
         Command command;
-        command.id = QStringLiteral("test.run"); command.title = QStringLiteral("Run it"); command.menuPath = {QStringLiteral("tools")};
+        command.id = QStringLiteral("test.run"); command.title = QStringLiteral("Run it"); command.menuPath = {QStringLiteral("window")};
         command.enabled = [this](const CommandContext&) { return enabled; };
         command.execute = [this](const CommandContext& context) { ran = context; ++runs; return true; };
         QVERIFY(manager.commands().add(std::move(command)));
@@ -177,13 +177,13 @@ private slots:
         Fixture f;
         f.show(1400);
         const auto hidden = [&] { return f.manager.toolbarState(f.id, "menu")->hiddenItems; };
-        for (const auto* id : {"file", "view", "layout", "window", "tools", "help"})
+        for (const auto* id : {"file", "view", "window"})
             QVERIFY(f.manager.setToolbarItemVisible(f.id, "menu", id, false));
-        QCOMPARE(hidden().size(), 6);
+        QCOMPARE(hidden().size(), 3);
         QTRY_VERIFY(f.menu()->folded());
         QVERIFY(comesToRest(menuTitle(f.view, "MenuButton")));
         click(f.view, menuTitle(f.view, "MenuButton"));
-        QTRY_VERIFY(dropRow(f.view, "tools"));
+        QTRY_VERIFY(dropRow(f.view, "window"));
     }
 
     // Chinese titles once showed only their first character. In another font
@@ -201,7 +201,7 @@ private slots:
             QVERIFY(appearance.setAppearance(value));
             QTRY_VERIFY(!f.menu()->folded() && menuTitle(f.view, "file")->width() > width);
             width = menuTitle(f.view, "file")->width();
-            for (const auto* id : {"file", "view", "layout", "window", "tools"}) {
+            for (const auto* id : {"file", "view", "window"}) {
                 const auto* title = menuTitle(f.view, id);
                 QVERIFY(title);
                 const auto* label = title->findChild<QQuickItem*>();
@@ -234,14 +234,14 @@ private slots:
         f.addCommand();
         f.enabled = false;
         const auto open = [&] {
-            if (keys) QTest::keyClick(f.view, Qt::Key_T, Qt::AltModifier);
-            else if (!f.menu()->folded()) openMenu(f.view, "tools");
+            if (keys) QTest::keyClick(f.view, Qt::Key_W, Qt::AltModifier);
+            else if (!f.menu()->folded()) openMenu(f.view, "window");
             else {
                 QVERIFY(comesToRest(menuTitle(f.view, "MenuButton")));
                 click(f.view, menuTitle(f.view, "MenuButton"));
-                QTRY_VERIFY(dropRow(f.view, "tools"));
-                QVERIFY(comesToRest(dropRow(f.view, "tools")));
-                click(f.view, dropRow(f.view, "tools"));
+                QTRY_VERIFY(dropRow(f.view, "window"));
+                QVERIFY(comesToRest(dropRow(f.view, "window")));
+                click(f.view, dropRow(f.view, "window"));
             }
         };
         open();
@@ -249,7 +249,7 @@ private slots:
             // Left and right lead to the other menus.
             QVERIFY(keysTo(f.view, "test.run") || dropRow(f.view, "test.run"));
             QTest::keyClick(f.view, Qt::Key_Left);
-            QTRY_VERIFY(dropRow(f.view, "window.select"));
+            QTRY_VERIFY(dropRow(f.view, "workbench.showCommandPalette"));
             QTRY_VERIFY(!dropRow(f.view, "test.run"));
             QTest::keyClick(f.view, Qt::Key_Right);
         }
@@ -290,15 +290,15 @@ private slots:
         Fixture f;
         f.addCommand();
         f.show();
-        QTRY_VERIFY(menuTitle(f.view, "tools"));
-        QVERIFY(comesToRest(menuTitle(f.view, "tools")));
-        const auto title = middleOf(menuTitle(f.view, "tools"));
+        QTRY_VERIFY(menuTitle(f.view, "window"));
+        QVERIFY(comesToRest(menuTitle(f.view, "window")));
+        const auto title = middleOf(menuTitle(f.view, "window"));
         QTest::mousePress(f.view, Qt::LeftButton, Qt::NoModifier, title);
         QTRY_VERIFY(dropRow(f.view, "test.run"));
         QVERIFY(comesToRest(dropRow(f.view, "test.run")));
         const auto row = middleOf(dropRow(f.view, "test.run"));
         for (int step = 1; step <= 4; ++step) QTest::mouseMove(f.view, title + (row - title) * step / 4);
-        QTRY_VERIFY(dropRow(f.view, "test.run")->property("highlighted").toBool());
+        QTRY_VERIFY(dropRow(f.view, "test.run") && dropRow(f.view, "test.run")->property("highlighted").toBool());
         QTest::mouseRelease(f.view, Qt::LeftButton, Qt::NoModifier, row);
         QTRY_COMPARE(f.runs, 1);
         QTRY_VERIFY(f.closed());
@@ -426,7 +426,7 @@ private slots:
         QTRY_VERIFY(workspace.window(window));
         const auto* menu = mainMenu(workspace.window(window)); QVERIFY(menu);
         QVERIFY(manager.commands().add({"host.dynamic", "User command", "tools", {}, {},
-            [](const CommandContext&) { return true; }, {"tools", "newTab"}}));
+            [](const CommandContext&) { return true; }, {"view", "newTab"}}));
         QVERIFY(manager.commands().add({"host.custom", "自定义 command", "Settings", {}, {},
             [](const CommandContext&) { return true; }, {"用户菜单", "Settings"}}));
         const auto submenu = [&](const QStringList& path) -> std::optional<MenuItemDescription> {
@@ -440,8 +440,8 @@ private slots:
             };
             return find(menu->items());
         };
-        QTRY_VERIFY(submenu({QStringLiteral("tools"), QStringLiteral("newTab")}));
-        QCOMPARE(submenu({QStringLiteral("tools"), QStringLiteral("newTab")})->action.title,
+        QTRY_VERIFY(submenu({QStringLiteral("view"), QStringLiteral("newTab")}));
+        QCOMPARE(submenu({QStringLiteral("view"), QStringLiteral("newTab")})->action.title,
             chinese ? QStringLiteral("新建标签") : QStringLiteral("New tab"));
         QTRY_VERIFY(submenu({QStringLiteral("用户菜单")}));
         QCOMPARE(submenu({QStringLiteral("用户菜单")})->action.title, QStringLiteral("用户菜单"));
@@ -454,7 +454,7 @@ private slots:
         QCOMPARE(settings->title, chinese ? QStringLiteral("设置") : QStringLiteral("Settings"));
         QCOMPARE(settings->category, QStringLiteral("tools"));
         QCOMPARE(manager.commands().find(QStringLiteral("host.dynamic"))->menuPath,
-            QStringList({QStringLiteral("tools"), QStringLiteral("newTab")}));
+            QStringList({QStringLiteral("view"), QStringLiteral("newTab")}));
         QCOMPARE(manager.commands().find(QStringLiteral("host.custom"))->title, QStringLiteral("自定义 command"));
         if (!chinese)
             for (const auto& definition : manager.commands().commands())

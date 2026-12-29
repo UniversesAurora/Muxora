@@ -747,7 +747,7 @@ void TerminalSetup::offerProfiles()
         const auto keys = i < 9 ? QKeySequence(u"Ctrl+Shift+%1"_s.arg(i + 1)) : QKeySequence();
         commands.add({.id = id, .title = title, .category = u"file"_s, .shortcut = keys,
                       .execute = [this, i](const CommandContext& context) { return open(context, profiles_.profiles().at(i).id); },
-                      .menuPath = {u"file"_s, u"newTab"_s}, .menuOrder = 2 + std::min(i, 7), .icon = icon});
+                      .menuPath = {u"file"_s, u"newTab"_s}, .menuOrder = 10 + std::min(i, 39), .icon = icon});
         creationCommands_ << id;
     }
     commands.setIcon(u"terminal.new"_s, profiles_.preferred() ? profileSymbol(*profiles_.preferred()) : u"terminal"_s);
@@ -799,18 +799,18 @@ void TerminalSetup::registerCommands()
     commands.add({u"terminal.new"_s, QCoreApplication::translate("Muxora", "New terminal"), u"file"_s, {},
                   [this](const CommandContext&) { return profiles_.preferred() != nullptr; },
                   [this](const CommandContext& context) { return open(context, profiles_.preferred()->id); },
-                  {u"file"_s, u"newTab"_s}, 1});
+                  {u"file"_s}, 5});
     // A terminal needs Ctrl+T itself; Ctrl+Shift+T works everywhere.
     commands.setBindings(u"terminal.new"_s, {{QKeySequence(u"Ctrl+T"_s), {}, u"!contentCapturesKeys"_s},
                                              {QKeySequence(u"Ctrl+Shift+T"_s)}});
-    commands.add({u"terminal.newWithProfile"_s, QCoreApplication::translate("Muxora", "New terminal, choose which…"),
+    commands.add({u"terminal.newWithProfile"_s, QCoreApplication::translate("Muxora", "Choose terminal…"),
                   u"file"_s, {}, [this](const CommandContext&) { return !profiles_.profiles().isEmpty(); },
                   [this](const CommandContext& context) {
                       chooseProfile(context);
                       return true;
                   },
-                  {u"file"_s, u"newTab"_s}, 9});
-    commands.add({u"terminal.addProfile"_s, QCoreApplication::translate("Muxora", "Add a terminal…"), u"terminal"_s, {}, {},
+                  {u"file"_s, u"newTab"_s}, 50});
+    commands.add({u"terminal.addProfile"_s, QCoreApplication::translate("Muxora", "Add terminal profile…"), u"terminal"_s, {}, {},
                   [this](const CommandContext&) {
                       addProfile({});
                       return true;
@@ -819,22 +819,21 @@ void TerminalSetup::registerCommands()
         return profiles_.find(windows_.paneOptions(context.pane).state.value(profileKey).toString());
     };
     commands.add({u"terminal.duplicateProfile"_s,
-                  QCoreApplication::translate("Muxora", "Add a terminal like this one…"), u"terminal"_s, {},
+                  QCoreApplication::translate("Muxora", "Duplicate terminal profile…"), u"terminal"_s, {},
                   [profileAt](const CommandContext& context) { return profileAt(context) != nullptr; },
                   [this, profileAt](const CommandContext& context) {
                       addProfile(*profileAt(context));
                       return true;
                   }});
     commands.add({.id = u"terminal.profileIcon"_s,
-                  .title = QCoreApplication::translate("Muxora", "Icon…"),
+                  .title = QCoreApplication::translate("Muxora", "Change icon…"),
                   .category = u"terminal"_s,
                   .enabled = [profileAt](const CommandContext& context) { return profileAt(context) != nullptr; },
                   .execute = [this, profileAt](const CommandContext& context) {
                       chooseProfileIcon(context.window, *profileAt(context));
                       return true;
                   },
-                  .contextMenus = {{ContextMenuTarget::Tab, {}, contentType, 5},
-                                   {ContextMenuTarget::Pane, {}, contentType, 25}}});
+                  .contextMenus = {{ContextMenuTarget::Tab, {}, contentType, 5}}});
     windows_.addCommandsToSkipContent({u"terminal.new"_s});
 }
 

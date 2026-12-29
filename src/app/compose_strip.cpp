@@ -26,7 +26,7 @@ ComposeStrip::ComposeStrip(WindowManager& windows, QuickWorkspace& workspace, QQ
 {
     workspace.addStrip({.id = stripId, .title = QCoreApplication::translate("Muxora", "Compose bar"),
                         .create = [this](WindowId window) { return create(window); }});
-    windows.commands().add({.id = u"terminal.compose"_s, .title = QCoreApplication::translate("Muxora", "Go to the compose bar"),
+    windows.commands().add({.id = u"terminal.compose"_s, .title = QCoreApplication::translate("Muxora", "Compose bar"),
                             .category = u"terminal"_s,
                             .enabled = [this](const CommandContext& context) { return windows_.toolbarState(context.window, stripId).has_value(); },
                             .execute = [this](const CommandContext& context) {
@@ -35,7 +35,8 @@ ComposeStrip::ComposeStrip(WindowManager& windows, QuickWorkspace& workspace, QQ
                                 // Shown for the first time, it is there after that.
                                 QTimer::singleShot(0, this, [this, window = context.window] { edit(window); });
                                 return true;
-                            }});
+                            },
+                            .menuPath = {u"terminal"_s}, .menuOrder = 45});
     connect(&windows.settings(), &SettingsRegistry::changed, this, [this](const QStringList& ids) {
         if (!ids.contains(u"terminal.fontFamily")) return;
         for (const auto& bar : std::as_const(bars_)) if (bar) bar->setProperty("fontFamily", fontFamily());

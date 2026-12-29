@@ -215,7 +215,7 @@ FilesSetup::FilesSetup(WindowManager& windows, QuickWorkspace& workspace, SshSet
     };
     FilesPage::addCommands(windows_, pageAt.operator()<FilesPage>("files"));
     TransfersPage::addCommands(windows_, pageAt.operator()<TransfersPage>("transfers"));
-    windows_.commands().add({.id = u"terminal.files"_s, .title = QCoreApplication::translate("Muxora", "Files beside the terminal"),
+    windows_.commands().add({.id = u"terminal.files"_s, .title = QCoreApplication::translate("Muxora", "Open files beside terminal"),
                              .category = u"terminal"_s,
                              .enabled = [this](const CommandContext& context) {
                                  const TabOptions terminal = windows_.paneOptions(context.pane);
@@ -226,21 +226,24 @@ FilesSetup::FilesSetup(WindowManager& windows, QuickWorkspace& workspace, SshSet
                                  openFrom(context);
                                  return true;
                              },
-                             .contextMenus = {{ContextMenuTarget::Pane, {}, u"terminal.local"_s, 9}, {ContextMenuTarget::Pane, {}, u"terminal.ssh"_s, 9}},
+                             .menuPath = {u"terminal"_s}, .menuOrder = 75,
+                             .contextMenus = {{ContextMenuTarget::Pane, {}, u"terminal.local"_s, 30, true}, {ContextMenuTarget::Pane, {}, u"terminal.ssh"_s, 30, true}},
                              .icon = u"folder"_s, .label = QCoreApplication::translate("Muxora", "Files")});
-    windows_.commands().add({.id = u"transfers.show"_s, .title = QCoreApplication::translate("Muxora", "Show the transfers"), .category = u"files"_s,
+    windows_.commands().add({.id = u"transfers.show"_s, .title = QCoreApplication::translate("Muxora", "Transfers"), .category = u"files"_s,
                              .execute = [this](const CommandContext& context) {
                                  for (const TabId& tab : windows_.model().tabs().keys()) {
                                      if (windows_.tabOptions(tab).contentType == TransfersPage::contentType)
                                          return windows_.activateTab(tab);
                                  }
                                  return !windows_.addTab(context.window, {QCoreApplication::translate("Muxora", "Transfers"), TransfersPage::contentType, {}}).isNull();
-                             }, .icon = u"transfers"_s, .label = QCoreApplication::translate("Muxora", "Transfers")});
-    windows_.commands().add({.id = u"ssh.config.open"_s, .title = QCoreApplication::translate("Muxora", "Open the OpenSSH configuration in the editor"), .category = u"ssh"_s,
+                             },
+                             .menuPath = {u"server"_s}, .menuOrder = 70, .icon = u"transfers"_s, .label = QCoreApplication::translate("Muxora", "Transfers")});
+    windows_.commands().add({.id = u"ssh.config.open"_s, .title = QCoreApplication::translate("Muxora", "Open OpenSSH configuration"), .category = u"ssh"_s,
                              .execute = [this](const CommandContext&) {
                                  show(ssh_.catalog().configFile(), true);
                                  return true;
-                             }});
+                             },
+                             .menuPath = {u"server"_s}, .menuOrder = 90});
     windows_.registerStatusItem({progressItem, {}, QCoreApplication::translate("Muxora", "Click to show the transfers"), u"transfers.show"_s});
     restoreTransfers();
     if (const QDir unsent(QDir(stateDirectory).filePath(u"edits"_s)); !unsent.isEmpty(QDir::Dirs | QDir::NoDotAndDotDot)) {

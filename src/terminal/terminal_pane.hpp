@@ -68,6 +68,7 @@ public:
     // Returns false when nothing is selected.
     bool copy();
     void paste();
+    void pasteText(const QString& text);
     // Sends text that paste() asked about.
     void pasteConfirmed(const QString& text);
     // Others that get what is typed and pasted here too.

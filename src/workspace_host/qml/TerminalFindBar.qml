@@ -113,13 +113,13 @@ FocusScope {
         Option {
             objectName: "TerminalFindOlder"
             icon.name: "up"
-            tip: qsTranslate("Muxora", "Go to the next place found above")
+            tip: qsTranslate("Muxora", "Find previous")
             onClicked: root.find.go(false)
         }
         Option {
             objectName: "TerminalFindNewer"
             icon.name: "down"
-            tip: qsTranslate("Muxora", "Go to the next place found below")
+            tip: qsTranslate("Muxora", "Find next")
             onClicked: root.find.go(true)
         }
         Option {

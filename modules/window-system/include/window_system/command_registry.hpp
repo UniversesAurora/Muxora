@@ -48,6 +48,13 @@ struct ContextMenuPlacement {
     bool startsGroup = false; // With a line above it, or above its submenu.
 };
 
+struct MenuSpec {
+    QStringList path;
+    // Empty title inserts a separator inside `path`.
+    QString title;
+    int order = 0;
+};
+
 struct Command {
     QString id;
     QString title;
@@ -55,9 +62,10 @@ struct Command {
     QKeySequence shortcut;
     std::function<bool(const CommandContext&)> enabled;
     std::function<bool(const CommandContext&)> execute;
-    // Optional presentation metadata. The first segment names a top-level
-    // menu; later segments name real subcategories. It never changes routing
-    // or shortcut execution. Empty paths use the category's extension group.
+    // Optional main-menu placement. The first segment names a top-level menu;
+    // later segments name submenus. Commands with an empty path are omitted
+    // from the main menu and remain in the command palette, shortcuts and
+    // scripting. Never changes routing or shortcut execution.
     QStringList menuPath = {};
     int menuOrder = 0;
     // Canonical bindings, including the primary shortcut. The registry mirrors
@@ -87,6 +95,10 @@ public:
     CommandRegistry(const CommandRegistry&) = delete;
     CommandRegistry& operator=(const CommandRegistry&) = delete;
     bool add(Command command);
+    // Declares a host top-level menu, submenu, or separator (when title is
+    // empty) in the application menu bar.
+    bool addMenu(MenuSpec menu);
+    [[nodiscard]] QVector<MenuSpec> menus() const;
     // Built-in runCommands is structural and cannot be removed. Removing a
     // running command does not invalidate the retained invocation callback.
     bool remove(const QString& id);

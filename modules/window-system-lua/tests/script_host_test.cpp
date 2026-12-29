@@ -621,15 +621,19 @@ void ScriptHostTest::customChromeIsReleasedWithItsScriptGeneration() {
     ScriptHost host(&manager);
     QVERIFY(initialize(host, R"(
       muxora.commands.register({id='user.action',title='My action'},function() end)
+      muxora.commands.register({id='user.placed',title='Placed',menu={'Custom'}},function() end)
       assert(muxora.toolbars.register({id='user.tools',title='My tools',commands={'user.action'}}))
       assert(muxora.status.register({id='user.counter',text='42'}))
     )"));
+    QVERIFY(manager.commands().find("user.action")->menuPath.isEmpty());
+    QCOMPARE(manager.commands().find("user.placed")->menuPath, QStringList{"Custom"});
     QCOMPARE(manager.toolbars().size(), 1);
     QVERIFY(manager.statusItemIds().contains("user.counter"));
     host.unload();
     QVERIFY(manager.toolbars().isEmpty());
     QVERIFY(!manager.statusItemIds().contains("user.counter"));
     QVERIFY(!manager.commands().find("user.action"));
+    QVERIFY(!manager.commands().find("user.placed"));
     const auto counts = host.resourceCounts();
     for (const auto &count : counts)
         QCOMPARE(count.toInt(), 0);

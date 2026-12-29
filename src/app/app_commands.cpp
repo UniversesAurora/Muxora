@@ -20,18 +20,19 @@ void openInitialWindow(window_system::WindowManager& windows)
 
 void registerApplicationCommands(window_system::WindowManager& windows, LayoutStore& layout, const TerminalSetup& terminals, const SshSetup& ssh)
 {
+    windows.commands().addMenu({{"file", "newTab"}, {}, 60});
     windows.commands().add({"host.newTab", QCoreApplication::translate("Muxora", "New workspace tab"), "file", {}, {},
         [&windows, count = 1](const window_system::CommandContext& ctx) mutable {
             const window_system::TabOptions options{QCoreApplication::translate("Muxora", "Workspace %1").arg(++count), "notes", {}};
             return !addPlaceholderTab(windows, ctx.window, options, ctx.group).isNull();
-        }, {"file", "newTab"}, 10});
+        }, {"file", "newTab"}, 73});
     struct TabKind { const char* command; const char* type; const char* title; };
     const TabKind previewKinds[] = {
         {"host.newFilesTab", "files", QT_TRANSLATE_NOOP("Muxora", "Files")},
         {"host.newSessionsTab", "sessions", QT_TRANSLATE_NOOP("Muxora", "Sessions")},
         {"host.newTransfersTab", "transfers", QT_TRANSLATE_NOOP("Muxora", "Transfers")},
     };
-    int creationOrder = 20;
+    int creationOrder = 70;
     for (const auto& kind : previewKinds) {
         const auto title = QCoreApplication::translate("Muxora", kind.title);
         const auto type = QString::fromLatin1(kind.type);
@@ -52,7 +53,7 @@ void registerApplicationCommands(window_system::WindowManager& windows, LayoutSt
     windows.registerToolbar({"view", QCoreApplication::translate("Muxora", "Layout"),
         {"workbench.showCommandPalette", "pane.split.right", "pane.split.down", "terminal.together.toggle", "window.settings"},
         window_system::ToolbarArea::Top, 0, {"pane.split.down", "terminal.together.toggle", "window.settings"}});
-    windows.commands().add({"layout.save", QCoreApplication::translate("Muxora", "Save workspace layout"), "file", QKeySequence("Ctrl+S"), {},
+    windows.commands().add({"layout.save", QCoreApplication::translate("Muxora", "Save layout"), "file", QKeySequence("Ctrl+S"), {},
         [&windows, &layout](const window_system::CommandContext& ctx) { const auto ok = layout.save(); windows.setStatus(ctx.window, ok ? QCoreApplication::translate("Muxora", "Layout saved") : QCoreApplication::translate("Muxora", "Failed to save layout")); return ok; }, {"file"}, 40});
     windows.commands().add({"application.exit", QCoreApplication::translate("Muxora", "Exit"), "file", QKeySequence(QKeySequence::Quit),
         [&windows](const window_system::CommandContext&) { return !windows.model().windows().isEmpty(); },
@@ -62,12 +63,12 @@ void registerApplicationCommands(window_system::WindowManager& windows, LayoutSt
             if (!layout.save()) { windows.setStatus(ctx.window, QCoreApplication::translate("Muxora", "Failed to save layout; application remains open")); return false; }
             return windows.requestCloseAllWindows();
         }, {"file"}, 100});
-    windows.commands().add({"layout.reset", QCoreApplication::translate("Muxora", "Reset workspace layout"), "layout", {}, {},
+    windows.commands().add({"layout.reset", QCoreApplication::translate("Muxora", "Reset layout"), "layout", {}, {},
         [&windows](const window_system::CommandContext&) {
             const auto current = windows.model().windowOrder();
             for (const auto id : current) if (windows.model().window(id)) windows.requestCloseWindow(id);
             openInitialWindow(windows); return true;
-        }, {"layout"}, 1000});
+        }, {"file"}, 45});
     windows.commands().add({"help.about", QCoreApplication::translate("Muxora", "About Muxora"), "help", {}, {},
         [&windows](const window_system::CommandContext& ctx) {
             window_system::DialogRequest about;

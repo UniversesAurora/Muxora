@@ -102,19 +102,20 @@ bool DeviceConnections::isAt(PaneId pane, const QString& port) const
 void DeviceConnections::addCommands(const QString& contentType)
 {
     enum class For { Telnet, Serial, Both };
-    int order = 20; // After those that all terminals have.
+    int order = 50; // After those that all terminals have.
     const auto add = [&](const QString& id, const QString& title, For kind, const std::function<void(const CommandContext&)>& run) {
         const auto applies = [this, kind](const CommandContext& context) {
             const auto found = connections_.constFind(context.pane);
             return found != connections_.constEnd() && (kind == For::Both || found->used.has_value() == (kind == For::Serial));
         };
+        const bool startsGroup = order == 50;
         windows_.commands().add({.id = id, .title = title, .category = u"terminal"_s,
                                  .enabled = applies,
                                  .execute = [run](const CommandContext& context) {
                                      run(context);
                                      return true;
                                  },
-                                 .contextMenus = {{ContextMenuTarget::Pane, {}, contentType, order++}},
+                                 .contextMenus = {{ContextMenuTarget::Pane, {}, contentType, order++, startsGroup}},
                                  .visible = applies});
     };
     const auto telnet = [this](TelnetProtocol::Command command) {
@@ -122,20 +123,20 @@ void DeviceConnections::addCommands(const QString& contentType)
             connections_[context.pane].access([command](QIODevice& socket) { socket.write(TelnetProtocol::message(command)); });
         };
     };
-    add(u"terminal.sendBreak"_s, QCoreApplication::translate("Muxora", "Send a break"), For::Both,
+    add(u"terminal.sendBreak"_s, QCoreApplication::translate("Muxora", "Send break"), For::Both,
         [this, telnetBreak = telnet(TelnetProtocol::Command::Break)](const CommandContext& context) {
             if (const Connection& connection = connections_[context.pane]; connection.used)
                 connection.access(&sendBreak);
             else
                 telnetBreak(context);
         });
-    add(u"terminal.changeBaudRate"_s, QCoreApplication::translate("Muxora", "Change the baud rate…"), For::Serial,
+    add(u"terminal.changeBaudRate"_s, QCoreApplication::translate("Muxora", "Change baud rate…"), For::Serial,
         [this](const CommandContext& context) { changeBaudRate(context); });
-    add(u"terminal.telnet.interrupt"_s, QCoreApplication::translate("Muxora", "Telnet: interrupt the program"), For::Telnet,
+    add(u"terminal.telnet.interrupt"_s, QCoreApplication::translate("Muxora", "Telnet: interrupt process"), For::Telnet,
         telnet(TelnetProtocol::Command::Interrupt));
-    add(u"terminal.telnet.abortOutput"_s, QCoreApplication::translate("Muxora", "Telnet: skip the rest of the output"), For::Telnet,
+    add(u"terminal.telnet.abortOutput"_s, QCoreApplication::translate("Muxora", "Telnet: abort output"), For::Telnet,
         telnet(TelnetProtocol::Command::AbortOutput));
-    add(u"terminal.telnet.areYouThere"_s, QCoreApplication::translate("Muxora", "Telnet: ask whether the server is there"), For::Telnet,
+    add(u"terminal.telnet.areYouThere"_s, QCoreApplication::translate("Muxora", "Telnet: are you there"), For::Telnet,
         telnet(TelnetProtocol::Command::AreYouThere));
 }
 

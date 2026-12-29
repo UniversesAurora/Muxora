@@ -100,8 +100,12 @@
         <translation>布局</translation>
     </message>
     <message>
-        <source>Save workspace layout</source>
-        <translation>保存工作区布局</translation>
+        <source>Save layout</source>
+        <translation>保存布局</translation>
+    </message>
+    <message>
+        <source>Reset layout</source>
+        <translation>重置布局</translation>
     </message>
     <message>
         <source>Layout saved</source>
@@ -118,10 +122,6 @@
     <message>
         <source>Failed to save layout; application remains open</source>
         <translation>布局保存失败，未退出</translation>
-    </message>
-    <message>
-        <source>Reset workspace layout</source>
-        <translation>恢复初始工作区布局</translation>
     </message>
     <message>
         <source>About Muxora</source>
@@ -154,16 +154,16 @@ Qt / 原生 C++，MIT 开源。</translation>
         <translation>脚本仍在运行，已请求停止。</translation>
     </message>
     <message>
+        <source>Stop Lua scripts</source>
+        <translation>停止 Lua 脚本</translation>
+    </message>
+    <message>
         <source>Failed to load Lua configuration: %1</source>
         <translation>Lua 配置加载失败：%1</translation>
     </message>
     <message>
         <source>Run Lua script…</source>
         <translation>运行 Lua 脚本…</translation>
-    </message>
-    <message>
-        <source>Stop running Lua scripts</source>
-        <translation>停止正在运行的 Lua 脚本</translation>
     </message>
     <message>
         <source>Reload Lua configuration</source>
@@ -228,7 +228,7 @@ Qt / 原生 C++，MIT 开源。</translation>
     <message>
         <source>-- User/init.lua runs after the workspace has been restored.
 -- Put pure Lua modules in User/lua, then use require(&apos;module_name&apos;).
--- Reload from Tools &gt; Lua after saving this file.
+-- Reload from File &gt; Lua after saving this file.
 
 muxora.keymap.set(&apos;ctrl+alt+l&apos;, function(context)
   muxora.ui.notify({ title = &apos;Muxora&apos;, text = &apos;Lua is ready.&apos; })
@@ -236,7 +236,7 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
 </source>
         <translation>-- 工作区恢复后运行 User/init.lua。
 -- 将纯 Lua 模块放入 User/lua，使用 require(&apos;module_name&apos;) 加载。
--- 保存文件后，从工具 &gt; Lua 重新加载。
+-- 保存文件后，从文件 &gt; Lua 重新加载。
 
 muxora.keymap.set(&apos;ctrl+alt+l&apos;, function(context)
   muxora.ui.notify({ title = &apos;Muxora&apos;, text = &apos;Lua 已就绪。&apos; })
@@ -851,6 +851,30 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>反选</translation>
     </message>
     <message>
+        <source>View read-only</source>
+        <translation>只读查看</translation>
+    </message>
+    <message>
+        <source>Copy to other pane</source>
+        <translation>复制到另一栏</translation>
+    </message>
+    <message>
+        <source>Move to other pane…</source>
+        <translation>移动到另一栏…</translation>
+    </message>
+    <message>
+        <source>Upload files…</source>
+        <translation>上传文件…</translation>
+    </message>
+    <message>
+        <source>Cut</source>
+        <translation>剪切</translation>
+    </message>
+    <message>
+        <source>Delete permanently…</source>
+        <translation>永久删除…</translation>
+    </message>
+    <message>
         <source>Restore selection</source>
         <translation>恢复上次的选择</translation>
     </message>
@@ -871,20 +895,8 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>取消选择</translation>
     </message>
     <message>
-        <source>Swap the two folders</source>
-        <translation>交换两栏</translation>
-    </message>
-    <message>
         <source>Two panes</source>
         <translation>两栏</translation>
-    </message>
-    <message>
-        <source>Open the other folder here</source>
-        <translation>打开另一栏的目录</translation>
-    </message>
-    <message>
-        <source>Open folder in the other pane</source>
-        <translation>在另一栏打开选中的目录</translation>
     </message>
     <message>
         <source>Synchronized browsing</source>
@@ -895,24 +907,8 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>选出不同的文件</translation>
     </message>
     <message>
-        <source>Go to the home folder</source>
-        <translation>主目录</translation>
-    </message>
-    <message>
-        <source>Go to the root folder</source>
-        <translation>根目录</translation>
-    </message>
-    <message>
         <source>Open in File Explorer</source>
         <translation>在资源管理器里打开</translation>
-    </message>
-    <message>
-        <source>Open the file or folder</source>
-        <translation>打开</translation>
-    </message>
-    <message>
-        <source>Edit the file</source>
-        <translation>编辑</translation>
     </message>
     <message>
         <source>Find files</source>
@@ -949,6 +945,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>Download to…</source>
         <translation>下载到…</translation>
+    </message>
+    <message>
+        <source>Copy path</source>
+        <translation>复制路径</translation>
     </message>
     <message>
         <source>Select all</source>
@@ -991,32 +991,8 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>已选 %1 项</translation>
     </message>
     <message>
-        <source>Copy files to here…</source>
-        <translation>上传文件…</translation>
-    </message>
-    <message>
-        <source>Copy to the other folder</source>
-        <translation>复制到另一侧</translation>
-    </message>
-    <message>
-        <source>Copy files</source>
-        <translation>复制</translation>
-    </message>
-    <message>
-        <source>Cut files</source>
-        <translation>剪切</translation>
-    </message>
-    <message>
-        <source>Paste files</source>
-        <translation>粘贴</translation>
-    </message>
-    <message>
         <source>Copy the path</source>
         <translation>复制路径</translation>
-    </message>
-    <message>
-        <source>Rename the file</source>
-        <translation>重命名</translation>
     </message>
     <message>
         <source>Show as large icons</source>
@@ -1039,36 +1015,12 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>以缩略图显示</translation>
     </message>
     <message>
-        <source>Switch to the next view</source>
-        <translation>切换下一种视图</translation>
-    </message>
-    <message>
         <source>Delete files…</source>
         <translation>删除…</translation>
     </message>
     <message>
-        <source>Delete files for good…</source>
-        <translation>永久删除…</translation>
-    </message>
-    <message>
-        <source>Properties and permissions…</source>
-        <translation>属性和权限…</translation>
-    </message>
-    <message>
-        <source>New folder in this one…</source>
-        <translation>新建文件夹…</translation>
-    </message>
-    <message>
         <source>New</source>
         <translation>新建</translation>
-    </message>
-    <message>
-        <source>Go to</source>
-        <translation>转到</translation>
-    </message>
-    <message>
-        <source>Show</source>
-        <translation>显示</translation>
     </message>
     <message>
         <source>New file…</source>
@@ -1083,40 +1035,12 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>全选</translation>
     </message>
     <message>
-        <source>Go to the folder before</source>
-        <translation>后退</translation>
-    </message>
-    <message>
-        <source>Go forward again</source>
-        <translation>前进</translation>
-    </message>
-    <message>
-        <source>Go to the folder above</source>
-        <translation>上一级目录</translation>
-    </message>
-    <message>
-        <source>Read the folder again</source>
-        <translation>刷新</translation>
-    </message>
-    <message>
-        <source>Show or hide hidden files</source>
-        <translation>显示或隐藏隐藏文件</translation>
-    </message>
-    <message>
-        <source>View the file read-only</source>
-        <translation>只读查看</translation>
-    </message>
-    <message>
         <source>Duplicate…</source>
         <translation>复制一份…</translation>
     </message>
     <message>
         <source>Move to…</source>
         <translation>移到…</translation>
-    </message>
-    <message>
-        <source>Move to the other folder…</source>
-        <translation>移到另一侧…</translation>
     </message>
     <message>
         <source>Download and delete…</source>
@@ -1127,8 +1051,80 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>修改链接目标…</translation>
     </message>
     <message>
+        <source>Go back</source>
+        <translation>后退</translation>
+    </message>
+    <message>
+        <source>Go forward</source>
+        <translation>前进</translation>
+    </message>
+    <message>
+        <source>Go to parent folder</source>
+        <translation>上一级文件夹</translation>
+    </message>
+    <message>
+        <source>Go to home folder</source>
+        <translation>主文件夹</translation>
+    </message>
+    <message>
+        <source>Go to root folder</source>
+        <translation>根目录</translation>
+    </message>
+    <message>
+        <source>Go to path</source>
+        <translation>转到路径</translation>
+    </message>
+    <message>
+        <source>Go to bookmark…</source>
+        <translation>转到书签…</translation>
+    </message>
+    <message>
+        <source>Toggle folder bookmark</source>
+        <translation>添加或移除文件夹书签</translation>
+    </message>
+    <message>
+        <source>Show folder tree</source>
+        <translation>显示目录树</translation>
+    </message>
+    <message>
+        <source>Show two panes</source>
+        <translation>显示双栏</translation>
+    </message>
+    <message>
+        <source>Follow terminal folder</source>
+        <translation>跟随终端目录</translation>
+    </message>
+    <message>
+        <source>Switch to next view</source>
+        <translation>切换视图</translation>
+    </message>
+    <message>
+        <source>Compare folders</source>
+        <translation>比较文件夹</translation>
+    </message>
+    <message>
+        <source>Swap panes</source>
+        <translation>交换两栏</translation>
+    </message>
+    <message>
+        <source>Open other folder here</source>
+        <translation>在此打开另一栏目录</translation>
+    </message>
+    <message>
+        <source>Open folder in other pane</source>
+        <translation>在另一栏打开目录</translation>
+    </message>
+    <message>
         <source>Find files…</source>
         <translation>查找文件…</translation>
+    </message>
+    <message>
+        <source>Open terminal here</source>
+        <translation>在此打开终端</translation>
+    </message>
+    <message>
+        <source>Properties…</source>
+        <translation>属性…</translation>
     </message>
     <message>
         <source>Transfer with options…</source>
@@ -1137,26 +1133,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>Show one or two folders</source>
         <translation>单栏或双栏</translation>
-    </message>
-    <message>
-        <source>Compare the two folders</source>
-        <translation>比较这两个目录</translation>
-    </message>
-    <message>
-        <source>Open a terminal in this folder</source>
-        <translation>在这里打开终端</translation>
-    </message>
-    <message>
-        <source>Follow the terminal or stay in the folder</source>
-        <translation>跟随终端的目录</translation>
-    </message>
-    <message>
-        <source>Add or remove the bookmark of this folder</source>
-        <translation>添加或移除这个目录的书签</translation>
-    </message>
-    <message>
-        <source>Go to a bookmark…</source>
-        <translation>打开书签…</translation>
     </message>
     <message>
         <source>ssh cannot read this: %1</source>
@@ -1559,6 +1535,50 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>搜索程序…</translation>
     </message>
     <message>
+        <source>More</source>
+        <translation>更多</translation>
+    </message>
+    <message>
+        <source>Connect in new window</source>
+        <translation>在新窗口中连接</translation>
+    </message>
+    <message>
+        <source>Connect all in folder</source>
+        <translation>连接文件夹内全部会话</translation>
+    </message>
+    <message>
+        <source>Edit…</source>
+        <translation>编辑…</translation>
+    </message>
+    <message>
+        <source>Rename host…</source>
+        <translation>重命名主机…</translation>
+    </message>
+    <message>
+        <source>Rename folder…</source>
+        <translation>重命名文件夹…</translation>
+    </message>
+    <message>
+        <source>Change icon…</source>
+        <translation>更改图标…</translation>
+    </message>
+    <message>
+        <source>Move to folder…</source>
+        <translation>移到文件夹…</translation>
+    </message>
+    <message>
+        <source>Delete folder (keep sessions)</source>
+        <translation>删除文件夹（保留会话）</translation>
+    </message>
+    <message>
+        <source>New OpenSSH host…</source>
+        <translation>新建 OpenSSH 主机…</translation>
+    </message>
+    <message>
+        <source>Undo last OpenSSH configuration change…</source>
+        <translation>撤销上次 OpenSSH 配置更改…</translation>
+    </message>
+    <message>
         <source>In Muxora</source>
         <translation>Muxora 内</translation>
     </message>
@@ -1589,6 +1609,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>Move…</source>
         <translation>移动…</translation>
+    </message>
+    <message>
+        <source>Copy public key</source>
+        <translation>复制公钥</translation>
     </message>
     <message>
         <source>No private keys</source>
@@ -1735,46 +1759,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>MobaXterm.ini 或导出的 .mxtsessions 文件</translation>
     </message>
     <message>
-        <source>Open the session</source>
-        <translation>打开会话</translation>
-    </message>
-    <message>
-        <source>Open the session in a new window</source>
-        <translation>在新窗口中打开会话</translation>
-    </message>
-    <message>
-        <source>Open all sessions in the folder</source>
-        <translation>打开文件夹里的全部会话</translation>
-    </message>
-    <message>
-        <source>Edit the session…</source>
-        <translation>编辑会话…</translation>
-    </message>
-    <message>
-        <source>Rename the host…</source>
-        <translation>重命名主机…</translation>
-    </message>
-    <message>
-        <source>Icon…</source>
-        <translation>图标…</translation>
-    </message>
-    <message>
-        <source>Copy as a new session…</source>
-        <translation>复制为应用会话…</translation>
-    </message>
-    <message>
-        <source>Move to a folder…</source>
-        <translation>移到文件夹…</translation>
-    </message>
-    <message>
-        <source>New host in the OpenSSH configuration…</source>
-        <translation>在 OpenSSH 配置里新建主机…</translation>
-    </message>
-    <message>
-        <source>Undo the last change to the OpenSSH configuration…</source>
-        <translation>撤销上次对 OpenSSH 配置的修改…</translation>
-    </message>
-    <message>
         <source>nothing</source>
         <translation>无</translation>
     </message>
@@ -1919,14 +1903,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>用 Muxora 里的：%1</translation>
     </message>
     <message>
-        <source>Rename the folder…</source>
-        <translation>重命名文件夹…</translation>
-    </message>
-    <message>
-        <source>Delete the folder, keep its sessions</source>
-        <translation>删除文件夹，保留里面的会话</translation>
-    </message>
-    <message>
         <source>New folder…</source>
         <translation>新建文件夹…</translation>
     </message>
@@ -2017,6 +1993,14 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>A proxy for HTTP and SOCKS; the server connects.</source>
         <translation>HTTP 和 SOCKS 代理，流量从服务器出去。</translation>
+    </message>
+    <message>
+        <source>Copy address</source>
+        <translation>复制地址</translation>
+    </message>
+    <message>
+        <source>Open in browser</source>
+        <translation>在浏览器中打开</translation>
     </message>
     <message>
         <source>This computer connects to it.</source>
@@ -2621,6 +2605,18 @@ Ctrl+Shift+D     移到轻量浮窗
         <translation>选择文件夹，存放 %1 发来的文件</translation>
     </message>
     <message>
+        <source>Choose terminal…</source>
+        <translation>选择终端…</translation>
+    </message>
+    <message>
+        <source>Add terminal profile…</source>
+        <translation>添加终端配置…</translation>
+    </message>
+    <message>
+        <source>Duplicate terminal profile…</source>
+        <translation>复制终端配置…</translation>
+    </message>
+    <message>
         <source>Files to send to %1</source>
         <translation>选择要发到 %1 的文件</translation>
     </message>
@@ -2657,18 +2653,6 @@ Ctrl+Shift+D     移到轻量浮窗
         <translation>添加</translation>
     </message>
     <message>
-        <source>New terminal, choose which…</source>
-        <translation>新建终端，选择哪一种…</translation>
-    </message>
-    <message>
-        <source>Add a terminal…</source>
-        <translation>添加终端…</translation>
-    </message>
-    <message>
-        <source>Add a terminal like this one…</source>
-        <translation>照这个终端添加一个…</translation>
-    </message>
-    <message>
         <source>Still running: %1
 
 This ends these programs.</source>
@@ -2677,28 +2661,12 @@ This ends these programs.</source>
 继续会结束这些程序。</translation>
     </message>
     <message>
-        <source>Copy from the terminal</source>
-        <translation>从终端复制</translation>
+        <source>Send and receive files</source>
+        <translation>收发文件</translation>
     </message>
     <message>
-        <source>Paste into the terminal</source>
-        <translation>粘贴到终端</translation>
-    </message>
-    <message>
-        <source>Select the output of the last command</source>
-        <translation>选中上一条命令的输出</translation>
-    </message>
-    <message>
-        <source>Go to the previous prompt</source>
-        <translation>跳到上一个提示符</translation>
-    </message>
-    <message>
-        <source>Go to the next prompt</source>
-        <translation>跳到下一个提示符</translation>
-    </message>
-    <message>
-        <source>Connect or start the terminal again</source>
-        <translation>重新连接或启动终端</translation>
+        <source>Marks and browsing</source>
+        <translation>标记与浏览</translation>
     </message>
     <message>
         <source>Start the terminal again?</source>
@@ -2707,26 +2675,6 @@ This ends these programs.</source>
     <message>
         <source>Start again</source>
         <translation>重新启动</translation>
-    </message>
-    <message>
-        <source>Disconnect from the server</source>
-        <translation>断开与服务器的连接</translation>
-    </message>
-    <message>
-        <source>Disconnect from all servers</source>
-        <translation>断开全部服务器</translation>
-    </message>
-    <message>
-        <source>Encoding of this terminal…</source>
-        <translation>这个终端的编码…</translation>
-    </message>
-    <message>
-        <source>Show the output as bytes, or as text again</source>
-        <translation>把输出显示为字节，或恢复为文字</translation>
-    </message>
-    <message>
-        <source>Start or stop the log of the terminal</source>
-        <translation>开始或停止记录终端日志</translation>
     </message>
     <message>
         <source>The log is complete: %1</source>
@@ -2741,28 +2689,8 @@ This ends these programs.</source>
         <translation>无法写入终端日志：%1</translation>
     </message>
     <message>
-        <source>Open the log of the terminal</source>
-        <translation>打开终端日志</translation>
-    </message>
-    <message>
-        <source>Save the text of the terminal</source>
-        <translation>保存终端里的全部文字</translation>
-    </message>
-    <message>
-        <source>Type together: this terminal</source>
-        <translation>同时输入：加入或移出此终端</translation>
-    </message>
-    <message>
         <source>Type together</source>
         <translation>同时输入</translation>
-    </message>
-    <message>
-        <source>Type together: all terminals of the tab</source>
-        <translation>同时输入：标签内的所有终端</translation>
-    </message>
-    <message>
-        <source>Type together: all terminals of the window</source>
-        <translation>同时输入：窗口内的所有终端</translation>
     </message>
     <message>
         <source>Stop typing together</source>
@@ -2773,36 +2701,116 @@ This ends these programs.</source>
         <translation>点击停止同时输入</translation>
     </message>
     <message>
-        <source>Receive a file with XMODEM…</source>
-        <translation>用 XMODEM 接收文件…</translation>
-    </message>
-    <message>
         <source>Save the received file as</source>
         <translation>把收到的文件存为</translation>
-    </message>
-    <message>
-        <source>Send a file with XMODEM…</source>
-        <translation>用 XMODEM 发送文件…</translation>
     </message>
     <message>
         <source>File to send</source>
         <translation>要发送的文件</translation>
     </message>
     <message>
-        <source>Receive files with YMODEM…</source>
-        <translation>用 YMODEM 接收文件…</translation>
-    </message>
-    <message>
-        <source>Send files with YMODEM…</source>
-        <translation>用 YMODEM 发送文件…</translation>
-    </message>
-    <message>
         <source>Files to send</source>
         <translation>要发送的文件</translation>
     </message>
     <message>
-        <source>Encoding of this terminal</source>
-        <translation>这个终端的编码</translation>
+        <source>&amp;Terminal</source>
+        <translation>终端(&amp;T)</translation>
+    </message>
+    <message>
+        <source>Log</source>
+        <translation>日志</translation>
+    </message>
+    <message>
+        <source>Paste selection</source>
+        <translation>粘贴所选内容</translation>
+    </message>
+    <message>
+        <source>Paste as single line</source>
+        <translation>粘贴为单行</translation>
+    </message>
+    <message>
+        <source>Select last command output</source>
+        <translation>选择上次命令输出</translation>
+    </message>
+    <message>
+        <source>Clear screen</source>
+        <translation>清屏</translation>
+    </message>
+    <message>
+        <source>Reset terminal</source>
+        <translation>重置终端</translation>
+    </message>
+    <message>
+        <source>Previous prompt</source>
+        <translation>上一个提示符</translation>
+    </message>
+    <message>
+        <source>Next prompt</source>
+        <translation>下一个提示符</translation>
+    </message>
+    <message>
+        <source>Reconnect / restart</source>
+        <translation>重新连接 / 重启</translation>
+    </message>
+    <message>
+        <source>Disconnect</source>
+        <translation>断开连接</translation>
+    </message>
+    <message>
+        <source>Disconnect all</source>
+        <translation>全部断开</translation>
+    </message>
+    <message>
+        <source>Encoding…</source>
+        <translation>编码…</translation>
+    </message>
+    <message>
+        <source>Show output as bytes</source>
+        <translation>以字节显示输出</translation>
+    </message>
+    <message>
+        <source>Start or stop logging</source>
+        <translation>开始或停止记录日志</translation>
+    </message>
+    <message>
+        <source>Open log file</source>
+        <translation>打开日志文件</translation>
+    </message>
+    <message>
+        <source>Save terminal text…</source>
+        <translation>保存终端内容…</translation>
+    </message>
+    <message>
+        <source>Type together: pane</source>
+        <translation>同步输入：窗格</translation>
+    </message>
+    <message>
+        <source>Type together: tab</source>
+        <translation>同步输入：标签</translation>
+    </message>
+    <message>
+        <source>Type together: window</source>
+        <translation>同步输入：窗口</translation>
+    </message>
+    <message>
+        <source>Send file (XMODEM)…</source>
+        <translation>发送文件 (XMODEM)…</translation>
+    </message>
+    <message>
+        <source>Receive file (XMODEM)…</source>
+        <translation>接收文件 (XMODEM)…</translation>
+    </message>
+    <message>
+        <source>Send files (YMODEM)…</source>
+        <translation>发送文件 (YMODEM)…</translation>
+    </message>
+    <message>
+        <source>Receive files (YMODEM)…</source>
+        <translation>接收文件 (YMODEM)…</translation>
+    </message>
+    <message>
+        <source>Terminal encoding</source>
+        <translation>终端编码</translation>
     </message>
     <message>
         <source>Search for an encoding…</source>
@@ -2827,30 +2835,6 @@ This ends these programs.</source>
         <translation>关闭终端？</translation>
     </message>
     <message>
-        <source>Find in the terminal</source>
-        <translation>在终端中查找</translation>
-    </message>
-    <message>
-        <source>Go to the next place found below</source>
-        <translation>转到下面的下一处</translation>
-    </message>
-    <message>
-        <source>Go to the next place found above</source>
-        <translation>转到上面的下一处</translation>
-    </message>
-    <message>
-        <source>Find in the terminal: match case</source>
-        <translation>在终端中搜索：区分大小写</translation>
-    </message>
-    <message>
-        <source>Find in the terminal: whole words only</source>
-        <translation>在终端中搜索：全字匹配</translation>
-    </message>
-    <message>
-        <source>Find in the terminal: regular expression</source>
-        <translation>在终端中搜索：正则表达式</translation>
-    </message>
-    <message>
         <source>Find</source>
         <translation>查找</translation>
     </message>
@@ -2867,8 +2851,32 @@ This ends these programs.</source>
         <translation>正则表达式</translation>
     </message>
     <message>
+        <source>Find previous</source>
+        <translation>查找上一个</translation>
+    </message>
+    <message>
+        <source>Find next</source>
+        <translation>查找下一个</translation>
+    </message>
+    <message>
         <source>Close</source>
         <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Find…</source>
+        <translation>查找…</translation>
+    </message>
+    <message>
+        <source>Find: match case</source>
+        <translation>查找：区分大小写</translation>
+    </message>
+    <message>
+        <source>Find: whole words only</source>
+        <translation>查找：全词匹配</translation>
+    </message>
+    <message>
+        <source>Find: regular expression</source>
+        <translation>查找：正则表达式</translation>
     </message>
     <message>
         <source>Not a regular expression</source>
@@ -3015,8 +3023,20 @@ This ends these programs.</source>
         <translation>留空：在通常的安装位置找。它启动时 Windows 可能会问是否允许网络上的其他人访问，不允许也能用。</translation>
     </message>
     <message>
-        <source>Forget the servers used last</source>
-        <translation>清除最近用过的服务器</translation>
+        <source>&amp;Server</source>
+        <translation>服务器(&amp;S)</translation>
+    </message>
+    <message>
+        <source>Recent servers</source>
+        <translation>最近连接</translation>
+    </message>
+    <message>
+        <source>Connect…</source>
+        <translation>连接…</translation>
+    </message>
+    <message>
+        <source>Clear recent servers</source>
+        <translation>清除最近连接</translation>
     </message>
     <message>
         <source>Keys</source>
@@ -3489,6 +3509,34 @@ It is remembered, and you are warned should it ever change.</source>
         <translation>还剩 %1:%2</translation>
     </message>
     <message>
+        <source>Pause / resume</source>
+        <translation>暂停 / 继续</translation>
+    </message>
+    <message>
+        <source>Cancel / remove</source>
+        <translation>取消 / 移除</translation>
+    </message>
+    <message>
+        <source>Show failed items</source>
+        <translation>查看失败项</translation>
+    </message>
+    <message>
+        <source>Move to top</source>
+        <translation>移到最前</translation>
+    </message>
+    <message>
+        <source>Move to bottom</source>
+        <translation>移到最后</translation>
+    </message>
+    <message>
+        <source>Pause / resume all</source>
+        <translation>全部暂停 / 继续</translation>
+    </message>
+    <message>
+        <source>Clear completed</source>
+        <translation>清除已完成</translation>
+    </message>
+    <message>
         <source>Files that are copied show up here.</source>
         <translation>上传、下载和复制的文件会列在这里。</translation>
     </message>
@@ -3529,34 +3577,6 @@ It is remembered, and you are warned should it ever change.</source>
     <message>
         <source>What was not copied</source>
         <translation>没有传成的文件</translation>
-    </message>
-    <message>
-        <source>Pause the transfer or go on</source>
-        <translation>暂停或继续</translation>
-    </message>
-    <message>
-        <source>Cancel or remove the transfer</source>
-        <translation>取消或移除</translation>
-    </message>
-    <message>
-        <source>Show what was not copied</source>
-        <translation>查看失败的文件</translation>
-    </message>
-    <message>
-        <source>Do this transfer first</source>
-        <translation>移到最前</translation>
-    </message>
-    <message>
-        <source>Do this transfer last</source>
-        <translation>移到最后</translation>
-    </message>
-    <message>
-        <source>Pause all transfers or go on</source>
-        <translation>全部暂停或继续</translation>
-    </message>
-    <message>
-        <source>Remove the transfers that are done</source>
-        <translation>清除已完成的传输</translation>
     </message>
     <message>
         <source>Waits for you to log in</source>
@@ -3899,18 +3919,6 @@ This cannot be undone.</source>
         <translation>常用的目录。在文件页面里添加更方便。</translation>
     </message>
     <message>
-        <source>Files beside the terminal</source>
-        <translation>在旁边打开文件</translation>
-    </message>
-    <message>
-        <source>Show the transfers</source>
-        <translation>显示传输列表</translation>
-    </message>
-    <message>
-        <source>Open the OpenSSH configuration in the editor</source>
-        <translation>用编辑器打开 OpenSSH 配置</translation>
-    </message>
-    <message>
         <source>Click to show the transfers</source>
         <translation>点击查看传输列表</translation>
     </message>
@@ -3953,6 +3961,14 @@ New: %3</source>
     <message>
         <source>Go on</source>
         <translation>继续</translation>
+    </message>
+    <message>
+        <source>Open files beside terminal</source>
+        <translation>在终端旁打开文件</translation>
+    </message>
+    <message>
+        <source>Open OpenSSH configuration</source>
+        <translation>打开 OpenSSH 配置</translation>
     </message>
     <message>
         <source>Pause the transfer</source>
@@ -4095,8 +4111,8 @@ They are kept in %2</source>
         <translation>重启后同时连接的终端数</translation>
     </message>
     <message>
-        <source>Connect all terminals again that have ended</source>
-        <translation>重新连接全部已结束的终端</translation>
+        <source>Reconnect ended terminals</source>
+        <translation>重连已断开的终端</translation>
     </message>
     <message>
         <source>Not connected. Press Enter to connect.</source>
@@ -4363,8 +4379,8 @@ They are kept in %2</source>
         <translation>%1：继续输入</translation>
     </message>
     <message>
-        <source>Browse the terminal with the keyboard</source>
-        <translation>标记模式：用键盘浏览和选择</translation>
+        <source>Browse with keyboard</source>
+        <translation>键盘浏览</translation>
     </message>
     <message>
         <source>Browsing the terminal: type again</source>
@@ -4535,24 +4551,24 @@ They are kept in %2</source>
         <translation>%1 不支持 %2 波特：%3</translation>
     </message>
     <message>
-        <source>Send a break</source>
-        <translation>发送中断信号（Break）</translation>
+        <source>Send break</source>
+        <translation>发送中断信号</translation>
     </message>
     <message>
-        <source>Change the baud rate…</source>
+        <source>Change baud rate…</source>
         <translation>更改波特率…</translation>
     </message>
     <message>
-        <source>Telnet: interrupt the program</source>
-        <translation>Telnet：中断程序</translation>
+        <source>Telnet: interrupt process</source>
+        <translation>Telnet：中断进程</translation>
     </message>
     <message>
-        <source>Telnet: skip the rest of the output</source>
-        <translation>Telnet：跳过剩余的输出</translation>
+        <source>Telnet: abort output</source>
+        <translation>Telnet：中止输出</translation>
     </message>
     <message>
-        <source>Telnet: ask whether the server is there</source>
-        <translation>Telnet：询问服务器是否还在</translation>
+        <source>Telnet: are you there</source>
+        <translation>Telnet：询问服务器状态</translation>
     </message>
     <message>
         <source>The command history file does not contain an entry list.</source>
@@ -4833,10 +4849,6 @@ They are kept in %2</source>
     <message>
         <source>Compose bar</source>
         <translation>撰写栏</translation>
-    </message>
-    <message>
-        <source>Go to the compose bar</source>
-        <translation>到撰写栏里输入</translation>
     </message>
     <message>
         <source>Nothing was sent: no terminal there can receive it now</source>

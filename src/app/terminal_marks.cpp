@@ -150,14 +150,15 @@ void TerminalMarks::addCommands(WindowManager& windows, QuickWorkspace& workspac
     };
 
     const auto enter = u"terminal.markMode.enter"_s;
-    commands.add({.id = enter, .title = QCoreApplication::translate("Muxora", "Browse the terminal with the keyboard"), .category = u"terminal"_s,
+    commands.add({.id = enter, .title = QCoreApplication::translate("Muxora", "Browse with keyboard"), .category = u"terminal"_s,
                   .enabled = [paneAt, marksAt](const CommandContext& context) { return paneAt(context) && !marksAt(context); },
                   .execute = [paneAt, &windows, &engine](const CommandContext& context) {
                       new TerminalMarks(*paneAt(context), windows, engine);
                       return true;
                   },
-                  .contextMenus = {{ContextMenuTarget::Pane, {}, u"terminal.local"_s, 4},
-                                   {ContextMenuTarget::Pane, {}, u"terminal.ssh"_s, 4}}});
+                  .menuPath = {u"terminal"_s, u"marks"_s}, .menuOrder = 30,
+                  .contextMenus = {{ContextMenuTarget::Pane, {}, u"terminal.local"_s, 22},
+                                   {ContextMenuTarget::Pane, {}, u"terminal.ssh"_s, 22}}});
     commands.setBindings(enter, keys({u"ctrl+shift+m"_s}, u"terminalFocus && !terminalMarkMode"_s));
     windows.addCommandsToSkipContent({enter});
 

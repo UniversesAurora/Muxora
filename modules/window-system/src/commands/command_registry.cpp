@@ -59,6 +59,7 @@ struct CommandRegistry::State {
     std::function<void()> catalogChanged;
     bool alive = true;
     QVector<Command> commands;
+    QVector<MenuSpec> menus;
     QHash<QString, qsizetype> indexById;
     QHash<QString, QVector<CommandBinding>> defaults;
     std::function<void()> bindingsChanged;
@@ -159,6 +160,26 @@ bool CommandRegistry::add(Command command)
     if (changed) changed();
     return state->alive;
 }
+bool CommandRegistry::addMenu(MenuSpec menu)
+{
+    const auto state = state_;
+    if (menu.path.isEmpty() || menu.path.size() > 5) return false;
+    for (const auto& part : menu.path) {
+        if (part.trimmed().isEmpty() || part.size() > 256) return false;
+        for (const auto ch : part) if (ch.category() == QChar::Other_Control) return false;
+    }
+    if (!menu.title.isEmpty()) {
+        const auto existing = std::find_if(state->menus.begin(), state->menus.end(), [&menu](const MenuSpec& item) {
+            return !item.title.isEmpty() && item.path == menu.path;
+        });
+        if (existing != state->menus.end()) *existing = std::move(menu);
+        else state->menus.append(std::move(menu));
+    } else state->menus.append(std::move(menu));
+    const auto changed = state->catalogChanged;
+    if (changed) changed();
+    return state->alive;
+}
+QVector<MenuSpec> CommandRegistry::menus() const { return state_->menus; }
 bool CommandRegistry::remove(const QString& id)
 {
     if (id == QStringLiteral("runCommands")) return false;

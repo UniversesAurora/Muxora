@@ -145,7 +145,7 @@ Page {
         ]
         menu: Menu {
             MenuItem {
-                text: qsTranslate("Muxora", "Copy the public key")
+                text: qsTranslate("Muxora", "Copy public key")
                 onTriggered: root.keys.copyPublicKey(root.selected)
             }
             MenuSeparator {}

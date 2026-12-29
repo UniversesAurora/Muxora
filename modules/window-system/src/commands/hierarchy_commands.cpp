@@ -26,8 +26,7 @@ void WindowManager::registerHierarchyCommands() {
                          QStringLiteral("layout"),
                          {},
                          std::move(enabled),
-                         std::move(run),
-                         {QStringLiteral("layout"), QStringLiteral("hierarchy")}});
+                         std::move(run)});
     };
     const auto visibleGroup = [this](GroupId id) {
         const auto *group = d->model.group(id);
@@ -86,7 +85,7 @@ void WindowManager::registerHierarchyCommands() {
         return true;
     };
     add(
-        "group.convertToTab", QT_TRANSLATE_NOOP("WindowSystem", "Convert current tab group to a multi-pane tab"),
+        "group.convertToTab", QT_TRANSLATE_NOOP("WindowSystem", "Merge all tabs into one tab"),
         [this](const CommandContext &c) {
             const auto place = direction(c.args);
             return place && !convertGroupToTab(c.group, *place).isNull();
@@ -95,7 +94,7 @@ void WindowManager::registerHierarchyCommands() {
             return visibleGroup(c.group) && d->model.group(c.group)->tabs.size() > 1;
         });
     add(
-        "group.moveIntoTab", QT_TRANSLATE_NOOP("WindowSystem", "Merge current tab group into a selected tab's panes…"),
+        "group.moveIntoTab", QT_TRANSLATE_NOOP("WindowSystem", "Merge into another tab's panes…"),
         [transfer](const CommandContext &c) { return transfer(c, true); },
         [this, visibleGroup](const CommandContext &c) {
             if (!visibleGroup(c.group))
@@ -106,11 +105,11 @@ void WindowManager::registerHierarchyCommands() {
             return false;
         });
     add(
-        "tab.moveIntoTab", QT_TRANSLATE_NOOP("WindowSystem", "Merge current tab into another tab's panes…"),
+        "tab.moveIntoTab", QT_TRANSLATE_NOOP("WindowSystem", "Merge into another tab's panes…"),
         [transfer](const CommandContext &c) { return transfer(c, false); },
         [this](const CommandContext &c) { return d->model.tab(c.tab) && d->model.tabs().size() > 1; });
     add(
-        "tab.convertToGroup", QT_TRANSLATE_NOOP("WindowSystem", "Convert current tab's panes to a separate tab group"),
+        "tab.convertToGroup", QT_TRANSLATE_NOOP("WindowSystem", "Split panes into tab group"),
         [this](const CommandContext &c) {
             const auto place = direction(c.args);
             return place && !convertTabToGroup(c.tab, *place).isNull();
@@ -119,7 +118,7 @@ void WindowManager::registerHierarchyCommands() {
             return visibleGroup(c.group) && d->model.panes(c.tab).size() > 1;
         });
     add(
-        "pane.extractToTab", QT_TRANSLATE_NOOP("WindowSystem", "Extract current pane as a separate tab in this group"),
+        "pane.extractToTab", QT_TRANSLATE_NOOP("WindowSystem", "Move pane to new tab"),
         [this](const CommandContext &c) { return !extractPaneToTab(c.tab, c.pane).isNull(); },
         [this](const CommandContext &c) {
             return d->model.panes(c.tab).contains(c.pane) && d->model.panes(c.tab).size() > 1;

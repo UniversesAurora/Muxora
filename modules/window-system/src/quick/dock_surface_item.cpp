@@ -483,8 +483,9 @@ void DockSurfaceItem::showContextMenu(CommandMenuSurface surface, const CommandC
     };
     const auto describe = [this, owner, captured, surface, editor, valid] {
         if (!valid()) return QVector<MenuItemDescription>{};
-        auto items = surface == CommandMenuSurface::Tab || surface == CommandMenuSurface::Group
-            ? describeTabPresentationMenu(owner, captured) : describeTextEditMenu(editor);
+        QVector<MenuItemDescription> items;
+        if (surface != CommandMenuSurface::Tab && surface != CommandMenuSurface::Group)
+            items = describeTextEditMenu(editor);
         if (!owner) return QVector<MenuItemDescription>{};
         auto commands = describeContextMenu(surface, owner, captured);
         if (!valid()) return QVector<MenuItemDescription>{};
@@ -494,6 +495,17 @@ void DockSurfaceItem::showContextMenu(CommandMenuSurface surface, const CommandC
         }
         items += commands;
         const auto* group = owner->model().group(captured.group);
+        const bool showPresentation = surface == CommandMenuSurface::Group
+            || (surface == CommandMenuSurface::Tab && group && group->location == GroupLocation::AutoHide);
+        if (showPresentation) {
+            auto presentation = describeTabPresentationMenu(owner, captured);
+            if (!owner) return QVector<MenuItemDescription>{};
+            if (!items.isEmpty() && !presentation.isEmpty()) {
+                MenuItemDescription separator; separator.kind = MenuItemDescription::Kind::Separator;
+                items.append(std::move(separator));
+            }
+            items += presentation;
+        }
         if (surface == CommandMenuSurface::Tab && group && group->location == GroupLocation::AutoHide && stripItems)
             items += stripItems(group->edge);
         return items;

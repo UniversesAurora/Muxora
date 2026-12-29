@@ -43,6 +43,10 @@
         <translation>File</translation>
     </message>
     <message>
+        <source>Edit</source>
+        <translation>Edit</translation>
+    </message>
+    <message>
         <source>View</source>
         <translation>View</translation>
     </message>
@@ -69,10 +73,6 @@
     <message>
         <source>Other</source>
         <translation>Other</translation>
-    </message>
-    <message>
-        <source>Extensions</source>
-        <translation>Extensions</translation>
     </message>
     <message>
         <source>Hierarchy conversions</source>
@@ -119,8 +119,8 @@
         <translation>Terminal</translation>
     </message>
     <message>
-        <source>File transfer</source>
-        <translation>File transfer</translation>
+        <source>Files</source>
+        <translation>Files</translation>
     </message>
     <message>
         <source>SSH</source>
@@ -331,10 +331,6 @@
         <translation>Clip long auto-hide sidebar tab titles</translation>
     </message>
     <message>
-        <source>Close this tab group</source>
-        <translation>Close this tab group</translation>
-    </message>
-    <message>
         <source> · Floating window</source>
         <translation> · Floating window</translation>
     </message>
@@ -385,48 +381,48 @@
         <translation>Lock toolbars</translation>
     </message>
     <message>
-        <source>First row at the top</source>
-        <translation>First row at the top</translation>
-    </message>
-    <message>
-        <source>New row at the top</source>
-        <translation>New row at the top</translation>
-    </message>
-    <message>
-        <source>Last row at the bottom</source>
-        <translation>Last row at the bottom</translation>
-    </message>
-    <message>
-        <source>New row at the bottom</source>
-        <translation>New row at the bottom</translation>
-    </message>
-    <message>
-        <source>Buttons shown</source>
-        <translation>Buttons shown</translation>
-    </message>
-    <message>
-        <source>Menus shown</source>
-        <translation>Menus shown</translation>
-    </message>
-    <message>
-        <source>Take the room that is left</source>
-        <translation>Take the room that is left</translation>
-    </message>
-    <message>
-        <source>Keep this width</source>
-        <translation>Keep this width</translation>
-    </message>
-    <message>
-        <source>Remove this blank</source>
-        <translation>Remove this blank</translation>
-    </message>
-    <message>
         <source>Reset width</source>
         <translation>Reset width</translation>
     </message>
     <message>
-        <source>Add a blank after it</source>
-        <translation>Add a blank after it</translation>
+        <source>Top (first row)</source>
+        <translation>Top (first row)</translation>
+    </message>
+    <message>
+        <source>Top (new row)</source>
+        <translation>Top (new row)</translation>
+    </message>
+    <message>
+        <source>Bottom (last row)</source>
+        <translation>Bottom (last row)</translation>
+    </message>
+    <message>
+        <source>Bottom (new row)</source>
+        <translation>Bottom (new row)</translation>
+    </message>
+    <message>
+        <source>Visible buttons</source>
+        <translation>Visible buttons</translation>
+    </message>
+    <message>
+        <source>Visible menus</source>
+        <translation>Visible menus</translation>
+    </message>
+    <message>
+        <source>Flexible width</source>
+        <translation>Flexible width</translation>
+    </message>
+    <message>
+        <source>Fixed width</source>
+        <translation>Fixed width</translation>
+    </message>
+    <message>
+        <source>Remove spacer</source>
+        <translation>Remove spacer</translation>
+    </message>
+    <message>
+        <source>Add spacer after</source>
+        <translation>Add spacer after</translation>
     </message>
     <message>
         <source>Move to</source>
@@ -449,12 +445,12 @@
         <translation>Set toolbar width</translation>
     </message>
     <message>
-        <source>Add a blank after a toolbar</source>
-        <translation>Add a blank after a toolbar</translation>
+        <source>Add spacer after toolbar</source>
+        <translation>Add spacer after toolbar</translation>
     </message>
     <message>
-        <source>Remove a blank between toolbars</source>
-        <translation>Remove a blank between toolbars</translation>
+        <source>Remove toolbar spacer</source>
+        <translation>Remove toolbar spacer</translation>
     </message>
     <message>
         <source>Set toolbar button visibility</source>
@@ -481,192 +477,68 @@
         <translation>Run commands</translation>
     </message>
     <message>
-        <source>Move into adjacent tab group</source>
-        <translation>Move into adjacent tab group</translation>
-    </message>
-    <message>
-        <source>Move to another window</source>
-        <translation>Move to another window</translation>
-    </message>
-    <message>
-        <source>Move to a new window</source>
-        <translation>Move to a new window</translation>
-    </message>
-    <message>
-        <source>Place beside adjacent tab group</source>
-        <translation>Place beside adjacent tab group</translation>
-    </message>
-    <message>
-        <source>Pin to sidebar</source>
-        <translation>Pin to sidebar</translation>
-    </message>
-    <message>
-        <source>Auto-hide in sidebar</source>
-        <translation>Auto-hide in sidebar</translation>
-    </message>
-    <message>
-        <source>Merge into another tab&apos;s pane layout</source>
-        <translation>Merge into another tab&apos;s pane layout</translation>
-    </message>
-    <message>
-        <source>Merge into active tab of adjacent group</source>
-        <translation>Merge into active tab of adjacent group</translation>
-    </message>
-    <message>
-        <source>Auto-hide this tab in sidebar</source>
-        <translation>Auto-hide this tab in sidebar</translation>
-    </message>
-    <message>
-        <source>This tab&apos;s peek size</source>
-        <translation>This tab&apos;s peek size</translation>
-    </message>
-    <message>
-        <source>Create tab group beside this group</source>
-        <translation>Create tab group beside this group</translation>
-    </message>
-    <message>
-        <source>Resize this group</source>
-        <translation>Resize this group</translation>
-    </message>
-    <message>
-        <source>Move this tab group</source>
-        <translation>Move this tab group</translation>
-    </message>
-    <message>
-        <source>Swap with another tab group</source>
-        <translation>Swap with another tab group</translation>
-    </message>
-    <message>
-        <source>Merge this group&apos;s tabs into another group</source>
-        <translation>Merge this group&apos;s tabs into another group</translation>
-    </message>
-    <message>
-        <source>Convert this group&apos;s contents</source>
-        <translation>Convert this group&apos;s contents</translation>
-    </message>
-    <message>
-        <source>Sort tabs in this group</source>
-        <translation>Sort tabs in this group</translation>
-    </message>
-    <message>
-        <source>Dock this group in sidebar</source>
-        <translation>Dock this group in sidebar</translation>
-    </message>
-    <message>
-        <source>All tabs in this sidebar</source>
-        <translation>All tabs in this sidebar</translation>
-    </message>
-    <message>
-        <source>Reorder this tab folder in its bar</source>
-        <translation>Reorder this tab folder in its bar</translation>
-    </message>
-    <message>
-        <source>Move this tab folder</source>
-        <translation>Move this tab folder</translation>
-    </message>
-    <message>
-        <source>Merge into another tab folder</source>
-        <translation>Merge into another tab folder</translation>
-    </message>
-    <message>
-        <source>Convert this tab folder to a tab group</source>
-        <translation>Convert this tab folder to a tab group</translation>
-    </message>
-    <message>
-        <source>Window type</source>
-        <translation>Window type</translation>
-    </message>
-    <message>
-        <source>Move all tabs from this window</source>
-        <translation>Move all tabs from this window</translation>
-    </message>
-    <message>
         <source>&amp;File</source>
         <translation>&amp;File</translation>
+    </message>
+    <message>
+        <source>&amp;Edit</source>
+        <translation>&amp;Edit</translation>
     </message>
     <message>
         <source>&amp;View</source>
         <translation>&amp;View</translation>
     </message>
     <message>
-        <source>Interface</source>
-        <translation>Interface</translation>
+        <source>Split pane</source>
+        <translation>Split pane</translation>
+    </message>
+    <message>
+        <source>Move tab</source>
+        <translation>Move tab</translation>
+    </message>
+    <message>
+        <source>Switch pane</source>
+        <translation>Switch pane</translation>
+    </message>
+    <message>
+        <source>Close tabs</source>
+        <translation>Close tabs</translation>
+    </message>
+    <message>
+        <source>Sidebar</source>
+        <translation>Sidebar</translation>
+    </message>
+    <message>
+        <source>Split tab group</source>
+        <translation>Split tab group</translation>
+    </message>
+    <message>
+        <source>Move tab group</source>
+        <translation>Move tab group</translation>
+    </message>
+    <message>
+        <source>Convert tab group</source>
+        <translation>Convert tab group</translation>
+    </message>
+    <message>
+        <source>Move folder</source>
+        <translation>Move folder</translation>
+    </message>
+    <message>
+        <source>Split into tab group</source>
+        <translation>Split into tab group</translation>
+    </message>
+    <message>
+        <source>Move pane</source>
+        <translation>Move pane</translation>
     </message>
     <message>
         <source>Visibility</source>
         <translation>Visibility</translation>
     </message>
     <message>
-        <source>Sidebar tabs</source>
-        <translation>Sidebar tabs</translation>
-    </message>
-    <message>
         <source>Fullscreen</source>
         <translation>Fullscreen</translation>
-    </message>
-    <message>
-        <source>Switch tabs</source>
-        <translation>Switch tabs</translation>
-    </message>
-    <message>
-        <source>Focus tab group</source>
-        <translation>Focus tab group</translation>
-    </message>
-    <message>
-        <source>Focus pane</source>
-        <translation>Focus pane</translation>
-    </message>
-    <message>
-        <source>&amp;Layout</source>
-        <translation>&amp;Layout</translation>
-    </message>
-    <message>
-        <source>Current tab group</source>
-        <translation>Current tab group</translation>
-    </message>
-    <message>
-        <source>Current tab</source>
-        <translation>Current tab</translation>
-    </message>
-    <message>
-        <source>Reorder this tab in its bar</source>
-        <translation>Reorder this tab in its bar</translation>
-    </message>
-    <message>
-        <source>Move this tab</source>
-        <translation>Move this tab</translation>
-    </message>
-    <message>
-        <source>Convert this tab&apos;s contents</source>
-        <translation>Convert this tab&apos;s contents</translation>
-    </message>
-    <message>
-        <source>This tab&apos;s sidebar placement</source>
-        <translation>This tab&apos;s sidebar placement</translation>
-    </message>
-    <message>
-        <source>Current tab folder</source>
-        <translation>Current tab folder</translation>
-    </message>
-    <message>
-        <source>Current pane</source>
-        <translation>Current pane</translation>
-    </message>
-    <message>
-        <source>Split this pane</source>
-        <translation>Split this pane</translation>
-    </message>
-    <message>
-        <source>Resize this pane</source>
-        <translation>Resize this pane</translation>
-    </message>
-    <message>
-        <source>Move this pane</source>
-        <translation>Move this pane</translation>
-    </message>
-    <message>
-        <source>Swap with another pane in this tab</source>
-        <translation>Swap with another pane in this tab</translation>
     </message>
     <message>
         <source>&amp;Window</source>
@@ -677,132 +549,16 @@
         <translation>Switch window</translation>
     </message>
     <message>
-        <source>Window family</source>
-        <translation>Window family</translation>
-    </message>
-    <message>
-        <source>All windows</source>
-        <translation>All windows</translation>
-    </message>
-    <message>
-        <source>Workbench windows</source>
-        <translation>Workbench windows</translation>
-    </message>
-    <message>
-        <source>Window state</source>
-        <translation>Window state</translation>
-    </message>
-    <message>
-        <source>Drag</source>
-        <translation>Drag</translation>
-    </message>
-    <message>
-        <source>&amp;Tools</source>
-        <translation>&amp;Tools</translation>
-    </message>
-    <message>
         <source>&amp;Help</source>
         <translation>&amp;Help</translation>
-    </message>
-    <message>
-        <source>Close multiple tabs</source>
-        <translation>Close multiple tabs</translation>
-    </message>
-    <message>
-        <source>Containing tab group</source>
-        <translation>Containing tab group</translation>
-    </message>
-    <message>
-        <source>This tab&apos;s auxiliary bars</source>
-        <translation>This tab&apos;s auxiliary bars</translation>
-    </message>
-    <message>
-        <source>Parameterized composite; configured in the keyboard shortcuts editor</source>
-        <translation>Parameterized composite; configured in the keyboard shortcuts editor</translation>
-    </message>
-    <message>
-        <source>The tab position command requires top/bottom; central and pinned sidebar bars are configured independently through settings or the API</source>
-        <translation>The tab position command requires top/bottom; central and pinned sidebar bars are configured independently through settings or the API</translation>
-    </message>
-    <message>
-        <source>The row expansion command requires a mode; choose it from the tab bar context menu or settings</source>
-        <translation>The row expansion command requires a mode; choose it from the tab bar context menu or settings</translation>
-    </message>
-    <message>
-        <source>Available in the Window menu family list and window switcher</source>
-        <translation>Available in the Window menu family list and window switcher</translation>
-    </message>
-    <message>
-        <source>The host, a script, or command arguments supply the window title</source>
-        <translation>The host, a script, or command arguments supply the window title</translation>
-    </message>
-    <message>
-        <source>Show or hide individual items from the status bar context menu</source>
-        <translation>Show or hide individual items from the status bar context menu</translation>
-    </message>
-    <message>
-        <source>The host, a script, or command arguments supply status item content</source>
-        <translation>The host, a script, or command arguments supply status item content</translation>
-    </message>
-    <message>
-        <source>Internal layout operation; requires an explicit node or region</source>
-        <translation>Internal layout operation; requires an explicit node or region</translation>
-    </message>
-    <message>
-        <source>Internal window drop; requires a target window and drop position</source>
-        <translation>Internal window drop; requires a target window and drop position</translation>
-    </message>
-    <message>
-        <source>Internal tab drop; use directional sidebar commands or drag and drop</source>
-        <translation>Internal tab drop; use directional sidebar commands or drag and drop</translation>
-    </message>
-    <message>
-        <source>Customize from the toolbar options menu or command palette</source>
-        <translation>Customize from the toolbar options menu or command palette</translation>
-    </message>
-    <message>
-        <source>Available from the content context menu and command palette</source>
-        <translation>Available from the content context menu and command palette</translation>
-    </message>
-    <message>
-        <source>Shortcut toggle; menus offer sticking and unsticking separately</source>
-        <translation>Shortcut toggle; menus offer sticking and unsticking separately</translation>
-    </message>
-    <message>
-        <source>Tab context menus provide bulk close options; the File menu closes the current tab</source>
-        <translation>Tab context menus provide bulk close options; the File menu closes the current tab</translation>
-    </message>
-    <message>
-        <source>Exit application appears only in workbench window menus</source>
-        <translation>Exit application appears only in workbench window menus</translation>
-    </message>
-    <message>
-        <source>Save and reset workspace commands appear only in workbench window menus</source>
-        <translation>Save and reset workspace commands appear only in workbench window menus</translation>
-    </message>
-    <message>
-        <source>New workbench window appears only in workbench window menus</source>
-        <translation>New workbench window appears only in workbench window menus</translation>
-    </message>
-    <message>
-        <source>Floating windows do not have a global status bar</source>
-        <translation>Floating windows do not have a global status bar</translation>
-    </message>
-    <message>
-        <source>A floating window already uses this window type</source>
-        <translation>A floating window already uses this window type</translation>
-    </message>
-    <message>
-        <source>Set tab color</source>
-        <translation>Set tab color</translation>
     </message>
     <message>
         <source>Default color</source>
         <translation>Default color</translation>
     </message>
     <message>
-        <source>Set tab color…</source>
-        <translation>Set tab color…</translation>
+        <source>Tab color…</source>
+        <translation>Tab color…</translation>
     </message>
     <message>
         <source>Name: A to Z</source>
@@ -836,12 +592,104 @@
         <source>Tab group name (empty for none)</source>
         <translation>Tab group name (empty for none)</translation>
     </message>
+    <message>
+        <source>Close tab group</source>
+        <translation>Close tab group</translation>
+    </message>
     <message numerus="yes">
         <source>(%n tabs)</source>
         <translation>
             <numerusform>(%n tab)</numerusform>
             <numerusform>(%n tabs)</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Merge into left tab group</source>
+        <translation>Merge into left tab group</translation>
+    </message>
+    <message>
+        <source>Merge into right tab group</source>
+        <translation>Merge into right tab group</translation>
+    </message>
+    <message>
+        <source>Merge into upper tab group</source>
+        <translation>Merge into upper tab group</translation>
+    </message>
+    <message>
+        <source>Merge into lower tab group</source>
+        <translation>Merge into lower tab group</translation>
+    </message>
+    <message>
+        <source>Move tab group left</source>
+        <translation>Move tab group left</translation>
+    </message>
+    <message>
+        <source>Move tab group right</source>
+        <translation>Move tab group right</translation>
+    </message>
+    <message>
+        <source>Move tab group up</source>
+        <translation>Move tab group up</translation>
+    </message>
+    <message>
+        <source>Move tab group down</source>
+        <translation>Move tab group down</translation>
+    </message>
+    <message>
+        <source>Pin tab group to left sidebar</source>
+        <translation>Pin tab group to left sidebar</translation>
+    </message>
+    <message>
+        <source>Pin tab group to right sidebar</source>
+        <translation>Pin tab group to right sidebar</translation>
+    </message>
+    <message>
+        <source>Pin tab group to top sidebar</source>
+        <translation>Pin tab group to top sidebar</translation>
+    </message>
+    <message>
+        <source>Pin tab group to bottom sidebar</source>
+        <translation>Pin tab group to bottom sidebar</translation>
+    </message>
+    <message>
+        <source>Auto-hide tab group on left sidebar</source>
+        <translation>Auto-hide tab group on left sidebar</translation>
+    </message>
+    <message>
+        <source>Auto-hide tab group on right sidebar</source>
+        <translation>Auto-hide tab group on right sidebar</translation>
+    </message>
+    <message>
+        <source>Auto-hide tab group on top sidebar</source>
+        <translation>Auto-hide tab group on top sidebar</translation>
+    </message>
+    <message>
+        <source>Auto-hide tab group on bottom sidebar</source>
+        <translation>Auto-hide tab group on bottom sidebar</translation>
+    </message>
+    <message>
+        <source>Swap with another tab group…</source>
+        <translation>Swap with another tab group…</translation>
+    </message>
+    <message>
+        <source>Merge into another tab group…</source>
+        <translation>Merge into another tab group…</translation>
+    </message>
+    <message>
+        <source>Move beside another tab group…</source>
+        <translation>Move beside another tab group…</translation>
+    </message>
+    <message>
+        <source>Move tab group to another window…</source>
+        <translation>Move tab group to another window…</translation>
+    </message>
+    <message>
+        <source>Move tab group to floating window</source>
+        <translation>Move tab group to floating window</translation>
+    </message>
+    <message>
+        <source>Move tab group to new window</source>
+        <translation>Move tab group to new window</translation>
     </message>
     <message>
         <source>Left</source>
@@ -860,36 +708,12 @@
         <translation>Below</translation>
     </message>
     <message>
-        <source>Swap with a selected tab group…</source>
-        <translation>Swap with a selected tab group…</translation>
-    </message>
-    <message>
-        <source>Merge into a selected tab group…</source>
-        <translation>Merge into a selected tab group…</translation>
-    </message>
-    <message>
-        <source>Move beside a selected tab group…</source>
-        <translation>Move beside a selected tab group…</translation>
-    </message>
-    <message>
         <source>Move tab group to next window</source>
         <translation>Move tab group to next window</translation>
     </message>
     <message>
         <source>Move tab group to previous window</source>
         <translation>Move tab group to previous window</translation>
-    </message>
-    <message>
-        <source>Move tab group to a selected window…</source>
-        <translation>Move tab group to a selected window…</translation>
-    </message>
-    <message>
-        <source>Move tab group to a new floating window</source>
-        <translation>Move tab group to a new floating window</translation>
-    </message>
-    <message>
-        <source>Move tab group to a new workbench window</source>
-        <translation>Move tab group to a new workbench window</translation>
     </message>
     <message>
         <source>Left of target pane</source>
@@ -908,32 +732,28 @@
         <translation>Below target pane</translation>
     </message>
     <message>
+        <source>Merge all tabs into one tab</source>
+        <translation>Merge all tabs into one tab</translation>
+    </message>
+    <message>
+        <source>Merge into another tab&apos;s panes…</source>
+        <translation>Merge into another tab&apos;s panes…</translation>
+    </message>
+    <message>
+        <source>Split panes into tab group</source>
+        <translation>Split panes into tab group</translation>
+    </message>
+    <message>
+        <source>Move pane to new tab</source>
+        <translation>Move pane to new tab</translation>
+    </message>
+    <message>
         <source>Tab group: %1</source>
         <translation>Tab group: %1</translation>
     </message>
     <message>
         <source>Pane %1: %2</source>
         <translation>Pane %1: %2</translation>
-    </message>
-    <message>
-        <source>Convert current tab group to a multi-pane tab</source>
-        <translation>Convert current tab group to a multi-pane tab</translation>
-    </message>
-    <message>
-        <source>Merge current tab group into a selected tab&apos;s panes…</source>
-        <translation>Merge current tab group into a selected tab&apos;s panes…</translation>
-    </message>
-    <message>
-        <source>Merge current tab into another tab&apos;s panes…</source>
-        <translation>Merge current tab into another tab&apos;s panes…</translation>
-    </message>
-    <message>
-        <source>Convert current tab&apos;s panes to a separate tab group</source>
-        <translation>Convert current tab&apos;s panes to a separate tab group</translation>
-    </message>
-    <message>
-        <source>Extract current pane as a separate tab in this group</source>
-        <translation>Extract current pane as a separate tab in this group</translation>
     </message>
     <message>
         <source>Show tab bars</source>
@@ -976,22 +796,6 @@
         <translation>Zen mode</translation>
     </message>
     <message>
-        <source>Toggle shared top pane bar</source>
-        <translation>Toggle shared top pane bar</translation>
-    </message>
-    <message>
-        <source>Toggle shared bottom pane bar</source>
-        <translation>Toggle shared bottom pane bar</translation>
-    </message>
-    <message>
-        <source>Show command palette</source>
-        <translation>Show command palette</translation>
-    </message>
-    <message>
-        <source>Select window…</source>
-        <translation>Select window…</translation>
-    </message>
-    <message>
         <source>Activate window</source>
         <translation>Activate window</translation>
     </message>
@@ -1000,132 +804,16 @@
         <translation>Settings</translation>
     </message>
     <message>
-        <source>Keyboard shortcut settings</source>
-        <translation>Keyboard shortcut settings</translation>
-    </message>
-    <message>
         <source>Reset toolbar size…</source>
         <translation>Reset toolbar size…</translation>
-    </message>
-    <message>
-        <source>Close current tab</source>
-        <translation>Close current tab</translation>
-    </message>
-    <message>
-        <source>Close current window</source>
-        <translation>Close current window</translation>
-    </message>
-    <message>
-        <source>Minimize window</source>
-        <translation>Minimize window</translation>
-    </message>
-    <message>
-        <source>Maximize window</source>
-        <translation>Maximize window</translation>
-    </message>
-    <message>
-        <source>Restore window</source>
-        <translation>Restore window</translation>
-    </message>
-    <message>
-        <source>New workbench window</source>
-        <translation>New workbench window</translation>
-    </message>
-    <message>
-        <source>Move current tab to a floating window</source>
-        <translation>Move current tab to a floating window</translation>
-    </message>
-    <message>
-        <source>Move current tab to a workbench window</source>
-        <translation>Move current tab to a workbench window</translation>
-    </message>
-    <message>
-        <source>Convert floating window to workbench window</source>
-        <translation>Convert floating window to workbench window</translation>
-    </message>
-    <message>
-        <source>Convert to another window&apos;s floating window…</source>
-        <translation>Convert to another window&apos;s floating window…</translation>
-    </message>
-    <message>
-        <source>Change the floating window&apos;s owner…</source>
-        <translation>Change the floating window&apos;s owner…</translation>
-    </message>
-    <message>
-        <source>Return to owner workbench</source>
-        <translation>Return to owner workbench</translation>
-    </message>
-    <message>
-        <source>Dock the floating window back into its owner</source>
-        <translation>Dock the floating window back into its owner</translation>
-    </message>
-    <message>
-        <source>Move all tabs in this window…</source>
-        <translation>Move all tabs in this window…</translation>
-    </message>
-    <message>
-        <source>Move current tab to another window…</source>
-        <translation>Move current tab to another window…</translation>
-    </message>
-    <message>
-        <source>Merge current pane into active tab of a selected window…</source>
-        <translation>Merge current pane into active tab of a selected window…</translation>
-    </message>
-    <message>
-        <source>Merge current pane into a selected tab…</source>
-        <translation>Merge current pane into a selected tab…</translation>
-    </message>
-    <message>
-        <source>Auto-hide current tab in sidebar</source>
-        <translation>Auto-hide current tab in sidebar</translation>
-    </message>
-    <message>
-        <source>Insert current tab into sidebar</source>
-        <translation>Insert current tab into sidebar</translation>
-    </message>
-    <message>
-        <source>Insert all window tabs into sidebar</source>
-        <translation>Insert all window tabs into sidebar</translation>
-    </message>
-    <message>
-        <source>Move current tab one position right</source>
-        <translation>Move current tab one position right</translation>
-    </message>
-    <message>
-        <source>Move current tab one position left</source>
-        <translation>Move current tab one position left</translation>
-    </message>
-    <message>
-        <source>Auto-hide all window tabs in target sidebar</source>
-        <translation>Auto-hide all window tabs in target sidebar</translation>
     </message>
     <message>
         <source> · New group</source>
         <translation> · New group</translation>
     </message>
     <message>
-        <source>Next tab in current group</source>
-        <translation>Next tab in current group</translation>
-    </message>
-    <message>
-        <source>Previous tab in current group</source>
-        <translation>Previous tab in current group</translation>
-    </message>
-    <message>
-        <source>Go to the pane that needs attention</source>
-        <translation>Go to the pane that needs attention</translation>
-    </message>
-    <message>
-        <source>Pin sidebar tab group</source>
-        <translation>Pin sidebar tab group</translation>
-    </message>
-    <message>
         <source>Unpin to sidebar</source>
         <translation>Unpin to sidebar</translation>
-    </message>
-    <message>
-        <source>Pin current sidebar tab</source>
-        <translation>Pin current sidebar tab</translation>
     </message>
     <message>
         <source>Unpin current tab</source>
@@ -1138,10 +826,6 @@
     <message>
         <source>Unpin all tabs on this side</source>
         <translation>Unpin all tabs on this side</translation>
-    </message>
-    <message>
-        <source>Stick tab to front</source>
-        <translation>Stick tab to front</translation>
     </message>
     <message>
         <source>Unstick tab</source>
@@ -1162,30 +846,6 @@
     <message>
         <source>Close other tabs</source>
         <translation>Close other tabs</translation>
-    </message>
-    <message>
-        <source>Close all tabs in this group</source>
-        <translation>Close all tabs in this group</translation>
-    </message>
-    <message>
-        <source>Move sidebar tab group back to center</source>
-        <translation>Move sidebar tab group back to center</translation>
-    </message>
-    <message>
-        <source>Move current pane to a floating window</source>
-        <translation>Move current pane to a floating window</translation>
-    </message>
-    <message>
-        <source>Move current pane to a workbench window</source>
-        <translation>Move current pane to a workbench window</translation>
-    </message>
-    <message>
-        <source>Close current pane</source>
-        <translation>Close current pane</translation>
-    </message>
-    <message>
-        <source>Lock or unlock menus and toolbars</source>
-        <translation>Lock or unlock menus and toolbars</translation>
     </message>
     <message>
         <source>Select target window while dragging</source>
@@ -1224,12 +884,16 @@
         <translation>Central tab bar position</translation>
     </message>
     <message>
-        <source>Set tab folder color</source>
-        <translation>Set tab folder color</translation>
+        <source>Folder color</source>
+        <translation>Folder color</translation>
     </message>
     <message>
-        <source>Set tab folder icon</source>
-        <translation>Set tab folder icon</translation>
+        <source>Tab color</source>
+        <translation>Tab color</translation>
+    </message>
+    <message>
+        <source>Folder icon</source>
+        <translation>Folder icon</translation>
     </message>
     <message>
         <source>Expanded tab rows</source>
@@ -1280,6 +944,14 @@
         <translation>Default height</translation>
     </message>
     <message>
+        <source>Panel size…</source>
+        <translation>Panel size…</translation>
+    </message>
+    <message>
+        <source>Reset panel size</source>
+        <translation>Reset panel size</translation>
+    </message>
+    <message>
         <source> px</source>
         <translation> px</translation>
     </message>
@@ -1290,14 +962,6 @@
     <message>
         <source>&amp;Height</source>
         <translation>&amp;Height</translation>
-    </message>
-    <message>
-        <source>Set auto-hide panel size…</source>
-        <translation>Set auto-hide panel size…</translation>
-    </message>
-    <message>
-        <source>Reset auto-hide panel size</source>
-        <translation>Reset auto-hide panel size</translation>
     </message>
     <message>
         <source>Command palette</source>
@@ -2769,70 +2433,6 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Swap tab group down</translation>
     </message>
     <message>
-        <source>Merge into the tab group to the left</source>
-        <translation>Merge into the tab group to the left</translation>
-    </message>
-    <message>
-        <source>Merge into the tab group to the right</source>
-        <translation>Merge into the tab group to the right</translation>
-    </message>
-    <message>
-        <source>Merge into the tab group above</source>
-        <translation>Merge into the tab group above</translation>
-    </message>
-    <message>
-        <source>Merge into the tab group below</source>
-        <translation>Merge into the tab group below</translation>
-    </message>
-    <message>
-        <source>Move current tab group beyond the adjacent group to the left</source>
-        <translation>Move current tab group beyond the adjacent group to the left</translation>
-    </message>
-    <message>
-        <source>Move current tab group beyond the adjacent group to the right</source>
-        <translation>Move current tab group beyond the adjacent group to the right</translation>
-    </message>
-    <message>
-        <source>Move current tab group beyond the adjacent group above</source>
-        <translation>Move current tab group beyond the adjacent group above</translation>
-    </message>
-    <message>
-        <source>Move current tab group beyond the adjacent group below</source>
-        <translation>Move current tab group beyond the adjacent group below</translation>
-    </message>
-    <message>
-        <source>Pin tab group to the left sidebar</source>
-        <translation>Pin tab group to the left sidebar</translation>
-    </message>
-    <message>
-        <source>Pin tab group to the right sidebar</source>
-        <translation>Pin tab group to the right sidebar</translation>
-    </message>
-    <message>
-        <source>Pin tab group to the top sidebar</source>
-        <translation>Pin tab group to the top sidebar</translation>
-    </message>
-    <message>
-        <source>Pin tab group to the bottom sidebar</source>
-        <translation>Pin tab group to the bottom sidebar</translation>
-    </message>
-    <message>
-        <source>Auto-hide tab group on the left sidebar</source>
-        <translation>Auto-hide tab group on the left sidebar</translation>
-    </message>
-    <message>
-        <source>Auto-hide tab group on the right sidebar</source>
-        <translation>Auto-hide tab group on the right sidebar</translation>
-    </message>
-    <message>
-        <source>Auto-hide tab group on the top sidebar</source>
-        <translation>Auto-hide tab group on the top sidebar</translation>
-    </message>
-    <message>
-        <source>Auto-hide tab group on the bottom sidebar</source>
-        <translation>Auto-hide tab group on the bottom sidebar</translation>
-    </message>
-    <message>
         <source>Commands</source>
         <translation>Commands</translation>
     </message>
@@ -2845,132 +2445,196 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Split down</translation>
     </message>
     <message>
-        <source>Switch to next window in family</source>
-        <translation>Switch to next window in family</translation>
+        <source>Fullscreen tab group</source>
+        <translation>Fullscreen tab group</translation>
     </message>
     <message>
-        <source>Switch to previous window in family</source>
-        <translation>Switch to previous window in family</translation>
+        <source>Fullscreen pane</source>
+        <translation>Fullscreen pane</translation>
     </message>
     <message>
-        <source>Switch to next window</source>
-        <translation>Switch to next window</translation>
+        <source>Share top bar across panes</source>
+        <translation>Share top bar across panes</translation>
     </message>
     <message>
-        <source>Switch to previous window</source>
-        <translation>Switch to previous window</translation>
+        <source>Share bottom bar across panes</source>
+        <translation>Share bottom bar across panes</translation>
     </message>
     <message>
-        <source>Switch to next workbench window</source>
-        <translation>Switch to next workbench window</translation>
+        <source>Switch window…</source>
+        <translation>Switch window…</translation>
     </message>
     <message>
-        <source>Switch to previous workbench window</source>
-        <translation>Switch to previous workbench window</translation>
+        <source>New window</source>
+        <translation>New window</translation>
     </message>
     <message>
-        <source>Move current tab to the next window</source>
-        <translation>Move current tab to the next window</translation>
+        <source>Convert to workbench window</source>
+        <translation>Convert to workbench window</translation>
     </message>
     <message>
-        <source>Move current tab to the previous window</source>
-        <translation>Move current tab to the previous window</translation>
+        <source>Convert to floating window…</source>
+        <translation>Convert to floating window…</translation>
     </message>
     <message>
-        <source>Merge current pane into the active tab of the next window</source>
-        <translation>Merge current pane into the active tab of the next window</translation>
+        <source>Attach to another window…</source>
+        <translation>Attach to another window…</translation>
     </message>
     <message>
-        <source>Merge current pane into the active tab of the previous window</source>
-        <translation>Merge current pane into the active tab of the previous window</translation>
+        <source>Focus main window</source>
+        <translation>Focus main window</translation>
     </message>
     <message>
-        <source>Merge current pane into the next tab in this group</source>
-        <translation>Merge current pane into the next tab in this group</translation>
+        <source>Next window in family</source>
+        <translation>Next window in family</translation>
     </message>
     <message>
-        <source>Merge current pane into the previous tab in this group</source>
-        <translation>Merge current pane into the previous tab in this group</translation>
+        <source>Previous window in family</source>
+        <translation>Previous window in family</translation>
     </message>
     <message>
-        <source>Focus tab group to the left</source>
-        <translation>Focus tab group to the left</translation>
+        <source>Next window</source>
+        <translation>Next window</translation>
     </message>
     <message>
-        <source>Focus tab group to the right</source>
-        <translation>Focus tab group to the right</translation>
+        <source>Previous window</source>
+        <translation>Previous window</translation>
     </message>
     <message>
-        <source>Focus tab group above</source>
-        <translation>Focus tab group above</translation>
+        <source>Next workbench window</source>
+        <translation>Next workbench window</translation>
     </message>
     <message>
-        <source>Focus tab group below</source>
-        <translation>Focus tab group below</translation>
+        <source>Previous workbench window</source>
+        <translation>Previous workbench window</translation>
     </message>
     <message>
-        <source>Focus pane to the left</source>
-        <translation>Focus pane to the left</translation>
+        <source>Dock back to main window</source>
+        <translation>Dock back to main window</translation>
     </message>
     <message>
-        <source>Focus pane to the right</source>
-        <translation>Focus pane to the right</translation>
+        <source>Move all tabs to another window…</source>
+        <translation>Move all tabs to another window…</translation>
     </message>
     <message>
-        <source>Focus pane above</source>
-        <translation>Focus pane above</translation>
+        <source>Move pane to another window…</source>
+        <translation>Move pane to another window…</translation>
     </message>
     <message>
-        <source>Focus pane below</source>
-        <translation>Focus pane below</translation>
+        <source>Move pane into another tab…</source>
+        <translation>Move pane into another tab…</translation>
     </message>
     <message>
-        <source>Move current tab to the tab group to the left</source>
-        <translation>Move current tab to the tab group to the left</translation>
+        <source>Move tab to next window</source>
+        <translation>Move tab to next window</translation>
     </message>
     <message>
-        <source>Move current tab to the tab group to the right</source>
-        <translation>Move current tab to the tab group to the right</translation>
+        <source>Move tab to previous window</source>
+        <translation>Move tab to previous window</translation>
     </message>
     <message>
-        <source>Move current tab to the tab group above</source>
-        <translation>Move current tab to the tab group above</translation>
+        <source>Move pane to next window</source>
+        <translation>Move pane to next window</translation>
     </message>
     <message>
-        <source>Move current tab to the tab group below</source>
-        <translation>Move current tab to the tab group below</translation>
+        <source>Move pane to previous window</source>
+        <translation>Move pane to previous window</translation>
     </message>
     <message>
-        <source>Merge current pane into the active tab of the group to the left</source>
-        <translation>Merge current pane into the active tab of the group to the left</translation>
+        <source>Move pane to next tab</source>
+        <translation>Move pane to next tab</translation>
     </message>
     <message>
-        <source>Merge current pane into the active tab of the group to the right</source>
-        <translation>Merge current pane into the active tab of the group to the right</translation>
+        <source>Move pane to previous tab</source>
+        <translation>Move pane to previous tab</translation>
     </message>
     <message>
-        <source>Merge current pane into the active tab of the group above</source>
-        <translation>Merge current pane into the active tab of the group above</translation>
+        <source>Auto-hide tab in sidebar</source>
+        <translation>Auto-hide tab in sidebar</translation>
     </message>
     <message>
-        <source>Merge current pane into the active tab of the group below</source>
-        <translation>Merge current pane into the active tab of the group below</translation>
+        <source>Insert tab into sidebar</source>
+        <translation>Insert tab into sidebar</translation>
     </message>
     <message>
-        <source>Swap with the pane to the left</source>
-        <translation>Swap with the pane to the left</translation>
+        <source>Insert all tabs into sidebar</source>
+        <translation>Insert all tabs into sidebar</translation>
     </message>
     <message>
-        <source>Swap with the pane to the right</source>
-        <translation>Swap with the pane to the right</translation>
+        <source>Move tab right</source>
+        <translation>Move tab right</translation>
     </message>
     <message>
-        <source>Swap with the pane above</source>
-        <translation>Swap with the pane above</translation>
+        <source>Move tab left</source>
+        <translation>Move tab left</translation>
     </message>
     <message>
-        <source>Swap with the pane below</source>
-        <translation>Swap with the pane below</translation>
+        <source>Auto-hide all tabs in sidebar</source>
+        <translation>Auto-hide all tabs in sidebar</translation>
+    </message>
+    <message>
+        <source>Focus left tab group</source>
+        <translation>Focus left tab group</translation>
+    </message>
+    <message>
+        <source>Focus right tab group</source>
+        <translation>Focus right tab group</translation>
+    </message>
+    <message>
+        <source>Focus upper tab group</source>
+        <translation>Focus upper tab group</translation>
+    </message>
+    <message>
+        <source>Focus lower tab group</source>
+        <translation>Focus lower tab group</translation>
+    </message>
+    <message>
+        <source>Focus left pane</source>
+        <translation>Focus left pane</translation>
+    </message>
+    <message>
+        <source>Focus right pane</source>
+        <translation>Focus right pane</translation>
+    </message>
+    <message>
+        <source>Focus upper pane</source>
+        <translation>Focus upper pane</translation>
+    </message>
+    <message>
+        <source>Focus lower pane</source>
+        <translation>Focus lower pane</translation>
+    </message>
+    <message>
+        <source>Move pane to left tab group</source>
+        <translation>Move pane to left tab group</translation>
+    </message>
+    <message>
+        <source>Move pane to right tab group</source>
+        <translation>Move pane to right tab group</translation>
+    </message>
+    <message>
+        <source>Move pane to upper tab group</source>
+        <translation>Move pane to upper tab group</translation>
+    </message>
+    <message>
+        <source>Move pane to lower tab group</source>
+        <translation>Move pane to lower tab group</translation>
+    </message>
+    <message>
+        <source>Swap with left pane</source>
+        <translation>Swap with left pane</translation>
+    </message>
+    <message>
+        <source>Swap with right pane</source>
+        <translation>Swap with right pane</translation>
+    </message>
+    <message>
+        <source>Swap with upper pane</source>
+        <translation>Swap with upper pane</translation>
+    </message>
+    <message>
+        <source>Swap with lower pane</source>
+        <translation>Swap with lower pane</translation>
     </message>
     <message>
         <source>Resize tab group left</source>
@@ -3005,20 +2669,84 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Resize pane down</translation>
     </message>
     <message>
-        <source>Create tab group to the left</source>
-        <translation>Create tab group to the left</translation>
+        <source>Split tab group left</source>
+        <translation>Split tab group left</translation>
     </message>
     <message>
-        <source>Create tab group to the right</source>
-        <translation>Create tab group to the right</translation>
+        <source>Split tab group right</source>
+        <translation>Split tab group right</translation>
     </message>
     <message>
-        <source>Create tab group above</source>
-        <translation>Create tab group above</translation>
+        <source>Split tab group up</source>
+        <translation>Split tab group up</translation>
     </message>
     <message>
-        <source>Create tab group below</source>
-        <translation>Create tab group below</translation>
+        <source>Split tab group down</source>
+        <translation>Split tab group down</translation>
+    </message>
+    <message>
+        <source>Auto-hide on left sidebar</source>
+        <translation>Auto-hide on left sidebar</translation>
+    </message>
+    <message>
+        <source>Auto-hide on right sidebar</source>
+        <translation>Auto-hide on right sidebar</translation>
+    </message>
+    <message>
+        <source>Auto-hide on top sidebar</source>
+        <translation>Auto-hide on top sidebar</translation>
+    </message>
+    <message>
+        <source>Auto-hide on bottom sidebar</source>
+        <translation>Auto-hide on bottom sidebar</translation>
+    </message>
+    <message>
+        <source>Next tab</source>
+        <translation>Next tab</translation>
+    </message>
+    <message>
+        <source>Previous tab</source>
+        <translation>Previous tab</translation>
+    </message>
+    <message>
+        <source>Next attention tab</source>
+        <translation>Next attention tab</translation>
+    </message>
+    <message>
+        <source>Pin tab group</source>
+        <translation>Pin tab group</translation>
+    </message>
+    <message>
+        <source>Pin tab</source>
+        <translation>Pin tab</translation>
+    </message>
+    <message>
+        <source>Unpin tab</source>
+        <translation>Unpin tab</translation>
+    </message>
+    <message>
+        <source>Stick tab</source>
+        <translation>Stick tab</translation>
+    </message>
+    <message>
+        <source>Close all tabs</source>
+        <translation>Close all tabs</translation>
+    </message>
+    <message>
+        <source>Move tab group back to center</source>
+        <translation>Move tab group back to center</translation>
+    </message>
+    <message>
+        <source>Move pane to floating window</source>
+        <translation>Move pane to floating window</translation>
+    </message>
+    <message>
+        <source>Move pane to new window</source>
+        <translation>Move pane to new window</translation>
+    </message>
+    <message>
+        <source>Close pane</source>
+        <translation>Close pane</translation>
     </message>
     <message>
         <source>Split pane left</source>
@@ -3035,22 +2763,6 @@ The current window or content does not meet this command&apos;s conditions.</tra
     <message>
         <source>Split pane down</source>
         <translation>Split pane down</translation>
-    </message>
-    <message>
-        <source>Auto-hide current tab on the left sidebar</source>
-        <translation>Auto-hide current tab on the left sidebar</translation>
-    </message>
-    <message>
-        <source>Auto-hide current tab on the right sidebar</source>
-        <translation>Auto-hide current tab on the right sidebar</translation>
-    </message>
-    <message>
-        <source>Auto-hide current tab on the top sidebar</source>
-        <translation>Auto-hide current tab on the top sidebar</translation>
-    </message>
-    <message>
-        <source>Auto-hide current tab on the bottom sidebar</source>
-        <translation>Auto-hide current tab on the bottom sidebar</translation>
     </message>
     <message>
         <source>Remember input method for</source>
@@ -3077,28 +2789,12 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Default</translation>
     </message>
     <message>
-        <source>Add tab to new tab folder</source>
-        <translation>Add tab to new tab folder</translation>
-    </message>
-    <message>
-        <source>Add tab to a tab folder…</source>
-        <translation>Add tab to a tab folder…</translation>
-    </message>
-    <message>
-        <source>Remove tab from its tab folder</source>
-        <translation>Remove tab from its tab folder</translation>
-    </message>
-    <message>
         <source>Rename tab folder…</source>
         <translation>Rename tab folder…</translation>
     </message>
     <message>
         <source>Tab folder name (empty for none)</source>
         <translation>Tab folder name (empty for none)</translation>
-    </message>
-    <message>
-        <source>Set tab folder color…</source>
-        <translation>Set tab folder color…</translation>
     </message>
     <message>
         <source>Automatic color</source>
@@ -3173,88 +2869,132 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Bell</translation>
     </message>
     <message>
-        <source>Set tab folder icon…</source>
-        <translation>Set tab folder icon…</translation>
+        <source>Add to new tab folder</source>
+        <translation>Add to new tab folder</translation>
     </message>
     <message>
-        <source>Collapse or expand tab folder</source>
-        <translation>Collapse or expand tab folder</translation>
+        <source>Add to tab folder…</source>
+        <translation>Add to tab folder…</translation>
     </message>
     <message>
-        <source>Collapse all tab folders in this tab group</source>
-        <translation>Collapse all tab folders in this tab group</translation>
+        <source>Remove from tab folder</source>
+        <translation>Remove from tab folder</translation>
     </message>
     <message>
-        <source>Expand all tab folders in this tab group</source>
-        <translation>Expand all tab folders in this tab group</translation>
+        <source>Folder color…</source>
+        <translation>Folder color…</translation>
     </message>
     <message>
-        <source>New tab in this tab folder</source>
-        <translation>New tab in this tab folder</translation>
+        <source>Folder icon…</source>
+        <translation>Folder icon…</translation>
     </message>
     <message>
-        <source>Ungroup tab folder</source>
-        <translation>Ungroup tab folder</translation>
+        <source>Collapse or expand folder</source>
+        <translation>Collapse or expand folder</translation>
     </message>
     <message>
-        <source>Close tab folder</source>
-        <translation>Close tab folder</translation>
+        <source>Collapse all tab folders</source>
+        <translation>Collapse all tab folders</translation>
     </message>
     <message>
-        <source>Move tab folder forward</source>
-        <translation>Move tab folder forward</translation>
+        <source>Expand all tab folders</source>
+        <translation>Expand all tab folders</translation>
     </message>
     <message>
-        <source>Move tab folder backward</source>
-        <translation>Move tab folder backward</translation>
+        <source>New tab in folder</source>
+        <translation>New tab in folder</translation>
     </message>
     <message>
-        <source>Move tab folder into the tab group to the left</source>
-        <translation>Move tab folder into the tab group to the left</translation>
+        <source>Ungroup folder</source>
+        <translation>Ungroup folder</translation>
     </message>
     <message>
-        <source>Convert tab folder to a tab group on the left</source>
-        <translation>Convert tab folder to a tab group on the left</translation>
+        <source>Close folder</source>
+        <translation>Close folder</translation>
     </message>
     <message>
-        <source>Move tab folder into the tab group to the right</source>
-        <translation>Move tab folder into the tab group to the right</translation>
+        <source>Move folder right</source>
+        <translation>Move folder right</translation>
     </message>
     <message>
-        <source>Convert tab folder to a tab group on the right</source>
-        <translation>Convert tab folder to a tab group on the right</translation>
+        <source>Move folder left</source>
+        <translation>Move folder left</translation>
     </message>
     <message>
-        <source>Move tab folder into the tab group above</source>
-        <translation>Move tab folder into the tab group above</translation>
+        <source>Move to left tab group</source>
+        <translation>Move to left tab group</translation>
     </message>
     <message>
-        <source>Convert tab folder to a tab group above</source>
-        <translation>Convert tab folder to a tab group above</translation>
+        <source>Split into left tab group</source>
+        <translation>Split into left tab group</translation>
     </message>
     <message>
-        <source>Move tab folder into the tab group below</source>
-        <translation>Move tab folder into the tab group below</translation>
+        <source>Move to right tab group</source>
+        <translation>Move to right tab group</translation>
     </message>
     <message>
-        <source>Convert tab folder to a tab group below</source>
-        <translation>Convert tab folder to a tab group below</translation>
+        <source>Split into right tab group</source>
+        <translation>Split into right tab group</translation>
     </message>
     <message>
-        <source>Convert tab group to a tab folder of the group to the left</source>
-        <translation>Convert tab group to a tab folder of the group to the left</translation>
+        <source>Move to upper tab group</source>
+        <translation>Move to upper tab group</translation>
     </message>
     <message>
-        <source>Convert tab group to a tab folder of the group to the right</source>
-        <translation>Convert tab group to a tab folder of the group to the right</translation>
+        <source>Split into upper tab group</source>
+        <translation>Split into upper tab group</translation>
     </message>
     <message>
-        <source>Convert tab group to a tab folder of the group above</source>
-        <translation>Convert tab group to a tab folder of the group above</translation>
+        <source>Move to lower tab group</source>
+        <translation>Move to lower tab group</translation>
     </message>
     <message>
-        <source>Convert tab group to a tab folder of the group below</source>
-        <translation>Convert tab group to a tab folder of the group below</translation>
+        <source>Split into lower tab group</source>
+        <translation>Split into lower tab group</translation>
+    </message>
+    <message>
+        <source>Convert tab group to folder in left group</source>
+        <translation>Convert tab group to folder in left group</translation>
+    </message>
+    <message>
+        <source>Convert tab group to folder in right group</source>
+        <translation>Convert tab group to folder in right group</translation>
+    </message>
+    <message>
+        <source>Convert tab group to folder in upper group</source>
+        <translation>Convert tab group to folder in upper group</translation>
+    </message>
+    <message>
+        <source>Convert tab group to folder in lower group</source>
+        <translation>Convert tab group to folder in lower group</translation>
+    </message>
+    <message>
+        <source>Move to another window…</source>
+        <translation>Move to another window…</translation>
+    </message>
+    <message>
+        <source>Move to floating window</source>
+        <translation>Move to floating window</translation>
+    </message>
+    <message>
+        <source>Move to new window</source>
+        <translation>Move to new window</translation>
+    </message>
+    <message>
+        <source>Merge into next folder</source>
+        <translation>Merge into next folder</translation>
+    </message>
+    <message>
+        <source>Merge into previous folder</source>
+        <translation>Merge into previous folder</translation>
+    </message>
+    <message>
+        <source>Merge into another folder…</source>
+        <translation>Merge into another folder…</translation>
+    </message>
+    <message>
+        <source>Convert to tab folder…</source>
+        <translation>Convert to tab folder…</translation>
     </message>
     <message>
         <source>Move tab folder to next window</source>
@@ -3265,40 +3005,12 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Move tab folder to previous window</translation>
     </message>
     <message>
-        <source>Move tab folder to a selected window…</source>
-        <translation>Move tab folder to a selected window…</translation>
-    </message>
-    <message>
-        <source>Move tab folder to a new floating window</source>
-        <translation>Move tab folder to a new floating window</translation>
-    </message>
-    <message>
-        <source>Move tab folder to a new workbench window</source>
-        <translation>Move tab folder to a new workbench window</translation>
-    </message>
-    <message>
-        <source>Merge into the next tab folder</source>
-        <translation>Merge into the next tab folder</translation>
-    </message>
-    <message>
-        <source>Merge into the previous tab folder</source>
-        <translation>Merge into the previous tab folder</translation>
-    </message>
-    <message>
-        <source>Merge into a selected tab folder…</source>
-        <translation>Merge into a selected tab folder…</translation>
-    </message>
-    <message>
         <source>Focus next tab folder</source>
         <translation>Focus next tab folder</translation>
     </message>
     <message>
         <source>Focus previous tab folder</source>
         <translation>Focus previous tab folder</translation>
-    </message>
-    <message>
-        <source>Convert tab group to a tab folder of a selected group…</source>
-        <translation>Convert tab group to a tab folder of a selected group…</translation>
     </message>
     <message numerus="yes">
         <source>Tab folder: %1 (%n tabs)</source>
@@ -3590,6 +3302,10 @@ The current window or content does not meet this command&apos;s conditions.</tra
     <message>
         <source>Status</source>
         <translation>Status</translation>
+    </message>
+    <message>
+        <source>Clip long sidebar titles</source>
+        <translation>Clip long sidebar titles</translation>
     </message>
 </context>
 </TS>

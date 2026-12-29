@@ -174,14 +174,16 @@ void TransfersPage::addCommands(WindowManager& windows, const std::function<Tran
         std::function<bool(const TransfersPage*, const Status*)> applies;
         void (TransfersPage::*run)();
         const char* key = "";
+        bool startsGroup = false;
+        bool (*shown)(const TransfersPage*, const Status*) = nullptr;
     } actions[] = {
-        {"toggle", QT_TRANSLATE_NOOP("Muxora", "Pause the transfer or go on"), [](const TransfersPage* page, const Status* status) { return status && status->state != State::Done && !page->allPaused(); }, &TransfersPage::toggle, "Space"},
-        {"cancel", QT_TRANSLATE_NOOP("Muxora", "Cancel or remove the transfer"), one, &TransfersPage::cancel, "Del"},
-        {"failures", QT_TRANSLATE_NOOP("Muxora", "Show what was not copied"), [](const TransfersPage*, const Status* status) { return status && status->failed > 0; }, &TransfersPage::showFailures},
-        {"first", QT_TRANSLATE_NOOP("Muxora", "Do this transfer first"), one, &TransfersPage::moveFirst},
-        {"last", QT_TRANSLATE_NOOP("Muxora", "Do this transfer last"), one, &TransfersPage::moveLast},
-        {"pauseAll", QT_TRANSLATE_NOOP("Muxora", "Pause all transfers or go on"), [](const TransfersPage*, const Status*) { return true; }, &TransfersPage::pauseAll},
-        {"removeDone", QT_TRANSLATE_NOOP("Muxora", "Remove the transfers that are done"), [](const TransfersPage*, const Status*) { return true; }, &TransfersPage::removeDone},
+        {"toggle", QT_TRANSLATE_NOOP("Muxora", "Pause / resume"), [](const TransfersPage* page, const Status* status) { return status && status->state != State::Done && !page->allPaused(); }, &TransfersPage::toggle, "Space", false, [](const TransfersPage*, const Status* status) { return status && status->state != State::Done; }},
+        {"cancel", QT_TRANSLATE_NOOP("Muxora", "Cancel / remove"), one, &TransfersPage::cancel, "Del", false, one},
+        {"failures", QT_TRANSLATE_NOOP("Muxora", "Show failed items"), [](const TransfersPage*, const Status* status) { return status && status->failed > 0; }, &TransfersPage::showFailures, "", false, [](const TransfersPage*, const Status* status) { return status && status->failed > 0; }},
+        {"first", QT_TRANSLATE_NOOP("Muxora", "Move to top"), one, &TransfersPage::moveFirst, "", true, one},
+        {"last", QT_TRANSLATE_NOOP("Muxora", "Move to bottom"), one, &TransfersPage::moveLast, "", false, one},
+        {"pauseAll", QT_TRANSLATE_NOOP("Muxora", "Pause / resume all"), [](const TransfersPage*, const Status*) { return true; }, &TransfersPage::pauseAll, "", true, [](const TransfersPage*, const Status*) { return true; }},
+        {"removeDone", QT_TRANSLATE_NOOP("Muxora", "Clear completed"), [](const TransfersPage*, const Status*) { return true; }, &TransfersPage::removeDone, "", false, [](const TransfersPage*, const Status*) { return true; }},
     };
     int order = 0;
     for (const auto& action : actions) {
@@ -195,7 +197,11 @@ void TransfersPage::addCommands(WindowManager& windows, const std::function<Tran
                                     (at(context)->*run)();
                                     return true;
                                 },
-                                .contextMenus = {{ContextMenuTarget::Pane, {}, contentType, order++}}});
+                                .contextMenus = {{ContextMenuTarget::Pane, {}, contentType, order++, action.startsGroup}},
+                                .visible = [at, shown = action.shown](const CommandContext& context) {
+                                    const TransfersPage* page = at(context);
+                                    return page && shown(page, page->selected());
+                                }});
         if (*action.key)
             windows.commands().setBindings(id, {{QKeySequence(QLatin1StringView(action.key)), {}, u"transfersFocus"_s}});
     }

@@ -268,7 +268,7 @@ Page {
                 onTriggered: root.search.chooseDownload()
             }
             MenuItem {
-                text: qsTranslate("Muxora", "Copy the path")
+                text: qsTranslate("Muxora", "Copy path")
                 enabled: root.search.selectedCount > 0
                 onTriggered: root.search.copyPath()
             }
@@ -279,7 +279,7 @@ Page {
             }
             MenuSeparator {}
             MenuItem {
-                text: qsTranslate("Muxora", "Delete files…")
+                text: qsTranslate("Muxora", "Delete…")
                 enabled: root.search.selectedCount > 0
                 onTriggered: root.search.remove()
             }

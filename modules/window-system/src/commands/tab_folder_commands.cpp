@@ -31,8 +31,7 @@ void WindowManager::registerTabFolderCommands()
 {
     const auto add = [this](QString id, QString title, std::function<bool(const CommandContext&)> run,
                             std::function<bool(const CommandContext&)> enabled) {
-        d->commands.add({std::move(id), std::move(title), QStringLiteral("layout"), {}, std::move(enabled), std::move(run),
-                         {QStringLiteral("layout"), QStringLiteral("tabFolder")}});
+        d->commands.add({std::move(id), std::move(title), QStringLiteral("layout"), {}, std::move(enabled), std::move(run)});
     };
     const auto folderOf = [this](const CommandContext& c) -> FolderId {
         if (c.args.contains("folder")) return c.args.value("folder").toUuid();
@@ -81,7 +80,7 @@ void WindowManager::registerTabFolderCommands()
         return !choices.isEmpty();
     };
     // Making and editing.
-    add("tabFolder.new", QCoreApplication::translate("WindowSystem", "Add tab to new tab folder"), [this, askForName](const CommandContext& c) {
+    add("tabFolder.new", QCoreApplication::translate("WindowSystem", "Add to new tab folder"), [this, askForName](const CommandContext& c) {
         QVector<TabId> tabs;
         if (c.args.contains("tabs")) for (const auto& value : c.args.value("tabs").toList()) tabs.append(value.toUuid());
         else tabs.append(c.tab);
@@ -89,7 +88,7 @@ void WindowManager::registerTabFolderCommands()
         if (!folder.isNull() && !c.args.contains("name")) askForName(c, folder);
         return !folder.isNull();
     }, foldable);
-    add("tabFolder.addTab", QCoreApplication::translate("WindowSystem", "Add tab to a tab folder…"), [this, offerFolders](const CommandContext& c) {
+    add("tabFolder.addTab", QCoreApplication::translate("WindowSystem", "Add to tab folder…"), [this, offerFolders](const CommandContext& c) {
         const auto* tab = d->model.tab(c.tab);
         if (!tab) return false;
         if (c.args.contains("targetFolder")) return addTabToFolder(c.tab, c.args.value("targetFolder").toUuid());
@@ -99,7 +98,7 @@ void WindowManager::registerTabFolderCommands()
         const auto* tab = d->model.tab(c.tab);
         return foldable(c) && group && tab && group->folders.size() > (tab->folder.isNull() ? 0 : 1);
     });
-    add("tabFolder.removeTab", QCoreApplication::translate("WindowSystem", "Remove tab from its tab folder"),
+    add("tabFolder.removeTab", QCoreApplication::translate("WindowSystem", "Remove from tab folder"),
         [this](const CommandContext& c) { return removeTabFromFolder(c.tab); },
         [this](const CommandContext& c) { const auto* tab = d->model.tab(c.tab); return tab && !tab->folder.isNull(); });
     add("tabFolder.rename", QCoreApplication::translate("WindowSystem", "Rename tab folder…"), [folderOf, changeFolder, askForName](const CommandContext& c) {
@@ -110,7 +109,7 @@ void WindowManager::registerTabFolderCommands()
         }
         return askForName(c, folderOf(c));
     }, inFolder);
-    add("tabFolder.setColor", QCoreApplication::translate("WindowSystem", "Set tab folder color…"), [this, changeFolder](const CommandContext& c) {
+    add("tabFolder.setColor", QCoreApplication::translate("WindowSystem", "Folder color…"), [this, changeFolder](const CommandContext& c) {
         if (!c.args.contains("color")) {
             offerChoices(c, "tabFolder.setColor", tabColorChoices(this, QCoreApplication::translate("WindowSystem", "Automatic color")));
             return true;
@@ -118,7 +117,7 @@ void WindowManager::registerTabFolderCommands()
         const auto color = c.args.value("color").toString();
         return changeFolder(c, [&](TabFolderRecord& folder) { folder.colorId = color; });
     }, inFolder);
-    add("tabFolder.setIcon", QCoreApplication::translate("WindowSystem", "Set tab folder icon…"), [this, changeFolder](const CommandContext& c) {
+    add("tabFolder.setIcon", QCoreApplication::translate("WindowSystem", "Folder icon…"), [this, changeFolder](const CommandContext& c) {
         if (!c.args.contains("icon")) {
             CommandChoices choices;
             for (const auto& [icon, title] : tabFolderIcons()) choices.append({{title}, {{"icon", icon}}});
@@ -128,13 +127,13 @@ void WindowManager::registerTabFolderCommands()
         const auto icon = c.args.value("icon").toString();
         return changeFolder(c, [&](TabFolderRecord& folder) { folder.icon = icon; });
     }, inFolder);
-    add("tabFolder.toggleCollapsed", QCoreApplication::translate("WindowSystem", "Collapse or expand tab folder"), [changeFolder](const CommandContext& c) {
+    add("tabFolder.toggleCollapsed", QCoreApplication::translate("WindowSystem", "Collapse or expand folder"), [changeFolder](const CommandContext& c) {
         return changeFolder(c, [](TabFolderRecord& folder) { folder.collapsed = !folder.collapsed; });
     }, inFolder);
     for (const bool collapse : {true, false})
         add(collapse ? "tabFolder.collapseAll" : "tabFolder.expandAll",
-            collapse ? QCoreApplication::translate("WindowSystem", "Collapse all tab folders in this tab group")
-                     : QCoreApplication::translate("WindowSystem", "Expand all tab folders in this tab group"),
+            collapse ? QCoreApplication::translate("WindowSystem", "Collapse all tab folders")
+                     : QCoreApplication::translate("WindowSystem", "Expand all tab folders"),
             [this, groupOf, collapse](const CommandContext& c) {
                 const auto* group = d->model.group(groupOf(c));
                 if (!group) return false;
@@ -144,30 +143,30 @@ void WindowManager::registerTabFolderCommands()
                 }
                 return true;
             }, [this, groupOf](const CommandContext& c) { const auto* group = d->model.group(groupOf(c)); return group && !group->folders.isEmpty(); });
-    add("tabFolder.newTab", QCoreApplication::translate("WindowSystem", "New tab in this tab folder"), [this, folderOf](const CommandContext& c) {
+    add("tabFolder.newTab", QCoreApplication::translate("WindowSystem", "New tab in folder"), [this, folderOf](const CommandContext& c) {
         const auto folder = folderOf(c);
         const auto* group = d->model.group(d->model.groupForFolder(folder));
         return group && requestNewTab(group->windowId, group->id, {}, folder);
     }, inFolder);
-    add("tabFolder.ungroup", QCoreApplication::translate("WindowSystem", "Ungroup tab folder"),
+    add("tabFolder.ungroup", QCoreApplication::translate("WindowSystem", "Ungroup folder"),
         [this, folderOf](const CommandContext& c) { return ungroupTabFolder(folderOf(c)); }, inFolder);
-    add("tabFolder.close", QCoreApplication::translate("WindowSystem", "Close tab folder"),
+    add("tabFolder.close", QCoreApplication::translate("WindowSystem", "Close folder"),
         [this, folderOf](const CommandContext& c) { return closeTabFolder(folderOf(c)); }, inFolder);
 
     // Moving within the strip, between groups and windows.
     for (const bool forward : {false, true})
         add(forward ? "tabFolder.moveForward" : "tabFolder.moveBackward",
-            forward ? QCoreApplication::translate("WindowSystem", "Move tab folder forward") : QCoreApplication::translate("WindowSystem", "Move tab folder backward"),
+            forward ? QCoreApplication::translate("WindowSystem", "Move folder right") : QCoreApplication::translate("WindowSystem", "Move folder left"),
             [this, folderOf, forward](const CommandContext& c) { return moveTabFolder(folderOf(c), forward ? 1 : -1); }, inFolder);
     struct Direction { const char* id; Placement direction; const char* move; const char* convert; };
     static constexpr Direction directions[] = {
-        {"left", Placement::Left, QT_TRANSLATE_NOOP("WindowSystem", "Move tab folder into the tab group to the left"), QT_TRANSLATE_NOOP("WindowSystem", "Convert tab folder to a tab group on the left")},
-        {"right", Placement::Right, QT_TRANSLATE_NOOP("WindowSystem", "Move tab folder into the tab group to the right"), QT_TRANSLATE_NOOP("WindowSystem", "Convert tab folder to a tab group on the right")},
-        {"up", Placement::Top, QT_TRANSLATE_NOOP("WindowSystem", "Move tab folder into the tab group above"), QT_TRANSLATE_NOOP("WindowSystem", "Convert tab folder to a tab group above")},
-        {"down", Placement::Bottom, QT_TRANSLATE_NOOP("WindowSystem", "Move tab folder into the tab group below"), QT_TRANSLATE_NOOP("WindowSystem", "Convert tab folder to a tab group below")}};
+        {"left", Placement::Left, QT_TRANSLATE_NOOP("WindowSystem", "Move to left tab group"), QT_TRANSLATE_NOOP("WindowSystem", "Split into left tab group")},
+        {"right", Placement::Right, QT_TRANSLATE_NOOP("WindowSystem", "Move to right tab group"), QT_TRANSLATE_NOOP("WindowSystem", "Split into right tab group")},
+        {"up", Placement::Top, QT_TRANSLATE_NOOP("WindowSystem", "Move to upper tab group"), QT_TRANSLATE_NOOP("WindowSystem", "Split into upper tab group")},
+        {"down", Placement::Bottom, QT_TRANSLATE_NOOP("WindowSystem", "Move to lower tab group"), QT_TRANSLATE_NOOP("WindowSystem", "Split into lower tab group")}};
     static constexpr const char* intoGroup[] = {
-        QT_TRANSLATE_NOOP("WindowSystem", "Convert tab group to a tab folder of the group to the left"), QT_TRANSLATE_NOOP("WindowSystem", "Convert tab group to a tab folder of the group to the right"),
-        QT_TRANSLATE_NOOP("WindowSystem", "Convert tab group to a tab folder of the group above"), QT_TRANSLATE_NOOP("WindowSystem", "Convert tab group to a tab folder of the group below")};
+        QT_TRANSLATE_NOOP("WindowSystem", "Convert tab group to folder in left group"), QT_TRANSLATE_NOOP("WindowSystem", "Convert tab group to folder in right group"),
+        QT_TRANSLATE_NOOP("WindowSystem", "Convert tab group to folder in upper group"), QT_TRANSLATE_NOOP("WindowSystem", "Convert tab group to folder in lower group")};
     for (int index = 0; index < 4; ++index) {
         const auto& direction = directions[index];
         // The adjacent group is found from the folder's first tab, as for tabs.
@@ -195,7 +194,7 @@ void WindowManager::registerTabFolderCommands()
                 const auto target = group ? adjacentWindow(group->windowId, forward) : WindowId{};
                 return !target.isNull() && moveTabFolderToWindow(folderOf(c), target);
             }, hasWindow);
-    add("tabFolder.moveWindow", QCoreApplication::translate("WindowSystem", "Move tab folder to a selected window…"), [this, folderOf](const CommandContext& c) {
+    add("tabFolder.moveWindow", QCoreApplication::translate("WindowSystem", "Move to another window…"), [this, folderOf](const CommandContext& c) {
         if (c.args.contains("targetWindow")) return moveTabFolderToWindow(folderOf(c), c.args.value("targetWindow").toUuid());
         const auto* group = d->model.group(d->model.groupForFolder(folderOf(c)));
         if (!group) return false;
@@ -206,18 +205,18 @@ void WindowManager::registerTabFolderCommands()
     }, hasWindow);
     for (const bool floating : {true, false})
         add(floating ? "tabFolder.detachFloating" : "tabFolder.detachWorkbench",
-            floating ? QCoreApplication::translate("WindowSystem", "Move tab folder to a new floating window") : QCoreApplication::translate("WindowSystem", "Move tab folder to a new workbench window"),
+            floating ? QCoreApplication::translate("WindowSystem", "Move to floating window") : QCoreApplication::translate("WindowSystem", "Move to new window"),
             [this, folderOf, floating](const CommandContext& c) { return !detachTabFolder(folderOf(c), floating ? WindowKind::Floating : WindowKind::Workbench).isNull(); },
             inFolder);
     const auto hasOther = [this, folderOf](const CommandContext& c) { return !adjacentTabFolder(folderOf(c), true).isNull(); };
     for (const bool forward : {false, true})
         add(forward ? "tabFolder.merge.next" : "tabFolder.merge.previous",
-            forward ? QCoreApplication::translate("WindowSystem", "Merge into the next tab folder") : QCoreApplication::translate("WindowSystem", "Merge into the previous tab folder"),
+            forward ? QCoreApplication::translate("WindowSystem", "Merge into next folder") : QCoreApplication::translate("WindowSystem", "Merge into previous folder"),
             [this, folderOf, forward](const CommandContext& c) {
                 const auto target = adjacentTabFolder(folderOf(c), forward);
                 return !target.isNull() && mergeTabFolders(folderOf(c), target);
             }, hasOther);
-    add("tabFolder.merge", QCoreApplication::translate("WindowSystem", "Merge into a selected tab folder…"), [this, folderOf, offerFolders](const CommandContext& c) {
+    add("tabFolder.merge", QCoreApplication::translate("WindowSystem", "Merge into another folder…"), [this, folderOf, offerFolders](const CommandContext& c) {
         if (c.args.contains("targetFolder")) return mergeTabFolders(folderOf(c), c.args.value("targetFolder").toUuid());
         return offerFolders(c, "tabFolder.merge", d->model.groupForFolder(folderOf(c)), folderOf(c));
     }, hasOther);
@@ -242,7 +241,7 @@ void WindowManager::registerTabFolderCommands()
                 const auto tabs = d->model.folderTabs(target);
                 return !tabs.isEmpty() && activateTab(tabs.first());
             }, [this, groupOf](const CommandContext& c) { const auto* group = d->model.group(groupOf(c)); return group && !group->folders.isEmpty(); });
-    add("group.convertToFolder", QCoreApplication::translate("WindowSystem", "Convert tab group to a tab folder of a selected group…"), [this, groupOf](const CommandContext& c) {
+    add("group.convertToFolder", QCoreApplication::translate("WindowSystem", "Convert to tab folder…"), [this, groupOf](const CommandContext& c) {
         const auto source = groupOf(c);
         if (c.args.contains("targetGroup")) return !convertGroupToFolder(source, c.args.value("targetGroup").toUuid()).isNull();
         CommandChoices choices;

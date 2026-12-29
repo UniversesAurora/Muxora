@@ -768,79 +768,77 @@ struct FilesPage::Action {
 void FilesPage::addCommands(WindowManager& windows, const std::function<FilesPage*(const CommandContext&)>& at)
 {
     const char* const newMenu = QT_TRANSLATE_NOOP("Muxora", "New");
-    const char* const selectMenu = QT_TRANSLATE_NOOP("Muxora", "Select");
-    const char* const goMenu = QT_TRANSLATE_NOOP("Muxora", "Go to");
-    const char* const showMenu = QT_TRANSLATE_NOOP("Muxora", "Show");
+    const char* const transferMenu = QT_TRANSLATE_NOOP("Muxora", "Transfer");
     const char* const twoPanesMenu = QT_TRANSLATE_NOOP("Muxora", "Two panes");
     // An empty one is a line in the menu.
     const Action actions[] = {
-        {"open", QT_TRANSLATE_NOOP("Muxora", "Open the file or folder"), Needs::One, &FilesPage::open},
-        {"edit", QT_TRANSLATE_NOOP("Muxora", "Edit the file"), Needs::Some, &FilesPage::edit, {u"F4"_s}},
-        {"view", QT_TRANSLATE_NOOP("Muxora", "View the file read-only"), Needs::Some, &FilesPage::view},
+        {"open", QT_TRANSLATE_NOOP("Muxora", "Open"), Needs::One, &FilesPage::open},
+        {"edit", QT_TRANSLATE_NOOP("Muxora", "Edit"), Needs::Some, &FilesPage::edit, {u"F4"_s}},
+        {"view", QT_TRANSLATE_NOOP("Muxora", "View read-only"), Needs::Some, &FilesPage::view},
         {},
         {"download", QT_TRANSLATE_NOOP("Muxora", "Download"), Needs::Elsewhere, &FilesPage::download},
-        {"downloadTo", QT_TRANSLATE_NOOP("Muxora", "Download to…"), Needs::Elsewhere, &FilesPage::chooseDownload},
-        {"downloadAndDelete", QT_TRANSLATE_NOOP("Muxora", "Download and delete…"), Needs::Elsewhere, &FilesPage::downloadAndDelete},
-        {"copyToOther", QT_TRANSLATE_NOOP("Muxora", "Copy to the other folder"), Needs::Other, &FilesPage::copyToOther},
-        {"moveToOther", QT_TRANSLATE_NOOP("Muxora", "Move to the other folder…"), Needs::Other, &FilesPage::moveToOther, {u"F6"_s}},
-        {"transferWith", QT_TRANSLATE_NOOP("Muxora", "Transfer with options…"), Needs::Some, &FilesPage::transferWith},
-        {"upload", QT_TRANSLATE_NOOP("Muxora", "Copy files to here…"), Needs::Nothing, &FilesPage::upload},
+        {"copyToOther", QT_TRANSLATE_NOOP("Muxora", "Copy to other pane"), Needs::Other, &FilesPage::copyToOther},
+        {"moveToOther", QT_TRANSLATE_NOOP("Muxora", "Move to other pane…"), Needs::Other, &FilesPage::moveToOther, {u"F6"_s}},
+        {"downloadTo", QT_TRANSLATE_NOOP("Muxora", "Download to…"), Needs::Elsewhere, &FilesPage::chooseDownload, {}, nullptr, true, transferMenu},
+        {"downloadAndDelete", QT_TRANSLATE_NOOP("Muxora", "Download and delete…"), Needs::Elsewhere, &FilesPage::downloadAndDelete, {}, nullptr, true, transferMenu},
+        {"transferWith", QT_TRANSLATE_NOOP("Muxora", "Transfer with options…"), Needs::Some, &FilesPage::transferWith, {}, nullptr, true, transferMenu},
+        {"upload", QT_TRANSLATE_NOOP("Muxora", "Upload files…"), Needs::Nothing, &FilesPage::upload},
         {},
-        {"cut", QT_TRANSLATE_NOOP("Muxora", "Cut files"), Needs::Some, &FilesPage::cutFiles, {u"Ctrl+X"_s}},
-        {"copy", QT_TRANSLATE_NOOP("Muxora", "Copy files"), Needs::Some, &FilesPage::copyFiles, {u"Ctrl+C"_s, u"Ctrl+Ins"_s}},
-        {"paste", QT_TRANSLATE_NOOP("Muxora", "Paste files"), Needs::Nothing, &FilesPage::paste, {u"Ctrl+V"_s, u"Shift+Ins"_s}},
-        {"copyPath", QT_TRANSLATE_NOOP("Muxora", "Copy the path"), Needs::Nothing, &FilesPage::copyPath, {u"Ctrl+Shift+C"_s}},
+        {"cut", QT_TRANSLATE_NOOP("Muxora", "Cut"), Needs::Some, &FilesPage::cutFiles, {u"Ctrl+X"_s}},
+        {"copy", QT_TRANSLATE_NOOP("Muxora", "Copy"), Needs::Some, &FilesPage::copyFiles, {u"Ctrl+C"_s, u"Ctrl+Ins"_s}},
+        {"paste", QT_TRANSLATE_NOOP("Muxora", "Paste"), Needs::Nothing, &FilesPage::paste, {u"Ctrl+V"_s, u"Shift+Ins"_s}},
+        {"copyPath", QT_TRANSLATE_NOOP("Muxora", "Copy path"), Needs::Nothing, &FilesPage::copyPath, {u"Ctrl+Shift+C"_s}},
         {},
-        {"rename", QT_TRANSLATE_NOOP("Muxora", "Rename the file"), Needs::One, &FilesPage::rename, {u"F2"_s}},
+        {"rename", QT_TRANSLATE_NOOP("Muxora", "Rename"), Needs::One, &FilesPage::rename, {u"F2"_s}},
         {"duplicate", QT_TRANSLATE_NOOP("Muxora", "Duplicate…"), Needs::Some, &FilesPage::duplicate, {u"Shift+F5"_s}},
         {"moveTo", QT_TRANSLATE_NOOP("Muxora", "Move to…"), Needs::Some, &FilesPage::moveTo, {u"Shift+F6"_s}},
         {"editLink", QT_TRANSLATE_NOOP("Muxora", "Change link target…"), Needs::Link, &FilesPage::editLink, {u"Alt+F6"_s}},
-        {"delete", QT_TRANSLATE_NOOP("Muxora", "Delete files…"), Needs::Some, &FilesPage::remove, {u"Del"_s}, "deleteForGood"},
-        {"deleteForGood", QT_TRANSLATE_NOOP("Muxora", "Delete files for good…"), Needs::Some, &FilesPage::removeForGood, {u"Shift+Del"_s}},
+        {"delete", QT_TRANSLATE_NOOP("Muxora", "Delete…"), Needs::Some, &FilesPage::remove, {u"Del"_s}, "deleteForGood"},
+        {"deleteForGood", QT_TRANSLATE_NOOP("Muxora", "Delete permanently…"), Needs::Some, &FilesPage::removeForGood, {u"Shift+Del"_s}},
         {},
-        {"newFolder", QT_TRANSLATE_NOOP("Muxora", "New folder in this one…"), Needs::Nothing, &FilesPage::makeFolder, {u"Ctrl+Shift+N"_s}, nullptr, true, newMenu},
+        {"newFolder", QT_TRANSLATE_NOOP("Muxora", "New folder…"), Needs::Nothing, &FilesPage::makeFolder, {u"Ctrl+Shift+N"_s}, nullptr, true, newMenu},
         {"newFile", QT_TRANSLATE_NOOP("Muxora", "New file…"), Needs::Nothing, &FilesPage::makeFile, {u"Shift+F4"_s}, nullptr, true, newMenu},
         {"newLink", QT_TRANSLATE_NOOP("Muxora", "New link…"), Needs::Nothing, &FilesPage::makeLink, {}, nullptr, true, newMenu},
-        {"selectAll", QT_TRANSLATE_NOOP("Muxora", "Select all files"), Needs::Nothing, &FilesPage::selectAll, {u"Ctrl+A"_s}, nullptr, true, selectMenu},
-        {"selectNone", QT_TRANSLATE_NOOP("Muxora", "Clear selection"), Needs::Some, &FilesPage::selectNone, {u"Ctrl+Shift+L"_s}, nullptr, true, selectMenu},
-        {"invertSelection", QT_TRANSLATE_NOOP("Muxora", "Invert selection"), Needs::Nothing, &FilesPage::invertSelection, {QKeySequence(QKeyCombination(Qt::KeypadModifier, Qt::Key_Asterisk))}, nullptr, true, selectMenu},
-        {"restoreSelection", QT_TRANSLATE_NOOP("Muxora", "Restore selection"), Needs::Restore, &FilesPage::restoreSelection, {u"Ctrl+Shift+S"_s}, nullptr, true, selectMenu},
-        {"selectMatching", QT_TRANSLATE_NOOP("Muxora", "Select matching…"), Needs::Nothing, &FilesPage::selectMatching, {QKeySequence(QKeyCombination(Qt::KeypadModifier, Qt::Key_Plus))}, nullptr, true, selectMenu},
-        {"unselectMatching", QT_TRANSLATE_NOOP("Muxora", "Unselect matching…"), Needs::Nothing, &FilesPage::unselectMatching, {QKeySequence(QKeyCombination(Qt::KeypadModifier, Qt::Key_Minus))}, nullptr, true, selectMenu},
-        {"selectSameExtension", QT_TRANSLATE_NOOP("Muxora", "Select same extension"), Needs::FileRow, &FilesPage::selectSameExtension, {QKeySequence(QKeyCombination(Qt::AltModifier | Qt::KeypadModifier, Qt::Key_Plus))}, nullptr, true, selectMenu},
-        {"unselectSameExtension", QT_TRANSLATE_NOOP("Muxora", "Unselect same extension"), Needs::FileRow, &FilesPage::unselectSameExtension, {QKeySequence(QKeyCombination(Qt::AltModifier | Qt::KeypadModifier, Qt::Key_Minus))}, nullptr, true, selectMenu},
-        {"toggleCurrentAndAdvance", QT_TRANSLATE_NOOP("Muxora", "Toggle selection and move down"), Needs::Rows, &FilesPage::toggleCurrentAndAdvance, {QKeySequence(Qt::Key_Insert)}, nullptr, true, selectMenu},
-        {"back", QT_TRANSLATE_NOOP("Muxora", "Go to the folder before"), Needs::Nothing, &FilesPage::goBack, {u"Alt+Left"_s}, nullptr, true, goMenu},
-        {"forward", QT_TRANSLATE_NOOP("Muxora", "Go forward again"), Needs::Nothing, &FilesPage::goForward, {u"Alt+Right"_s}, nullptr, true, goMenu},
-        {"up", QT_TRANSLATE_NOOP("Muxora", "Go to the folder above"), Needs::Nothing, &FilesPage::goUp, {u"Alt+Up"_s, u"Backspace"_s}, nullptr, true, goMenu},
-        {"goHome", QT_TRANSLATE_NOOP("Muxora", "Go to the home folder"), Needs::Nothing, &FilesPage::goHome, {u"Alt+Home"_s}, nullptr, true, goMenu},
-        {"goRoot", QT_TRANSLATE_NOOP("Muxora", "Go to the root folder"), Needs::Nothing, &FilesPage::goRoot, {u"Ctrl+\\"_s}, nullptr, true, goMenu},
-        {"goTo", QT_TRANSLATE_NOOP("Muxora", "Go to a folder by its path"), Needs::Nothing, &FilesPage::goTo, {u"Ctrl+L"_s}, nullptr, true, goMenu},
-        {"bookmarks", QT_TRANSLATE_NOOP("Muxora", "Go to a bookmark…"), Needs::Nothing, &FilesPage::goToBookmark, {}, nullptr, true, goMenu},
-        {"bookmark", QT_TRANSLATE_NOOP("Muxora", "Add or remove the bookmark of this folder"), Needs::Nothing, &FilesPage::addBookmark, {u"Ctrl+D"_s}, nullptr, true, goMenu},
-        {"viewLargeIcons", QT_TRANSLATE_NOOP("Muxora", "Show as large icons"), Needs::Nothing, &FilesPage::viewLargeIcons, {}, nullptr, true, showMenu},
-        {"viewSmallIcons", QT_TRANSLATE_NOOP("Muxora", "Show as small icons"), Needs::Nothing, &FilesPage::viewSmallIcons, {}, nullptr, true, showMenu},
-        {"viewList", QT_TRANSLATE_NOOP("Muxora", "Show as list"), Needs::Nothing, &FilesPage::viewList, {}, nullptr, true, showMenu},
-        {"viewDetails", QT_TRANSLATE_NOOP("Muxora", "Show as details"), Needs::Nothing, &FilesPage::viewDetails, {}, nullptr, true, showMenu},
-        {"viewThumbnails", QT_TRANSLATE_NOOP("Muxora", "Show as thumbnails"), Needs::Nothing, &FilesPage::viewThumbnails, {}, nullptr, true, showMenu},
-        {"showHidden", QT_TRANSLATE_NOOP("Muxora", "Show or hide hidden files"), Needs::Nothing, &FilesPage::showHidden, {u"Ctrl+H"_s}, nullptr, true, showMenu},
-        {"toggleTree", QT_TRANSLATE_NOOP("Muxora", "Show or hide the folder tree"), Needs::Nothing, &FilesPage::toggleTree, {}, nullptr, true, showMenu},
-        {"toggleOther", QT_TRANSLATE_NOOP("Muxora", "Show one or two folders"), Needs::Nothing, &FilesPage::toggleOther, {}, nullptr, true, showMenu},
-        {"follow", QT_TRANSLATE_NOOP("Muxora", "Follow the terminal or stay in the folder"), Needs::Follows, &FilesPage::toggleFollowing, {}, nullptr, true, showMenu},
-        {"nextView", QT_TRANSLATE_NOOP("Muxora", "Switch to the next view"), Needs::Nothing, &FilesPage::nextView, {}, nullptr, false},
-        {"compare", QT_TRANSLATE_NOOP("Muxora", "Compare the two folders"), Needs::Both, &FilesPage::compare, {}, nullptr, true, twoPanesMenu},
+        {"selectAll", QT_TRANSLATE_NOOP("Muxora", "Select all files"), Needs::Nothing, &FilesPage::selectAll, {u"Ctrl+A"_s}, nullptr, false},
+        {"selectNone", QT_TRANSLATE_NOOP("Muxora", "Clear selection"), Needs::Some, &FilesPage::selectNone, {u"Ctrl+Shift+L"_s}, nullptr, false},
+        {"invertSelection", QT_TRANSLATE_NOOP("Muxora", "Invert selection"), Needs::Nothing, &FilesPage::invertSelection, {QKeySequence(QKeyCombination(Qt::KeypadModifier, Qt::Key_Asterisk))}, nullptr, false},
+        {"restoreSelection", QT_TRANSLATE_NOOP("Muxora", "Restore selection"), Needs::Restore, &FilesPage::restoreSelection, {u"Ctrl+Shift+S"_s}, nullptr, false},
+        {"selectMatching", QT_TRANSLATE_NOOP("Muxora", "Select matching…"), Needs::Nothing, &FilesPage::selectMatching, {QKeySequence(QKeyCombination(Qt::KeypadModifier, Qt::Key_Plus))}, nullptr, false},
+        {"unselectMatching", QT_TRANSLATE_NOOP("Muxora", "Unselect matching…"), Needs::Nothing, &FilesPage::unselectMatching, {QKeySequence(QKeyCombination(Qt::KeypadModifier, Qt::Key_Minus))}, nullptr, false},
+        {"selectSameExtension", QT_TRANSLATE_NOOP("Muxora", "Select same extension"), Needs::FileRow, &FilesPage::selectSameExtension, {QKeySequence(QKeyCombination(Qt::AltModifier | Qt::KeypadModifier, Qt::Key_Plus))}, nullptr, false},
+        {"unselectSameExtension", QT_TRANSLATE_NOOP("Muxora", "Unselect same extension"), Needs::FileRow, &FilesPage::unselectSameExtension, {QKeySequence(QKeyCombination(Qt::AltModifier | Qt::KeypadModifier, Qt::Key_Minus))}, nullptr, false},
+        {"toggleCurrentAndAdvance", QT_TRANSLATE_NOOP("Muxora", "Toggle selection and move down"), Needs::Rows, &FilesPage::toggleCurrentAndAdvance, {QKeySequence(Qt::Key_Insert)}, nullptr, false},
+        {"back", QT_TRANSLATE_NOOP("Muxora", "Go back"), Needs::Nothing, &FilesPage::goBack, {u"Alt+Left"_s}, nullptr, false},
+        {"forward", QT_TRANSLATE_NOOP("Muxora", "Go forward"), Needs::Nothing, &FilesPage::goForward, {u"Alt+Right"_s}, nullptr, false},
+        {"up", QT_TRANSLATE_NOOP("Muxora", "Go to parent folder"), Needs::Nothing, &FilesPage::goUp, {u"Alt+Up"_s, u"Backspace"_s}, nullptr, false},
+        {"goHome", QT_TRANSLATE_NOOP("Muxora", "Go to home folder"), Needs::Nothing, &FilesPage::goHome, {u"Alt+Home"_s}, nullptr, false},
+        {"goRoot", QT_TRANSLATE_NOOP("Muxora", "Go to root folder"), Needs::Nothing, &FilesPage::goRoot, {u"Ctrl+\\"_s}, nullptr, false},
+        {"goTo", QT_TRANSLATE_NOOP("Muxora", "Go to path"), Needs::Nothing, &FilesPage::goTo, {u"Ctrl+L"_s}, nullptr, false},
+        {"bookmarks", QT_TRANSLATE_NOOP("Muxora", "Go to bookmark…"), Needs::Nothing, &FilesPage::goToBookmark, {}, nullptr, false},
+        {"bookmark", QT_TRANSLATE_NOOP("Muxora", "Toggle folder bookmark"), Needs::Nothing, &FilesPage::addBookmark, {u"Ctrl+D"_s}, nullptr, false},
+        {"viewLargeIcons", QT_TRANSLATE_NOOP("Muxora", "Show as large icons"), Needs::Nothing, &FilesPage::viewLargeIcons, {}, nullptr, false},
+        {"viewSmallIcons", QT_TRANSLATE_NOOP("Muxora", "Show as small icons"), Needs::Nothing, &FilesPage::viewSmallIcons, {}, nullptr, false},
+        {"viewList", QT_TRANSLATE_NOOP("Muxora", "Show as list"), Needs::Nothing, &FilesPage::viewList, {}, nullptr, false},
+        {"viewDetails", QT_TRANSLATE_NOOP("Muxora", "Show as details"), Needs::Nothing, &FilesPage::viewDetails, {}, nullptr, false},
+        {"viewThumbnails", QT_TRANSLATE_NOOP("Muxora", "Show as thumbnails"), Needs::Nothing, &FilesPage::viewThumbnails, {}, nullptr, false},
+        {"showHidden", QT_TRANSLATE_NOOP("Muxora", "Show hidden files"), Needs::Nothing, &FilesPage::showHidden, {u"Ctrl+H"_s}, nullptr, false},
+        {"toggleTree", QT_TRANSLATE_NOOP("Muxora", "Show folder tree"), Needs::Nothing, &FilesPage::toggleTree, {}, nullptr, false},
+        {"toggleOther", QT_TRANSLATE_NOOP("Muxora", "Show two panes"), Needs::Nothing, &FilesPage::toggleOther, {}, nullptr, false},
+        {"follow", QT_TRANSLATE_NOOP("Muxora", "Follow terminal folder"), Needs::Follows, &FilesPage::toggleFollowing},
+        {"nextView", QT_TRANSLATE_NOOP("Muxora", "Switch to next view"), Needs::Nothing, &FilesPage::nextView, {}, nullptr, false},
+        {"compare", QT_TRANSLATE_NOOP("Muxora", "Compare folders"), Needs::Both, &FilesPage::compare, {}, nullptr, true, twoPanesMenu},
         {"selectDifferent", QT_TRANSLATE_NOOP("Muxora", "Select different files"), Needs::Both, &FilesPage::selectDifferent, {u"Shift+F2"_s}, nullptr, true, twoPanesMenu},
-        {"swapSides", QT_TRANSLATE_NOOP("Muxora", "Swap the two folders"), Needs::Both, &FilesPage::swapSides, {}, nullptr, true, twoPanesMenu},
-        {"openOtherFolder", QT_TRANSLATE_NOOP("Muxora", "Open the other folder here"), Needs::Both, &FilesPage::openOtherFolder, {u"Ctrl+."_s}, nullptr, true, twoPanesMenu},
-        {"openInOther", QT_TRANSLATE_NOOP("Muxora", "Open folder in the other pane"), Needs::FolderInBoth, &FilesPage::openInOther, {}, nullptr, true, twoPanesMenu},
+        {"swapSides", QT_TRANSLATE_NOOP("Muxora", "Swap panes"), Needs::Both, &FilesPage::swapSides, {}, nullptr, true, twoPanesMenu},
+        {"openOtherFolder", QT_TRANSLATE_NOOP("Muxora", "Open other folder here"), Needs::Both, &FilesPage::openOtherFolder, {u"Ctrl+."_s}, nullptr, true, twoPanesMenu},
+        {"openInOther", QT_TRANSLATE_NOOP("Muxora", "Open folder in other pane"), Needs::FolderInBoth, &FilesPage::openInOther, {}, nullptr, true, twoPanesMenu},
         {"syncBrowsing", QT_TRANSLATE_NOOP("Muxora", "Synchronized browsing"), Needs::Both, &FilesPage::toggleSyncBrowsing, {}, nullptr, true, twoPanesMenu},
         {},
-        {"refresh", QT_TRANSLATE_NOOP("Muxora", "Read the folder again"), Needs::Nothing, &FilesPage::refresh, {u"F5"_s, u"Ctrl+R"_s}},
-        {"search", QT_TRANSLATE_NOOP("Muxora", "Find files…"), Needs::Nothing, &FilesPage::search, {u"Alt+F7"_s, u"F3"_s}},
-        {"openTerminal", QT_TRANSLATE_NOOP("Muxora", "Open a terminal in this folder"), Needs::Nothing, &FilesPage::openTerminal},
+        {"refresh", QT_TRANSLATE_NOOP("Muxora", "Refresh"), Needs::Nothing, &FilesPage::refresh, {u"F5"_s, u"Ctrl+R"_s}},
+        {"search", QT_TRANSLATE_NOOP("Muxora", "Find files…"), Needs::Nothing, &FilesPage::search, {u"Alt+F7"_s, u"F3"_s}, nullptr, false},
+        {"openTerminal", QT_TRANSLATE_NOOP("Muxora", "Open terminal here"), Needs::Nothing, &FilesPage::openTerminal},
         {"openInExplorer", QT_TRANSLATE_NOOP("Muxora", "Open in File Explorer"), Needs::LocalFolder, &FilesPage::openInExplorer, {u"Ctrl+Alt+E"_s}},
         {},
-        {"properties", QT_TRANSLATE_NOOP("Muxora", "Properties and permissions…"), Needs::Some, &FilesPage::changeProperties, {u"Alt+Return"_s}},
+        {"properties", QT_TRANSLATE_NOOP("Muxora", "Properties…"), Needs::Some, &FilesPage::changeProperties, {u"Alt+Return"_s}},
     };
     int order = 0;
     bool startsGroup = false;
@@ -898,13 +896,15 @@ void FilesPage::addCommands(WindowManager& windows, const std::function<FilesPag
                                     if (!page)
                                         return false;
                                     switch (needs) {
-                                    case Needs::Elsewhere: return page->elsewhere();
-                                    case Needs::LocalFolder: return !page->browser().place()->isServer();
+                                    case Needs::Some:
+                                    case Needs::One:
                                     case Needs::Link:
-                                    case Needs::Follows: return canRun(*page);
+                                    case Needs::Elsewhere:
                                     case Needs::Other:
-                                    case Needs::Both:
-                                    case Needs::FolderInBoth: return page->right() != nullptr;
+                                    case Needs::FolderInBoth:
+                                    case Needs::LocalFolder:
+                                    case Needs::Follows: return canRun(*page);
+                                    case Needs::Both: return page->right() != nullptr;
                                     default: return true;
                                     }
                                 }});

@@ -23,7 +23,6 @@ struct CommandMenuItem {
 
 [[nodiscard]] const QVector<CommandMenuItem>& commandMenuDefinition(CommandMenuSurface surface);
 [[nodiscard]] QStringList declaredMenuCommands(CommandMenuSurface surface);
-[[nodiscard]] QString applicationMenuExclusion(const QString& commandId);
-[[nodiscard]] QString floatingMenuExclusion(const QString& commandId);
+[[nodiscard]] bool excludedInFloatingMenu(const QString& commandId);
 
 } // namespace window_system

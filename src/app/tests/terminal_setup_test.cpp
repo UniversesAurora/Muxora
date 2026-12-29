@@ -608,6 +608,38 @@ private slots:
         QCOMPARE(manager_->commands().find(creationCommand)->icon, u"terminal"_s);
     }
 
+    void editCommandsWorkOnTerminalsAndDisableElsewhere()
+    {
+        QTRY_VERIFY(text(tab_).contains(u'>'));
+        auto* pane = terminal(tab_);
+        QVERIFY(pane);
+        const auto enabled = [this](const QString& id) {
+            const auto* cmd = manager_->commands().find(id);
+            return cmd && (!cmd->enabled || cmd->enabled(manager_->context(window_)));
+        };
+
+        QVERIFY(enabled(u"terminal.selectAll"_s));
+        QVERIFY(enabled(u"terminal.clear"_s));
+        QVERIFY(enabled(u"terminal.reset"_s));
+        QVERIFY(enabled(u"terminal.pasteSingleLine"_s));
+        QVERIFY(!enabled(u"terminal.pasteSelection"_s));
+
+        QVERIFY(manager_->execute(u"terminal.selectAll"_s));
+        QVERIFY(pane->session().terminal()->access([](const Terminal& t) { return t.hasSelection(); }));
+        QVERIFY(enabled(u"terminal.pasteSelection"_s));
+        QVERIFY(manager_->execute(u"terminal.clear"_s));
+        QVERIFY(manager_->execute(u"terminal.reset"_s));
+
+        // On a non-terminal tab, Edit menu terminal actions gray out instead of running.
+        const TabId other = manager_->addTab(window_, {u"Notes"_s, u"notes"_s, {}});
+        QVERIFY(manager_->activateTab(other));
+        for (const auto* id : {"terminal.copy", "terminal.paste", "terminal.pasteSelection",
+                               "terminal.pasteSingleLine", "terminal.selectAll", "terminal.selectOutput",
+                               "terminal.find", "terminal.clear", "terminal.reset"}) {
+            QVERIFY2(!enabled(QString::fromLatin1(id)), id);
+        }
+    }
+
 private:
     void begin()
     {

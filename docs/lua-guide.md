@@ -1,6 +1,6 @@
 # 使用 Lua 自定义 Muxora
 
-从“工具 → Lua → 打开 Lua 配置文件”进入 `User/init.lua`，保存后选择“重新加载 Lua 配置”。没有配置文件时不会自动创建或执行其他目录的脚本。“运行 Lua 脚本…”可以运行一次输入的代码。
+从“文件 → Lua → 打开 Lua 配置”进入 `User/init.lua`，保存后选择“重新加载 Lua 配置”。没有配置文件时不会自动创建或执行其他目录的脚本。“运行 Lua 脚本…”可以运行一次输入的代码。
 
 普通安装的 `User` 在系统用户配置目录，便携运行在 `data/User`；指定 `--state-dir` 时使用该隔离目录的 `User`。`init.lua` 和“运行 Lua 脚本”的文件入口使用 UTF-8 文本；模块默认放在 `User/lua`。有 `init.lua` 时，程序会写好 `User/types/muxora.d.lua` 并随版本更新：用装了 Lua 语言服务（`lua-language-server`）的编辑器打开 `User` 目录，就有 `muxora.*` 的补全、参数类型和说明。
 
@@ -50,7 +50,7 @@ local workspace = require('workspace')
 
 ## 停止脚本
 
-脚本没有执行时间、指令数和 Lua 内存预算。耗时计算不会自动被中止；某次连续执行超过 2 秒时，状态栏显示“Lua 脚本运行中”，点击它或执行“工具 → Lua → 停止正在运行的 Lua 脚本”（`lua.stop`）可请求停止。脚本结束后提示消失。
+脚本没有执行时间、指令数和 Lua 内存预算。耗时计算不会自动被中止；某次连续执行超过 2 秒时，状态栏显示“Lua 脚本运行中”，点击它或执行“文件 → Lua → 停止 Lua 脚本”（`lua.stop`）可请求停止。脚本结束后提示消失。
 
 停止请求在下一个 Lua 检查点生效，嵌套协程、`pcall`、`xpcall` 和用户 debug 钩子不能吞掉请求；挂起等待宿主回执或交互回答的任务同样会被停止并关闭等待中的界面。重新加载、卸载和程序退出也会请求停止；运行时仍可执行之后提交的新任务。
 
@@ -80,7 +80,7 @@ muxora.keymap.set({ 'ctrl+alt+k ctrl+alt+j', 'ctrl+alt+f8' },
 
 `keymap.set` 默认拒绝完整序列重复占用，以及短序列恰好是长序列开头的冲突，同一命令的多个绑定也检查后者。传入 `{ replace = true }` 会移除冲突的旧绑定，卸载脚本会还原。一次提供的按键列表内部不能包含前缀冲突，开启替换也会整次拒绝，不部分修改其他命令。同一命令再次设置完全相同的序列可更新其 `args`，不会增加重复绑定。`{ when = "contentType == 'notes'" }` 让绑定只在条件成立时生效，写法见 [快捷键设计](design/settings-and-commands-design.md#8-vs-code-风格快捷键)；条件不同的绑定之间不算冲突。
 
-命令描述可用 `menu = { 'tools', 'Lua' }`（内置菜单用英文 ID：`file`、`view`、`layout`、`window`、`tools`、`help`） 和 `order` 指定主菜单路径与顺序。`context_menus` 接受 `tab`、`pane`、`group`、`window` 目标、子菜单 `path`、`order` 和可选 `content_type` 过滤条件。脚本提供的标题、菜单名和通知文字按原文显示，不会自动翻译。
+命令描述可用 `menu = { 'file', 'lua' }`（内置菜单用英文 ID：`file`、`edit`、`view`、`terminal`、`server`、`window`、`help`）和 `order` 指定主菜单路径与顺序；省略 `menu` 时命令只进入命令面板、快捷键页和 Lua，不进入主菜单。`context_menus` 接受 `tab`、`pane`、`group`、`window` 目标、子菜单 `path`、`order` 和可选 `content_type` 过滤条件。脚本提供的标题、菜单名和通知文字按原文显示，不会自动翻译。
 
 也可以把函数直接传给 `keymap.set`，并通过第三个参数指定稳定的 `id` 和 `title`。用户快捷键编辑器仍可以覆盖脚本默认值。对一次性脚本，给 `lua.run` 绑定参数 `{ "file": "my-script.lua" }` 或 `{ "code": "..." }`；相对路径从 `User` 解析。不要同时提供 `code` 和 `file`。
 

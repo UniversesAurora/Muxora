@@ -19,28 +19,30 @@ void TerminalFind::addCommands(WindowManager& windows, QuickWorkspace& workspace
     };
     const auto findOf = [](TerminalPane* pane) { return pane ? of(*pane) : nullptr; };
     CommandRegistry& commands = windows.commands();
-    commands.add({.id = u"terminal.find"_s, .title = QCoreApplication::translate("Muxora", "Find in the terminal"), .category = u"terminal"_s,
+    commands.add({.id = u"terminal.find"_s, .title = QCoreApplication::translate("Muxora", "Find…"), .category = u"edit"_s,
                   .enabled = [paneAt](const CommandContext& context) { return paneAt(context) != nullptr; },
                   .execute = [paneAt, &engine](const CommandContext& context) {
                       open(*paneAt(context), engine).edit();
                       return true;
                   },
-                  .contextMenus = {{ContextMenuTarget::Pane, {}, u"terminal.local"_s, 3},
-                                   {ContextMenuTarget::Pane, {}, u"terminal.ssh"_s, 3}}});
+                  .menuPath = {u"edit"_s}, .menuOrder = 40,
+                  .contextMenus = {{ContextMenuTarget::Pane, {}, u"terminal.local"_s, 20, true},
+                                   {ContextMenuTarget::Pane, {}, u"terminal.ssh"_s, 20, true}}});
     // The newest place comes first, and from there it goes up.
     for (const bool newer : {false, true}) {
         commands.add({.id = newer ? u"terminal.findNewer"_s : u"terminal.findOlder"_s,
-                      .title = newer ? QCoreApplication::translate("Muxora", "Go to the next place found below")
-                                     : QCoreApplication::translate("Muxora", "Go to the next place found above"),
-                      .category = u"terminal"_s,
+                      .title = newer ? QCoreApplication::translate("Muxora", "Find next")
+                                     : QCoreApplication::translate("Muxora", "Find previous"),
+                      .category = u"edit"_s,
                       .enabled = [paneAt, findOf](const CommandContext& context) { return findOf(paneAt(context)) != nullptr; },
                       .execute = [paneAt, findOf, newer](const CommandContext& context) {
                           findOf(paneAt(context))->go(newer);
                           return true;
-                      }});
+                      },
+                      .menuPath = {u"edit"_s}, .menuOrder = newer ? 45 : 50});
     }
     const auto addToggle = [&](const QString& id, const QString& title, const QString& keys, void (TerminalFind::*toggle)()) {
-        commands.add({.id = id, .title = title, .category = u"terminal"_s,
+        commands.add({.id = id, .title = title, .category = u"edit"_s,
                       .enabled = [paneAt, findOf](const CommandContext& context) { return findOf(paneAt(context)) != nullptr; },
                       .execute = [paneAt, findOf, toggle](const CommandContext& context) {
                           (findOf(paneAt(context))->*toggle)();
@@ -48,11 +50,11 @@ void TerminalFind::addCommands(WindowManager& windows, QuickWorkspace& workspace
                       }});
         commands.setBindings(id, {{QKeySequence(keys), {}, u"terminalFind"_s}});
     };
-    addToggle(u"terminal.findMatchCase"_s, QCoreApplication::translate("Muxora", "Find in the terminal: match case"), u"Alt+C"_s,
+    addToggle(u"terminal.findMatchCase"_s, QCoreApplication::translate("Muxora", "Find: match case"), u"Alt+C"_s,
               &TerminalFind::toggleMatchCase);
-    addToggle(u"terminal.findWholeWord"_s, QCoreApplication::translate("Muxora", "Find in the terminal: whole words only"), u"Alt+W"_s,
+    addToggle(u"terminal.findWholeWord"_s, QCoreApplication::translate("Muxora", "Find: whole words only"), u"Alt+W"_s,
               &TerminalFind::toggleWholeWord);
-    addToggle(u"terminal.findRegularExpression"_s, QCoreApplication::translate("Muxora", "Find in the terminal: regular expression"),
+    addToggle(u"terminal.findRegularExpression"_s, QCoreApplication::translate("Muxora", "Find: regular expression"),
               u"Alt+R"_s, &TerminalFind::toggleRegularExpression);
     const QKeySequence find(u"Ctrl+Shift+F"_s);
     commands.setBindings(u"terminal.find"_s, {{find, {}, u"terminalFocus"_s}, {find, {}, u"terminalFind"_s}});

@@ -6,9 +6,12 @@
 
 #include <window_system/settings_registry.hpp>
 
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QDesktopServices>
+#include <QGuiApplication>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QUrl>
 #include <utility>
 
@@ -19,6 +22,14 @@ namespace muxora {
 namespace {
 
 const auto togetherStatus = u"terminal.together"_s;
+
+QString singleLineText(QString text)
+{
+    while (text.endsWith(u'\r') || text.endsWith(u'\n'))
+        text.chop(1);
+    text.replace(QRegularExpression(u"\\r\\n|[\\r\\n]"_s), u" "_s);
+    return text;
+}
 
 } // namespace
 
@@ -73,17 +84,39 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
     , workspace_(workspace)
 {
     CommandRegistry& commands = windows_.commands();
+    commands.addMenu({{u"terminal"_s}, QCoreApplication::translate("Muxora", "&Terminal"), 40});
+    commands.addMenu({{u"terminal"_s}, {}, 30});
+    commands.addMenu({{u"terminal"_s, u"together"_s}, QCoreApplication::translate("Muxora", "Type together"), 40});
+    commands.addMenu({{u"terminal"_s}, {}, 50});
+    commands.addMenu({{u"terminal"_s, u"log"_s}, QCoreApplication::translate("Muxora", "Log"), 60});
+    commands.addMenu({{u"terminal"_s, u"transfer"_s}, QCoreApplication::translate("Muxora", "Send and receive files"), 70});
+    commands.addMenu({{u"terminal"_s}, {}, 80});
+    commands.addMenu({{u"terminal"_s, u"marks"_s}, QCoreApplication::translate("Muxora", "Marks and browsing"), 90});
+    commands.addMenu({{u"terminal"_s, u"marks"_s}, {}, 25});
+
     using Handler = std::function<bool(TerminalPane*, const CommandContext&)>;
-    const auto add = [this, &commands](const QString& id, const QString& title, const Handler& run, int menuOrder = -1, const QString& icon = {}, const QString& label = {}) {
+    struct MenuPlacement {
+        QStringList path = {};
+        int order = 0;
+        int contextOrder = -1;
+        bool startsGroup = false;
+        QString icon = {};
+        QString label = {};
+    };
+    const auto add = [this, &commands](const QString& id, const QString& title, const Handler& run, MenuPlacement placement = {},
+                                       const QString& category = u"terminal"_s, std::function<bool(const CommandContext&)> enabled = {}) {
         // Enabled for every terminal, also when it has nothing to do: the keys
         // of a command that is not go to the program, and Ctrl+Shift+C would
         // interrupt it.
-        Command command{.id = id, .title = title, .category = u"terminal"_s,
-                        .enabled = [this](const CommandContext& context) { return terminalAt(context) != nullptr; },
-                        .execute = [this, run](const CommandContext& context) { return run(terminalAt(context), context); }, .icon = icon, .label = label};
-        if (menuOrder >= 0) { // For those of this computer and of servers.
-            command.contextMenus = {{ContextMenuTarget::Pane, {}, u"terminal.local"_s, menuOrder},
-                                    {ContextMenuTarget::Pane, {}, u"terminal.ssh"_s, menuOrder}};
+        Command command{.id = id, .title = title, .category = category,
+                        .enabled = enabled ? std::move(enabled)
+                                           : std::function<bool(const CommandContext&)>([this](const CommandContext& context) { return terminalAt(context) != nullptr; }),
+                        .execute = [this, run](const CommandContext& context) { return run(terminalAt(context), context); },
+                        .menuPath = std::move(placement.path), .menuOrder = placement.order,
+                        .icon = std::move(placement.icon), .label = std::move(placement.label)};
+        if (placement.contextOrder >= 0) { // For those of this computer and of servers.
+            command.contextMenus = {{ContextMenuTarget::Pane, {}, u"terminal.local"_s, placement.contextOrder, placement.startsGroup},
+                                    {ContextMenuTarget::Pane, {}, u"terminal.ssh"_s, placement.contextOrder, placement.startsGroup}};
         }
         commands.add(std::move(command));
     };
@@ -94,24 +127,73 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
         commands.setBindings(id, bindings);
     };
 
-    add(u"terminal.copy"_s, QCoreApplication::translate("Muxora", "Copy from the terminal"),
-        [](TerminalPane* pane, const CommandContext&) { return pane->copy(); }, 0);
+    // Edit menu commands (grayed out when no terminal pane is active).
+    add(u"terminal.copy"_s, QCoreApplication::translate("Muxora", "Copy"),
+        [](TerminalPane* pane, const CommandContext&) { return pane->copy(); },
+        {.path = {u"edit"_s}, .order = 10, .contextOrder = 10}, u"edit"_s);
     bind(u"terminal.copy"_s, {u"Ctrl+Shift+C"_s, u"Ctrl+Ins"_s});
-    add(u"terminal.paste"_s, QCoreApplication::translate("Muxora", "Paste into the terminal"),
+    add(u"terminal.paste"_s, QCoreApplication::translate("Muxora", "Paste"),
         [](TerminalPane* pane, const CommandContext&) {
             pane->paste();
             return true;
-        }, 1);
+        },
+        {.path = {u"edit"_s}, .order = 15, .contextOrder = 12}, u"edit"_s);
     bind(u"terminal.paste"_s, {u"Ctrl+Shift+V"_s, u"Shift+Ins"_s});
     windows_.addCommandsToSkipContent({u"terminal.copy"_s, u"terminal.paste"_s});
 
-    add(u"terminal.selectOutput"_s, QCoreApplication::translate("Muxora", "Select the output of the last command"),
+    add(u"terminal.pasteSelection"_s, QCoreApplication::translate("Muxora", "Paste selection"),
+        [](TerminalPane* pane, const CommandContext&) {
+            const QString selected = pane->session().terminal()->access([](terminal_core::Terminal& shown) { return shown.selectedText(); });
+            if (selected.isEmpty())
+                return false;
+            pane->pasteText(selected);
+            return true;
+        },
+        {.path = {u"edit"_s}, .order = 20}, u"edit"_s,
+        [this](const CommandContext& context) {
+            const TerminalPane* pane = terminalAt(context);
+            return pane && pane->session().terminal()->access([](const terminal_core::Terminal& shown) { return shown.hasSelection(); });
+        });
+    add(u"terminal.pasteSingleLine"_s, QCoreApplication::translate("Muxora", "Paste as single line"),
+        [](TerminalPane* pane, const CommandContext&) {
+            const QString text = singleLineText(QGuiApplication::clipboard()->text());
+            if (text.isEmpty())
+                return false;
+            pane->pasteText(text);
+            return true;
+        },
+        {.path = {u"edit"_s}, .order = 22}, u"edit"_s);
+    add(u"terminal.selectAll"_s, QCoreApplication::translate("Muxora", "Select all"),
+        [](TerminalPane* pane, const CommandContext&) {
+            const auto& terminal = pane->session().terminal();
+            terminal->access([](terminal_core::Terminal& shown) { shown.selectAll(); });
+            terminal->notifyChanged();
+            return true;
+        },
+        {.path = {u"edit"_s}, .order = 25, .contextOrder = 14}, u"edit"_s);
+    add(u"terminal.selectOutput"_s, QCoreApplication::translate("Muxora", "Select last command output"),
         [](TerminalPane* pane, const CommandContext&) {
             const auto& terminal = pane->session().terminal();
             const bool found = terminal->access([](terminal_core::Terminal& shown) { return shown.selectOutput(); });
             terminal->notifyChanged();
             return found;
-        }, 2);
+        },
+        {.path = {u"edit"_s}, .order = 28, .contextOrder = 16}, u"edit"_s);
+    add(u"terminal.clear"_s, QCoreApplication::translate("Muxora", "Clear screen"),
+        [](TerminalPane* pane, const CommandContext&) {
+            pane->session().clear();
+            return true;
+        },
+        {.path = {u"edit"_s}, .order = 70, .contextOrder = 24}, u"edit"_s);
+    add(u"terminal.reset"_s, QCoreApplication::translate("Muxora", "Reset terminal"),
+        [](TerminalPane* pane, const CommandContext&) {
+            const auto& terminal = pane->session().terminal();
+            terminal->access([](terminal_core::Terminal& shown) { shown.reset(); });
+            terminal->notifyChanged();
+            return true;
+        },
+        {.path = {u"edit"_s}, .order = 75}, u"edit"_s);
+
     const auto goToPrompt = [](int count) {
         return [count](TerminalPane* pane, const CommandContext&) {
             const auto& terminal = pane->session().terminal();
@@ -120,13 +202,15 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
             return true;
         };
     };
-    add(u"terminal.previousPrompt"_s, QCoreApplication::translate("Muxora", "Go to the previous prompt"), goToPrompt(-1));
-    add(u"terminal.nextPrompt"_s, QCoreApplication::translate("Muxora", "Go to the next prompt"), goToPrompt(1));
+    add(u"terminal.previousPrompt"_s, QCoreApplication::translate("Muxora", "Previous prompt"), goToPrompt(-1),
+        {.path = {u"terminal"_s, u"marks"_s}, .order = 10});
+    add(u"terminal.nextPrompt"_s, QCoreApplication::translate("Muxora", "Next prompt"), goToPrompt(1),
+        {.path = {u"terminal"_s, u"marks"_s}, .order = 20});
     bind(u"terminal.previousPrompt"_s, {u"Ctrl+Shift+Up"_s});
     bind(u"terminal.nextPrompt"_s, {u"Ctrl+Shift+Down"_s});
     windows_.addCommandsToSkipContent({u"terminal.previousPrompt"_s, u"terminal.nextPrompt"_s});
 
-    add(u"terminal.restart"_s, QCoreApplication::translate("Muxora", "Connect or start the terminal again"),
+    add(u"terminal.restart"_s, QCoreApplication::translate("Muxora", "Reconnect / restart"),
         [this](TerminalPane* pane, const CommandContext&) {
             const auto restart = [pane = QPointer(pane)] {
                 if (pane)
@@ -136,44 +220,65 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
                           QCoreApplication::translate("Muxora", "Start again"), restart))
                 restart();
             return true;
-        });
+        },
+        {.path = {u"terminal"_s}, .order = 10, .contextOrder = 32});
+    const auto isConnectedRemote = [this](const CommandContext& context) {
+        const TerminalPane* pane = terminalAt(context);
+        return pane && windows_.paneOptions(context.pane).contentType == u"terminal.ssh"
+            && (pane->session().running() || pane->session().retrying() || pane->session().waiting());
+    };
     const auto hangUp = [](TerminalPane* pane, const QString& type) {
         const bool connected = type == u"terminal.ssh" && (pane->session().running() || pane->session().retrying() || pane->session().waiting());
         if (connected)
             pane->session().hangUp();
         return connected;
     };
-    add(u"terminal.disconnect"_s, QCoreApplication::translate("Muxora", "Disconnect from the server"),
-        [this, hangUp](TerminalPane* pane, const CommandContext& context) {
-            return hangUp(pane, windows_.paneOptions(context.pane).contentType);
-        });
-    commands.add({u"terminal.disconnectAll"_s, QCoreApplication::translate("Muxora", "Disconnect from all servers"), u"terminal"_s, {}, {},
-                  [this, hangUp](const CommandContext&) {
+    commands.add({.id = u"terminal.disconnect"_s, .title = QCoreApplication::translate("Muxora", "Disconnect"),
+                  .category = u"terminal"_s,
+                  .enabled = isConnectedRemote,
+                  .execute = [this, hangUp](const CommandContext& context) {
+                      return hangUp(terminalAt(context), windows_.paneOptions(context.pane).contentType);
+                  },
+                  .menuPath = {u"terminal"_s}, .menuOrder = 15,
+                  .contextMenus = {{ContextMenuTarget::Pane, {}, u"terminal.ssh"_s, 34}}});
+    commands.add({.id = u"terminal.disconnectAll"_s, .title = QCoreApplication::translate("Muxora", "Disconnect all"),
+                  .category = u"terminal"_s,
+                  .enabled = [this](const CommandContext&) {
+                      const auto remote = terminalsOf(windows_, workspace_, allTabs(windows_.model()),
+                                                      [](const TabOptions& pane) { return pane.contentType == u"terminal.ssh"; });
+                      return std::ranges::any_of(remote, [](const TerminalPane* pane) {
+                          return pane->session().running() || pane->session().retrying() || pane->session().waiting();
+                      });
+                  },
+                  .execute = [this, hangUp](const CommandContext&) {
                       int count = 0;
                       for (TerminalPane* terminal : terminalsOf(windows_, workspace_, allTabs(windows_.model()),
                                                                 [](const TabOptions& pane) { return pane.contentType == u"terminal.ssh"; }))
                           count += hangUp(terminal, u"terminal.ssh"_s);
                       return count > 0;
-                  }});
+                  },
+                  .menuPath = {u"terminal"_s}, .menuOrder = 20});
 
     // Of those whose text can have another form than that of this computer.
-    const auto addRemote = [&](const QString& id, const QString& title, const Handler& run, int menuOrder) {
-        const auto applies = [this](const CommandContext& context) { return terminalAt(context) && windows_.paneOptions(context.pane).contentType == "terminal.ssh"_L1; };
-        commands.add({.id = id, .title = title, .category = u"terminal"_s,
-                      .enabled = applies,
-                      .execute = [this, run](const CommandContext& context) { return run(terminalAt(context), context); },
-                      .contextMenus = {{ContextMenuTarget::Pane, {}, u"terminal.ssh"_s, menuOrder}}});
+    const auto remoteApplies = [this](const CommandContext& context) {
+        return terminalAt(context) && windows_.paneOptions(context.pane).contentType == "terminal.ssh"_L1;
     };
-    addRemote(u"terminal.chooseEncoding"_s, QCoreApplication::translate("Muxora", "Encoding of this terminal…"),
-              [this](TerminalPane*, const CommandContext& context) { return chooseEncoding(context); }, 18);
-    addRemote(u"terminal.toggleBytes"_s, QCoreApplication::translate("Muxora", "Show the output as bytes, or as text again"),
-              [](TerminalPane* pane, const CommandContext&) {
-                  pane->session().setShowsBytes(!pane->session().showsBytes());
-                  return true;
-              }, 19);
+    commands.add({.id = u"terminal.chooseEncoding"_s, .title = QCoreApplication::translate("Muxora", "Encoding…"),
+                  .category = u"terminal"_s,
+                  .enabled = remoteApplies,
+                  .execute = [this](const CommandContext& context) { return chooseEncoding(context); },
+                  .menuPath = {u"terminal"_s}, .menuOrder = 65,
+                  .contextMenus = {{ContextMenuTarget::Pane, {}, u"terminal.ssh"_s, 40, true}}});
+    commands.add({.id = u"terminal.toggleBytes"_s, .title = QCoreApplication::translate("Muxora", "Show output as bytes"),
+                  .category = u"terminal"_s,
+                  .enabled = remoteApplies,
+                  .execute = [this](const CommandContext& context) {
+                      terminalAt(context)->session().setShowsBytes(!terminalAt(context)->session().showsBytes());
+                      return true;
+                  }});
     addTransfers();
 
-    add(u"terminal.toggleLog"_s, QCoreApplication::translate("Muxora", "Start or stop the log of the terminal"),
+    add(u"terminal.toggleLog"_s, QCoreApplication::translate("Muxora", "Start or stop logging"),
         [this](TerminalPane* pane, const CommandContext& context) {
             const QString path = pane->session().logPath();
             if (!path.isEmpty()) {
@@ -187,43 +292,58 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
                 ? QCoreApplication::translate("Muxora", "Writing a log: %1").arg(pane->session().logPath())
                 : QCoreApplication::translate("Muxora", "The log of the terminal could not be written: %1").arg(error));
             return started;
-        });
-    add(u"terminal.openLog"_s, QCoreApplication::translate("Muxora", "Open the log of the terminal"),
+        },
+        {.path = {u"terminal"_s, u"log"_s}, .order = 10, .contextOrder = 38});
+    add(u"terminal.openLog"_s, QCoreApplication::translate("Muxora", "Open log file"),
         [](TerminalPane* pane, const CommandContext&) {
             const QString path = pane->session().logPath();
             return !path.isEmpty() && QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+        },
+        {.path = {u"terminal"_s, u"log"_s}, .order = 20}, u"terminal"_s,
+        [this](const CommandContext& context) {
+            const TerminalPane* pane = terminalAt(context);
+            return pane && !pane->session().logPath().isEmpty();
         });
-    add(u"terminal.saveText"_s, QCoreApplication::translate("Muxora", "Save the text of the terminal"),
-        [this](TerminalPane* pane, const CommandContext& context) { return saveText(pane, context.window); });
+    add(u"terminal.saveText"_s, QCoreApplication::translate("Muxora", "Save terminal text…"),
+        [this](TerminalPane* pane, const CommandContext& context) { return saveText(pane, context.window); },
+        {.path = {u"terminal"_s, u"log"_s}, .order = 30});
 
-    add(u"terminal.together.toggle"_s, QCoreApplication::translate("Muxora", "Type together: this terminal"),
+    add(u"terminal.together.toggle"_s, QCoreApplication::translate("Muxora", "Type together: pane"),
         [this](TerminalPane* pane, const CommandContext&) {
             toggleTogether({pane});
             return true;
-        }, -1, u"keyboard"_s, QCoreApplication::translate("Muxora", "Type together"));
-    add(u"terminal.together.tab"_s, QCoreApplication::translate("Muxora", "Type together: all terminals of the tab"),
+        },
+        {.path = {u"terminal"_s, u"together"_s}, .order = 10, .contextOrder = 36,
+         .icon = u"keyboard"_s, .label = QCoreApplication::translate("Muxora", "Type together")});
+    add(u"terminal.together.tab"_s, QCoreApplication::translate("Muxora", "Type together: tab"),
         [this](TerminalPane*, const CommandContext& context) {
             toggleTogether(terminalsOf(windows_, workspace_, {context.tab}));
             return true;
-        });
-    add(u"terminal.together.window"_s, QCoreApplication::translate("Muxora", "Type together: all terminals of the window"),
+        },
+        {.path = {u"terminal"_s, u"together"_s}, .order = 20});
+    add(u"terminal.together.window"_s, QCoreApplication::translate("Muxora", "Type together: window"),
         [this](TerminalPane*, const CommandContext& context) {
             toggleTogether(terminalsOf(windows_, workspace_, windows_.model().orderedTabs(context.window)));
             return true;
-        });
-    commands.add({u"terminal.together.stop"_s, QCoreApplication::translate("Muxora", "Stop typing together"), u"terminal"_s, {},
-                  [this](const CommandContext&) { return !together_.isEmpty(); },
-                  [this](const CommandContext&) {
+        },
+        {.path = {u"terminal"_s, u"together"_s}, .order = 30});
+    commands.add({.id = u"terminal.together.stop"_s, .title = QCoreApplication::translate("Muxora", "Stop typing together"),
+                  .category = u"terminal"_s,
+                  .enabled = [this](const CommandContext&) { return !together_.isEmpty(); },
+                  .execute = [this](const CommandContext&) {
                       useTogether({});
                       return true;
-                  }});
+                  },
+                  .menuPath = {u"terminal"_s, u"together"_s}, .menuOrder = 40});
     windows_.registerStatusItem({togetherStatus, {}, QCoreApplication::translate("Muxora", "Click to stop typing together"),
                                  u"terminal.together.stop"_s});
 }
 
 void TerminalCommands::addTransfers()
 {
-    int order = 20;
+    int order = 42;
+    int menuOrder = 10;
+    const QString transferMenu = QCoreApplication::translate("Muxora", "Send and receive files");
     const auto add = [&](const QString& id, const QString& title, const std::function<void(TerminalPane*, QWindow*)>& run) {
         const auto applies = [this](const CommandContext& context) {
             const TerminalPane* pane = terminalAt(context);
@@ -235,7 +355,9 @@ void TerminalCommands::addTransfers()
                                      run(terminalAt(context), workspace_.window(context.window));
                                      return true;
                                  },
-                                 .contextMenus = {{ContextMenuTarget::Pane, {u"XMODEM/YMODEM"_s}, u"terminal.ssh"_s, order++}}});
+                                 .menuPath = {u"terminal"_s, u"transfer"_s}, .menuOrder = menuOrder,
+                                 .contextMenus = {{ContextMenuTarget::Pane, {transferMenu}, u"terminal.ssh"_s, order++}}});
+        menuOrder += 10;
     };
     // Meanwhile the terminal may have been connected again, perhaps to another device.
     const auto ifStillThere = [](TerminalPane* pane, auto transfer) {
@@ -244,22 +366,22 @@ void TerminalCommands::addTransfers()
                 transfer(pane->session(), chosen);
         };
     };
-    add(u"terminal.xmodem.receive"_s, QCoreApplication::translate("Muxora", "Receive a file with XMODEM…"), [=](TerminalPane* pane, QWindow* window) {
-        chooseNewFile(QCoreApplication::translate("Muxora", "Save the received file as"), window, pane,
-                      ifStillThere(pane, [](TerminalSession& session, const QString& file) { session.receiveFiles(TransferProtocol::Xmodem, file); }));
-    });
-    add(u"terminal.xmodem.send"_s, QCoreApplication::translate("Muxora", "Send a file with XMODEM…"), [=](TerminalPane* pane, QWindow* window) {
+    add(u"terminal.xmodem.send"_s, QCoreApplication::translate("Muxora", "Send file (XMODEM)…"), [=](TerminalPane* pane, QWindow* window) {
         chooseFile(QCoreApplication::translate("Muxora", "File to send"), window, pane, ifStillThere(pane, [](TerminalSession& session, const QString& file) {
             if (!file.isEmpty())
                 session.sendFiles(TransferProtocol::Xmodem, {file});
         }));
     });
-    add(u"terminal.ymodem.receive"_s, QCoreApplication::translate("Muxora", "Receive files with YMODEM…"), [=](TerminalPane* pane, QWindow*) {
-        emit pane->receiveFolderNeeded(ifStillThere(pane, [](TerminalSession& session, const QString& folder) { session.receiveFiles(TransferProtocol::Ymodem, folder); }));
+    add(u"terminal.xmodem.receive"_s, QCoreApplication::translate("Muxora", "Receive file (XMODEM)…"), [=](TerminalPane* pane, QWindow* window) {
+        chooseNewFile(QCoreApplication::translate("Muxora", "Save the received file as"), window, pane,
+                      ifStillThere(pane, [](TerminalSession& session, const QString& file) { session.receiveFiles(TransferProtocol::Xmodem, file); }));
     });
-    add(u"terminal.ymodem.send"_s, QCoreApplication::translate("Muxora", "Send files with YMODEM…"), [=](TerminalPane* pane, QWindow* window) {
+    add(u"terminal.ymodem.send"_s, QCoreApplication::translate("Muxora", "Send files (YMODEM)…"), [=](TerminalPane* pane, QWindow* window) {
         chooseFiles(QCoreApplication::translate("Muxora", "Files to send"), window, pane,
                     ifStillThere(pane, [](TerminalSession& session, const QStringList& files) { session.sendFiles(TransferProtocol::Ymodem, files); }));
+    });
+    add(u"terminal.ymodem.receive"_s, QCoreApplication::translate("Muxora", "Receive files (YMODEM)…"), [=](TerminalPane* pane, QWindow*) {
+        emit pane->receiveFolderNeeded(ifStillThere(pane, [](TerminalSession& session, const QString& folder) { session.receiveFiles(TransferProtocol::Ymodem, folder); }));
     });
 }
 
@@ -267,7 +389,7 @@ bool TerminalCommands::chooseEncoding(const CommandContext& context)
 {
     PickRequest request;
     request.name = u"EncodingPicker"_s;
-    request.title = QCoreApplication::translate("Muxora", "Encoding of this terminal");
+    request.title = QCoreApplication::translate("Muxora", "Terminal encoding");
     request.placeholder = QCoreApplication::translate("Muxora", "Search for an encoding…");
     for (const auto& choice : windows_.settings().find(terminal_text::encoding)->choices)
         request.items.append({choice.value.toString(), choice.label, {}, {}});

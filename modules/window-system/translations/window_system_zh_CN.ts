@@ -43,8 +43,12 @@
         <translation>文件</translation>
     </message>
     <message>
+        <source>Edit</source>
+        <translation>编辑</translation>
+    </message>
+    <message>
         <source>View</source>
-        <translation>视图</translation>
+        <translation>显示</translation>
     </message>
     <message>
         <source>Layout</source>
@@ -69,10 +73,6 @@
     <message>
         <source>Other</source>
         <translation>其他</translation>
-    </message>
-    <message>
-        <source>Extensions</source>
-        <translation>扩展</translation>
     </message>
     <message>
         <source>Hierarchy conversions</source>
@@ -119,8 +119,8 @@
         <translation>终端</translation>
     </message>
     <message>
-        <source>File transfer</source>
-        <translation>文件传输</translation>
+        <source>Files</source>
+        <translation>文件</translation>
     </message>
     <message>
         <source>SSH</source>
@@ -331,10 +331,6 @@
         <translation>裁切非固定收纳条的过长标签标题</translation>
     </message>
     <message>
-        <source>Close this tab group</source>
-        <translation>关闭此标签组</translation>
-    </message>
-    <message>
         <source> · Floating window</source>
         <translation> · 浮动窗口</translation>
     </message>
@@ -380,51 +376,51 @@
     </message>
     <message>
         <source>Lock toolbars</source>
-        <translation>锁定工具条</translation>
-    </message>
-    <message>
-        <source>First row at the top</source>
-        <translation>最上面一行</translation>
-    </message>
-    <message>
-        <source>New row at the top</source>
-        <translation>上面单独一行</translation>
-    </message>
-    <message>
-        <source>Last row at the bottom</source>
-        <translation>最下面一行</translation>
-    </message>
-    <message>
-        <source>New row at the bottom</source>
-        <translation>下面单独一行</translation>
-    </message>
-    <message>
-        <source>Buttons shown</source>
-        <translation>显示哪些按钮</translation>
-    </message>
-    <message>
-        <source>Menus shown</source>
-        <translation>显示哪些菜单</translation>
-    </message>
-    <message>
-        <source>Take the room that is left</source>
-        <translation>占满剩下的地方</translation>
-    </message>
-    <message>
-        <source>Keep this width</source>
-        <translation>保持现在的宽度</translation>
-    </message>
-    <message>
-        <source>Remove this blank</source>
-        <translation>去掉这块空白</translation>
+        <translation>锁定工具栏</translation>
     </message>
     <message>
         <source>Reset width</source>
         <translation>恢复默认宽度</translation>
     </message>
     <message>
-        <source>Add a blank after it</source>
-        <translation>在后面加一块空白</translation>
+        <source>Top (first row)</source>
+        <translation>顶部第一行</translation>
+    </message>
+    <message>
+        <source>Top (new row)</source>
+        <translation>顶部新行</translation>
+    </message>
+    <message>
+        <source>Bottom (last row)</source>
+        <translation>底部最后一行</translation>
+    </message>
+    <message>
+        <source>Bottom (new row)</source>
+        <translation>底部新行</translation>
+    </message>
+    <message>
+        <source>Visible buttons</source>
+        <translation>显示的按钮</translation>
+    </message>
+    <message>
+        <source>Visible menus</source>
+        <translation>显示的菜单</translation>
+    </message>
+    <message>
+        <source>Flexible width</source>
+        <translation>自动伸缩宽度</translation>
+    </message>
+    <message>
+        <source>Fixed width</source>
+        <translation>固定宽度</translation>
+    </message>
+    <message>
+        <source>Remove spacer</source>
+        <translation>移除空白占位</translation>
+    </message>
+    <message>
+        <source>Add spacer after</source>
+        <translation>在后面添加空白占位</translation>
     </message>
     <message>
         <source>Move to</source>
@@ -447,12 +443,12 @@
         <translation>设置工具条宽度</translation>
     </message>
     <message>
-        <source>Add a blank after a toolbar</source>
-        <translation>在工具条后面加一块空白</translation>
+        <source>Add spacer after toolbar</source>
+        <translation>在工具栏后添加空白占位</translation>
     </message>
     <message>
-        <source>Remove a blank between toolbars</source>
-        <translation>去掉工具条之间的空白</translation>
+        <source>Remove toolbar spacer</source>
+        <translation>移除工具栏空白占位</translation>
     </message>
     <message>
         <source>Set toolbar button visibility</source>
@@ -479,192 +475,68 @@
         <translation>运行组合命令</translation>
     </message>
     <message>
-        <source>Move into adjacent tab group</source>
-        <translation>移入相邻标签组</translation>
-    </message>
-    <message>
-        <source>Move to another window</source>
-        <translation>移到其他窗口</translation>
-    </message>
-    <message>
-        <source>Move to a new window</source>
-        <translation>移到新窗口</translation>
-    </message>
-    <message>
-        <source>Place beside adjacent tab group</source>
-        <translation>放到相邻标签组旁</translation>
-    </message>
-    <message>
-        <source>Pin to sidebar</source>
-        <translation>固定到侧边栏</translation>
-    </message>
-    <message>
-        <source>Auto-hide in sidebar</source>
-        <translation>收纳到侧边栏</translation>
-    </message>
-    <message>
-        <source>Merge into another tab&apos;s pane layout</source>
-        <translation>并入其他标签的窗格布局</translation>
-    </message>
-    <message>
-        <source>Merge into active tab of adjacent group</source>
-        <translation>并入相邻标签组的活动标签</translation>
-    </message>
-    <message>
-        <source>Auto-hide this tab in sidebar</source>
-        <translation>收纳此标签到侧边栏</translation>
-    </message>
-    <message>
-        <source>This tab&apos;s peek size</source>
-        <translation>此标签的临时展开大小</translation>
-    </message>
-    <message>
-        <source>Create tab group beside this group</source>
-        <translation>在此组旁新建标签组</translation>
-    </message>
-    <message>
-        <source>Resize this group</source>
-        <translation>调整此组边界</translation>
-    </message>
-    <message>
-        <source>Move this tab group</source>
-        <translation>移动此标签组</translation>
-    </message>
-    <message>
-        <source>Swap with another tab group</source>
-        <translation>与其他标签组交换位置</translation>
-    </message>
-    <message>
-        <source>Merge this group&apos;s tabs into another group</source>
-        <translation>将此组标签合并到其他组</translation>
-    </message>
-    <message>
-        <source>Convert this group&apos;s contents</source>
-        <translation>转换组内内容</translation>
-    </message>
-    <message>
-        <source>Sort tabs in this group</source>
-        <translation>排列此组内的标签</translation>
-    </message>
-    <message>
-        <source>Dock this group in sidebar</source>
-        <translation>此组的侧边栏停靠</translation>
-    </message>
-    <message>
-        <source>All tabs in this sidebar</source>
-        <translation>所在侧边栏的全部标签</translation>
-    </message>
-    <message>
-        <source>Reorder this tab folder in its bar</source>
-        <translation>在标签栏内调整这个标签夹的位置</translation>
-    </message>
-    <message>
-        <source>Move this tab folder</source>
-        <translation>移动这个标签夹</translation>
-    </message>
-    <message>
-        <source>Merge into another tab folder</source>
-        <translation>并入其他标签夹</translation>
-    </message>
-    <message>
-        <source>Convert this tab folder to a tab group</source>
-        <translation>把这个标签夹转为标签组</translation>
-    </message>
-    <message>
-        <source>Window type</source>
-        <translation>窗口形态</translation>
-    </message>
-    <message>
-        <source>Move all tabs from this window</source>
-        <translation>移动此窗口的全部标签</translation>
-    </message>
-    <message>
         <source>&amp;File</source>
         <translation>文件(&amp;F)</translation>
     </message>
     <message>
-        <source>&amp;View</source>
-        <translation>视图(&amp;V)</translation>
+        <source>&amp;Edit</source>
+        <translation>编辑(&amp;E)</translation>
     </message>
     <message>
-        <source>Interface</source>
-        <translation>界面</translation>
+        <source>&amp;View</source>
+        <translation>显示(&amp;V)</translation>
+    </message>
+    <message>
+        <source>Split pane</source>
+        <translation>拆分窗格</translation>
+    </message>
+    <message>
+        <source>Move tab</source>
+        <translation>移动标签</translation>
+    </message>
+    <message>
+        <source>Switch pane</source>
+        <translation>切换窗格</translation>
+    </message>
+    <message>
+        <source>Close tabs</source>
+        <translation>关闭标签</translation>
+    </message>
+    <message>
+        <source>Sidebar</source>
+        <translation>侧边栏</translation>
+    </message>
+    <message>
+        <source>Split tab group</source>
+        <translation>拆分标签组</translation>
+    </message>
+    <message>
+        <source>Move tab group</source>
+        <translation>移动标签组</translation>
+    </message>
+    <message>
+        <source>Convert tab group</source>
+        <translation>转换标签组</translation>
+    </message>
+    <message>
+        <source>Move folder</source>
+        <translation>移动标签夹</translation>
+    </message>
+    <message>
+        <source>Split into tab group</source>
+        <translation>拆分为标签组</translation>
+    </message>
+    <message>
+        <source>Move pane</source>
+        <translation>移动窗格</translation>
     </message>
     <message>
         <source>Visibility</source>
         <translation>显示</translation>
     </message>
     <message>
-        <source>Sidebar tabs</source>
-        <translation>侧边栏标签</translation>
-    </message>
-    <message>
         <source>Fullscreen</source>
         <translation>全屏</translation>
-    </message>
-    <message>
-        <source>Switch tabs</source>
-        <translation>切换标签</translation>
-    </message>
-    <message>
-        <source>Focus tab group</source>
-        <translation>聚焦标签组</translation>
-    </message>
-    <message>
-        <source>Focus pane</source>
-        <translation>聚焦窗格</translation>
-    </message>
-    <message>
-        <source>&amp;Layout</source>
-        <translation>布局(&amp;L)</translation>
-    </message>
-    <message>
-        <source>Current tab group</source>
-        <translation>当前标签组</translation>
-    </message>
-    <message>
-        <source>Current tab</source>
-        <translation>当前标签</translation>
-    </message>
-    <message>
-        <source>Reorder this tab in its bar</source>
-        <translation>调整此标签在栏内的位置</translation>
-    </message>
-    <message>
-        <source>Move this tab</source>
-        <translation>移动此标签</translation>
-    </message>
-    <message>
-        <source>Convert this tab&apos;s contents</source>
-        <translation>转换此标签的内容</translation>
-    </message>
-    <message>
-        <source>This tab&apos;s sidebar placement</source>
-        <translation>此标签的侧边栏收纳</translation>
-    </message>
-    <message>
-        <source>Current tab folder</source>
-        <translation>当前标签夹</translation>
-    </message>
-    <message>
-        <source>Current pane</source>
-        <translation>当前窗格</translation>
-    </message>
-    <message>
-        <source>Split this pane</source>
-        <translation>拆分此窗格</translation>
-    </message>
-    <message>
-        <source>Resize this pane</source>
-        <translation>调整此窗格边界</translation>
-    </message>
-    <message>
-        <source>Move this pane</source>
-        <translation>移动此窗格</translation>
-    </message>
-    <message>
-        <source>Swap with another pane in this tab</source>
-        <translation>与同一标签内的窗格交换位置</translation>
     </message>
     <message>
         <source>&amp;Window</source>
@@ -675,132 +547,16 @@
         <translation>切换窗口</translation>
     </message>
     <message>
-        <source>Window family</source>
-        <translation>所属窗口族</translation>
-    </message>
-    <message>
-        <source>All windows</source>
-        <translation>全部窗口</translation>
-    </message>
-    <message>
-        <source>Workbench windows</source>
-        <translation>完整窗口</translation>
-    </message>
-    <message>
-        <source>Window state</source>
-        <translation>窗口状态</translation>
-    </message>
-    <message>
-        <source>Drag</source>
-        <translation>拖动</translation>
-    </message>
-    <message>
-        <source>&amp;Tools</source>
-        <translation>工具(&amp;T)</translation>
-    </message>
-    <message>
         <source>&amp;Help</source>
         <translation>帮助(&amp;H)</translation>
-    </message>
-    <message>
-        <source>Close multiple tabs</source>
-        <translation>批量关闭标签</translation>
-    </message>
-    <message>
-        <source>Containing tab group</source>
-        <translation>所在标签组</translation>
-    </message>
-    <message>
-        <source>This tab&apos;s auxiliary bars</source>
-        <translation>此标签的附加栏</translation>
-    </message>
-    <message>
-        <source>Parameterized composite; configured in the keyboard shortcuts editor</source>
-        <translation>带参数的组合命令，在键盘快捷键编辑器中配置</translation>
-    </message>
-    <message>
-        <source>The tab position command requires top/bottom; central and pinned sidebar bars are configured independently through settings or the API</source>
-        <translation>标签位置命令需要 top/bottom 参数；普通标签栏和固定侧栏分别通过设置或 API 调整</translation>
-    </message>
-    <message>
-        <source>The row expansion command requires a mode; choose it from the tab bar context menu or settings</source>
-        <translation>展开标签行命令需要指定方式；请在标签栏右键菜单或设置中选择</translation>
-    </message>
-    <message>
-        <source>Available in the Window menu family list and window switcher</source>
-        <translation>窗口菜单的窗口族列表及选择面板提供入口</translation>
-    </message>
-    <message>
-        <source>The host, a script, or command arguments supply the window title</source>
-        <translation>窗口标题由宿主、脚本或命令参数提供</translation>
-    </message>
-    <message>
-        <source>Show or hide individual items from the status bar context menu</source>
-        <translation>状态栏右键提供逐控件显隐入口</translation>
-    </message>
-    <message>
-        <source>The host, a script, or command arguments supply status item content</source>
-        <translation>状态项内容由宿主、脚本或命令参数提供</translation>
-    </message>
-    <message>
-        <source>Internal layout operation; requires an explicit node or region</source>
-        <translation>内部布局提交，需要明确节点或分区参数</translation>
-    </message>
-    <message>
-        <source>Internal window drop; requires a target window and drop position</source>
-        <translation>内部整窗投放，需要目标窗口和落点参数</translation>
-    </message>
-    <message>
-        <source>Internal tab drop; use directional sidebar commands or drag and drop</source>
-        <translation>内部标签投放；用户入口为四方向收纳及拖拽</translation>
-    </message>
-    <message>
-        <source>Customize from the toolbar options menu or command palette</source>
-        <translation>工具条选项菜单及命令面板提供定制入口</translation>
-    </message>
-    <message>
-        <source>Available from the content context menu and command palette</source>
-        <translation>内容右键附加栏菜单及命令面板提供入口</translation>
-    </message>
-    <message>
-        <source>Shortcut toggle; menus offer sticking and unsticking separately</source>
-        <translation>快捷键切换用；菜单分别提供置顶和取消置顶</translation>
-    </message>
-    <message>
-        <source>Tab context menus provide bulk close options; the File menu closes the current tab</source>
-        <translation>标签右键提供关闭范围；文件菜单保留关闭当前标签</translation>
-    </message>
-    <message>
-        <source>Exit application appears only in workbench window menus</source>
-        <translation>退出整个应用只在完整窗口提供菜单入口</translation>
-    </message>
-    <message>
-        <source>Save and reset workspace commands appear only in workbench window menus</source>
-        <translation>完整工作区保存与重置只在完整窗口提供菜单入口</translation>
-    </message>
-    <message>
-        <source>New workbench window appears only in workbench window menus</source>
-        <translation>新建完整工作窗口只在完整窗口提供菜单入口</translation>
-    </message>
-    <message>
-        <source>Floating windows do not have a global status bar</source>
-        <translation>轻量窗口没有全局状态栏</translation>
-    </message>
-    <message>
-        <source>A floating window already uses this window type</source>
-        <translation>轻量窗口已经采用浮动形态</translation>
-    </message>
-    <message>
-        <source>Set tab color</source>
-        <translation>设置标签颜色</translation>
     </message>
     <message>
         <source>Default color</source>
         <translation>默认颜色</translation>
     </message>
     <message>
-        <source>Set tab color…</source>
-        <translation>设置标签颜色…</translation>
+        <source>Tab color…</source>
+        <translation>标签颜色…</translation>
     </message>
     <message>
         <source>Name: A to Z</source>
@@ -834,11 +590,103 @@
         <source>Tab group name (empty for none)</source>
         <translation>标签组名称（留空表示不命名）</translation>
     </message>
+    <message>
+        <source>Close tab group</source>
+        <translation>关闭标签组</translation>
+    </message>
     <message numerus="yes">
         <source>(%n tabs)</source>
         <translation>
             <numerusform>（%n 个标签）</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Merge into left tab group</source>
+        <translation>合并到左侧标签组</translation>
+    </message>
+    <message>
+        <source>Merge into right tab group</source>
+        <translation>合并到右侧标签组</translation>
+    </message>
+    <message>
+        <source>Merge into upper tab group</source>
+        <translation>合并到上方标签组</translation>
+    </message>
+    <message>
+        <source>Merge into lower tab group</source>
+        <translation>合并到下方标签组</translation>
+    </message>
+    <message>
+        <source>Move tab group left</source>
+        <translation>向左移动标签组</translation>
+    </message>
+    <message>
+        <source>Move tab group right</source>
+        <translation>向右移动标签组</translation>
+    </message>
+    <message>
+        <source>Move tab group up</source>
+        <translation>向上移动标签组</translation>
+    </message>
+    <message>
+        <source>Move tab group down</source>
+        <translation>向下移动标签组</translation>
+    </message>
+    <message>
+        <source>Pin tab group to left sidebar</source>
+        <translation>将标签组固定到左侧边栏</translation>
+    </message>
+    <message>
+        <source>Pin tab group to right sidebar</source>
+        <translation>将标签组固定到右侧边栏</translation>
+    </message>
+    <message>
+        <source>Pin tab group to top sidebar</source>
+        <translation>将标签组固定到顶部侧边栏</translation>
+    </message>
+    <message>
+        <source>Pin tab group to bottom sidebar</source>
+        <translation>将标签组固定到底部侧边栏</translation>
+    </message>
+    <message>
+        <source>Auto-hide tab group on left sidebar</source>
+        <translation>将标签组自动隐藏到左侧边栏</translation>
+    </message>
+    <message>
+        <source>Auto-hide tab group on right sidebar</source>
+        <translation>将标签组自动隐藏到右侧边栏</translation>
+    </message>
+    <message>
+        <source>Auto-hide tab group on top sidebar</source>
+        <translation>将标签组自动隐藏到顶部侧边栏</translation>
+    </message>
+    <message>
+        <source>Auto-hide tab group on bottom sidebar</source>
+        <translation>将标签组自动隐藏到底部侧边栏</translation>
+    </message>
+    <message>
+        <source>Swap with another tab group…</source>
+        <translation>与其他标签组交换…</translation>
+    </message>
+    <message>
+        <source>Merge into another tab group…</source>
+        <translation>合并到其他标签组…</translation>
+    </message>
+    <message>
+        <source>Move beside another tab group…</source>
+        <translation>移到其他标签组旁…</translation>
+    </message>
+    <message>
+        <source>Move tab group to another window…</source>
+        <translation>将标签组移到其他窗口…</translation>
+    </message>
+    <message>
+        <source>Move tab group to floating window</source>
+        <translation>将标签组移到浮动窗口</translation>
+    </message>
+    <message>
+        <source>Move tab group to new window</source>
+        <translation>将标签组移到新窗口</translation>
     </message>
     <message>
         <source>Left</source>
@@ -857,36 +705,12 @@
         <translation>下方</translation>
     </message>
     <message>
-        <source>Swap with a selected tab group…</source>
-        <translation>与指定标签组交换…</translation>
-    </message>
-    <message>
-        <source>Merge into a selected tab group…</source>
-        <translation>合并到指定标签组…</translation>
-    </message>
-    <message>
-        <source>Move beside a selected tab group…</source>
-        <translation>移到指定标签组旁…</translation>
-    </message>
-    <message>
         <source>Move tab group to next window</source>
         <translation>标签组移到下一个窗口</translation>
     </message>
     <message>
         <source>Move tab group to previous window</source>
         <translation>标签组移到上一个窗口</translation>
-    </message>
-    <message>
-        <source>Move tab group to a selected window…</source>
-        <translation>标签组移到指定窗口…</translation>
-    </message>
-    <message>
-        <source>Move tab group to a new floating window</source>
-        <translation>标签组移到新轻量浮窗</translation>
-    </message>
-    <message>
-        <source>Move tab group to a new workbench window</source>
-        <translation>标签组移到新完整窗口</translation>
     </message>
     <message>
         <source>Left of target pane</source>
@@ -905,32 +729,28 @@
         <translation>目标窗格下方</translation>
     </message>
     <message>
+        <source>Merge all tabs into one tab</source>
+        <translation>合并为单个多窗格标签</translation>
+    </message>
+    <message>
+        <source>Merge into another tab&apos;s panes…</source>
+        <translation>合并到其他标签的窗格…</translation>
+    </message>
+    <message>
+        <source>Split panes into tab group</source>
+        <translation>将窗格拆分为标签组</translation>
+    </message>
+    <message>
+        <source>Move pane to new tab</source>
+        <translation>提取为新标签</translation>
+    </message>
+    <message>
         <source>Tab group: %1</source>
         <translation>标签组：%1</translation>
     </message>
     <message>
         <source>Pane %1: %2</source>
         <translation>窗格 %1：%2</translation>
-    </message>
-    <message>
-        <source>Convert current tab group to a multi-pane tab</source>
-        <translation>当前标签组转换为多窗格标签</translation>
-    </message>
-    <message>
-        <source>Merge current tab group into a selected tab&apos;s panes…</source>
-        <translation>当前标签组并入指定标签的窗格…</translation>
-    </message>
-    <message>
-        <source>Merge current tab into another tab&apos;s panes…</source>
-        <translation>当前标签并入另一标签的窗格…</translation>
-    </message>
-    <message>
-        <source>Convert current tab&apos;s panes to a separate tab group</source>
-        <translation>当前标签的窗格转换为独立标签组</translation>
-    </message>
-    <message>
-        <source>Extract current pane as a separate tab in this group</source>
-        <translation>当前窗格提取为本组独立标签</translation>
     </message>
     <message>
         <source>Show tab bars</source>
@@ -942,7 +762,7 @@
     </message>
     <message>
         <source>Show toolbars</source>
-        <translation>显示工具条</translation>
+        <translation>显示工具栏</translation>
     </message>
     <message>
         <source>Show status bar</source>
@@ -970,23 +790,7 @@
     </message>
     <message>
         <source>Zen mode</source>
-        <translation>禅模式</translation>
-    </message>
-    <message>
-        <source>Toggle shared top pane bar</source>
-        <translation>切换上方窗格栏共享</translation>
-    </message>
-    <message>
-        <source>Toggle shared bottom pane bar</source>
-        <translation>切换下方窗格栏共享</translation>
-    </message>
-    <message>
-        <source>Show command palette</source>
-        <translation>显示命令面板</translation>
-    </message>
-    <message>
-        <source>Select window…</source>
-        <translation>选择窗口…</translation>
+        <translation>专注模式</translation>
     </message>
     <message>
         <source>Activate window</source>
@@ -997,132 +801,16 @@
         <translation>设置</translation>
     </message>
     <message>
-        <source>Keyboard shortcut settings</source>
-        <translation>键盘快捷方式</translation>
-    </message>
-    <message>
         <source>Reset toolbar size…</source>
         <translation>重置工具条大小…</translation>
-    </message>
-    <message>
-        <source>Close current tab</source>
-        <translation>关闭当前标签</translation>
-    </message>
-    <message>
-        <source>Close current window</source>
-        <translation>关闭当前窗口</translation>
-    </message>
-    <message>
-        <source>Minimize window</source>
-        <translation>最小化窗口</translation>
-    </message>
-    <message>
-        <source>Maximize window</source>
-        <translation>最大化窗口</translation>
-    </message>
-    <message>
-        <source>Restore window</source>
-        <translation>还原窗口</translation>
-    </message>
-    <message>
-        <source>New workbench window</source>
-        <translation>新建完整工作窗口</translation>
-    </message>
-    <message>
-        <source>Move current tab to a floating window</source>
-        <translation>当前标签移到轻量浮窗</translation>
-    </message>
-    <message>
-        <source>Move current tab to a workbench window</source>
-        <translation>当前标签移到完整工作窗口</translation>
-    </message>
-    <message>
-        <source>Convert floating window to workbench window</source>
-        <translation>浮窗转换为完整工作窗口</translation>
-    </message>
-    <message>
-        <source>Convert to another window&apos;s floating window…</source>
-        <translation>转换为另一窗口的轻量浮窗…</translation>
-    </message>
-    <message>
-        <source>Change the floating window&apos;s owner…</source>
-        <translation>浮窗更改所属工作窗口…</translation>
-    </message>
-    <message>
-        <source>Return to owner workbench</source>
-        <translation>返回所属完整工作窗口</translation>
-    </message>
-    <message>
-        <source>Dock the floating window back into its owner</source>
-        <translation>浮窗整体停靠回所属窗口</translation>
-    </message>
-    <message>
-        <source>Move all tabs in this window…</source>
-        <translation>移动本窗口全部标签…</translation>
-    </message>
-    <message>
-        <source>Move current tab to another window…</source>
-        <translation>移动当前标签到另一个窗口…</translation>
-    </message>
-    <message>
-        <source>Merge current pane into active tab of a selected window…</source>
-        <translation>将当前窗格并入指定窗口的活动标签…</translation>
-    </message>
-    <message>
-        <source>Merge current pane into a selected tab…</source>
-        <translation>将当前窗格并入指定标签…</translation>
-    </message>
-    <message>
-        <source>Auto-hide current tab in sidebar</source>
-        <translation>当前标签收纳到边栏</translation>
-    </message>
-    <message>
-        <source>Insert current tab into sidebar</source>
-        <translation>将当前标签插入边栏</translation>
-    </message>
-    <message>
-        <source>Insert all window tabs into sidebar</source>
-        <translation>将整窗标签插入边栏</translation>
-    </message>
-    <message>
-        <source>Move current tab one position right</source>
-        <translation>将当前标签后移一位</translation>
-    </message>
-    <message>
-        <source>Move current tab one position left</source>
-        <translation>将当前标签前移一位</translation>
-    </message>
-    <message>
-        <source>Auto-hide all window tabs in target sidebar</source>
-        <translation>整窗标签收纳到目标边栏</translation>
     </message>
     <message>
         <source> · New group</source>
         <translation> · 新组</translation>
     </message>
     <message>
-        <source>Next tab in current group</source>
-        <translation>当前组的下一个标签</translation>
-    </message>
-    <message>
-        <source>Previous tab in current group</source>
-        <translation>当前组的上一个标签</translation>
-    </message>
-    <message>
-        <source>Go to the pane that needs attention</source>
-        <translation>转到需要处理的窗格</translation>
-    </message>
-    <message>
-        <source>Pin sidebar tab group</source>
-        <translation>固定边栏标签组</translation>
-    </message>
-    <message>
         <source>Unpin to sidebar</source>
         <translation>取消固定并收纳到边栏</translation>
-    </message>
-    <message>
-        <source>Pin current sidebar tab</source>
-        <translation>固定当前边栏标签</translation>
     </message>
     <message>
         <source>Unpin current tab</source>
@@ -1135,10 +823,6 @@
     <message>
         <source>Unpin all tabs on this side</source>
         <translation>取消固定该侧全部标签</translation>
-    </message>
-    <message>
-        <source>Stick tab to front</source>
-        <translation>置顶标签</translation>
     </message>
     <message>
         <source>Unstick tab</source>
@@ -1159,30 +843,6 @@
     <message>
         <source>Close other tabs</source>
         <translation>关闭其他标签</translation>
-    </message>
-    <message>
-        <source>Close all tabs in this group</source>
-        <translation>关闭该组全部标签</translation>
-    </message>
-    <message>
-        <source>Move sidebar tab group back to center</source>
-        <translation>边栏标签组移回中央</translation>
-    </message>
-    <message>
-        <source>Move current pane to a floating window</source>
-        <translation>当前窗格移到轻量浮窗</translation>
-    </message>
-    <message>
-        <source>Move current pane to a workbench window</source>
-        <translation>当前窗格移到完整窗口</translation>
-    </message>
-    <message>
-        <source>Close current pane</source>
-        <translation>关闭当前窗格</translation>
-    </message>
-    <message>
-        <source>Lock or unlock menus and toolbars</source>
-        <translation>锁定／解锁菜单与工具条</translation>
     </message>
     <message>
         <source>Select target window while dragging</source>
@@ -1221,12 +881,16 @@
         <translation>普通标签栏位置</translation>
     </message>
     <message>
-        <source>Set tab folder color</source>
-        <translation>设置标签夹颜色</translation>
+        <source>Folder color</source>
+        <translation>标签夹颜色</translation>
     </message>
     <message>
-        <source>Set tab folder icon</source>
-        <translation>设置标签夹图标</translation>
+        <source>Tab color</source>
+        <translation>标签颜色</translation>
+    </message>
+    <message>
+        <source>Folder icon</source>
+        <translation>标签夹图标</translation>
     </message>
     <message>
         <source>Expanded tab rows</source>
@@ -1277,6 +941,14 @@
         <translation>默认高度</translation>
     </message>
     <message>
+        <source>Panel size…</source>
+        <translation>面板尺寸…</translation>
+    </message>
+    <message>
+        <source>Reset panel size</source>
+        <translation>重置面板尺寸</translation>
+    </message>
+    <message>
         <source> px</source>
         <translation> 像素</translation>
     </message>
@@ -1287,14 +959,6 @@
     <message>
         <source>&amp;Height</source>
         <translation>高度(&amp;H)</translation>
-    </message>
-    <message>
-        <source>Set auto-hide panel size…</source>
-        <translation>设置临时展开大小…</translation>
-    </message>
-    <message>
-        <source>Reset auto-hide panel size</source>
-        <translation>重置临时展开大小</translation>
     </message>
     <message>
         <source>Command palette</source>
@@ -2764,70 +2428,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>向下交换标签组</translation>
     </message>
     <message>
-        <source>Merge into the tab group to the left</source>
-        <translation>合并到左方标签组</translation>
-    </message>
-    <message>
-        <source>Merge into the tab group to the right</source>
-        <translation>合并到右方标签组</translation>
-    </message>
-    <message>
-        <source>Merge into the tab group above</source>
-        <translation>合并到上方标签组</translation>
-    </message>
-    <message>
-        <source>Merge into the tab group below</source>
-        <translation>合并到下方标签组</translation>
-    </message>
-    <message>
-        <source>Move current tab group beyond the adjacent group to the left</source>
-        <translation>将当前标签组移到左侧相邻组的外侧</translation>
-    </message>
-    <message>
-        <source>Move current tab group beyond the adjacent group to the right</source>
-        <translation>将当前标签组移到右侧相邻组的外侧</translation>
-    </message>
-    <message>
-        <source>Move current tab group beyond the adjacent group above</source>
-        <translation>将当前标签组移到上侧相邻组的外侧</translation>
-    </message>
-    <message>
-        <source>Move current tab group beyond the adjacent group below</source>
-        <translation>将当前标签组移到下侧相邻组的外侧</translation>
-    </message>
-    <message>
-        <source>Pin tab group to the left sidebar</source>
-        <translation>标签组固定到左侧边栏</translation>
-    </message>
-    <message>
-        <source>Pin tab group to the right sidebar</source>
-        <translation>标签组固定到右侧边栏</translation>
-    </message>
-    <message>
-        <source>Pin tab group to the top sidebar</source>
-        <translation>标签组固定到上侧边栏</translation>
-    </message>
-    <message>
-        <source>Pin tab group to the bottom sidebar</source>
-        <translation>标签组固定到下侧边栏</translation>
-    </message>
-    <message>
-        <source>Auto-hide tab group on the left sidebar</source>
-        <translation>标签组收纳到左侧边栏</translation>
-    </message>
-    <message>
-        <source>Auto-hide tab group on the right sidebar</source>
-        <translation>标签组收纳到右侧边栏</translation>
-    </message>
-    <message>
-        <source>Auto-hide tab group on the top sidebar</source>
-        <translation>标签组收纳到上侧边栏</translation>
-    </message>
-    <message>
-        <source>Auto-hide tab group on the bottom sidebar</source>
-        <translation>标签组收纳到下侧边栏</translation>
-    </message>
-    <message>
         <source>Commands</source>
         <translation>命令</translation>
     </message>
@@ -2840,132 +2440,196 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>向下分屏</translation>
     </message>
     <message>
-        <source>Switch to next window in family</source>
-        <translation>切换所属窗口族：下一个</translation>
+        <source>Fullscreen tab group</source>
+        <translation>标签组全屏</translation>
     </message>
     <message>
-        <source>Switch to previous window in family</source>
-        <translation>切换所属窗口族：上一个</translation>
+        <source>Fullscreen pane</source>
+        <translation>窗格全屏</translation>
     </message>
     <message>
-        <source>Switch to next window</source>
-        <translation>切换全部窗口：下一个</translation>
+        <source>Share top bar across panes</source>
+        <translation>窗格共享顶部栏</translation>
     </message>
     <message>
-        <source>Switch to previous window</source>
-        <translation>切换全部窗口：上一个</translation>
+        <source>Share bottom bar across panes</source>
+        <translation>窗格共享底部栏</translation>
     </message>
     <message>
-        <source>Switch to next workbench window</source>
-        <translation>切换完整窗口：下一个</translation>
+        <source>Switch window…</source>
+        <translation>切换窗口…</translation>
     </message>
     <message>
-        <source>Switch to previous workbench window</source>
-        <translation>切换完整窗口：上一个</translation>
+        <source>New window</source>
+        <translation>新建窗口</translation>
     </message>
     <message>
-        <source>Move current tab to the next window</source>
-        <translation>将当前标签移到下一个窗口</translation>
+        <source>Convert to workbench window</source>
+        <translation>转为工作台窗口</translation>
     </message>
     <message>
-        <source>Move current tab to the previous window</source>
-        <translation>将当前标签移到上一个窗口</translation>
+        <source>Convert to floating window…</source>
+        <translation>转为浮动窗口…</translation>
     </message>
     <message>
-        <source>Merge current pane into the active tab of the next window</source>
-        <translation>将当前窗格并入下一个窗口的活动标签</translation>
+        <source>Attach to another window…</source>
+        <translation>归属到其他窗口…</translation>
     </message>
     <message>
-        <source>Merge current pane into the active tab of the previous window</source>
-        <translation>将当前窗格并入上一个窗口的活动标签</translation>
+        <source>Focus main window</source>
+        <translation>转到主窗口</translation>
     </message>
     <message>
-        <source>Merge current pane into the next tab in this group</source>
-        <translation>将当前窗格并入本组下一个标签</translation>
+        <source>Next window in family</source>
+        <translation>窗口族中下一个窗口</translation>
     </message>
     <message>
-        <source>Merge current pane into the previous tab in this group</source>
-        <translation>将当前窗格并入本组上一个标签</translation>
+        <source>Previous window in family</source>
+        <translation>窗口族中上一个窗口</translation>
     </message>
     <message>
-        <source>Focus tab group to the left</source>
-        <translation>聚焦左侧标签组</translation>
+        <source>Next window</source>
+        <translation>下一个窗口</translation>
     </message>
     <message>
-        <source>Focus tab group to the right</source>
-        <translation>聚焦右侧标签组</translation>
+        <source>Previous window</source>
+        <translation>上一个窗口</translation>
     </message>
     <message>
-        <source>Focus tab group above</source>
-        <translation>聚焦上侧标签组</translation>
+        <source>Next workbench window</source>
+        <translation>下一个工作台窗口</translation>
     </message>
     <message>
-        <source>Focus tab group below</source>
-        <translation>聚焦下侧标签组</translation>
+        <source>Previous workbench window</source>
+        <translation>上一个工作台窗口</translation>
     </message>
     <message>
-        <source>Focus pane to the left</source>
-        <translation>聚焦左侧窗格</translation>
+        <source>Dock back to main window</source>
+        <translation>停靠回主窗口</translation>
     </message>
     <message>
-        <source>Focus pane to the right</source>
-        <translation>聚焦右侧窗格</translation>
+        <source>Move all tabs to another window…</source>
+        <translation>将全部标签移到其他窗口…</translation>
     </message>
     <message>
-        <source>Focus pane above</source>
-        <translation>聚焦上侧窗格</translation>
+        <source>Move pane to another window…</source>
+        <translation>将窗格移到其他窗口…</translation>
     </message>
     <message>
-        <source>Focus pane below</source>
-        <translation>聚焦下侧窗格</translation>
+        <source>Move pane into another tab…</source>
+        <translation>将窗格合并到其他标签…</translation>
     </message>
     <message>
-        <source>Move current tab to the tab group to the left</source>
-        <translation>将当前标签移到左侧标签组</translation>
+        <source>Move tab to next window</source>
+        <translation>将标签移到下一个窗口</translation>
     </message>
     <message>
-        <source>Move current tab to the tab group to the right</source>
-        <translation>将当前标签移到右侧标签组</translation>
+        <source>Move tab to previous window</source>
+        <translation>将标签移到上一个窗口</translation>
     </message>
     <message>
-        <source>Move current tab to the tab group above</source>
-        <translation>将当前标签移到上侧标签组</translation>
+        <source>Move pane to next window</source>
+        <translation>将窗格移到下一个窗口</translation>
     </message>
     <message>
-        <source>Move current tab to the tab group below</source>
-        <translation>将当前标签移到下侧标签组</translation>
+        <source>Move pane to previous window</source>
+        <translation>将窗格移到上一个窗口</translation>
     </message>
     <message>
-        <source>Merge current pane into the active tab of the group to the left</source>
-        <translation>将当前窗格并入左侧标签组的活动标签</translation>
+        <source>Move pane to next tab</source>
+        <translation>将窗格移到下一个标签</translation>
     </message>
     <message>
-        <source>Merge current pane into the active tab of the group to the right</source>
-        <translation>将当前窗格并入右侧标签组的活动标签</translation>
+        <source>Move pane to previous tab</source>
+        <translation>将窗格移到上一个标签</translation>
     </message>
     <message>
-        <source>Merge current pane into the active tab of the group above</source>
-        <translation>将当前窗格并入上侧标签组的活动标签</translation>
+        <source>Auto-hide tab in sidebar</source>
+        <translation>将标签自动隐藏到侧边栏</translation>
     </message>
     <message>
-        <source>Merge current pane into the active tab of the group below</source>
-        <translation>将当前窗格并入下侧标签组的活动标签</translation>
+        <source>Insert tab into sidebar</source>
+        <translation>将标签插入侧边栏</translation>
     </message>
     <message>
-        <source>Swap with the pane to the left</source>
-        <translation>与左侧窗格交换位置</translation>
+        <source>Insert all tabs into sidebar</source>
+        <translation>将全部标签插入侧边栏</translation>
     </message>
     <message>
-        <source>Swap with the pane to the right</source>
-        <translation>与右侧窗格交换位置</translation>
+        <source>Move tab right</source>
+        <translation>向右移动标签</translation>
     </message>
     <message>
-        <source>Swap with the pane above</source>
-        <translation>与上侧窗格交换位置</translation>
+        <source>Move tab left</source>
+        <translation>向左移动标签</translation>
     </message>
     <message>
-        <source>Swap with the pane below</source>
-        <translation>与下侧窗格交换位置</translation>
+        <source>Auto-hide all tabs in sidebar</source>
+        <translation>将全部标签自动隐藏到侧边栏</translation>
+    </message>
+    <message>
+        <source>Focus left tab group</source>
+        <translation>切换到左侧标签组</translation>
+    </message>
+    <message>
+        <source>Focus right tab group</source>
+        <translation>切换到右侧标签组</translation>
+    </message>
+    <message>
+        <source>Focus upper tab group</source>
+        <translation>切换到上方标签组</translation>
+    </message>
+    <message>
+        <source>Focus lower tab group</source>
+        <translation>切换到下方标签组</translation>
+    </message>
+    <message>
+        <source>Focus left pane</source>
+        <translation>切换到左侧窗格</translation>
+    </message>
+    <message>
+        <source>Focus right pane</source>
+        <translation>切换到右侧窗格</translation>
+    </message>
+    <message>
+        <source>Focus upper pane</source>
+        <translation>切换到上方窗格</translation>
+    </message>
+    <message>
+        <source>Focus lower pane</source>
+        <translation>切换到下方窗格</translation>
+    </message>
+    <message>
+        <source>Move pane to left tab group</source>
+        <translation>将窗格移到左侧标签组</translation>
+    </message>
+    <message>
+        <source>Move pane to right tab group</source>
+        <translation>将窗格移到右侧标签组</translation>
+    </message>
+    <message>
+        <source>Move pane to upper tab group</source>
+        <translation>将窗格移到上方标签组</translation>
+    </message>
+    <message>
+        <source>Move pane to lower tab group</source>
+        <translation>将窗格移到下方标签组</translation>
+    </message>
+    <message>
+        <source>Swap with left pane</source>
+        <translation>与左侧窗格交换</translation>
+    </message>
+    <message>
+        <source>Swap with right pane</source>
+        <translation>与右侧窗格交换</translation>
+    </message>
+    <message>
+        <source>Swap with upper pane</source>
+        <translation>与上方窗格交换</translation>
+    </message>
+    <message>
+        <source>Swap with lower pane</source>
+        <translation>与下方窗格交换</translation>
     </message>
     <message>
         <source>Resize tab group left</source>
@@ -3000,20 +2664,84 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>向下调整窗格边界</translation>
     </message>
     <message>
-        <source>Create tab group to the left</source>
-        <translation>新建左侧标签组</translation>
+        <source>Split tab group left</source>
+        <translation>向左拆分标签组</translation>
     </message>
     <message>
-        <source>Create tab group to the right</source>
-        <translation>新建右侧标签组</translation>
+        <source>Split tab group right</source>
+        <translation>向右拆分标签组</translation>
     </message>
     <message>
-        <source>Create tab group above</source>
-        <translation>新建上侧标签组</translation>
+        <source>Split tab group up</source>
+        <translation>向上拆分标签组</translation>
     </message>
     <message>
-        <source>Create tab group below</source>
-        <translation>新建下侧标签组</translation>
+        <source>Split tab group down</source>
+        <translation>向下拆分标签组</translation>
+    </message>
+    <message>
+        <source>Auto-hide on left sidebar</source>
+        <translation>自动隐藏到左侧边栏</translation>
+    </message>
+    <message>
+        <source>Auto-hide on right sidebar</source>
+        <translation>自动隐藏到右侧边栏</translation>
+    </message>
+    <message>
+        <source>Auto-hide on top sidebar</source>
+        <translation>自动隐藏到顶部侧边栏</translation>
+    </message>
+    <message>
+        <source>Auto-hide on bottom sidebar</source>
+        <translation>自动隐藏到底部侧边栏</translation>
+    </message>
+    <message>
+        <source>Next tab</source>
+        <translation>下一个标签</translation>
+    </message>
+    <message>
+        <source>Previous tab</source>
+        <translation>上一个标签</translation>
+    </message>
+    <message>
+        <source>Next attention tab</source>
+        <translation>下一个提醒标签</translation>
+    </message>
+    <message>
+        <source>Pin tab group</source>
+        <translation>固定标签组</translation>
+    </message>
+    <message>
+        <source>Pin tab</source>
+        <translation>固定标签</translation>
+    </message>
+    <message>
+        <source>Unpin tab</source>
+        <translation>取消固定标签</translation>
+    </message>
+    <message>
+        <source>Stick tab</source>
+        <translation>置顶标签</translation>
+    </message>
+    <message>
+        <source>Close all tabs</source>
+        <translation>关闭全部标签</translation>
+    </message>
+    <message>
+        <source>Move tab group back to center</source>
+        <translation>移回主区域</translation>
+    </message>
+    <message>
+        <source>Move pane to floating window</source>
+        <translation>移到浮动窗口</translation>
+    </message>
+    <message>
+        <source>Move pane to new window</source>
+        <translation>移到新窗口</translation>
+    </message>
+    <message>
+        <source>Close pane</source>
+        <translation>关闭窗格</translation>
     </message>
     <message>
         <source>Split pane left</source>
@@ -3030,22 +2758,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
     <message>
         <source>Split pane down</source>
         <translation>向下拆分窗格</translation>
-    </message>
-    <message>
-        <source>Auto-hide current tab on the left sidebar</source>
-        <translation>当前标签收纳到左边栏</translation>
-    </message>
-    <message>
-        <source>Auto-hide current tab on the right sidebar</source>
-        <translation>当前标签收纳到右边栏</translation>
-    </message>
-    <message>
-        <source>Auto-hide current tab on the top sidebar</source>
-        <translation>当前标签收纳到上边栏</translation>
-    </message>
-    <message>
-        <source>Auto-hide current tab on the bottom sidebar</source>
-        <translation>当前标签收纳到下边栏</translation>
     </message>
     <message>
         <source>Remember input method for</source>
@@ -3072,28 +2784,12 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>默认</translation>
     </message>
     <message>
-        <source>Add tab to new tab folder</source>
-        <translation>把标签加入新标签夹</translation>
-    </message>
-    <message>
-        <source>Add tab to a tab folder…</source>
-        <translation>把标签加入标签夹…</translation>
-    </message>
-    <message>
-        <source>Remove tab from its tab folder</source>
-        <translation>把标签移出所在标签夹</translation>
-    </message>
-    <message>
         <source>Rename tab folder…</source>
         <translation>重命名标签夹…</translation>
     </message>
     <message>
         <source>Tab folder name (empty for none)</source>
         <translation>标签夹名称（留空表示不命名）</translation>
-    </message>
-    <message>
-        <source>Set tab folder color…</source>
-        <translation>设置标签夹颜色…</translation>
     </message>
     <message>
         <source>Automatic color</source>
@@ -3168,88 +2864,132 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>铃铛</translation>
     </message>
     <message>
-        <source>Set tab folder icon…</source>
-        <translation>设置标签夹图标…</translation>
+        <source>Add to new tab folder</source>
+        <translation>添加到新标签夹</translation>
     </message>
     <message>
-        <source>Collapse or expand tab folder</source>
-        <translation>收起或展开标签夹</translation>
+        <source>Add to tab folder…</source>
+        <translation>添加到标签夹…</translation>
     </message>
     <message>
-        <source>Collapse all tab folders in this tab group</source>
-        <translation>收起此标签组的所有标签夹</translation>
+        <source>Remove from tab folder</source>
+        <translation>从标签夹移出</translation>
     </message>
     <message>
-        <source>Expand all tab folders in this tab group</source>
-        <translation>展开此标签组的所有标签夹</translation>
+        <source>Folder color…</source>
+        <translation>标签夹颜色…</translation>
     </message>
     <message>
-        <source>New tab in this tab folder</source>
-        <translation>在此标签夹中新建标签</translation>
+        <source>Folder icon…</source>
+        <translation>标签夹图标…</translation>
     </message>
     <message>
-        <source>Ungroup tab folder</source>
+        <source>Collapse or expand folder</source>
+        <translation>折叠或展开标签夹</translation>
+    </message>
+    <message>
+        <source>Collapse all tab folders</source>
+        <translation>折叠全部标签夹</translation>
+    </message>
+    <message>
+        <source>Expand all tab folders</source>
+        <translation>展开全部标签夹</translation>
+    </message>
+    <message>
+        <source>New tab in folder</source>
+        <translation>在标签夹中新建标签</translation>
+    </message>
+    <message>
+        <source>Ungroup folder</source>
         <translation>解散标签夹</translation>
     </message>
     <message>
-        <source>Close tab folder</source>
+        <source>Close folder</source>
         <translation>关闭标签夹</translation>
     </message>
     <message>
-        <source>Move tab folder forward</source>
-        <translation>标签夹后移</translation>
+        <source>Move folder right</source>
+        <translation>向右移动标签夹</translation>
     </message>
     <message>
-        <source>Move tab folder backward</source>
-        <translation>标签夹前移</translation>
+        <source>Move folder left</source>
+        <translation>向左移动标签夹</translation>
     </message>
     <message>
-        <source>Move tab folder into the tab group to the left</source>
-        <translation>标签夹移到左侧标签组</translation>
+        <source>Move to left tab group</source>
+        <translation>移到左侧标签组</translation>
     </message>
     <message>
-        <source>Convert tab folder to a tab group on the left</source>
-        <translation>标签夹转为左侧的标签组</translation>
+        <source>Split into left tab group</source>
+        <translation>拆分为左侧标签组</translation>
     </message>
     <message>
-        <source>Move tab folder into the tab group to the right</source>
-        <translation>标签夹移到右侧标签组</translation>
+        <source>Move to right tab group</source>
+        <translation>移到右侧标签组</translation>
     </message>
     <message>
-        <source>Convert tab folder to a tab group on the right</source>
-        <translation>标签夹转为右侧的标签组</translation>
+        <source>Split into right tab group</source>
+        <translation>拆分为右侧标签组</translation>
     </message>
     <message>
-        <source>Move tab folder into the tab group above</source>
-        <translation>标签夹移到上方标签组</translation>
+        <source>Move to upper tab group</source>
+        <translation>移到上方标签组</translation>
     </message>
     <message>
-        <source>Convert tab folder to a tab group above</source>
-        <translation>标签夹转为上方的标签组</translation>
+        <source>Split into upper tab group</source>
+        <translation>拆分为上方标签组</translation>
     </message>
     <message>
-        <source>Move tab folder into the tab group below</source>
-        <translation>标签夹移到下方标签组</translation>
+        <source>Move to lower tab group</source>
+        <translation>移到下方标签组</translation>
     </message>
     <message>
-        <source>Convert tab folder to a tab group below</source>
-        <translation>标签夹转为下方的标签组</translation>
+        <source>Split into lower tab group</source>
+        <translation>拆分为下方标签组</translation>
     </message>
     <message>
-        <source>Convert tab group to a tab folder of the group to the left</source>
-        <translation>标签组转为左侧标签组中的标签夹</translation>
+        <source>Convert tab group to folder in left group</source>
+        <translation>转为左侧标签组的标签夹</translation>
     </message>
     <message>
-        <source>Convert tab group to a tab folder of the group to the right</source>
-        <translation>标签组转为右侧标签组中的标签夹</translation>
+        <source>Convert tab group to folder in right group</source>
+        <translation>转为右侧标签组的标签夹</translation>
     </message>
     <message>
-        <source>Convert tab group to a tab folder of the group above</source>
-        <translation>标签组转为上方标签组中的标签夹</translation>
+        <source>Convert tab group to folder in upper group</source>
+        <translation>转为上方标签组的标签夹</translation>
     </message>
     <message>
-        <source>Convert tab group to a tab folder of the group below</source>
-        <translation>标签组转为下方标签组中的标签夹</translation>
+        <source>Convert tab group to folder in lower group</source>
+        <translation>转为下方标签组的标签夹</translation>
+    </message>
+    <message>
+        <source>Move to another window…</source>
+        <translation>移到其他窗口…</translation>
+    </message>
+    <message>
+        <source>Move to floating window</source>
+        <translation>移到浮动窗口</translation>
+    </message>
+    <message>
+        <source>Move to new window</source>
+        <translation>移到新窗口</translation>
+    </message>
+    <message>
+        <source>Merge into next folder</source>
+        <translation>合并到下一个标签夹</translation>
+    </message>
+    <message>
+        <source>Merge into previous folder</source>
+        <translation>合并到上一个标签夹</translation>
+    </message>
+    <message>
+        <source>Merge into another folder…</source>
+        <translation>合并到其他标签夹…</translation>
+    </message>
+    <message>
+        <source>Convert to tab folder…</source>
+        <translation>转为标签夹…</translation>
     </message>
     <message>
         <source>Move tab folder to next window</source>
@@ -3260,40 +3000,12 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>标签夹移到上一个窗口</translation>
     </message>
     <message>
-        <source>Move tab folder to a selected window…</source>
-        <translation>标签夹移到指定窗口…</translation>
-    </message>
-    <message>
-        <source>Move tab folder to a new floating window</source>
-        <translation>标签夹移到新轻量浮窗</translation>
-    </message>
-    <message>
-        <source>Move tab folder to a new workbench window</source>
-        <translation>标签夹移到新完整窗口</translation>
-    </message>
-    <message>
-        <source>Merge into the next tab folder</source>
-        <translation>并入下一个标签夹</translation>
-    </message>
-    <message>
-        <source>Merge into the previous tab folder</source>
-        <translation>并入上一个标签夹</translation>
-    </message>
-    <message>
-        <source>Merge into a selected tab folder…</source>
-        <translation>并入指定标签夹…</translation>
-    </message>
-    <message>
         <source>Focus next tab folder</source>
         <translation>聚焦下一个标签夹</translation>
     </message>
     <message>
         <source>Focus previous tab folder</source>
         <translation>聚焦上一个标签夹</translation>
-    </message>
-    <message>
-        <source>Convert tab group to a tab folder of a selected group…</source>
-        <translation>标签组转为指定标签组中的标签夹…</translation>
     </message>
     <message numerus="yes">
         <source>Tab folder: %1 (%n tabs)</source>
@@ -3584,6 +3296,10 @@ The current window or content does not meet this command&apos;s conditions.</sou
     <message>
         <source>Status</source>
         <translation>状态</translation>
+    </message>
+    <message>
+        <source>Clip long sidebar titles</source>
+        <translation>截断过长的侧边栏标题</translation>
     </message>
 </context>
 </TS>

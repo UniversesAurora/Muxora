@@ -87,6 +87,7 @@ QString commandCategoryDisplayName(const QString& identity)
 {
     static const QHash<QString, const char*> names{
         {QStringLiteral("file"), QT_TRANSLATE_NOOP("WindowSystem", "File")},
+        {QStringLiteral("edit"), QT_TRANSLATE_NOOP("WindowSystem", "Edit")},
         {QStringLiteral("view"), QT_TRANSLATE_NOOP("WindowSystem", "View")},
         {QStringLiteral("layout"), QT_TRANSLATE_NOOP("WindowSystem", "Layout")},
         {QStringLiteral("window"), QT_TRANSLATE_NOOP("WindowSystem", "Window")},
@@ -94,7 +95,6 @@ QString commandCategoryDisplayName(const QString& identity)
         {QStringLiteral("help"), QT_TRANSLATE_NOOP("WindowSystem", "Help")},
         {QStringLiteral("commands"), QT_TRANSLATE_NOOP("WindowSystem", "Command")},
         {QStringLiteral("other"), QT_TRANSLATE_NOOP("WindowSystem", "Other")},
-        {QStringLiteral("extensions"), QT_TRANSLATE_NOOP("WindowSystem", "Extensions")},
         {QStringLiteral("hierarchy"), QT_TRANSLATE_NOOP("WindowSystem", "Hierarchy conversions")},
         {QStringLiteral("tabAppearance"), QT_TRANSLATE_NOOP("WindowSystem", "Tab appearance")},
         {QStringLiteral("sortTabs"), QT_TRANSLATE_NOOP("WindowSystem", "Sort tabs")},
@@ -106,7 +106,8 @@ QString commandCategoryDisplayName(const QString& identity)
         {QStringLiteral("toolbars"), QT_TRANSLATE_NOOP("WindowSystem", "Toolbar strips")},
         {QStringLiteral("newTab"), QT_TRANSLATE_NOOP("WindowSystem", "New tab")},
         {QStringLiteral("terminal"), QT_TRANSLATE_NOOP("WindowSystem", "Terminal")},
-        {QStringLiteral("files"), QT_TRANSLATE_NOOP("WindowSystem", "File transfer")},
+        {QStringLiteral("server"), QT_TRANSLATE_NOOP("WindowSystem", "Server")},
+        {QStringLiteral("files"), QT_TRANSLATE_NOOP("WindowSystem", "Files")},
         {QStringLiteral("ssh"), QT_TRANSLATE_NOOP("WindowSystem", "SSH")}};
     const auto found = names.constFind(identity);
     if (found != names.cend()) return QCoreApplication::translate("WindowSystem", *found);

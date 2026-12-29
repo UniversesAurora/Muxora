@@ -179,39 +179,53 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
     });
     terminals_.setEnvironment([self = QPointer(this)] { return self ? self->tunnels_.environment({}) : QStringList(); });
     QMetaObject::invokeMethod(this, [this] { tunnels_.startOwn(); }, Qt::QueuedConnection); // Once there is a window.
-    windows_.commands().add({u"ssh.connect"_s, QCoreApplication::translate("Muxora", "Connect to a server…"), u"file"_s,
-                             {}, {}, [this](const CommandContext& context) {
+    windows_.commands().addMenu({{u"server"_s}, QCoreApplication::translate("Muxora", "&Server"), 50});
+    windows_.commands().addMenu({{u"server"_s, u"recent"_s}, QCoreApplication::translate("Muxora", "Recent servers"), 20});
+    windows_.commands().addMenu({{u"server"_s, u"recent"_s}, {}, 90});
+    windows_.commands().addMenu({{u"server"_s}, {}, 30});
+    windows_.commands().addMenu({{u"server"_s}, {}, 80});
+    windows_.commands().add({.id = u"ssh.connect"_s, .title = QCoreApplication::translate("Muxora", "Connect…"), .category = u"ssh"_s,
+                             .execute = [this](const CommandContext& context) {
                                  connectQuickly(context.window);
                                  return true;
                              },
-                             {u"file"_s, u"newTab"_s}, 9, {}, {}, {}, {}, false, u"connect"_s, QCoreApplication::translate("Muxora", "Connect")});
-    windows_.commands().add({u"ssh.clearRecentServers"_s, QCoreApplication::translate("Muxora", "Forget the servers used last"), u"file"_s,
-                             {}, [this](const CommandContext&) { return !recent_.references().isEmpty(); },
-                             [this](const CommandContext&) {
+                             .menuPath = {u"server"_s}, .menuOrder = 10, .icon = u"connect"_s, .label = QCoreApplication::translate("Muxora", "Connect")});
+    windows_.commands().add({.id = u"ssh.clearRecentServers"_s, .title = QCoreApplication::translate("Muxora", "Clear recent servers"), .category = u"ssh"_s,
+                             .enabled = [this](const CommandContext&) { return !recent_.references().isEmpty(); },
+                             .execute = [this](const CommandContext&) {
                                  recent_.clear();
                                  offerRecent();
                                  return true;
                              },
-                             {u"file"_s, u"newTab"_s}, 11});
-    windows_.commands().add({u"ssh.tunnels"_s, QCoreApplication::translate("Muxora", "Tunnels"), u"file"_s, {}, {},
-                             [this](const CommandContext& context) {
+                             .menuPath = {u"server"_s, u"recent"_s}, .menuOrder = 100});
+    windows_.commands().add({.id = u"sessions.show"_s, .title = QCoreApplication::translate("Muxora", "Sessions"), .category = u"ssh"_s,
+                             .execute = [this](const CommandContext& context) {
+                                 for (const TabId& tab : windows_.model().tabs().keys()) {
+                                     if (windows_.tabOptions(tab).contentType == listType)
+                                         return windows_.activateTab(tab);
+                                 }
+                                 return !windows_.addTab(context.window, {QCoreApplication::translate("Muxora", "Sessions"), listType, {}}, context.group).isNull();
+                             },
+                             .menuPath = {u"server"_s}, .menuOrder = 40, .icon = u"server"_s});
+    windows_.commands().add({.id = u"ssh.tunnels"_s, .title = QCoreApplication::translate("Muxora", "Tunnels"), .category = u"ssh"_s,
+                             .execute = [this](const CommandContext& context) {
                                  return !windows_.addTab(context.window, {QCoreApplication::translate("Muxora", "Tunnels"), tunnelsType, {}}, context.group).isNull();
                              },
-                             {u"file"_s, u"newTab"_s}, 9, {}, {}, {}, {}, false, u"tunnel"_s});
-    windows_.commands().add({u"ssh.keys"_s, QCoreApplication::translate("Muxora", "Private keys"), u"file"_s, {}, {},
-                             [this](const CommandContext& context) {
+                             .menuPath = {u"server"_s}, .menuOrder = 50, .icon = u"tunnel"_s});
+    windows_.commands().add({.id = u"ssh.keys"_s, .title = QCoreApplication::translate("Muxora", "Private keys"), .category = u"ssh"_s,
+                             .execute = [this](const CommandContext& context) {
                                  return !windows_.addTab(context.window, {QCoreApplication::translate("Muxora", "Private keys"), keysType, {}}, context.group).isNull();
                              },
-                             {u"file"_s, u"newTab"_s}, 9, {}, {}, {}, {}, false, u"key"_s, QCoreApplication::translate("Muxora", "Keys")});
+                             .menuPath = {u"server"_s}, .menuOrder = 60, .icon = u"key"_s, .label = QCoreApplication::translate("Muxora", "Keys")});
     const auto serverAt = [this](const CommandContext& context) { return serverOf(windows_.paneOptions(context.pane)); };
-    windows_.commands().add({.id = u"ssh.icon"_s, .title = QCoreApplication::translate("Muxora", "Icon…"), .category = u"ssh"_s,
+    windows_.commands().add({.id = u"ssh.icon"_s, .title = QCoreApplication::translate("Muxora", "Change icon…"), .category = u"ssh"_s,
                              .enabled = [serverAt](const CommandContext& context) { return SessionCatalog::keepsIcon(serverAt(context)); },
                              .execute = [this, serverAt](const CommandContext& context) {
                                  const QString reference = serverAt(context);
                                  SessionsPage::chooseIcon(windows_, workspace_, catalog_, reference, systemOf(reference));
                                  return true;
                              },
-                             .contextMenus = {{ContextMenuTarget::Tab, {}, terminalType, 5}, {ContextMenuTarget::Pane, {}, terminalType, 25}}});
+                             .contextMenus = {{ContextMenuTarget::Tab, {}, terminalType, 5}}});
     connect(devices_, &DeviceConnections::baudRateChanged, this, [this](PaneId pane, const SerialTarget& now) {
         QVariantMap state = windows_.paneOptions(pane).state;
         if (!SessionCatalog::sessionId(state.value(targetKey).toString()).isEmpty())
@@ -504,9 +518,9 @@ void SshSetup::offerRecent()
             continue;
         }
         const QString id = u"ssh.openRecent.%1"_s.arg(i + 1);
-        commands.add({.id = id, .title = title, .category = u"file"_s,
+        commands.add({.id = id, .title = title, .category = u"ssh"_s,
                       .execute = [this, i](const CommandContext& context) { return openIn(context.window, recentServers().value(i)); },
-                      .menuPath = {u"file"_s, u"newTab"_s}, .menuOrder = 10, .icon = symbol});
+                      .menuPath = {u"server"_s, u"recent"_s}, .menuOrder = 10 + int(i), .icon = symbol});
         recentCommands_ << id;
     }
     emit creationCommandsChanged();

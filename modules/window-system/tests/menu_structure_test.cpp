@@ -73,11 +73,13 @@ void MenuStructureTest::cascadingMenusKeepTheParentMenu()
     const auto first = manager.createWindow(); manager.addTab(first, TabOptions{"A", "label", {}});
     const auto second = manager.createWindow(); manager.addTab(second, TabOptions{"B", "label", {}});
     const auto floating = manager.createWindow(WindowKind::Floating, {}, first); manager.addTab(floating, TabOptions{"C", "label", {}});
+    QVERIFY(manager.commands().add({"test.cascadeLeaf", "Leaf", "window", {}, {}, [](const CommandContext&) { return true; },
+        {"window", "cascadeTop", "cascadeDeep"}, 10}));
     auto* view = f.show(first); QVERIFY(view);
     openMenu(view, QStringLiteral("window"));
     for (const auto window : {first, second, floating})
         QTRY_VERIFY(dropRow(view, window.toString(QUuid::WithoutBraces)));
-    const QPointer<QQuickItem> row = dropRow(view, QStringLiteral("window.cycle"));
+    const QPointer<QQuickItem> row = dropRow(view, QStringLiteral("extension.window.cascadeTop"));
     QVERIFY(row);
     const QPointer<QQuickItem> menu = row->parentItem();
     const auto before = menu->childItems();
@@ -87,18 +89,18 @@ void MenuStructureTest::cascadingMenusKeepTheParentMenu()
     QVERIFY(changes.size() > 3);
     QVERIFY(comesToRest(row));
     for (int iteration = 0; iteration < 3; ++iteration) {
-        QVERIFY(keysTo(view, QStringLiteral("window.cycle")));
+        QVERIFY(keysTo(view, QStringLiteral("extension.window.cascadeTop")));
         QTest::keyClick(view, Qt::Key_Right);
-        QVERIFY(keysTo(view, QStringLiteral("window.cycle.family")));
+        QVERIFY(keysTo(view, QStringLiteral("extension.window.cascadeTop.cascadeDeep")));
         QTest::keyClick(view, Qt::Key_Right);
-        QTRY_VERIFY(dropRow(view, QStringLiteral("window.focusNext.family")));
+        QTRY_VERIFY(dropRow(view, QStringLiteral("test.cascadeLeaf")));
         QVERIFY(menu);
         QCOMPARE(menu->childItems(), before);
         QVERIFY(row && row->property("highlighted").toBool());
         QTest::keyClick(view, Qt::Key_Left);
-        QTRY_VERIFY(!dropRow(view, QStringLiteral("window.focusNext.family")));
+        QTRY_VERIFY(!dropRow(view, QStringLiteral("test.cascadeLeaf")));
         QTest::keyClick(view, Qt::Key_Left);
-        QTRY_VERIFY(!dropRow(view, QStringLiteral("window.cycle.family")));
+        QTRY_VERIFY(!dropRow(view, QStringLiteral("extension.window.cascadeTop.cascadeDeep")));
     }
     for (const auto& spy : changes) QCOMPARE(spy->count(), 0);
     QVERIFY(manager.model().validate().ok);
@@ -107,13 +109,13 @@ void MenuStructureTest::cascadingMenusKeepTheParentMenu()
 void MenuStructureTest::contextMenusMoveTheClickedTabOrPane_data()
 {
     QTest::addColumn<bool>("paneMenu");
-    QTest::newRow("tab-to-next-window") << false;
-    QTest::newRow("pane-to-next-tab") << true;
+    QTest::newRow("tab-to-floating") << false;
+    QTest::newRow("pane-to-new-tab") << true;
 }
 
-// From the keyboard, the nested move menus of a tab that is not the
-// current one, or of a pane that does not have the focus, move what was
-// clicked: its content stays, and the rest stays where it was.
+// From the keyboard, the move menus of a tab that is not the current one,
+// or of a pane that does not have the focus, move what was clicked: its
+// content stays, and the rest stays where it was.
 void MenuStructureTest::contextMenusMoveTheClickedTabOrPane()
 {
     QFETCH(bool, paneMenu);
@@ -125,7 +127,6 @@ void MenuStructureTest::contextMenusMoveTheClickedTabOrPane()
     PaneId retained;
     if (paneMenu) retained = manager.splitPane(clickedTab, clickedPane, Placement::Right);
     const auto otherTab = manager.addTab(source, {QStringLiteral("Other")});
-    const auto target = paneMenu ? source : manager.createWindow();
     if (paneMenu) { QVERIFY(manager.activateTab(clickedTab)); QVERIFY(manager.focusPane(clickedTab, retained)); }
     else QVERIFY(manager.activateTab(otherTab));
     auto* view = f.show(source); QVERIFY(view);
@@ -144,20 +145,18 @@ void MenuStructureTest::contextMenusMoveTheClickedTabOrPane()
     }
     QTRY_VERIFY(popup(view));
     auto* menu = popup(view);
-    for (const auto& branch : paneMenu ? QStringList{"pane.move", "pane.move.tab"} : QStringList{"tab.move", "tab.move.window"}) {
-        QVERIFY2(highlight(menu, branch), qPrintable(branch));
-        QTest::keyClick(menu, Qt::Key_Right);
-        QTRY_VERIFY(popup(menu));
-        menu = popup(menu);
-    }
-    QVERIFY(highlight(menu, paneMenu ? QStringLiteral("pane.moveToTab.next") : QStringLiteral("workspace.moveTabToWindow.next")));
+    const auto branch = paneMenu ? QStringLiteral("pane.move") : QStringLiteral("tab.move");
+    QVERIFY2(highlight(menu, branch), qPrintable(branch));
+    QTest::keyClick(menu, Qt::Key_Right);
+    QTRY_VERIFY(popup(menu));
+    menu = popup(menu);
+    QVERIFY(highlight(menu, paneMenu ? QStringLiteral("pane.extractToTab") : QStringLiteral("workspace.detachFloating")));
     QTest::keyClick(menu, Qt::Key_Return);
     if (paneMenu) {
-        QTRY_COMPARE(manager.model().tabForPane(clickedPane), otherTab);
+        QTRY_VERIFY(manager.model().tabForPane(clickedPane) != clickedTab);
         QCOMPARE(manager.model().panes(clickedTab), QVector<PaneId>{retained});
-        QCOMPARE(manager.model().tab(otherTab)->activePane, clickedPane);
     } else {
-        QTRY_COMPARE(manager.model().group(manager.model().groupForTab(clickedTab))->windowId, target);
+        QTRY_VERIFY(manager.model().group(manager.model().groupForTab(clickedTab))->windowId != source);
         QCOMPARE(manager.model().group(manager.model().groupForTab(otherTab))->windowId, source);
     }
     QCOMPARE(f.workspace->content(clickedPane), content.data());
@@ -278,9 +277,9 @@ void MenuStructureTest::aChosenCommandIsDroppedWithItsWorkspace()
     const auto window = manager.createWindow(); manager.addTab(window, {QStringLiteral("One")});
     int executions = 0;
     QVERIFY(manager.commands().add({"宿主.检查", "检查宿主", "宿主", {}, {},
-        [&](const CommandContext&) { ++executions; return true; }, {"tools"}, 10}));
+        [&](const CommandContext&) { ++executions; return true; }, {"view"}, 10}));
     auto* view = f.show(window); QVERIFY(view);
-    openMenu(view, QStringLiteral("tools"));
+    openMenu(view, QStringLiteral("view"));
     QVERIFY(keysTo(view, QStringLiteral("宿主.检查")));
     // Delivered directly, so that no events are processed after the choice.
     for (const auto type : {QEvent::KeyPress, QEvent::KeyRelease}) {

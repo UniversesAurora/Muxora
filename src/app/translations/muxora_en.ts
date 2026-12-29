@@ -100,8 +100,12 @@
         <translation>Layout</translation>
     </message>
     <message>
-        <source>Save workspace layout</source>
-        <translation>Save workspace layout</translation>
+        <source>Save layout</source>
+        <translation>Save layout</translation>
+    </message>
+    <message>
+        <source>Reset layout</source>
+        <translation>Reset layout</translation>
     </message>
     <message>
         <source>Layout saved</source>
@@ -118,10 +122,6 @@
     <message>
         <source>Failed to save layout; application remains open</source>
         <translation>Failed to save layout; application remains open</translation>
-    </message>
-    <message>
-        <source>Reset workspace layout</source>
-        <translation>Reset workspace layout</translation>
     </message>
     <message>
         <source>About Muxora</source>
@@ -154,16 +154,16 @@ Qt / Native C++, open source under MIT.</translation>
         <translation>The script is still running. A stop has been requested.</translation>
     </message>
     <message>
+        <source>Stop Lua scripts</source>
+        <translation>Stop Lua scripts</translation>
+    </message>
+    <message>
         <source>Failed to load Lua configuration: %1</source>
         <translation>Failed to load Lua configuration: %1</translation>
     </message>
     <message>
         <source>Run Lua script…</source>
         <translation>Run Lua script…</translation>
-    </message>
-    <message>
-        <source>Stop running Lua scripts</source>
-        <translation>Stop running Lua scripts</translation>
     </message>
     <message>
         <source>Reload Lua configuration</source>
@@ -228,7 +228,7 @@ Qt / Native C++, open source under MIT.</translation>
     <message>
         <source>-- User/init.lua runs after the workspace has been restored.
 -- Put pure Lua modules in User/lua, then use require(&apos;module_name&apos;).
--- Reload from Tools &gt; Lua after saving this file.
+-- Reload from File &gt; Lua after saving this file.
 
 muxora.keymap.set(&apos;ctrl+alt+l&apos;, function(context)
   muxora.ui.notify({ title = &apos;Muxora&apos;, text = &apos;Lua is ready.&apos; })
@@ -236,7 +236,7 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
 </source>
         <translation>-- User/init.lua runs after the workspace has been restored.
 -- Put pure Lua modules in User/lua, then use require(&apos;module_name&apos;).
--- Reload from Tools &gt; Lua after saving this file.
+-- Reload from File &gt; Lua after saving this file.
 
 muxora.keymap.set(&apos;ctrl+alt+l&apos;, function(context)
   muxora.ui.notify({ title = &apos;Muxora&apos;, text = &apos;Lua is ready.&apos; })
@@ -858,6 +858,30 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Invert selection</translation>
     </message>
     <message>
+        <source>View read-only</source>
+        <translation>View read-only</translation>
+    </message>
+    <message>
+        <source>Copy to other pane</source>
+        <translation>Copy to other pane</translation>
+    </message>
+    <message>
+        <source>Move to other pane…</source>
+        <translation>Move to other pane…</translation>
+    </message>
+    <message>
+        <source>Upload files…</source>
+        <translation>Upload files…</translation>
+    </message>
+    <message>
+        <source>Cut</source>
+        <translation>Cut</translation>
+    </message>
+    <message>
+        <source>Delete permanently…</source>
+        <translation>Delete permanently…</translation>
+    </message>
+    <message>
         <source>Restore selection</source>
         <translation>Restore selection</translation>
     </message>
@@ -878,20 +902,8 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Clear selection</translation>
     </message>
     <message>
-        <source>Swap the two folders</source>
-        <translation>Swap the two folders</translation>
-    </message>
-    <message>
         <source>Two panes</source>
         <translation>Two panes</translation>
-    </message>
-    <message>
-        <source>Open the other folder here</source>
-        <translation>Open the other folder here</translation>
-    </message>
-    <message>
-        <source>Open folder in the other pane</source>
-        <translation>Open folder in the other pane</translation>
     </message>
     <message>
         <source>Synchronized browsing</source>
@@ -902,24 +914,8 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Select different files</translation>
     </message>
     <message>
-        <source>Go to the home folder</source>
-        <translation>Go to the home folder</translation>
-    </message>
-    <message>
-        <source>Go to the root folder</source>
-        <translation>Go to the root folder</translation>
-    </message>
-    <message>
         <source>Open in File Explorer</source>
         <translation>Open in File Explorer</translation>
-    </message>
-    <message>
-        <source>Open the file or folder</source>
-        <translation>Open the file or folder</translation>
-    </message>
-    <message>
-        <source>Edit the file</source>
-        <translation>Edit the file</translation>
     </message>
     <message>
         <source>Find files</source>
@@ -956,6 +952,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>Download to…</source>
         <translation>Download to…</translation>
+    </message>
+    <message>
+        <source>Copy path</source>
+        <translation>Copy path</translation>
     </message>
     <message>
         <source>Select all</source>
@@ -998,32 +998,8 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>%1 selected</translation>
     </message>
     <message>
-        <source>Copy files to here…</source>
-        <translation>Copy files to here…</translation>
-    </message>
-    <message>
-        <source>Copy to the other folder</source>
-        <translation>Copy to the other folder</translation>
-    </message>
-    <message>
-        <source>Copy files</source>
-        <translation>Copy files</translation>
-    </message>
-    <message>
-        <source>Cut files</source>
-        <translation>Cut files</translation>
-    </message>
-    <message>
-        <source>Paste files</source>
-        <translation>Paste files</translation>
-    </message>
-    <message>
         <source>Copy the path</source>
         <translation>Copy the path</translation>
-    </message>
-    <message>
-        <source>Rename the file</source>
-        <translation>Rename the file</translation>
     </message>
     <message>
         <source>Show as large icons</source>
@@ -1046,36 +1022,12 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Show as thumbnails</translation>
     </message>
     <message>
-        <source>Switch to the next view</source>
-        <translation>Switch to the next view</translation>
-    </message>
-    <message>
         <source>Delete files…</source>
         <translation>Delete files…</translation>
     </message>
     <message>
-        <source>Delete files for good…</source>
-        <translation>Delete files for good…</translation>
-    </message>
-    <message>
-        <source>Properties and permissions…</source>
-        <translation>Properties and permissions…</translation>
-    </message>
-    <message>
-        <source>New folder in this one…</source>
-        <translation>New folder in this one…</translation>
-    </message>
-    <message>
         <source>New</source>
         <translation>New</translation>
-    </message>
-    <message>
-        <source>Go to</source>
-        <translation>Go to</translation>
-    </message>
-    <message>
-        <source>Show</source>
-        <translation>Show</translation>
     </message>
     <message>
         <source>New file…</source>
@@ -1090,40 +1042,12 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Select all files</translation>
     </message>
     <message>
-        <source>Go to the folder before</source>
-        <translation>Go to the folder before</translation>
-    </message>
-    <message>
-        <source>Go forward again</source>
-        <translation>Go forward again</translation>
-    </message>
-    <message>
-        <source>Go to the folder above</source>
-        <translation>Go to the folder above</translation>
-    </message>
-    <message>
-        <source>Read the folder again</source>
-        <translation>Read the folder again</translation>
-    </message>
-    <message>
-        <source>Show or hide hidden files</source>
-        <translation>Show or hide hidden files</translation>
-    </message>
-    <message>
-        <source>View the file read-only</source>
-        <translation>View the file read-only</translation>
-    </message>
-    <message>
         <source>Duplicate…</source>
         <translation>Duplicate…</translation>
     </message>
     <message>
         <source>Move to…</source>
         <translation>Move to…</translation>
-    </message>
-    <message>
-        <source>Move to the other folder…</source>
-        <translation>Move to the other folder…</translation>
     </message>
     <message>
         <source>Download and delete…</source>
@@ -1134,8 +1058,80 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Change link target…</translation>
     </message>
     <message>
+        <source>Go back</source>
+        <translation>Go back</translation>
+    </message>
+    <message>
+        <source>Go forward</source>
+        <translation>Go forward</translation>
+    </message>
+    <message>
+        <source>Go to parent folder</source>
+        <translation>Go to parent folder</translation>
+    </message>
+    <message>
+        <source>Go to home folder</source>
+        <translation>Go to home folder</translation>
+    </message>
+    <message>
+        <source>Go to root folder</source>
+        <translation>Go to root folder</translation>
+    </message>
+    <message>
+        <source>Go to path</source>
+        <translation>Go to path</translation>
+    </message>
+    <message>
+        <source>Go to bookmark…</source>
+        <translation>Go to bookmark…</translation>
+    </message>
+    <message>
+        <source>Toggle folder bookmark</source>
+        <translation>Toggle folder bookmark</translation>
+    </message>
+    <message>
+        <source>Show folder tree</source>
+        <translation>Show folder tree</translation>
+    </message>
+    <message>
+        <source>Show two panes</source>
+        <translation>Show two panes</translation>
+    </message>
+    <message>
+        <source>Follow terminal folder</source>
+        <translation>Follow terminal folder</translation>
+    </message>
+    <message>
+        <source>Switch to next view</source>
+        <translation>Switch to next view</translation>
+    </message>
+    <message>
+        <source>Compare folders</source>
+        <translation>Compare folders</translation>
+    </message>
+    <message>
+        <source>Swap panes</source>
+        <translation>Swap panes</translation>
+    </message>
+    <message>
+        <source>Open other folder here</source>
+        <translation>Open other folder here</translation>
+    </message>
+    <message>
+        <source>Open folder in other pane</source>
+        <translation>Open folder in other pane</translation>
+    </message>
+    <message>
         <source>Find files…</source>
         <translation>Find files…</translation>
+    </message>
+    <message>
+        <source>Open terminal here</source>
+        <translation>Open terminal here</translation>
+    </message>
+    <message>
+        <source>Properties…</source>
+        <translation>Properties…</translation>
     </message>
     <message>
         <source>Transfer with options…</source>
@@ -1144,26 +1140,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>Show one or two folders</source>
         <translation>Show one or two folders</translation>
-    </message>
-    <message>
-        <source>Compare the two folders</source>
-        <translation>Compare the two folders</translation>
-    </message>
-    <message>
-        <source>Open a terminal in this folder</source>
-        <translation>Open a terminal in this folder</translation>
-    </message>
-    <message>
-        <source>Follow the terminal or stay in the folder</source>
-        <translation>Follow the terminal or stay in the folder</translation>
-    </message>
-    <message>
-        <source>Add or remove the bookmark of this folder</source>
-        <translation>Add or remove the bookmark of this folder</translation>
-    </message>
-    <message>
-        <source>Go to a bookmark…</source>
-        <translation>Go to a bookmark…</translation>
     </message>
     <message>
         <source>ssh cannot read this: %1</source>
@@ -1568,6 +1544,50 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Search for a program…</translation>
     </message>
     <message>
+        <source>More</source>
+        <translation>More</translation>
+    </message>
+    <message>
+        <source>Connect in new window</source>
+        <translation>Connect in new window</translation>
+    </message>
+    <message>
+        <source>Connect all in folder</source>
+        <translation>Connect all in folder</translation>
+    </message>
+    <message>
+        <source>Edit…</source>
+        <translation>Edit…</translation>
+    </message>
+    <message>
+        <source>Rename host…</source>
+        <translation>Rename host…</translation>
+    </message>
+    <message>
+        <source>Rename folder…</source>
+        <translation>Rename folder…</translation>
+    </message>
+    <message>
+        <source>Change icon…</source>
+        <translation>Change icon…</translation>
+    </message>
+    <message>
+        <source>Move to folder…</source>
+        <translation>Move to folder…</translation>
+    </message>
+    <message>
+        <source>Delete folder (keep sessions)</source>
+        <translation>Delete folder (keep sessions)</translation>
+    </message>
+    <message>
+        <source>New OpenSSH host…</source>
+        <translation>New OpenSSH host…</translation>
+    </message>
+    <message>
+        <source>Undo last OpenSSH configuration change…</source>
+        <translation>Undo last OpenSSH configuration change…</translation>
+    </message>
+    <message>
         <source>In Muxora</source>
         <translation>In Muxora</translation>
     </message>
@@ -1598,6 +1618,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>Move…</source>
         <translation>Move…</translation>
+    </message>
+    <message>
+        <source>Copy public key</source>
+        <translation>Copy public key</translation>
     </message>
     <message>
         <source>No private keys</source>
@@ -1744,46 +1768,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>MobaXterm.ini or an exported .mxtsessions file</translation>
     </message>
     <message>
-        <source>Open the session</source>
-        <translation>Open the session</translation>
-    </message>
-    <message>
-        <source>Open the session in a new window</source>
-        <translation>Open the session in a new window</translation>
-    </message>
-    <message>
-        <source>Open all sessions in the folder</source>
-        <translation>Open all sessions in the folder</translation>
-    </message>
-    <message>
-        <source>Edit the session…</source>
-        <translation>Edit the session…</translation>
-    </message>
-    <message>
-        <source>Rename the host…</source>
-        <translation>Rename the host…</translation>
-    </message>
-    <message>
-        <source>Icon…</source>
-        <translation>Icon…</translation>
-    </message>
-    <message>
-        <source>Copy as a new session…</source>
-        <translation>Copy as a new session…</translation>
-    </message>
-    <message>
-        <source>Move to a folder…</source>
-        <translation>Move to a folder…</translation>
-    </message>
-    <message>
-        <source>New host in the OpenSSH configuration…</source>
-        <translation>New host in the OpenSSH configuration…</translation>
-    </message>
-    <message>
-        <source>Undo the last change to the OpenSSH configuration…</source>
-        <translation>Undo the last change to the OpenSSH configuration…</translation>
-    </message>
-    <message>
         <source>nothing</source>
         <translation>nothing</translation>
     </message>
@@ -1928,14 +1912,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>From Muxora: %1</translation>
     </message>
     <message>
-        <source>Rename the folder…</source>
-        <translation>Rename the folder…</translation>
-    </message>
-    <message>
-        <source>Delete the folder, keep its sessions</source>
-        <translation>Delete the folder, keep its sessions</translation>
-    </message>
-    <message>
         <source>New folder…</source>
         <translation>New folder…</translation>
     </message>
@@ -2026,6 +2002,14 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>A proxy for HTTP and SOCKS; the server connects.</source>
         <translation>A proxy for HTTP and SOCKS; the server connects.</translation>
+    </message>
+    <message>
+        <source>Copy address</source>
+        <translation>Copy address</translation>
+    </message>
+    <message>
+        <source>Open in browser</source>
+        <translation>Open in browser</translation>
     </message>
     <message>
         <source>This computer connects to it.</source>
@@ -2630,6 +2614,18 @@ Ctrl+Shift+D     Move to floating window
         <translation>Folder for files from %1</translation>
     </message>
     <message>
+        <source>Choose terminal…</source>
+        <translation>Choose terminal…</translation>
+    </message>
+    <message>
+        <source>Add terminal profile…</source>
+        <translation>Add terminal profile…</translation>
+    </message>
+    <message>
+        <source>Duplicate terminal profile…</source>
+        <translation>Duplicate terminal profile…</translation>
+    </message>
+    <message>
         <source>Files to send to %1</source>
         <translation>Files to send to %1</translation>
     </message>
@@ -2666,18 +2662,6 @@ Ctrl+Shift+D     Move to floating window
         <translation>Add</translation>
     </message>
     <message>
-        <source>New terminal, choose which…</source>
-        <translation>New terminal, choose which…</translation>
-    </message>
-    <message>
-        <source>Add a terminal…</source>
-        <translation>Add a terminal…</translation>
-    </message>
-    <message>
-        <source>Add a terminal like this one…</source>
-        <translation>Add a terminal like this one…</translation>
-    </message>
-    <message>
         <source>Still running: %1
 
 This ends these programs.</source>
@@ -2686,28 +2670,12 @@ This ends these programs.</source>
 This ends these programs.</translation>
     </message>
     <message>
-        <source>Copy from the terminal</source>
-        <translation>Copy from the terminal</translation>
+        <source>Send and receive files</source>
+        <translation>Send and receive files</translation>
     </message>
     <message>
-        <source>Paste into the terminal</source>
-        <translation>Paste into the terminal</translation>
-    </message>
-    <message>
-        <source>Select the output of the last command</source>
-        <translation>Select the output of the last command</translation>
-    </message>
-    <message>
-        <source>Go to the previous prompt</source>
-        <translation>Go to the previous prompt</translation>
-    </message>
-    <message>
-        <source>Go to the next prompt</source>
-        <translation>Go to the next prompt</translation>
-    </message>
-    <message>
-        <source>Connect or start the terminal again</source>
-        <translation>Connect or start the terminal again</translation>
+        <source>Marks and browsing</source>
+        <translation>Marks and browsing</translation>
     </message>
     <message>
         <source>Start the terminal again?</source>
@@ -2716,26 +2684,6 @@ This ends these programs.</translation>
     <message>
         <source>Start again</source>
         <translation>Start again</translation>
-    </message>
-    <message>
-        <source>Disconnect from the server</source>
-        <translation>Disconnect from the server</translation>
-    </message>
-    <message>
-        <source>Disconnect from all servers</source>
-        <translation>Disconnect from all servers</translation>
-    </message>
-    <message>
-        <source>Encoding of this terminal…</source>
-        <translation>Encoding of this terminal…</translation>
-    </message>
-    <message>
-        <source>Show the output as bytes, or as text again</source>
-        <translation>Show the output as bytes, or as text again</translation>
-    </message>
-    <message>
-        <source>Start or stop the log of the terminal</source>
-        <translation>Start or stop the log of the terminal</translation>
     </message>
     <message>
         <source>The log is complete: %1</source>
@@ -2750,28 +2698,8 @@ This ends these programs.</translation>
         <translation>The log of the terminal could not be written: %1</translation>
     </message>
     <message>
-        <source>Open the log of the terminal</source>
-        <translation>Open the log of the terminal</translation>
-    </message>
-    <message>
-        <source>Save the text of the terminal</source>
-        <translation>Save the text of the terminal</translation>
-    </message>
-    <message>
-        <source>Type together: this terminal</source>
-        <translation>Type together: this terminal</translation>
-    </message>
-    <message>
         <source>Type together</source>
         <translation>Type together</translation>
-    </message>
-    <message>
-        <source>Type together: all terminals of the tab</source>
-        <translation>Type together: all terminals of the tab</translation>
-    </message>
-    <message>
-        <source>Type together: all terminals of the window</source>
-        <translation>Type together: all terminals of the window</translation>
     </message>
     <message>
         <source>Stop typing together</source>
@@ -2782,36 +2710,116 @@ This ends these programs.</translation>
         <translation>Click to stop typing together</translation>
     </message>
     <message>
-        <source>Receive a file with XMODEM…</source>
-        <translation>Receive a file with XMODEM…</translation>
-    </message>
-    <message>
         <source>Save the received file as</source>
         <translation>Save the received file as</translation>
-    </message>
-    <message>
-        <source>Send a file with XMODEM…</source>
-        <translation>Send a file with XMODEM…</translation>
     </message>
     <message>
         <source>File to send</source>
         <translation>File to send</translation>
     </message>
     <message>
-        <source>Receive files with YMODEM…</source>
-        <translation>Receive files with YMODEM…</translation>
-    </message>
-    <message>
-        <source>Send files with YMODEM…</source>
-        <translation>Send files with YMODEM…</translation>
-    </message>
-    <message>
         <source>Files to send</source>
         <translation>Files to send</translation>
     </message>
     <message>
-        <source>Encoding of this terminal</source>
-        <translation>Encoding of this terminal</translation>
+        <source>&amp;Terminal</source>
+        <translation>&amp;Terminal</translation>
+    </message>
+    <message>
+        <source>Log</source>
+        <translation>Log</translation>
+    </message>
+    <message>
+        <source>Paste selection</source>
+        <translation>Paste selection</translation>
+    </message>
+    <message>
+        <source>Paste as single line</source>
+        <translation>Paste as single line</translation>
+    </message>
+    <message>
+        <source>Select last command output</source>
+        <translation>Select last command output</translation>
+    </message>
+    <message>
+        <source>Clear screen</source>
+        <translation>Clear screen</translation>
+    </message>
+    <message>
+        <source>Reset terminal</source>
+        <translation>Reset terminal</translation>
+    </message>
+    <message>
+        <source>Previous prompt</source>
+        <translation>Previous prompt</translation>
+    </message>
+    <message>
+        <source>Next prompt</source>
+        <translation>Next prompt</translation>
+    </message>
+    <message>
+        <source>Reconnect / restart</source>
+        <translation>Reconnect / restart</translation>
+    </message>
+    <message>
+        <source>Disconnect</source>
+        <translation>Disconnect</translation>
+    </message>
+    <message>
+        <source>Disconnect all</source>
+        <translation>Disconnect all</translation>
+    </message>
+    <message>
+        <source>Encoding…</source>
+        <translation>Encoding…</translation>
+    </message>
+    <message>
+        <source>Show output as bytes</source>
+        <translation>Show output as bytes</translation>
+    </message>
+    <message>
+        <source>Start or stop logging</source>
+        <translation>Start or stop logging</translation>
+    </message>
+    <message>
+        <source>Open log file</source>
+        <translation>Open log file</translation>
+    </message>
+    <message>
+        <source>Save terminal text…</source>
+        <translation>Save terminal text…</translation>
+    </message>
+    <message>
+        <source>Type together: pane</source>
+        <translation>Type together: pane</translation>
+    </message>
+    <message>
+        <source>Type together: tab</source>
+        <translation>Type together: tab</translation>
+    </message>
+    <message>
+        <source>Type together: window</source>
+        <translation>Type together: window</translation>
+    </message>
+    <message>
+        <source>Send file (XMODEM)…</source>
+        <translation>Send file (XMODEM)…</translation>
+    </message>
+    <message>
+        <source>Receive file (XMODEM)…</source>
+        <translation>Receive file (XMODEM)…</translation>
+    </message>
+    <message>
+        <source>Send files (YMODEM)…</source>
+        <translation>Send files (YMODEM)…</translation>
+    </message>
+    <message>
+        <source>Receive files (YMODEM)…</source>
+        <translation>Receive files (YMODEM)…</translation>
+    </message>
+    <message>
+        <source>Terminal encoding</source>
+        <translation>Terminal encoding</translation>
     </message>
     <message>
         <source>Search for an encoding…</source>
@@ -2837,30 +2845,6 @@ This ends these programs.</translation>
         <translation>Close terminals?</translation>
     </message>
     <message>
-        <source>Find in the terminal</source>
-        <translation>Find in the terminal</translation>
-    </message>
-    <message>
-        <source>Go to the next place found below</source>
-        <translation>Go to the next place found below</translation>
-    </message>
-    <message>
-        <source>Go to the next place found above</source>
-        <translation>Go to the next place found above</translation>
-    </message>
-    <message>
-        <source>Find in the terminal: match case</source>
-        <translation>Find in the terminal: match case</translation>
-    </message>
-    <message>
-        <source>Find in the terminal: whole words only</source>
-        <translation>Find in the terminal: whole words only</translation>
-    </message>
-    <message>
-        <source>Find in the terminal: regular expression</source>
-        <translation>Find in the terminal: regular expression</translation>
-    </message>
-    <message>
         <source>Find</source>
         <translation>Find</translation>
     </message>
@@ -2877,8 +2861,32 @@ This ends these programs.</translation>
         <translation>Regular expression</translation>
     </message>
     <message>
+        <source>Find previous</source>
+        <translation>Find previous</translation>
+    </message>
+    <message>
+        <source>Find next</source>
+        <translation>Find next</translation>
+    </message>
+    <message>
         <source>Close</source>
         <translation>Close</translation>
+    </message>
+    <message>
+        <source>Find…</source>
+        <translation>Find…</translation>
+    </message>
+    <message>
+        <source>Find: match case</source>
+        <translation>Find: match case</translation>
+    </message>
+    <message>
+        <source>Find: whole words only</source>
+        <translation>Find: whole words only</translation>
+    </message>
+    <message>
+        <source>Find: regular expression</source>
+        <translation>Find: regular expression</translation>
     </message>
     <message>
         <source>Not a regular expression</source>
@@ -3025,8 +3033,20 @@ This ends these programs.</translation>
         <translation>Empty: where it is usually installed. When it starts, Windows may ask whether others in the network may reach it; it works without that.</translation>
     </message>
     <message>
-        <source>Forget the servers used last</source>
-        <translation>Forget the servers used last</translation>
+        <source>&amp;Server</source>
+        <translation>&amp;Server</translation>
+    </message>
+    <message>
+        <source>Recent servers</source>
+        <translation>Recent servers</translation>
+    </message>
+    <message>
+        <source>Connect…</source>
+        <translation>Connect…</translation>
+    </message>
+    <message>
+        <source>Clear recent servers</source>
+        <translation>Clear recent servers</translation>
     </message>
     <message>
         <source>Keys</source>
@@ -3500,6 +3520,34 @@ It is remembered, and you are warned should it ever change.</translation>
         <translation>%1:%2 left</translation>
     </message>
     <message>
+        <source>Pause / resume</source>
+        <translation>Pause / resume</translation>
+    </message>
+    <message>
+        <source>Cancel / remove</source>
+        <translation>Cancel / remove</translation>
+    </message>
+    <message>
+        <source>Show failed items</source>
+        <translation>Show failed items</translation>
+    </message>
+    <message>
+        <source>Move to top</source>
+        <translation>Move to top</translation>
+    </message>
+    <message>
+        <source>Move to bottom</source>
+        <translation>Move to bottom</translation>
+    </message>
+    <message>
+        <source>Pause / resume all</source>
+        <translation>Pause / resume all</translation>
+    </message>
+    <message>
+        <source>Clear completed</source>
+        <translation>Clear completed</translation>
+    </message>
+    <message>
         <source>Files that are copied show up here.</source>
         <translation>Files that are copied show up here.</translation>
     </message>
@@ -3541,34 +3589,6 @@ It is remembered, and you are warned should it ever change.</translation>
     <message>
         <source>What was not copied</source>
         <translation>What was not copied</translation>
-    </message>
-    <message>
-        <source>Pause the transfer or go on</source>
-        <translation>Pause the transfer or go on</translation>
-    </message>
-    <message>
-        <source>Cancel or remove the transfer</source>
-        <translation>Cancel or remove the transfer</translation>
-    </message>
-    <message>
-        <source>Show what was not copied</source>
-        <translation>Show what was not copied</translation>
-    </message>
-    <message>
-        <source>Do this transfer first</source>
-        <translation>Do this transfer first</translation>
-    </message>
-    <message>
-        <source>Do this transfer last</source>
-        <translation>Do this transfer last</translation>
-    </message>
-    <message>
-        <source>Pause all transfers or go on</source>
-        <translation>Pause all transfers or go on</translation>
-    </message>
-    <message>
-        <source>Remove the transfers that are done</source>
-        <translation>Remove the transfers that are done</translation>
     </message>
     <message>
         <source>Waits for you to log in</source>
@@ -3911,18 +3931,6 @@ This cannot be undone.</translation>
         <translation>Folders that you go to often. Easier to change on the page of the files.</translation>
     </message>
     <message>
-        <source>Files beside the terminal</source>
-        <translation>Files beside the terminal</translation>
-    </message>
-    <message>
-        <source>Show the transfers</source>
-        <translation>Show the transfers</translation>
-    </message>
-    <message>
-        <source>Open the OpenSSH configuration in the editor</source>
-        <translation>Open the OpenSSH configuration in the editor</translation>
-    </message>
-    <message>
         <source>Click to show the transfers</source>
         <translation>Click to show the transfers</translation>
     </message>
@@ -3966,6 +3974,14 @@ New: %3</translation>
     <message>
         <source>Go on</source>
         <translation>Go on</translation>
+    </message>
+    <message>
+        <source>Open files beside terminal</source>
+        <translation>Open files beside terminal</translation>
+    </message>
+    <message>
+        <source>Open OpenSSH configuration</source>
+        <translation>Open OpenSSH configuration</translation>
     </message>
     <message>
         <source>Pause the transfer</source>
@@ -4110,8 +4126,8 @@ They are kept in %2</translation>
         <translation>Terminals that connect at the same time after a restart</translation>
     </message>
     <message>
-        <source>Connect all terminals again that have ended</source>
-        <translation>Connect all terminals again that have ended</translation>
+        <source>Reconnect ended terminals</source>
+        <translation>Reconnect ended terminals</translation>
     </message>
     <message>
         <source>Not connected. Press Enter to connect.</source>
@@ -4378,8 +4394,8 @@ They are kept in %2</translation>
         <translation>%1: type again</translation>
     </message>
     <message>
-        <source>Browse the terminal with the keyboard</source>
-        <translation>Browse the terminal with the keyboard</translation>
+        <source>Browse with keyboard</source>
+        <translation>Browse with keyboard</translation>
     </message>
     <message>
         <source>Browsing the terminal: type again</source>
@@ -4550,24 +4566,24 @@ They are kept in %2</translation>
         <translation>%1 does not work at %2 baud: %3</translation>
     </message>
     <message>
-        <source>Send a break</source>
-        <translation>Send a break</translation>
+        <source>Send break</source>
+        <translation>Send break</translation>
     </message>
     <message>
-        <source>Change the baud rate…</source>
-        <translation>Change the baud rate…</translation>
+        <source>Change baud rate…</source>
+        <translation>Change baud rate…</translation>
     </message>
     <message>
-        <source>Telnet: interrupt the program</source>
-        <translation>Telnet: interrupt the program</translation>
+        <source>Telnet: interrupt process</source>
+        <translation>Telnet: interrupt process</translation>
     </message>
     <message>
-        <source>Telnet: skip the rest of the output</source>
-        <translation>Telnet: skip the rest of the output</translation>
+        <source>Telnet: abort output</source>
+        <translation>Telnet: abort output</translation>
     </message>
     <message>
-        <source>Telnet: ask whether the server is there</source>
-        <translation>Telnet: ask whether the server is there</translation>
+        <source>Telnet: are you there</source>
+        <translation>Telnet: are you there</translation>
     </message>
     <message>
         <source>The command history file does not contain an entry list.</source>
@@ -4848,10 +4864,6 @@ They are kept in %2</translation>
     <message>
         <source>Compose bar</source>
         <translation>Compose bar</translation>
-    </message>
-    <message>
-        <source>Go to the compose bar</source>
-        <translation>Go to the compose bar</translation>
     </message>
     <message>
         <source>Nothing was sent: no terminal there can receive it now</source>

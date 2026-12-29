@@ -153,7 +153,11 @@ bool TerminalPane::copy()
 
 void TerminalPane::paste()
 {
-    const QString text = QGuiApplication::clipboard()->text();
+    pasteText(QGuiApplication::clipboard()->text());
+}
+
+void TerminalPane::pasteText(const QString& text)
+{
     if (text.isEmpty())
         return;
     view_->stopMarking(); // It is as good as typing.

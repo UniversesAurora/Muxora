@@ -52,9 +52,10 @@ SessionRestore::SessionRestore(WindowManager& windows, QuickWorkspace& workspace
     , workspace_(workspace)
 {
     windows_.registerStatusItem({progress, {}, {}, {}});
-    windows_.commands().add({u"terminal.restartEnded"_s,
-                             QCoreApplication::translate("Muxora", "Connect all terminals again that have ended"), u"terminal"_s, {}, {},
-                             [this](const CommandContext&) { return restartEnded(); }});
+    windows_.commands().add({.id = u"terminal.restartEnded"_s,
+                             .title = QCoreApplication::translate("Muxora", "Reconnect ended terminals"), .category = u"terminal"_s,
+                             .execute = [this](const CommandContext&) { return restartEnded(); },
+                             .menuPath = {u"terminal"_s}, .menuOrder = 25});
 }
 
 bool SessionRestore::wanted() const

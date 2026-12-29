@@ -123,10 +123,10 @@ QVector<MenuItemDescription> moveItems(const ToolbarEditor& editor, const QStrin
             QStringLiteral("window.toolbar.move"),
             {{"strip", strip}, {"area", top ? "top" : "bottom"}, {"row", own ? int(rows.size()) : 0}});
     };
-    return {to(QT_TRANSLATE_NOOP("WindowSystem", "First row at the top"), ToolbarArea::Top, false),
-            to(QT_TRANSLATE_NOOP("WindowSystem", "New row at the top"), ToolbarArea::Top, true),
-            to(QT_TRANSLATE_NOOP("WindowSystem", "Last row at the bottom"), ToolbarArea::Bottom, false),
-            to(QT_TRANSLATE_NOOP("WindowSystem", "New row at the bottom"), ToolbarArea::Bottom, true)};
+    return {to(QT_TRANSLATE_NOOP("WindowSystem", "Top (first row)"), ToolbarArea::Top, false),
+            to(QT_TRANSLATE_NOOP("WindowSystem", "Top (new row)"), ToolbarArea::Top, true),
+            to(QT_TRANSLATE_NOOP("WindowSystem", "Bottom (last row)"), ToolbarArea::Bottom, false),
+            to(QT_TRANSLATE_NOOP("WindowSystem", "Bottom (new row)"), ToolbarArea::Bottom, true)};
 }
 
 } // namespace
@@ -151,22 +151,22 @@ QVector<MenuItemDescription> describeToolbarMenu(
                 {{"strip", strip}, {"item", button.id}, {"visible", !shown}}, shown));
             items.last().iconName = button.iconName;
         }
-        result.append(submenu(QStringLiteral("StripCustomizeMenu"), tiles ? text(QT_TRANSLATE_NOOP("WindowSystem", "Buttons shown"))
-                                                                          : text(QT_TRANSLATE_NOOP("WindowSystem", "Menus shown")), items));
+        result.append(submenu(QStringLiteral("StripCustomizeMenu"), tiles ? text(QT_TRANSLATE_NOOP("WindowSystem", "Visible buttons"))
+                                                                          : text(QT_TRANSLATE_NOOP("WindowSystem", "Visible menus")), items));
     }
     const QVariantMap itself{{"strip", strip}};
     const auto resetWidth = [&](const char* title) {
         return toolbarCommand(QStringLiteral("StripResetWidthAction"), text(title), QStringLiteral("window.toolbar.resetSize"), itself);
     };
     if (isBlankStrip(strip)) {
-        result.append(state->width >= 0 ? resetWidth(QT_TRANSLATE_NOOP("WindowSystem", "Take the room that is left"))
-            : toolbarCommand(QStringLiteral("StripFixWidthAction"), text(QT_TRANSLATE_NOOP("WindowSystem", "Keep this width")),
+        result.append(state->width >= 0 ? resetWidth(QT_TRANSLATE_NOOP("WindowSystem", "Flexible width"))
+            : toolbarCommand(QStringLiteral("StripFixWidthAction"), text(QT_TRANSLATE_NOOP("WindowSystem", "Fixed width")),
                 QStringLiteral("window.toolbar.setWidth"), {{"strip", strip}, {"width", std::max(leastStripWidth, state->shownWidth)}}));
-        result.append(toolbarCommand(QStringLiteral("StripRemoveBlankAction"), text(QT_TRANSLATE_NOOP("WindowSystem", "Remove this blank")),
+        result.append(toolbarCommand(QStringLiteral("StripRemoveBlankAction"), text(QT_TRANSLATE_NOOP("WindowSystem", "Remove spacer")),
             QStringLiteral("window.toolbar.removeBlank"), itself));
     } else {
         if (state->width >= 0) result.append(resetWidth(QT_TRANSLATE_NOOP("WindowSystem", "Reset width")));
-        result.append(toolbarCommand(QStringLiteral("StripAddBlankAction"), text(QT_TRANSLATE_NOOP("WindowSystem", "Add a blank after it")),
+        result.append(toolbarCommand(QStringLiteral("StripAddBlankAction"), text(QT_TRANSLATE_NOOP("WindowSystem", "Add spacer after")),
             QStringLiteral("window.toolbar.addBlank"), itself));
     }
     result.append(submenu(QStringLiteral("StripMoveMenu"), text(QT_TRANSLATE_NOOP("WindowSystem", "Move to")), moveItems(editor, strip)));

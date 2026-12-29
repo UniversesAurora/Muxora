@@ -47,8 +47,8 @@ DropdownTerminal::DropdownTerminal(WindowManager& windows, QuickWorkspace& works
                              .title = QCoreApplication::translate("Muxora", "Drop-down terminal"),
                              .category = u"terminal"_s,
                              .execute = [this](const CommandContext&) { return toggle(); },
-                             .menuPath = {u"window"_s},
-                             .menuOrder = 900,
+                             .menuPath = {u"terminal"_s},
+                             .menuOrder = 95,
                              .global = true});
     slide_.setStartValue(0.0);
     slide_.setEndValue(1.0);

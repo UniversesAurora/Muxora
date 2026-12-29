@@ -98,7 +98,6 @@ void ScriptHost::Private::installScriptApi() {
         command.id = id;
         command.title = text({spec.value("title")}, 0, id);
         command.category = "tools";
-        command.menuPath = {QStringLiteral("tools"), QStringLiteral("Lua")};
         if (spec.contains("menu")) {
             command.menuPath = stringList(spec["menu"]);
             if (command.menuPath.isEmpty() || command.menuPath.size() > 5)

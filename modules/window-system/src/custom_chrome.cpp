@@ -283,8 +283,7 @@ void WindowManager::registerCustomChromeCommands() {
                          QStringLiteral("view"),
                          {},
                          hasWindow,
-                         std::move(run),
-                         {QStringLiteral("view"), QStringLiteral("toolbars")}});
+                         std::move(run)});
     };
     registerCommand(QStringLiteral("window.toolbar.setVisible"),
                     QCoreApplication::translate("WindowSystem", "Set toolbar visibility"),
@@ -322,10 +321,10 @@ void WindowManager::registerCustomChromeCommands() {
         });
     };
     registerStripCommand(QStringLiteral("window.toolbar.addBlank"),
-                         QCoreApplication::translate("WindowSystem", "Add a blank after a toolbar"),
+                         QCoreApplication::translate("WindowSystem", "Add spacer after toolbar"),
                          &WindowManager::addToolbarBlank);
     registerStripCommand(QStringLiteral("window.toolbar.removeBlank"),
-                         QCoreApplication::translate("WindowSystem", "Remove a blank between toolbars"),
+                         QCoreApplication::translate("WindowSystem", "Remove toolbar spacer"),
                          &WindowManager::removeToolbarBlank);
     registerCommand(QStringLiteral("window.toolbar.setItemVisible"),
                     QCoreApplication::translate("WindowSystem", "Set toolbar button visibility"),
@@ -376,8 +375,7 @@ void WindowManager::registerCustomChromeCommands() {
                              QCoreApplication::translate("WindowSystem", "Rename tab…"), QCoreApplication::translate("WindowSystem", "Tab name (empty: what its content is called)"), tab->title,
                              [owner, id] { return owner && owner->model().tab(id); },
                              [owner, id, shown = tab->title](const QString& name) { if (owner && name != shown) owner->renameTab(id, name); });
-                     },
-                     {QStringLiteral("layout"), QStringLiteral("tabAppearance")}});
+                     }});
 }
 
 } // namespace window_system

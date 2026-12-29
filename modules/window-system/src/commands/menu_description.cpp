@@ -34,6 +34,11 @@ std::optional<CommandActionDescription> describeCommandAction(
 
     if (id == "window.demote") result.visible = window && window->kind == WindowKind::Workbench && enabled;
     if (id == "window.promote" || id == "window.redock" || id == "window.reassignFamily") result.visible = window && window->kind == WindowKind::Floating && enabled;
+    if (id == "window.focusOwner") result.visible = window && window->kind == WindowKind::Floating;
+    if (id == "window.moveAllTabs" || id == "workspace.moveTabToWindow" || id == "group.moveWindow"
+        || id == "pane.moveToWindow" || id == "tabFolder.moveWindow")
+        result.visible = manager->model().windowOrder().size() > 1 && enabled;
+    if (id == "pane.moveToTab") result.visible = manager->model().tabs().size() > 1 && enabled;
     if (id == "window.drag.selectTarget" || id == "window.drag.cancel") result.visible = enabled;
     if (id == "workspace.pinTab" || id == "workspace.pinGroup" || id == "workspace.pinEdge") result.visible = group && group->location == GroupLocation::AutoHide;
     if (id == "tab.stick" || id == "tab.unstick") result.visible = enabled;
@@ -41,6 +46,17 @@ std::optional<CommandActionDescription> describeCommandAction(
     if (id == "workspace.unpinTab" || id == "workspace.unpinGroup" || id == "workspace.unpinEdge") result.visible = group && group->location == GroupLocation::Pinned;
     if (id == "workspace.restoreGroupToCenter")
         result.visible = group && group->location != GroupLocation::Central;
+    if (id == "tabFolder.new" || id == "tabFolder.addTab" || id == "tabFolder.removeTab"
+        || id == "tabFolder.collapseAll" || id == "tabFolder.expandAll" || id == "tabFolder.merge"
+        || id == "tab.convertToGroup" || id == "tab.moveIntoTab"
+        || id == "pane.extractToTab"
+        || id == "group.convertToTab" || id == "group.moveIntoTab" || id == "group.convertToFolder"
+        || id == "group.moveToGroup" || id == "group.swap" || id == "group.merge"
+        || id.startsWith(QLatin1String("workspace.moveTabToGroup."))
+        || id.startsWith(QLatin1String("tabFolder.move."))
+        || id.startsWith(QLatin1String("pane.swap."))
+        || id.startsWith(QLatin1String("pane.moveToGroup.")))
+        result.visible = enabled;
     std::optional<bool> appearanceChecked;
     if (id == "presentation.toggleIcons") appearanceChecked = manager->tabAppearance().showIcons;
     else if (id == "presentation.toggleSidebarIcons") appearanceChecked = manager->tabAppearance().showSidebarIcons;
@@ -188,9 +204,15 @@ void appendContextContributions(Nodes& nodes, CommandMenuSurface surface,
         }
         *destination += resolved;
     }
-    // What the content itself can do is what the user wants most often.
-    if (!ofContent.isEmpty()) nodes = ofContent + Nodes{separator} + nodes;
-    nodes += Nodes{separator} + general;
+    // On a pane, what the content itself can do is what the user wants most
+    // often; on tab chrome, core tab actions stay at the top.
+    if (surface == CommandMenuSurface::Pane) {
+        if (!ofContent.isEmpty()) nodes = ofContent + Nodes{separator} + nodes;
+        nodes += Nodes{separator} + general;
+    } else {
+        if (!ofContent.isEmpty()) nodes += Nodes{separator} + ofContent;
+        if (!general.isEmpty()) nodes += Nodes{separator} + general;
+    }
 }
 
 // Instead of the panel that asks for one, a menu shows what there is.
@@ -214,8 +236,8 @@ void appendTabChoices(Nodes& nodes, WindowManager* manager, const CommandContext
         if (node.commandId == QStringLiteral("tab.color.set") || node.commandId == QStringLiteral("tabFolder.setColor")) {
             node.kind = Node::Kind::Submenu;
             node.menuId = ofFolder ? QStringLiteral("FolderColorChoices") : QStringLiteral("TabColorChoices");
-            node.menuTitle = ofFolder ? QCoreApplication::translate("WindowSystem", "Set tab folder color")
-                                      : QCoreApplication::translate("WindowSystem", "Set tab color");
+            node.action.title = node.menuTitle = ofFolder ? QCoreApplication::translate("WindowSystem", "Folder color")
+                                                          : QCoreApplication::translate("WindowSystem", "Tab color");
             const auto current = ofFolder ? folder ? folder->colorId : QString() : tab ? tab->colorId : QString();
             add(node, QStringLiteral("color"), {}, ofFolder ? QCoreApplication::translate("WindowSystem", "Automatic color")
                                                             : QCoreApplication::translate("WindowSystem", "Default color"), current);
@@ -224,7 +246,7 @@ void appendTabChoices(Nodes& nodes, WindowManager* manager, const CommandContext
         } else if (node.commandId == QStringLiteral("tabFolder.setIcon")) {
             node.kind = Node::Kind::Submenu;
             node.menuId = QStringLiteral("FolderIconChoices");
-            node.menuTitle = QCoreApplication::translate("WindowSystem", "Set tab folder icon");
+            node.action.title = node.menuTitle = QCoreApplication::translate("WindowSystem", "Folder icon");
             for (const auto& [icon, title] : tabFolderIcons()) {
                 add(node, QStringLiteral("icon"), icon, title, folder ? folder->icon : QString());
                 node.children.last().iconName = icon;
@@ -270,16 +292,76 @@ Nodes& applicationPath(Nodes& roots, const QStringList& path)
     }
     return *destination;
 }
+void applyMenuSpecs(Nodes& nodes, const QVector<MenuSpec>& specs)
+{
+    QVector<MenuSpec> menus;
+    QVector<MenuSpec> separators;
+    for (const auto& spec : specs) {
+        if (spec.path.isEmpty()) continue;
+        if (spec.title.isEmpty()) separators.append(spec);
+        else menus.append(spec);
+    }
+    std::stable_sort(menus.begin(), menus.end(), [](const MenuSpec& left, const MenuSpec& right) {
+        return left.path.size() < right.path.size();
+    });
+    const QRegularExpression mnemonic(QStringLiteral("\\(&[A-Za-z]\\)|&"));
+    for (const auto& spec : menus) {
+        auto* parent = spec.path.size() == 1 ? &nodes : &applicationPath(nodes, spec.path.mid(0, spec.path.size() - 1));
+        const auto cleanSort = QString(spec.title).remove(mnemonic);
+        const auto existing = std::find_if(parent->begin(), parent->end(), [&spec](const auto& node) {
+            return node.kind == Node::Kind::Submenu && node.path == spec.path;
+        });
+        if (existing != parent->end()) {
+            Node updated = std::move(*existing);
+            updated.action.title = spec.title;
+            updated.sortTitle = cleanSort;
+            if (spec.order) updated.order = spec.order;
+            parent->erase(existing);
+            insertOrdered(*parent, std::move(updated));
+            continue;
+        }
+        Node menu;
+        menu.kind = Node::Kind::Submenu;
+        menu.id = spec.path.join(QLatin1Char('.'));
+        menu.action.title = spec.title;
+        menu.sortTitle = cleanSort;
+        menu.path = spec.path;
+        menu.order = spec.order;
+        menu.contribution = true;
+        insertOrdered(*parent, std::move(menu));
+    }
+    for (const auto& spec : separators) {
+        Nodes* target = &nodes;
+        QStringList partial;
+        bool foundAll = true;
+        for (const auto& segment : spec.path) {
+            partial.append(segment);
+            auto found = std::find_if(target->begin(), target->end(), [&partial](const auto& node) {
+                return node.kind == Node::Kind::Submenu && node.path == partial;
+            });
+            if (found == target->end()) { foundAll = false; break; }
+            target = &found->children;
+        }
+        if (!foundAll) continue;
+        Node sep;
+        sep.kind = Node::Kind::Separator;
+        sep.order = spec.order;
+        sep.contribution = true;
+        insertOrdered(*target, std::move(sep));
+    }
+}
 void appendApplicationContributions(Nodes& nodes, CommandMenuSurface surface,
                                     WindowManager* manager, const CommandContext& context)
 {
     const QPointer<WindowManager> owner(manager);
+    applyMenuSpecs(nodes, manager->commands().menus());
     const auto declared = declaredMenuCommands(surface);
     const auto commands = manager->commands().commands();
     const auto isOffered = [&](const Command& definition) {
-        const auto exclusion = surface == CommandMenuSurface::FloatingApplication
-            ? floatingMenuExclusion(definition.id) : applicationMenuExclusion(definition.id);
-        return !declared.contains(definition.id) && exclusion.isEmpty();
+        if (definition.menuPath.isEmpty()) return false;
+        if (declared.contains(definition.id)) return false;
+        if (surface == CommandMenuSurface::FloatingApplication && excludedInFloatingMenu(definition.id)) return false;
+        return true;
     };
     QSet<QString> alternates; // They are where the other one is.
     for (const auto& definition : commands) {
@@ -290,19 +372,11 @@ void appendApplicationContributions(Nodes& nodes, CommandMenuSurface surface,
         auto resolved = describeItems({CommandMenuItem::action(definition.id)}, manager, context);
         if (!owner) return;
         if (!manager->commands().find(definition.id)) continue;
-        auto path = definition.menuPath;
-        if (path.isEmpty()) {
-            const auto category = definition.category.isEmpty() ? QStringLiteral("other") : definition.category;
-            const QStringList core{QStringLiteral("file"), QStringLiteral("view"), QStringLiteral("layout"),
-                QStringLiteral("window"), QStringLiteral("tools"), QStringLiteral("help")};
-            path = core.contains(category) ? QStringList{category, QStringLiteral("extensions")}
-                : QStringList{QStringLiteral("extensions"), category};
-        }
         auto& node = resolved.first();
         node.order = definition.menuOrder;
         node.sortTitle = definition.title;
         node.contribution = true;
-        insertOrdered(applicationPath(nodes, path), std::move(node));
+        insertOrdered(applicationPath(nodes, definition.menuPath), std::move(node));
     }
 }
 void appendWindowList(Nodes& nodes, WindowManager* manager)
@@ -488,7 +562,6 @@ QVector<MenuItemDescription> describeTabPresentationMenu(
         QStringLiteral("position"), tabBarPlacementNames(),
         {QCoreApplication::translate("WindowSystem", "Top"), QCoreApplication::translate("WindowSystem", "Bottom"),
          QCoreApplication::translate("WindowSystem", "Left"), QCoreApplication::translate("WindowSystem", "Right")}, int(current));
-    result.append(std::move(separator));
     return result;
 }
 

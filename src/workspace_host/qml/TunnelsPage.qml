@@ -230,11 +230,11 @@ Page {
                 }
                 MenuSeparator {}
                 MenuItem {
-                    text: qsTranslate("Muxora", "Copy the address")
+                    text: qsTranslate("Muxora", "Copy address")
                     onTriggered: if (root.selected) root.tunnels.copy(root.tunnels.address(root.selected))
                 }
                 MenuItem {
-                    text: qsTranslate("Muxora", "Open in the browser")
+                    text: qsTranslate("Muxora", "Open in browser")
                     enabled: (table.currentEntry?.opens ?? false) && table.currentEntry.step === "open"
                     onTriggered: if (root.selected) root.tunnels.openInBrowser(root.selected)
                 }

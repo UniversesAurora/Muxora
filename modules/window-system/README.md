@@ -70,9 +70,9 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 默认主题的配色和形状见 [交互细则 · 默认视觉](../../docs/design/window-interaction-design.md#默认视觉)；宿主通过 [Theme](include/window_system/theme.hpp) 令牌取色，例如普通按钮悬停用 `Theme.buttonHover`。[ColorRegistry](include/window_system/color_registry.hpp) 保存按四种主题类型（浅色、深色、深色高对比、浅色高对比）给出默认值表达式的颜色 ID，将显式颜色及引用、透明度、线性 sRGB 混合、HSL 明暗变换解析为按 `ColorId` 下标查询的 `ResolvedColors`。
 
-`Command::menuPath` 指定主菜单与子菜单，例如 `{"file"}` 或 `{"tools", "extensions"}`；路径的每一段是英文 ID，内置菜单是 `file`、`view`、`layout`、`window`、`tools`、`help`，显示名由窗口系统翻译，其他名称按原文显示；`menuOrder` 控制同组顺序。未指定路径的宿主命令按类别放入扩展分组。菜单增量接收新命令，显示当前快捷键，执行时仍走注册表；内部带参数的操作及工具条定制项不重复堆进主菜单。完整窗口默认采用“文件、视图、布局、窗口、工具、帮助”，设置统一从“工具 → 设置”打开。标签、窗格和窗口右键菜单复用同一组语义分类。
+`Command::menuPath` 指定主菜单与子菜单，例如 `{"file"}` 或 `{"terminal", "log"}`；路径的每一段是英文 ID，内置顶级菜单是 `file`、`edit`、`view`、`window`、`help`（空菜单自动隐藏），显示名由窗口系统翻译，其他名称按原文显示；`menuOrder` 控制同组顺序。宿主可通过 `CommandRegistry::addMenu(MenuSpec)` 声明额外的顶级菜单、子菜单（指定本地化标题与顺序）和组间分隔线（空标题）。未指定 `menuPath` 的命令不进入主菜单，仍可在命令面板、快捷键页和脚本中使用。菜单增量接收新命令，显示当前快捷键，执行时仍走注册表。完整窗口默认包含文件、编辑（有贡献时显示）、显示、宿主声明的业务菜单、窗口和帮助，设置与快捷键位于“文件”菜单。标签、标签组、标签夹、窗格和窗口右键菜单各保持在自身作用域内，常用项在前，不适用项按规则隐藏。
 
-`Command::contextMenus` 为右键菜单贡献 `ContextMenuPlacement`，可选择 Tab、Pane、Group 或 Window，并设置子菜单 `path`、`order`、可选的 `contentType` 和前面有没有分隔线（`startsGroup`）。内容类型按目标标签的 `TabOptions::contentType` 过滤，空类型匹配全部。指定了内容类型的排在菜单最前面，其余的排在最后；菜单操作使用打开菜单时捕获的上下文，目标失效后不会改为操作当前焦点。未来 SSH／SFTP 组件可以通过这些元数据增加菜单，不需要修改窗口类。命令的显示文本由提供者负责翻译。`Command::alternate` 写另一个命令的 ID：在菜单里按住 `Shift`（macOS 是 `Option`）时，这一项换成那个命令。`Command::visible` 说明这个命令在当前位置有没有意义，没有就不出现在菜单里；只是暂时不能执行的用 `enabled`，留在菜单里变灰。
+`Command::contextMenus` 为右键菜单贡献 `ContextMenuPlacement`，可选择 Tab、Pane、Group 或 Window，并设置子菜单 `path`、`order`、可选的 `contentType` 和前面有没有分隔线（`startsGroup`）。内容类型按目标标签的 `TabOptions::contentType` 过滤，空类型匹配全部。窗格菜单中指定了内容类型的排在最前面，其余排在最后；标签等窗口壳菜单先列核心操作，再附加内容贡献。菜单操作使用打开菜单时捕获的上下文，目标失效后不会改为操作当前焦点。未来 SSH／SFTP 组件可以通过这些元数据增加菜单，不需要修改窗口类。命令的显示文本由提供者负责翻译。`Command::alternate` 写另一个命令的 ID：在菜单里按住 `Shift`（macOS 是 `Option`）时，这一项换成那个命令。`Command::visible` 说明这个命令在当前位置有没有意义，没有就不出现在菜单里；只是暂时不能执行的用 `enabled`，留在菜单里变灰。
 
 轻量浮窗也提供菜单，默认放在标题同一行最左侧；执行使用本浮窗的 Window／Tab／Pane 上下文。它保留内容、布局和窗口操作，省去退出整个应用、保存／重置完整工作区等入口，不创建完整工作区按钮条或全局状态栏。浮窗条带 ID 为 `floating-menu`，与完整窗口的 `menu` 分开保存；升降级保留完整菜单的位置和定制，恢复浮窗时局部菜单与标题同行。
 
@@ -122,7 +122,7 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 临时展开面板可从边缘或角调整宽高。`setPeekSize(tab, edge, QSize(width, height))` 按标签分别保存左右侧和上下侧的请求；同方向两边共享，两个方向互不影响。`setPeekSizePolicy(tab, edge, PeekSizePolicy{width, height})` 的两个维度均可省略，省略时用默认值；`resetPeekSize(tab, edge)` 重置该方向。宽度有效范围 140..16777215，高度 100..16777215；实际可用区域限制显示尺寸，不改写请求，也不影响固定分区尺寸。
 
-方向策略随标签跨组、换边和跨窗口移动并保存到布局。`setPeekSize`、`peekSize` 和 `resetPeekSize` 都必须指定 `edge`；重置只作用于指定方向，不修改另一方向。命令 `tab.peek.setSize` 接受可选 `tab` 和同时提供的 `width` / `height`，其中 0 表示该维度默认值；无参数时显示可键盘编辑的对话框。`tab.peek.resetSize` 只重置标签当前所在方向。两项命令均可绑定快捷键，自动隐藏标签的菜单入口位于“边栏 → 临时展开大小”。
+方向策略随标签跨组、换边和跨窗口移动并保存到布局。`setPeekSize`、`peekSize` 和 `resetPeekSize` 都必须指定 `edge`；重置只作用于指定方向，不修改另一方向。命令 `tab.peek.setSize` 接受可选 `tab` 和同时提供的 `width` / `height`，其中 0 表示该维度默认值；无参数时显示可键盘编辑的对话框。`tab.peek.resetSize` 只重置标签当前所在方向。两项命令均可绑定快捷键，自动隐藏标签的菜单入口位于“侧边栏 → 面板尺寸… / 重置面板尺寸”。
 
 收纳条、临时面板和固定到哪里的规则见 [边栏与窗格](../../docs/design/window-interaction-design.md#边栏与窗格)。
 
@@ -134,7 +134,7 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 ### 标签外观、排序与整组移动
 
-[TabAppearance](include/window_system/tab_appearance.hpp) 通过 `tabAppearance()` / `setTabAppearance()` 读取和完整校验后应用。`centralPlacement` 与 `pinnedPlacement` 分别选择中央和固定侧栏标签位于哪一边，`joinToolbars` 决定窗口里唯一的一条横向标签栏是否并进工具条。中央栏使用 `showIcons`、`showNumbers`；侧栏使用独立的 `showSidebarIcons`、`showSidebarNumbers`，侧栏的默认均关闭。图标关掉后只有看不到标题的标签还显示，收着的面板总有图标。编号从 1 开始：中央与固定栏按本组顺序，非固定收纳条按整侧顺序，跨内部组继续递增。`showNewTabButton` 控制各标签栏末尾的新建入口。右键打开目标菜单，不切换标签；菜单含本栏适用的显隐、多行和上下位置设置。
+[TabAppearance](include/window_system/tab_appearance.hpp) 通过 `tabAppearance()` / `setTabAppearance()` 读取和完整校验后应用。`centralPlacement` 与 `pinnedPlacement` 分别选择中央和固定侧栏标签位于哪一边，`joinToolbars` 决定窗口里唯一的一条横向标签栏是否并进工具条。中央栏使用 `showIcons`、`showNumbers`；侧栏使用独立的 `showSidebarIcons`、`showSidebarNumbers`，侧栏的默认均关闭。图标关掉后只有看不到标题的标签还显示，收着的面板总有图标。编号从 1 开始：中央与固定栏按本组顺序，非固定收纳条按整侧顺序，跨内部组继续递增。`showNewTabButton` 控制各标签栏末尾的新建入口。右键打开目标菜单，不切换标签；标签栏空白处菜单附带本栏适用的显隐、多行和位置开关，普通标签页菜单保持精简，不重复列出标签栏外观开关。
 
 `minimumTabWidth` 是横向标签最窄的宽度，`maximumStickyTabWidth` 是单独一行的置顶标签最宽的宽度。`multiline`、`showAllRows`、`rowExpansion`（`TabRowExpansion::Push`／`Overlay`）和 `wheelExpandRows` 控制多行，见 [多行](../../docs/design/tab-strip-design.md#31-多行)。
 

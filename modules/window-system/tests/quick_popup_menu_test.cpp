@@ -839,6 +839,7 @@ private slots:
         Command command;
         command.id = "test.release"; command.title = "Release";
         command.contextMenus = {{ContextMenuTarget::Tab}};
+        if (initial) command.menuPath = {QStringLiteral("view")};
         command.enabled = [&](const CommandContext&) { workspace.reset(); return true; };
         command.execute = [](const CommandContext&) { return true; };
         if (initial) {
@@ -877,12 +878,6 @@ private slots:
         QCoreApplication::sendEvent(view, &event);
         QTRY_VERIFY(popup(view));
         auto* menu = popup(view); QVERIFY(QTest::qWaitForWindowExposed(menu));
-        auto* kind = namedItem(menu->contentItem(), QStringLiteral("window.kind")); QVERIFY(kind);
-        native_input::mouse(menu, kind->mapToScene(kind->boundingRect().center()).toPoint());
-        QTRY_VERIFY(kind->property("highlighted").toBool());
-        QTest::keyClick(menu, Qt::Key_Right);
-        QTRY_VERIFY(popup(menu));
-        menu = popup(menu); QVERIFY(QTest::qWaitForWindowExposed(menu));
         auto* promote = namedItem(menu->contentItem(), QStringLiteral("window.promote")); QVERIFY(promote);
         QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, promote->mapToScene(promote->boundingRect().center()).toPoint());
         QTRY_COMPARE(manager.model().window(floating)->kind, WindowKind::Workbench);

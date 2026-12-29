@@ -69,6 +69,7 @@ AppScriptingSetup::AppScriptingSetup(window_system::WindowManager *manager, User
         const auto available = [self](const window_system::CommandContext &) {
             return self && !self->shuttingDown_;
         };
+        manager_->commands().addMenu({{QStringLiteral("file"), QStringLiteral("lua")}, QStringLiteral("Lua"), 65});
         manager_->commands().add({QStringLiteral("lua.run"),
                                   QCoreApplication::translate("Muxora", "Run Lua script…"),
                                   QStringLiteral("tools"),
@@ -80,11 +81,11 @@ AppScriptingSetup::AppScriptingSetup(window_system::WindowManager *manager, User
                                   [self](const window_system::CommandContext &context) {
                                       return self && self->runCommand(context);
                                   },
-                                  {QStringLiteral("tools"), QStringLiteral("Lua")},
+                                  {QStringLiteral("file"), QStringLiteral("lua")},
                                   10});
         manager_->commands().add(
             {QStringLiteral("lua.stop"),
-             QCoreApplication::translate("Muxora", "Stop running Lua scripts"),
+             QCoreApplication::translate("Muxora", "Stop Lua scripts"),
              QStringLiteral("tools"),
              {},
              [self](const window_system::CommandContext &) {
@@ -102,7 +103,7 @@ AppScriptingSetup::AppScriptingSetup(window_system::WindowManager *manager, User
                      self->manager_->commandsChanged();
                  return true;
              },
-             {QStringLiteral("tools"), QStringLiteral("Lua")},
+             {QStringLiteral("file"), QStringLiteral("lua")},
              15});
         manager_->commands().add(
             {QStringLiteral("lua.reload"),
@@ -111,7 +112,7 @@ AppScriptingSetup::AppScriptingSetup(window_system::WindowManager *manager, User
              {},
              available,
              [self](const window_system::CommandContext &) { return self && self->reload(); },
-             {QStringLiteral("tools"), QStringLiteral("Lua")},
+             {QStringLiteral("file"), QStringLiteral("lua")},
              20});
         manager_->commands().add(
             {QStringLiteral("lua.openConfig"),
@@ -127,7 +128,7 @@ AppScriptingSetup::AppScriptingSetup(window_system::WindowManager *manager, User
                  self->report(QCoreApplication::translate("Muxora", "Could not open the Lua configuration file."));
                  return false;
              },
-             {QStringLiteral("tools"), QStringLiteral("Lua")},
+             {QStringLiteral("file"), QStringLiteral("lua")},
              30});
         // The shortcuts page offers it, too.
         manager_->commands().add(
@@ -371,7 +372,7 @@ bool AppScriptingSetup::createConfigurationFile() {
     const QByteArray source = QCoreApplication::translate("Muxora",
         "-- User/init.lua runs after the workspace has been restored.\n"
         "-- Put pure Lua modules in User/lua, then use require('module_name').\n"
-        "-- Reload from Tools > Lua after saving this file.\n\n"
+        "-- Reload from File > Lua after saving this file.\n\n"
         "muxora.keymap.set('ctrl+alt+l', function(context)\n"
         "  muxora.ui.notify({ title = 'Muxora', text = 'Lua is ready.' })\n"
         "end, { id = 'user.hello', title = 'Lua: Hello' })\n").toUtf8();
