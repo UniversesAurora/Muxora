@@ -901,6 +901,103 @@ private slots:
         QTRY_VERIFY(page(tab)->tree()->active());
     }
 
+    // Prevents interrupted file-tree or split-divider drags (Escape or window deactivation)
+    // from leaving a half-dragged width/ratio or persisting it.
+    void dividerDragCancelRestoresWidthAndRatio()
+    {
+        const TabId tab = show(LocalPlace::localId, u"here"_s);
+        QTRY_VERIFY(file(tab, u"b.txt"_s));
+        QVERIFY(manager_->execute(u"files.toggleTree"_s));
+        QVERIFY(manager_->execute(u"files.toggleOther"_s));
+        QTRY_VERIFY(itemNamed(content(tab), u"FilesTreeDivider"_s) && itemNamed(content(tab), u"FilesDivider"_s));
+        QVERIFY(QTest::qWaitForWindowActive(window()) && QQuickTest::qWaitForPolish(window()));
+
+        const auto savedState = [&] { return manager_->paneOptions(manager_->model().panes(tab).first()).state; };
+
+        // Tree divider: Escape and WindowDeactivate both restore treeWidth and leave saved state unchanged.
+        auto* treeDivider = itemNamed(content(tab), u"FilesTreeDivider"_s);
+        const auto treeWidth = [&] { return page(tab)->property("treeWidth").toDouble(); };
+        const double originalTree = treeWidth();
+        const QVariant originalSavedTree = savedState().value(u"treeWidth"_s);
+        for (const bool byEscape : {true, false}) {
+            QVERIFY(QQuickTest::qWaitForPolish(window()));
+            const QPoint start = treeDivider->mapToScene({0, 100}).toPoint();
+            const QPoint pulled = start + QPoint(70, 0);
+            QTest::mousePress(window(), Qt::LeftButton, {}, start);
+            QTest::mouseMove(window(), pulled);
+            QTRY_VERIFY(treeWidth() > originalTree + 30);
+            if (byEscape) {
+                QTest::keyClick(window(), Qt::Key_Escape);
+                QTest::mouseMove(window(), pulled + QPoint(20, 0));
+                QTest::mouseRelease(window(), Qt::LeftButton, {}, pulled + QPoint(20, 0));
+            } else {
+                QEvent deactivate(QEvent::WindowDeactivate);
+                QCoreApplication::sendEvent(window(), &deactivate);
+                QTest::mouseRelease(window(), Qt::LeftButton, {}, pulled);
+            }
+            QTRY_COMPARE(treeWidth(), originalTree);
+            QCOMPARE(savedState().value(u"treeWidth"_s), originalSavedTree);
+        }
+
+        // Dual-pane split divider: Escape and WindowDeactivate both restore splitRatio without saving.
+        auto* splitDivider = itemNamed(content(tab), u"FilesDivider"_s);
+        const double originalRatio = page(tab)->splitRatio();
+        const QVariant originalSavedRatio = savedState().value(u"splitRatio"_s);
+        for (const bool byEscape : {true, false}) {
+            QVERIFY(QQuickTest::qWaitForPolish(window()));
+            const QPoint start = splitDivider->mapToScene(splitDivider->boundingRect().center()).toPoint();
+            const QPoint pulled = start - QPoint(90, 0);
+            QTest::mousePress(window(), Qt::LeftButton, {}, start);
+            QTest::mouseMove(window(), pulled);
+            QTRY_VERIFY(page(tab)->splitRatio() < originalRatio - 0.05);
+            if (byEscape) {
+                QTest::keyClick(window(), Qt::Key_Escape);
+                QTest::mouseMove(window(), pulled - QPoint(20, 0));
+                QTest::mouseRelease(window(), Qt::LeftButton, {}, pulled - QPoint(20, 0));
+            } else {
+                QEvent deactivate(QEvent::WindowDeactivate);
+                QCoreApplication::sendEvent(window(), &deactivate);
+                QTest::mouseRelease(window(), Qt::LeftButton, {}, pulled);
+            }
+            QTRY_COMPARE(page(tab)->splitRatio(), originalRatio);
+            QCOMPARE(savedState().value(u"splitRatio"_s), originalSavedRatio);
+        }
+    }
+
+    // Prevents a truncated transfer row from hiding its full source, destination, and status detail.
+    void truncatedTransferRowShowsFullToolTip()
+    {
+        const QString longName = u"very_long_transfer_archive_filename_that_must_elide_in_narrow_window.tar.gz"_s;
+        put(u"here/"_s + longName, "payload");
+        const TabId tab = showServer();
+        page(tab)->drop(0, row(tab, u"docs"_s), {QUrl::fromLocalFile(directory_->filePath(u"here/"_s + longName))}, {});
+        QTRY_COMPARE(read(u"server/docs/"_s + longName), "payload");
+
+        const TabId transfers = manager_->addTab(window_, {u"Transfers"_s, u"transfers"_s, {}});
+        QTRY_VERIFY(itemNamed(content(transfers), u"TransfersList"_s));
+        manager_->resizeWindow(window_, QSize(320, 480));
+        QQuickItem* rowItem = nullptr;
+        QTRY_VERIFY((rowItem = itemNamed(content(transfers), u"Transfer-"_s + longName)) && rowItem->property("truncated").toBool());
+        const QString tipText = rowItem->property("tip").toString();
+        QVERIFY(tipText.contains(longName));
+        QVERIFY(tipText.contains(u"→"_s));
+        QVERIFY(tipText.contains(u'\n'));
+
+        QObject* tip = nullptr;
+        for (auto* child : rowItem->findChildren<QObject*>(Qt::FindDirectChildrenOnly))
+            if (child->inherits("QQuickToolTip")) tip = child;
+        QVERIFY(tip);
+        tip->setProperty("delay", 0);
+        QVERIFY(QTest::qWaitForWindowActive(window()) && QQuickTest::qWaitForPolish(window()));
+        QTRY_VERIFY([&] {
+            const QPoint at = rowItem->mapToScene({rowItem->width() / 3, rowItem->height() / 2}).toPoint();
+            QTest::mouseMove(window(), at - QPoint(4, 0));
+            QTest::mouseMove(window(), at);
+            return tip->property("opened").toBool();
+        }());
+        QCOMPARE(tip->property("text").toString(), tipText);
+    }
+
     // Prevents FilesPage sort persistence from dropping across restarts and prevents
     // long path bars from eliding or failing to scroll horizontally from the right end.
     void remembersSortAcrossRestartsAndScrollsLongPathBar()

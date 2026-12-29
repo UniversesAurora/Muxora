@@ -5,8 +5,11 @@ import GlassUi
 // up to the page.
 Item {
     id: root
+    readonly property alias dragging: area.dragging
+    signal started()
     signal moved(position: real) // In what the line lies in.
     signal finished()
+    signal canceled()
     signal reset() // By a double click.
 
     width: 1
@@ -18,15 +21,42 @@ Item {
     }
 
     MouseArea {
+        id: area
         property real grabbedAt: 0
+        property bool dragging: false
         x: -4 * GlassTheme.unit
         width: 8 * GlassTheme.unit
         height: parent.height
         cursorShape: Qt.SplitHCursor
         preventStealing: true
-        onPressed: mouse => grabbedAt = mapToItem(root, mouse.x, 0).x
-        onPositionChanged: mouse => root.moved(mapToItem(root.parent, mouse.x, 0).x - grabbedAt)
-        onReleased: root.finished()
-        onDoubleClicked: { root.reset(); root.finished() }
+        function cancel() {
+            if (!dragging) return
+            dragging = false
+            root.canceled()
+        }
+        onPressed: mouse => {
+            grabbedAt = mapToItem(root, mouse.x, 0).x
+            dragging = true
+            root.started()
+        }
+        onPositionChanged: mouse => {
+            if (dragging) root.moved(mapToItem(root.parent, mouse.x, 0).x - grabbedAt)
+        }
+        onReleased: {
+            if (!dragging) return
+            dragging = false
+            root.finished()
+        }
+        onCanceled: cancel()
+        onDoubleClicked: {
+            dragging = false
+            root.reset()
+            root.finished()
+        }
+    }
+    Shortcut {
+        sequence: "Escape"
+        enabled: area.dragging
+        onActivated: area.cancel()
     }
 }

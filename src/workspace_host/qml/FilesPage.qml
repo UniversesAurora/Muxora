@@ -17,6 +17,7 @@ Page {
     }
 
     readonly property bool treeSeen: treeShown && visible // Reads nothing for a hidden tab.
+    readonly property list<string> windowSystemKeyCapture: treeDivider.dragging || splitDivider.dragging ? ["Escape"] : []
 
     Component.onCompleted: root.files.setTreeShown(treeSeen)
     onTreeSeenChanged: root.files.setTreeShown(treeSeen)
@@ -34,11 +35,15 @@ Page {
     }
 
     FilesDivider {
+        id: treeDivider
+        property real before: 0
         objectName: "FilesTreeDivider"
         visible: tree.active
         x: tree.width
         height: parent.height
+        onStarted: before = root.files.treeWidth
         onMoved: position => root.files.treeWidth = position / root.unit
+        onCanceled: root.files.treeWidth = before
         onReset: root.files.treeWidth = 200
         onFinished: root.files.save()
     }
@@ -65,11 +70,15 @@ Page {
             height: parent.height
         }
         FilesDivider {
+            id: splitDivider
+            property real before: 0
             objectName: "FilesDivider"
             visible: right.active
             x: left.width
             height: parent.height
+            onStarted: before = root.files.splitRatio
             onMoved: position => root.files.splitRatio = Math.max(panes.clampedMin, Math.min(panes.available - panes.clampedMin, position)) / panes.available
+            onCanceled: root.files.splitRatio = before
             onReset: root.files.splitRatio = 0.5
             onFinished: root.files.save()
         }

@@ -76,6 +76,7 @@ Item {
         objectName: "FilesRenameField"
         // Editing text must not fire file commands (Delete, Backspace, Ctrl+C, F2).
         readonly property var windowSystemContextKeys: ({filesFocus: false})
+        readonly property list<string> windowSystemKeyCapture: ["Escape"]
         readonly property real wantedWidth: Math.min(
             Math.max(44 * root.unit, root.maxWidth),
             Math.max(44 * root.unit, Math.ceil(metrics.advanceWidth) + leftPadding + rightPadding + 8 * root.unit))
