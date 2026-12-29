@@ -28,7 +28,7 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 | MSYS2 | `MSYS2_ROOT`、`%SystemDrive%\msys64`、`%SystemDrive%\msys32` | `<安装目录>\usr\bin\bash.exe --login -i`（带 `CHERE_INVOKING=1`） | |
 | Cygwin | 注册表 `HKLM`/`HKCU` `SOFTWARE\Cygwin\setup`（及 `WOW6432Node`）的 `rootdir`；回退 `%SystemDrive%\cygwin64`、`cygwin` | `<安装目录>\bin\bash.exe --login -i`（带 `CHERE_INVOKING=1`） | |
 
-除 Visual Studio 外，检测只读文件系统和注册表，不启动任何外部进程，启动时同步完成；`vswhere.exe` 存在时在后台线程运行，不拖慢启动，完成后把检测到的 Visual Studio 配置合入列表（在此之前保留已有的 `vs-*` 附加设置不被误删）。之后安装的 shell 重新打开应用后出现。
+除 Visual Studio 外，检测只读文件系统和注册表，不启动任何外部进程，启动时同步完成；`vswhere.exe` 存在时在后台运行，不拖慢启动，完成后把检测到的 Visual Studio 配置合入列表（在此之前及探测失败时保留已有的 `vs-*` 附加设置不被误删，失败时在状态栏说明原因；冷启动时仅指向 `vs-*` 的启动请求、默认配置和恢复标签等待探测结束后解析一次，其余立刻启动）。之后安装的 shell 重新打开应用后出现。
 
 ## 3. 配置来源与可编辑性
 
@@ -97,7 +97,7 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 - **鼠标**：选中即复制（`terminal.copyOnSelect`），中键粘贴，右键默认粘贴，`terminal.rightClickBehavior` 设为 `menu` 时打开菜单，最前面是复制和粘贴。程序自己用鼠标时点击只给程序，按住 `Shift` 就归终端。
 - **粘贴多行**：程序会把每一行当场执行时先问（`terminal.confirmMultilinePaste`）；程序支持整段粘贴时不问。
 - **回滚历史**：设置 `terminal.scrollbackLines` 控制每个终端保留的历史行数，默认 `10000`，范围 `0`–`100000`（`0` 关闭回滚并清空已有历史），按整页（数百行）裁剪，可按配置或主机单独设，改后立即作用于已打开的终端。空闲时终端核心会增量压缩历史以控制内存。
-- **拖入文件**：把文件拖到终端窗格时按当前 shell 换算路径并引用（PowerShell 单引号、cmd 双引号、Git Bash／MSYS2 `/c/...`、Cygwin `/cygdrive/c/...`、WSL `/mnt/c/...` 及本发行版 `\\wsl.localhost\<发行版>\...` → `/...`、SSH 远端条目用远端 POSIX 路径而本机文件保留本机路径并按 POSIX 引用），多个文件以空格分隔且不自动回车；程序开启括号粘贴时经括号粘贴发送。
+- **拖入文件**：把文件拖到终端窗格时只接受复制动作，按当前 shell 换算路径并引用（PowerShell 单引号并转义四种 Unicode 单引号、cmd 双引号、Git Bash／MSYS2 `/c/...`、Cygwin `/cygdrive/c/...`、WSL `/mnt/c/...` 及本发行版 `\\wsl.localhost\<发行版>\...` → `/...`、SSH 远端条目用远端 POSIX 路径而本机文件保留本机路径并按 POSIX 引用），多个文件以空格分隔且不自动回车；程序开启括号粘贴时经括号粘贴发送。任一路径含控制字符（C0、DEL、C1）时整次拒绝并在状态栏说明原因。
 
 ### 单独的设置
 

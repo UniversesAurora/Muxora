@@ -339,6 +339,28 @@ private slots:
         QCOMPARE(output.contains("<@reports@>"), !there);
     }
 
+    void reportsRemoteDirectoryFailure()
+    {
+        const auto profiles = detectProfiles(SystemProbe());
+        const auto bash = std::ranges::find(profiles, u"git-bash"_s, &TerminalProfile::id);
+        if (bash == profiles.end())
+            QSKIP("Git Bash is not installed here.");
+        const QTemporaryDir home;
+        const QString missing = home.filePath(u"no-such-muxora-directory"_s);
+        const RemoteShell shell = remoteShell({.directory = missing, .reports = false});
+        QProcess process;
+        process.setProcessChannelMode(QProcess::MergedChannels);
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        environment.insert(u"SHELL"_s, u"/usr/bin/bash"_s);
+        environment.insert(u"HOME"_s, home.path());
+        process.setProcessEnvironment(environment);
+        process.start(QProcess::splitCommand(bash->commandLine).first(), {u"-c"_s, u"eval \"$0\""_s, QString::fromUtf8(shell.command)});
+        process.closeWriteChannel();
+        QVERIFY(process.waitForFinished());
+        const QByteArray output = process.readAllStandardOutput();
+        QVERIFY2(output.contains("no-such-muxora-directory"), output.constData());
+    }
+
     void leavesOtherProgramsAlone_data()
     {
         QTest::addColumn<QString>("command");

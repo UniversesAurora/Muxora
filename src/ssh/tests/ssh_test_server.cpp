@@ -490,6 +490,7 @@ private:
         const int subtype = ssh_message_subtype(message);
         switch (ssh_message_type(message)) {
         case SSH_REQUEST_AUTH:
+            ++server_.authRequests_;
             if (subtype == SSH_AUTH_METHOD_INTERACTIVE && !accepts_.answers.isEmpty() && !ssh_message_auth_kbdint_is_response(message)) {
                 const char* prompts[] = {"Name of the dog: ", "Code: "};
                 const char* password[] = {"(me@server) Password: "}; // As OpenSSH does with PAM.

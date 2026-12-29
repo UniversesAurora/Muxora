@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // What goes on in panes: when it has been seen, and which one comes next.
+#include "platform/taskbar_progress.hpp"
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 
@@ -87,24 +88,32 @@ private slots:
     void updatesWindowTaskbarProgressAcrossStatesAndWindows()
     {
         using Progress = PaneActivity::Progress;
+        QQuickWindow* mainWindow = workspace_->window(window_);
+        QVERIFY(mainWindow);
+
         manager_->setPaneActivity(panes_[0], {.progress = Progress::Unknown});
         manager_->setPaneActivity(panes_[1], {.progress = Progress::Known, .percent = 45});
         manager_->setPaneActivity(panes_[2], {.progress = Progress::Paused, .percent = 20});
         manager_->setPaneActivity(panes_[3], {.progress = Progress::Failed, .percent = -1});
-        QCoreApplication::processEvents();
-        QCOMPARE(manager_->paneActivity(panes_[1]).percent, 45);
+        QTRY_COMPARE(windowTaskbarProgress(mainWindow), std::optional(TaskbarProgress{Progress::Failed, -1}));
 
         // Detaching the failed pane moves its progress to the new window and updates both.
         const WindowId detached = manager_->detachTab(manager_->model().tabForPane(panes_[3]));
         QVERIFY(!detached.isNull());
-        QTRY_VERIFY(workspace_->window(detached));
+        QQuickWindow* detachedWindow = nullptr;
+        QTRY_VERIFY((detachedWindow = workspace_->window(detached)));
+        QTRY_COMPARE(windowTaskbarProgress(mainWindow), std::optional(TaskbarProgress{Progress::Paused, 20}));
+        QTRY_COMPARE(windowTaskbarProgress(detachedWindow), std::optional(TaskbarProgress{Progress::Failed, -1}));
 
-        // Clearing remaining progress leaves all panes idle.
+        // Clearing the paused pane reveals the next highest priority (Known 45%) on the original window.
+        manager_->setPaneActivity(panes_[2], {});
+        QTRY_COMPARE(windowTaskbarProgress(mainWindow), std::optional(TaskbarProgress{Progress::Known, 45}));
+
+        // Clearing remaining progress sends None to both windows.
         for (const PaneId pane : panes_)
             manager_->setPaneActivity(pane, {});
-        QCoreApplication::processEvents();
-        for (const PaneId pane : panes_)
-            QCOMPARE(manager_->paneActivity(pane).progress, Progress::None);
+        QTRY_COMPARE(windowTaskbarProgress(mainWindow), std::optional(TaskbarProgress{Progress::None, -1}));
+        QTRY_COMPARE(windowTaskbarProgress(detachedWindow), std::optional(TaskbarProgress{Progress::None, -1}));
     }
 
 private:

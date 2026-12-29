@@ -401,27 +401,7 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         }, server->target);
         return {server->name, host, server->settings, true, symbolOf(reference(), *server)};
     });
-    item->setDropFormatter([](const QMimeData& mime) -> QString {
-        QStringList paths;
-        // Remote files from the SFTP browser carry their remote POSIX paths;
-        // local drops keep the local path POSIX-quoted without uploading.
-        if (const QByteArray ours = mime.data(FilesPage::dragType); !ours.isEmpty()) {
-            const QJsonObject object = QJsonDocument::fromJson(ours).object();
-            const QString place = object.value(u"place"_s).toString();
-            if (!place.isEmpty() && place != LocalPlace::localId) {
-                for (const QJsonValue& value : object.value(u"paths"_s).toArray()) {
-                    if (const QString path = FilePath::decoded(value.toString()).text(); !path.isEmpty())
-                        paths.append(shell_quote::quotePosix(path));
-                }
-                return paths.join(u' ');
-            }
-        }
-        for (const QUrl& url : mime.urls()) {
-            if (url.isLocalFile())
-                paths.append(shell_quote::quotePosix(QDir::toNativeSeparators(url.toLocalFile())));
-        }
-        return paths.join(u' ');
-    });
+    item->setDropFormatter(&SshSetup::formatDroppedFiles);
     sshPanes_.insert(item, {pane, connectionOf, serverOf, lastServer, skipNext});
     connect(item, &QObject::destroyed, this, [this, item] { sshPanes_.remove(item); });
     connect(item, &QObject::destroyed, devices_, [devices = devices_, pane] { devices->forget(pane); });
@@ -792,6 +772,33 @@ QString SshSetup::serverOf(const TabOptions& terminal)
     return terminal.contentType == terminalType ? terminal.state.value(targetKey).toString() : QString();
 }
 
+TerminalPane::DropResult SshSetup::formatDroppedFiles(const QMimeData& mime)
+{
+    QStringList paths;
+    // Remote files from the SFTP browser carry their remote POSIX paths;
+    // local drops keep the local path POSIX-quoted without uploading.
+    if (const QByteArray ours = mime.data(FilesPage::dragType); !ours.isEmpty()) {
+        const QJsonObject object = QJsonDocument::fromJson(ours).object();
+        const QString place = object.value(u"place"_s).toString();
+        if (!place.isEmpty() && place != LocalPlace::localId) {
+            for (const QJsonValue& value : object.value(u"paths"_s).toArray()) {
+                if (const QString path = FilePath::decoded(value.toString()).text(); !path.isEmpty())
+                    paths.append(path);
+            }
+            return TerminalPane::formatDroppedPaths(paths, [](const QString& path) {
+                return shell_quote::quotePosix(path);
+            });
+        }
+    }
+    for (const QUrl& url : mime.urls()) {
+        if (url.isLocalFile())
+            paths.append(QDir::toNativeSeparators(url.toLocalFile()));
+    }
+    return TerminalPane::formatDroppedPaths(paths, [](const QString& path) {
+        return shell_quote::quotePosix(path);
+    });
+}
+
 WindowId SshSetup::windowFor(const Question& question) const
 {
     if (question.pane.isNull())
@@ -809,9 +816,8 @@ void SshSetup::askLater(const QPointer<SshSetup>& self, Question question)
             question.reply(QStringList());
             return;
         }
-        if (question.loginId && question.loginId <= self->skipThrough_) {
-            if (!self->answers(question))
-                question.reply(std::nullopt);
+        if (self->isSkipped(question)) {
+            self->handleSkipped(question);
             return;
         }
         self->ask(question);
@@ -841,12 +847,25 @@ void SshSetup::ask(Question question)
 bool SshSetup::answers(const Question& question)
 {
     const QString& secret = question.question.secret;
-    if (secret.isEmpty())
+    if (secret.isEmpty() || !question.held)
         return false;
     const auto known = secrets_.find(secret, *question.held);
     if (known)
         question.reply(SshAnswer({*known}, judge(secret, *known)));
     return known.has_value();
+}
+
+bool SshSetup::isSkipped(const Question& question) const
+{
+    return isTerminalLogin(question) && question.loginId <= skipThrough_;
+}
+
+void SshSetup::handleSkipped(const Question& question)
+{
+    if (question.question.over.stop_requested())
+        return;
+    if (!answers(question))
+        question.reply(std::nullopt);
 }
 
 std::function<void(bool)> SshSetup::judge(const QString& secret, const QString& text)
@@ -865,12 +884,16 @@ std::function<void(bool)> SshSetup::judge(const QString& secret, const QString& 
     };
 }
 
-bool SshSetup::hasOtherLogins(PaneId current) const
+bool SshSetup::hasOtherLogins(const Question& current) const
 {
-    if (!questions_.empty())
+    if (!isTerminalLogin(current))
+        return false;
+    if (std::ranges::any_of(questions_, [](const Question& q) {
+            return isTerminalLogin(q) && !q.question.over.stop_requested();
+        }))
         return true;
     for (auto it = sshPanes_.cbegin(); it != sshPanes_.cend(); ++it) {
-        if (it->pane == current)
+        if (it->pane == current.pane)
             continue;
         const TerminalSession& session = it.key()->session();
         if (session.connecting() || session.waiting())
@@ -886,9 +909,17 @@ void SshSetup::skipAll()
         if (it.key()->session().waiting())
             *it->skipNext = true;
     }
-    const auto pending = std::exchange(questions_, {});
-    for (const Question& question : pending)
-        question.reply(std::nullopt);
+    std::deque<Question> kept;
+    std::deque<Question> skipped;
+    for (Question& question : questions_) {
+        if (isSkipped(question))
+            skipped.push_back(std::move(question));
+        else
+            kept.push_back(std::move(question));
+    }
+    questions_ = std::move(kept);
+    for (const Question& question : skipped)
+        handleSkipped(question);
 }
 
 void SshSetup::askNext()
@@ -915,7 +946,7 @@ void SshSetup::askNext()
         request.title = next.question.title;
         request.text = next.question.text;
         request.acceptText = next.question.acceptText;
-        if (hasOtherLogins(next.pane)) {
+        if (hasOtherLogins(next)) {
             request.cancelText = QCoreApplication::translate("Muxora", "Skip");
             request.discardText = QCoreApplication::translate("Muxora", "Skip all");
             request.discarded = [self = QPointer(this)] {

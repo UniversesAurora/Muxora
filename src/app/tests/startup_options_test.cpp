@@ -27,6 +27,7 @@ private slots:
                                     {Kind::Script, directory.filePath(u"a b.lua"_s)}, {Kind::Server, u"web"_s}};
         QCOMPARE(options->requests, wanted);
         QCOMPARE(options->directory, sub);
+        QCOMPARE(options->remoteDirectory, u"数据 目录"_s);
         QVERIFY(!options->restore);
     }
 
@@ -47,7 +48,8 @@ private slots:
         const auto options = readStartupOptions({u"muxora"_s, u"--ssh"_s, u"prod"_s, u"-d"_s, u"/srv/www"_s}, directory.path(), &error);
         QVERIFY2(options, qPrintable(error));
         QCOMPARE(options->requests, QList<Request>({{Kind::Server, u"prod"_s}}));
-        QCOMPARE(options->directory, u"/srv/www"_s);
+        QVERIFY(options->directory.isEmpty());
+        QCOMPARE(options->remoteDirectory, u"/srv/www"_s);
     }
 
     void readsWhetherToRestore_data()

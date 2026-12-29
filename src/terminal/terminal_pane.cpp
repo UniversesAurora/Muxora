@@ -1,5 +1,6 @@
 #include "terminal_pane.hpp"
 
+#include "common/shell_quote.hpp"
 #include <terminal_view/terminal_view.hpp>
 
 #include <QClipboard>
@@ -232,7 +233,7 @@ bool TerminalPane::eventFilter(QObject* watched, QEvent* event)
             session_->giveUp();
             return true;
         }
-        if (!session_->running() && (key == Qt::Key_Return || key == Qt::Key_Enter)) {
+        if (!session_->running() && !startDeferred_ && (key == Qt::Key_Return || key == Qt::Key_Enter)) {
             session_->start(view_->gridSize());
             return true;
         }
@@ -250,60 +251,104 @@ void TerminalPane::geometryChange(const QRectF& newGeometry, const QRectF& oldGe
     QQuickItem::geometryChange(newGeometry, oldGeometry);
     view_->setSize(newGeometry.size());
     togetherFrame_->setSize(newGeometry.size());
-    if (!started_ && !newGeometry.isEmpty()) {
+    if (!started_ && !startDeferred_ && !newGeometry.isEmpty()) {
         started_ = true;
         session_->start(view_->gridSize());
     }
 }
 
-QString TerminalPane::dropText(const QMimeData* mime) const
+void TerminalPane::setStartDeferred(bool deferred)
 {
-    return mime && formatDrop_ && session_->acceptsInput() ? formatDrop_(*mime) : QString();
+    if (startDeferred_ == deferred)
+        return;
+    startDeferred_ = deferred;
+    emit startDeferredChanged();
+    if (!startDeferred_ && !started_ && !session_->waiting() && !size().isEmpty()) {
+        started_ = true;
+        session_->start(view_->gridSize());
+    }
+}
+
+TerminalPane::DropResult TerminalPane::formatDroppedPaths(const QStringList& paths,
+                                                          const std::function<QString(const QString&)>& formatOne)
+{
+    QStringList formatted;
+    formatted.reserve(paths.size());
+    for (const QString& path : paths) {
+        if (shell_quote::containsControlCharacters(path)) {
+            return {.rejected = QCoreApplication::translate(
+                        "Muxora", "Paths containing control characters cannot be dropped into a terminal.")};
+        }
+        if (const QString converted = formatOne(path); !converted.isEmpty()) {
+            if (shell_quote::containsControlCharacters(converted)) {
+                return {.rejected = QCoreApplication::translate(
+                            "Muxora", "Paths containing control characters cannot be dropped into a terminal.")};
+            }
+            formatted.append(converted);
+        }
+    }
+    return {.text = formatted.join(u' ')};
+}
+
+TerminalPane::DropResult TerminalPane::dropResult(const QMimeData* mime) const
+{
+    return mime && formatDrop_ && session_->acceptsInput() ? formatDrop_(*mime) : DropResult{};
+}
+
+bool TerminalPane::acceptCopyDrop(QDropEvent* event)
+{
+    if (!event->possibleActions().testFlag(Qt::CopyAction)) {
+        event->ignore();
+        return false;
+    }
+    event->setDropAction(Qt::CopyAction);
+    event->accept();
+    return true;
 }
 
 void TerminalPane::dragEnterEvent(QDragEnterEvent* event)
 {
-    if (dropText(event->mimeData()).isEmpty()) {
+    if (!event->possibleActions().testFlag(Qt::CopyAction)) {
         event->ignore();
         return;
     }
-    if (event->possibleActions().testFlag(Qt::CopyAction)) {
-        event->setDropAction(Qt::CopyAction);
-        event->accept();
-    } else {
-        event->acceptProposedAction();
+    const DropResult result = dropResult(event->mimeData());
+    if (!result.rejected.isEmpty()) {
+        emit dropRejected(result.rejected);
+        event->ignore();
+        return;
     }
+    if (result.text.isEmpty()) {
+        event->ignore();
+        return;
+    }
+    acceptCopyDrop(event);
 }
 
 void TerminalPane::dragMoveEvent(QDragMoveEvent* event)
 {
-    if (dropText(event->mimeData()).isEmpty()) {
+    const DropResult result = dropResult(event->mimeData());
+    if (result.text.isEmpty()) {
         event->ignore();
         return;
     }
-    if (event->possibleActions().testFlag(Qt::CopyAction)) {
-        event->setDropAction(Qt::CopyAction);
-        event->accept();
-    } else {
-        event->acceptProposedAction();
-    }
+    acceptCopyDrop(event);
 }
 
 void TerminalPane::dropEvent(QDropEvent* event)
 {
-    const QString text = dropText(event->mimeData());
-    if (text.isEmpty()) {
+    const DropResult result = dropResult(event->mimeData());
+    if (!result.rejected.isEmpty()) {
+        emit dropRejected(result.rejected);
         event->ignore();
         return;
     }
-    if (event->possibleActions().testFlag(Qt::CopyAction)) {
-        event->setDropAction(Qt::CopyAction);
-        event->accept();
-    } else {
-        event->acceptProposedAction();
+    if (result.text.isEmpty() || !acceptCopyDrop(event)) {
+        event->ignore();
+        return;
     }
     view_->forceActiveFocus(Qt::OtherFocusReason);
-    pasteText(text);
+    pasteText(result.text);
 }
 
 void TerminalPane::startOnEnter(const QString& text)
@@ -314,6 +359,8 @@ void TerminalPane::startOnEnter(const QString& text)
 
 void TerminalPane::restart()
 {
+    if (startDeferred_)
+        return;
     started_ = true;
     if (size().isEmpty())
         setSize(unseenSize);

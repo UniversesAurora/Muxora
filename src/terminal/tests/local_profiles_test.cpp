@@ -335,6 +335,14 @@ private slots:
 
         QCOMPARE(profiles[2].name, u"Developer Command Prompt for VS 2019 [Preview]"_s);
         QVERIFY(profiles[3].commandLine.contains(u"vsdevshell\\Microsoft.VisualStudio.DevShell.dll"_s));
+
+        bool ok = false;
+        QVERIFY(parseVisualStudioProfiles("[]", system, &ok).isEmpty());
+        QVERIFY(ok);
+        QVERIFY(parseVisualStudioProfiles("{not json", system, &ok).isEmpty());
+        QVERIFY(!ok);
+        QVERIFY(parseVisualStudioProfiles("{}", system, &ok).isEmpty());
+        QVERIFY(!ok);
     }
 };
 

@@ -143,6 +143,7 @@ void SessionRestore::enqueue(PaneId pane, TerminalPane* terminal)
     connect(&session, &TerminalSession::opened, this, over);
     connect(&session, &TerminalSession::ended, this, over);
     connect(&session, &TerminalSession::retryScheduled, this, over);
+    connect(terminal, &TerminalPane::startDeferredChanged, this, &SessionRestore::startNext);
     connect(terminal, &QObject::destroyed, this, over);
 }
 
@@ -176,7 +177,8 @@ void SessionRestore::startNext()
 {
     // A pane that was closed is deleted a moment later.
     const auto next = std::ranges::find_if(queue_, [this](const Entry& entry) {
-        return !entry.starting && entry.terminal && !windows_.model().tabForPane(entry.pane).isNull();
+        return !entry.starting && entry.terminal && !entry.terminal->startDeferred()
+            && !windows_.model().tabForPane(entry.pane).isNull();
     });
     if (next != queue_.end() && std::ranges::count(queue_, true, &Entry::starting) < windows_.settings().value(atATime).toInt()) {
         TerminalPane* terminal = next->terminal;

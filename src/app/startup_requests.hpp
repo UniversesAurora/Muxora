@@ -2,6 +2,11 @@
 
 #include "startup_options.hpp"
 
+#include <window_system/layout_model.hpp>
+
+#include <QList>
+#include <QObject>
+
 namespace window_system {
 class SettingsRegistry;
 class WindowManager;
@@ -15,12 +20,14 @@ class TerminalSetup;
 
 // Does what the command line asks for, of this process or of one started
 // later. Tells the user what could not be done.
-class StartupRequests {
+class StartupRequests final : public QObject {
+    Q_OBJECT
+
 public:
     static void declareSettings(window_system::SettingsRegistry& settings);
 
-    StartupRequests(window_system::WindowManager& windows, TerminalSetup& terminals, SshSetup& ssh, SessionRestore& sessions)
-        : windows_(windows), terminals_(terminals), ssh_(ssh), sessions_(sessions) {}
+    StartupRequests(window_system::WindowManager& windows, TerminalSetup& terminals, SshSetup& ssh, SessionRestore& sessions,
+                    QObject* parent = nullptr);
 
     // Whether to begin with the windows of the last time.
     [[nodiscard]] bool restores(const StartupOptions& options) const;
@@ -31,10 +38,19 @@ public:
     bool run(const StartupOptions& options);
 
 private:
+    struct PendingRequest {
+        window_system::WindowId window;
+        QString profile;
+        QString directory;
+    };
+
+    void openPending();
+
     window_system::WindowManager& windows_;
     TerminalSetup& terminals_;
     SshSetup& ssh_;
     SessionRestore& sessions_;
+    QList<PendingRequest> pending_;
 };
 
 } // namespace muxora

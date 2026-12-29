@@ -45,6 +45,7 @@ public:
 
     [[nodiscard]] int port() const { return port_; }
     [[nodiscard]] int logins() const { return logins_; }
+    [[nodiscard]] int authRequests() const { return authRequests_; }
     [[nodiscard]] int connections() const { return open_; } // Now.
     [[nodiscard]] int shells() const { return shells_; } // Open session channels now.
     [[nodiscard]] int forwards() const { return forwards_; }
@@ -64,6 +65,7 @@ private:
     int port_ = 0;
     std::atomic<bool> stopping_ = false;
     std::atomic<int> logins_ = 0;
+    std::atomic<int> authRequests_ = 0;
     std::atomic<int> open_ = 0;
     std::atomic<int> shells_ = 0;
     std::atomic<int> forwards_ = 0;

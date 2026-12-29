@@ -24,7 +24,8 @@ struct StartupOptions {
     QString screenshot;
     QString command;
     QList<Request> requests; // In the order given.
-    QString directory; // Where terminals start.
+    QString directory;       // Locally resolved directory for local terminals.
+    QString remoteDirectory; // Raw --directory value as given, for SSH servers.
     bool newWindow = false;
 
     // Whether there is something to open.

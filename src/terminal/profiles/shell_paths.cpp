@@ -146,8 +146,6 @@ QString ShellPaths::fromWindows(const QString& windowsPath) const
     case Kind::PowerShell:
     case Kind::Cmd:
         return QDir::toNativeSeparators(windowsPath);
-    case Kind::Posix:
-        return windowsPath;
     case Kind::GitBash: {
         const QString forward = QDir::fromNativeSeparators(windowsPath);
         if (isDrivePath(forward))
@@ -182,10 +180,15 @@ QString ShellPaths::quote(const QString& path, Kind kind)
     case Kind::GitBash:
     case Kind::Cygwin:
     case Kind::Wsl:
-    case Kind::Posix:
         return shell_quote::quotePosix(path);
     }
     Q_UNREACHABLE_RETURN({});
+}
+
+QString ShellPaths::formatDroppedPath(const QString& path) const
+{
+    const QString converted = fromWindows(path);
+    return converted.isEmpty() ? QString() : quote(converted, kind_);
 }
 
 QString ShellPaths::formatDroppedPaths(const QStringList& paths) const
@@ -193,8 +196,13 @@ QString ShellPaths::formatDroppedPaths(const QStringList& paths) const
     QStringList formatted;
     formatted.reserve(paths.size());
     for (const QString& path : paths) {
-        if (const QString converted = fromWindows(path); !converted.isEmpty())
+        if (shell_quote::containsControlCharacters(path))
+            return {};
+        if (const QString converted = fromWindows(path); !converted.isEmpty()) {
+            if (shell_quote::containsControlCharacters(converted))
+                return {};
             formatted.append(quote(converted, kind_));
+        }
     }
     return formatted.join(u' ');
 }

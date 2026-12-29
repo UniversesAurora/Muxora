@@ -382,6 +382,19 @@ void TerminalTest::changesHistoryLimitAtRuntime()
         terminal.write(batch);
     const qint64 raised = terminal.bufferSize().historyRows;
     QVERIFY2(raised >= 3000 && raised <= 5500, qPrintable(QString::number(raised)));
+
+    // Calling setHistoryLimit with unchanged limits is a no-op and preserves active search state.
+    terminal.write("needle-one\r\n");
+    for (int i = 0; i < 40; ++i)
+        terminal.write("filler\r\n");
+    terminal.write("needle-two\r\n");
+    terminal.search({u"needle"_s});
+    while (terminal.searchOn()) {}
+    QCOMPARE(terminal.searchProgress(), (SearchProgress{2, -1, true}));
+    QVERIFY(terminal.selectMatch());
+    const SearchProgress beforeNoop = terminal.searchProgress();
+    terminal.setHistoryLimit(4000, 64 * 1024 * 1024);
+    QCOMPARE(terminal.searchProgress(), beforeNoop);
 }
 
 void TerminalTest::scrollsThroughHistory()

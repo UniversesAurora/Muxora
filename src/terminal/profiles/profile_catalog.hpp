@@ -34,8 +34,12 @@ public:
     void useWindowsTerminal(bool use);
     void setOrder(const QStringList& order);
     void setPreferred(const QString& id) { sources_.preferred = id; }
-    // Appends asynchronously detected profiles and clears pending override protection.
-    void setExtraDetected(QList<TerminalProfile> profiles);
+    // Appends asynchronously detected profiles. Clears pending override protection
+    // only when `complete` is true; on detection failure (`complete == false`),
+    // existing user overrides for those prefixes are preserved.
+    void setExtraDetected(QList<TerminalProfile> profiles, bool complete = true);
+    // True while asynchronous detection for `id`'s prefix is still running.
+    [[nodiscard]] bool isPending(const QString& id) const;
 
     // Those to offer, in the order of menus.
     [[nodiscard]] const QList<TerminalProfile>& profiles() const { return profiles_; }
@@ -57,6 +61,8 @@ public:
 
 signals:
     void changed();
+    // Emitted once after setExtraDetected() finishes (whether detection succeeded or failed).
+    void extraDetectionFinished();
 
 private:
     void read();
@@ -66,6 +72,7 @@ private:
     void addProblem(const QString& path, const QString& error);
 
     Sources sources_;
+    bool pendingDetection_ = false;
     QList<TerminalProfile> extraDetected_;
     OverridesFile overrides_;
     QList<TerminalProfile> profiles_;

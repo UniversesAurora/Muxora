@@ -36,13 +36,22 @@ struct TerminalProfile {
 // The shells that are installed, the one to use without a choice first.
 [[nodiscard]] QList<TerminalProfile> detectProfiles(const SystemProbe& system);
 
+// Outcome of asynchronous Visual Studio detection.
+struct VisualStudioDetection {
+    bool ok = false;
+    QList<TerminalProfile> profiles;
+    QString error;
+};
+
 // Path to Visual Studio's vswhere.exe if installed; empty otherwise.
 [[nodiscard]] QString vswherePath(const SystemProbe& system);
 // Parses `vswhere.exe -products * -format json -utf8` into Developer Command
 // Prompt and Developer PowerShell profiles (newest installation first).
-[[nodiscard]] QList<TerminalProfile> parseVisualStudioProfiles(QByteArrayView json, const SystemProbe& system);
-// Queries vswhere.exe on a background thread and posts the resulting profiles
-// back to `context`'s thread. Returns false immediately when vswhere.exe is absent.
-bool detectVisualStudioProfiles(QObject* context, std::function<void(QList<TerminalProfile>)> done);
+// Sets `*ok` to false when the JSON is malformed or not an array.
+[[nodiscard]] QList<TerminalProfile> parseVisualStudioProfiles(QByteArrayView json, const SystemProbe& system, bool* ok = nullptr);
+// Queries vswhere.exe on a background thread and delivers the result back on
+// `context`'s thread through a QFutureWatcher owned by `context`. Returns false
+// immediately when vswhere.exe is absent.
+bool detectVisualStudioProfiles(QObject* context, std::function<void(VisualStudioDetection)> done);
 
 } // namespace muxora

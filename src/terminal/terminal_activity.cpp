@@ -118,10 +118,15 @@ void TerminalActivity::rang()
     notice_ = QCoreApplication::translate("Muxora", "The bell rang");
 }
 
-void TerminalActivity::ended(const QString& text, bool failed)
+void TerminalActivity::disconnected()
 {
     programsEnded();
     commandStarted_.reset();
+}
+
+void TerminalActivity::ended(const QString& text, bool failed)
+{
+    disconnected();
     // As the program itself: what its parts have reported is still true.
     records_.removeIf([](const Record& record) { return record.id.isEmpty(); });
     records_.append({QString(), failed ? State::Error : State::Done, plain(text)});

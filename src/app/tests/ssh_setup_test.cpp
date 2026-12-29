@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Sessions on a test server, as the user sees them. Nothing here may copy:
 // the clipboard is the user's.
+#include "files_page.hpp"
 #include "keys_page.hpp"
 #include "page_items.hpp"
 #include "session_restore.hpp"
@@ -10,6 +11,7 @@
 #include "tunnels_page.hpp"
 
 #include "../../ssh/tests/ssh_test_server.hpp"
+#include "files/local_files.hpp"
 #include "sessions/session_tree.hpp"
 #include "ssh/remote_system.hpp"
 #include "terminal/terminal_pane.hpp"
@@ -20,7 +22,10 @@
 
 #include <QFile>
 #include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QKeyEvent>
+#include <QMimeData>
 #include <QNetworkProxy>
 #include <QQuickWindow>
 #include <QSignalSpy>
@@ -316,6 +321,31 @@ private slots:
         QTRY_VERIFY(!x11->property("checked").toBool());
         QTest::keyClick(editor, Qt::Key_Return);
         QTRY_VERIFY(!ssh_->catalog().sessions().sessions().first().options.contains(u"ForwardX11"_s));
+
+        // Inherited Host * ForwardX11 yes: checkbox starts checked; unchecking writes ForwardX11 no and hides it from options.
+        configure("Host *\n  ForwardX11 yes\n");
+        click(list_, u"Session-GuiBox"_s);
+        QVERIFY(manager_->execute(u"sessions.edit"_s));
+        QTRY_VERIFY((editor = dialog(u"SessionDialog"_s)) && editor->activeFocusItem());
+        x11 = field(u"forwardX11"_s);
+        QVERIFY(x11 && x11->property("checked").toBool());
+        x11->forceActiveFocus();
+        QTest::keyClick(editor, Qt::Key_Space);
+        QTRY_VERIFY(!x11->property("checked").toBool());
+        QTest::keyClick(editor, Qt::Key_Return);
+        QTRY_COMPARE(ssh_->catalog().sessions().sessions().first().options.value(u"ForwardX11"_s).toArray(), QJsonArray{u"no"_s});
+
+        // Reopen with explicit ForwardX11 no: stays hidden from options box and preserved when untouched.
+        click(list_, u"Session-GuiBox"_s);
+        QVERIFY(manager_->execute(u"sessions.edit"_s));
+        QTRY_VERIFY((editor = dialog(u"SessionDialog"_s)) && editor->activeFocusItem());
+        x11 = field(u"forwardX11"_s);
+        QVERIFY(x11 && !x11->property("checked").toBool());
+        optionsEditor = field(u"options"_s)->property("editor").value<QQuickItem*>();
+        QVERIFY(optionsEditor && !optionsEditor->property("text").toString().contains(u"ForwardX11"_s));
+        QTest::keyClick(editor, Qt::Key_Return);
+        QTRY_VERIFY(!dialog(u"SessionDialog"_s));
+        QCOMPARE(ssh_->catalog().sessions().sessions().first().options.value(u"ForwardX11"_s).toArray(), QJsonArray{u"no"_s});
     }
 
     // From the dialog to what the other side gets of it.
@@ -1730,7 +1760,7 @@ private slots:
         using Kind = StartupOptions::Request::Kind;
         StartupOptions runOpts;
         runOpts.requests = {{Kind::Server, u"box"_s}};
-        runOpts.directory = u"/srv/www"_s;
+        runOpts.remoteDirectory = u"/srv/www"_s;
         requests.open(runOpts);
         answer(u"secret"_s);
         const TabId boxTab = manager_->context().tab;
@@ -1738,7 +1768,7 @@ private slots:
 
         StartupOptions plainOpts;
         plainOpts.requests = {{Kind::Server, u"plain"_s}};
-        plainOpts.directory = u"/srv/www"_s;
+        plainOpts.remoteDirectory = u"/srv/www"_s;
         requests.open(plainOpts);
         answer(u"secret"_s);
         const TabId plainTab = manager_->context().tab;
@@ -1750,7 +1780,7 @@ private slots:
         QVERIFY(device.listen(QHostAddress::LocalHost));
         StartupOptions telnetOpts;
         telnetOpts.requests = {{Kind::Server, u"telnet://127.0.0.1:%1"_s.arg(device.serverPort())}};
-        telnetOpts.directory = u"/srv/www"_s;
+        telnetOpts.remoteDirectory = u"/srv/www"_s;
         requests.open(telnetOpts);
         const auto* msg = itemNamed(workspace_->window(window_)->contentItem(), u"StatusPart/message"_s);
         QTRY_VERIFY(msg && !msg->property("text").toString().isEmpty());
@@ -1814,6 +1844,235 @@ private slots:
         QTest::keyClick(workspace_->window(w), Qt::Key_Return);
         answer(u"secret"_s);
         QTRY_VERIFY(text(t1).contains(u"size "_s));
+    }
+
+    // Covers review #8: "Skip all" ignores file browser and tunnel login questions and keeps their order.
+    void skipAllKeepsFilesAndTunnelLoginsInOrder()
+    {
+        QVERIFY(manager_->settings().setValue(u"ssh.askForNewHosts"_s, false));
+        SshTestServer filesServer(directory_->filePath(u"files_key"_s),
+                                  SshTestServer::Accepts{.password = "file-pw", .files = directory_->path()});
+        SshTestServer tunnelServer(directory_->filePath(u"tunnel_key"_s),
+                                   SshTestServer::Accepts{.password = "tunnel-pw"});
+        configure("StrictHostKeyChecking no\n"
+                  "Host box\n  HostName 127.0.0.1\n  User me\n  Port " + QByteArray::number(server_->port()) + "\n"
+                  "Host filesbox\n  HostName 127.0.0.1\n  User filesuser\n  Port " + QByteArray::number(filesServer.port()) + "\n"
+                  "Host tunbox\n  HostName 127.0.0.1\n  User tunuser\n  Port " + QByteArray::number(tunnelServer.port()) + "\n");
+        QTRY_VERIFY(ssh_->catalog().hosts().names().contains(u"tunbox"_s));
+
+        QTcpServer free;
+        QVERIFY(free.listen(QHostAddress::LocalHost));
+        const quint16 freePort = free.serverPort();
+        free.close();
+        Tunnel tunnel{.name = u"Web"_s, .server = SessionCatalog::hostReference(u"tunbox"_s),
+                      .forward = {.port = freePort, .route = {u"127.0.0.1"_s, 9}}};
+        QString error;
+        QVERIFY2(ssh_->tunnels().store().save(tunnel, &error), qPrintable(error));
+        const auto stopTunnel = qScopeGuard([&] { ssh_->tunnels().stop(tunnel.id); });
+
+        // Restore two SSH terminal logins concurrently so "Skip all" is offered on the first terminal prompt.
+        QVERIFY(manager_->settings().setValue(u"workbench.restoreSessions"_s, u"reconnect"_s));
+        WindowManager before;
+        const WindowId w = before.createWindow(WindowKind::Workbench, {u"Order"_s, QSize(900, 600)});
+        const TabId t1 = before.addTab(w, {u"box"_s, u"terminal.ssh"_s, {{u"target"_s, SessionCatalog::hostReference(u"box"_s)}}});
+        const TabId t2 = before.addTab(w, {u"you@box"_s, u"terminal.ssh"_s, {{u"target"_s, SessionCatalog::hostReference(u"you@box"_s)}}});
+        connect(ssh_, &SshSetup::loginWaits, sessions_.get(), &SessionRestore::loginWaits);
+        sessions_->during([&] { QVERIFY(manager_->restoreLayout(before.saveLayout()).ok); });
+
+        QQuickWindow* prompt = nullptr;
+        QTRY_VERIFY((prompt = dialog(u"SshQuestionDialog"_s)) && prompt->activeFocusItem());
+
+        // While the terminal dialog is open, queue a file browser login and then a tunnel login.
+        const auto place = ssh_->files(SessionCatalog::hostReference(u"filesbox"_s));
+        QVERIFY(place);
+        std::atomic<bool> filesOpened = false;
+        std::jthread filesThread([place, &filesOpened](std::stop_token stop) {
+            FileError fileError;
+            filesOpened = place->open(stop, &fileError) != nullptr;
+        });
+        QTRY_VERIFY(filesServer.authRequests() >= 1);
+        QCoreApplication::processEvents();
+
+        ssh_->tunnels().start(tunnel.id);
+        QTRY_VERIFY(tunnelServer.authRequests() >= 1);
+        QCoreApplication::processEvents();
+
+        QQuickItem* skipAllButton = itemNamed(prompt->contentItem(), u"DialogDiscard"_s);
+        QVERIFY(skipAllButton && skipAllButton->isVisible());
+        clickItem(skipAllButton);
+        QTRY_VERIFY(dialog(u"SshQuestionDialog"_s) != prompt);
+
+        // Both SSH terminals are skipped/ended.
+        for (const TabId tab : {t1, t2}) {
+            QTRY_VERIFY(terminal(tab) && !terminal(tab)->session().running() && !terminal(tab)->session().waiting());
+            QTRY_VERIFY(text(tab).contains(u"Enter"_s));
+        }
+
+        // File browser question appears next (order preserved) without a "Skip all" button.
+        QQuickWindow* filesDialog = nullptr;
+        QTRY_VERIFY((filesDialog = dialog(u"SshQuestionDialog"_s)) && filesDialog->activeFocusItem());
+        QVERIFY2(filesDialog->title().contains(u"filesuser"_s), qPrintable(filesDialog->title()));
+        {
+            auto* discard = itemNamed(filesDialog->contentItem(), u"DialogDiscard"_s);
+            QVERIFY(!discard || !discard->isVisible());
+        }
+        answer(u"file-pw"_s);
+        QTRY_VERIFY(filesOpened.load());
+
+        // Tunnel question follows (not cancelled, order preserved), also without "Skip all".
+        QQuickWindow* tunnelDialog = nullptr;
+        QTRY_VERIFY((tunnelDialog = dialog(u"SshQuestionDialog"_s)) && tunnelDialog->activeFocusItem());
+        QVERIFY2(tunnelDialog->title().contains(u"tunuser"_s), qPrintable(tunnelDialog->title()));
+        {
+            auto* discard = itemNamed(tunnelDialog->contentItem(), u"DialogDiscard"_s);
+            QVERIFY(!discard || !discard->isVisible());
+        }
+        answer(u"tunnel-pw"_s);
+        QTRY_COMPARE(ssh_->tunnels().state(tunnel.id).step, Tunnels::State::Step::Open);
+    }
+
+    // Covers review #9: clicking "Skip all" on a jump-host's follow-up prompt still reuses the already-entered
+    // shared secret (passphrase) for both queued and late-arriving logins sharing that secret.
+    void skipAllReusesSharedAnswerAcrossQueuedAndLateJumpLogins()
+    {
+        QVERIFY(manager_->settings().setValue(u"ssh.askForNewHosts"_s, false));
+        const SshKey sharedKey = SshKey::generate(SshKey::Algorithm::Ed25519, {}, "key-pass");
+        const QString keyFile = directory_->filePath(u"id_ed25519_shared"_s);
+        QString keyError;
+        QVERIFY2(sharedKey.save(keyFile, &keyError), qPrintable(keyError));
+        const QByteArray pubKey = sharedKey.publicKey.text.section(u' ', 1).toLatin1();
+
+        SshTestServer jumpServer(directory_->filePath(u"jump_key"_s),
+                                 SshTestServer::Accepts{.publicKey = pubKey});
+        SshTestServer targetServer(directory_->filePath(u"target_key"_s),
+                                   SshTestServer::Accepts{.password = "target-pw"});
+        SshTestServer peerQueuedServer(directory_->filePath(u"peer1_key"_s),
+                                       SshTestServer::Accepts{.publicKey = pubKey});
+        SshTestServer peerLateServer(directory_->filePath(u"peer2_key"_s),
+                                     SshTestServer::Accepts{.publicKey = pubKey});
+
+        // Hold peerLate's TCP connection open until after "Skip all" so its passphrase question arrives late.
+        QTcpServer gate;
+        QVERIFY(gate.listen(QHostAddress::LocalHost));
+        QTcpSocket* clientSide = nullptr;
+        connect(&gate, &QTcpServer::newConnection, &gate, [&] {
+            if (!clientSide)
+                clientSide = gate.nextPendingConnection();
+        });
+
+        const QByteArray idLine = "  IdentityFile \"" + keyFile.toUtf8() + "\"\n  IdentitiesOnly yes\n";
+        configure("StrictHostKeyChecking no\n"
+                  "Host jump\n  HostName 127.0.0.1\n  User jumper\n  Port " + QByteArray::number(jumpServer.port()) + "\n" + idLine
+                  + "Host behind\n  HostName 127.0.0.1\n  User inner\n  Port " + QByteArray::number(targetServer.port()) + "\n  ProxyJump jump\n  IdentitiesOnly yes\n"
+                  + "Host peer1\n  HostName 127.0.0.1\n  User peer\n  Port " + QByteArray::number(peerQueuedServer.port()) + "\n" + idLine
+                  + "Host peer2\n  HostName 127.0.0.1\n  User peer\n  Port " + QByteArray::number(gate.serverPort()) + "\n" + idLine
+                  + "Host other\n  HostName 127.0.0.1\n  User stranger\n  Port " + QByteArray::number(server_->port()) + "\n");
+        QTRY_VERIFY(ssh_->catalog().hosts().names().contains(u"other"_s));
+
+        // Open 4 tabs:
+        // - behind (active -> prompts first for keyFile's passphrase on jump, then target-pw)
+        // - peer1 (connects in parallel -> its keyFile passphrase question is queued in SshSetup::questions_)
+        // - other (connects in parallel -> its unknown-password question is queued in SshSetup::questions_)
+        // - peer2 (connects via gate -> its loginId <= skipThrough_, but its keyFile question arrives LATE after Skip all)
+        QSet<PaneId> waitingPanes;
+        const auto waitConn = connect(ssh_, &SshSetup::loginWaits, this, [&](PaneId pane) { waitingPanes.insert(pane); });
+        QVERIFY(ssh_->open(SessionCatalog::hostReference(u"behind"_s)));
+        const TabId behindTab = manager_->context().tab;
+        QQuickWindow* firstPrompt = nullptr;
+        QTRY_VERIFY((firstPrompt = dialog(u"SshQuestionDialog"_s)) && firstPrompt->activeFocusItem());
+
+        QVERIFY(ssh_->open(SessionCatalog::hostReference(u"peer1"_s)));
+        const TabId peerQueuedTab = manager_->context().tab;
+        const PaneId peerQueuedPane = manager_->model().panes(peerQueuedTab).first();
+        QTRY_VERIFY(waitingPanes.contains(peerQueuedPane));
+
+        QVERIFY(ssh_->open(SessionCatalog::hostReference(u"other"_s)));
+        const TabId otherTab = manager_->context().tab;
+        const PaneId otherPane = manager_->model().panes(otherTab).first();
+        QTRY_VERIFY(waitingPanes.contains(otherPane));
+
+        QVERIFY(ssh_->open(SessionCatalog::hostReference(u"peer2"_s)));
+        const TabId peerLateTab = manager_->context().tab;
+        QTRY_VERIFY(clientSide != nullptr);
+        disconnect(waitConn);
+
+        // Answer key-pass -> behindTab logs into jump, keeps turn_, and asks for targetServer's password.
+        firstPrompt->requestActivate();
+        answer(u"key-pass"_s);
+
+        QQuickWindow* secondPrompt = nullptr;
+        QTRY_VERIFY((secondPrompt = dialog(u"SshQuestionDialog"_s)) && secondPrompt->activeFocusItem());
+        QQuickItem* skipAllButton = itemNamed(secondPrompt->contentItem(), u"DialogDiscard"_s);
+        QVERIFY(skipAllButton && skipAllButton->isVisible());
+        clickItem(skipAllButton);
+        QTRY_VERIFY(!dialog(u"SshQuestionDialog"_s));
+
+        // behindTab and otherTab are skipped; queued peer1 reuses held key-pass without prompting.
+        for (const TabId skippedTab : {behindTab, otherTab}) {
+            QTRY_VERIFY(terminal(skippedTab) && !terminal(skippedTab)->session().running() && !terminal(skippedTab)->session().waiting());
+            QTRY_VERIFY(text(skippedTab).contains(u"Enter"_s));
+        }
+        QTRY_VERIFY(text(peerQueuedTab).contains(u"size "_s));
+        QVERIFY(terminal(peerQueuedTab)->session().running());
+
+        // Now release gate so peer2 completes handshake and sends its passphrase question LATE (isSkipped == true).
+        auto* serverSide = new QTcpSocket(&gate);
+        serverSide->setProxy(QNetworkProxy::NoProxy);
+        connect(clientSide, &QTcpSocket::readyRead, serverSide, [clientSide, serverSide] { serverSide->write(clientSide->readAll()); });
+        connect(serverSide, &QTcpSocket::readyRead, clientSide, [clientSide, serverSide] { clientSide->write(serverSide->readAll()); });
+        connect(serverSide, &QTcpSocket::connected, serverSide, [clientSide, serverSide] {
+            if (clientSide->bytesAvailable())
+                serverSide->write(clientSide->readAll());
+        });
+        serverSide->connectToHost(QHostAddress::LocalHost, quint16(peerLateServer.port()));
+
+        // Late-arriving peer2 also reuses held key-pass via handleSkipped -> answers() without prompting.
+        QTRY_VERIFY(text(peerLateTab).contains(u"size "_s));
+        QVERIFY(terminal(peerLateTab)->session().running());
+        QVERIFY(!dialog(u"SshQuestionDialog"_s));
+    }
+
+    // Covers review #22 & extra A: tests real SSH drop MIME formatting directly (remote SFTP paths, local URLs,
+    // POSIX quoting, and full-drop rejection on C0/DEL/C1 control characters including Ctrl+C and ESC).
+    void formatsSshDroppedFilesAndRejectsControlCharacters()
+    {
+        const auto setRemoteMime = [](QMimeData& mime, const QString& place, const QStringList& paths) {
+            QJsonArray encoded;
+            for (const QString& path : paths)
+                encoded.append(FilePath{path.toUtf8()}.encoded());
+            mime.setData(FilesPage::dragType, QJsonDocument(QJsonObject{{u"place"_s, place}, {u"paths"_s, encoded}}).toJson(QJsonDocument::Compact));
+        };
+
+        // Remote SFTP paths take precedence over local URLs and are POSIX-quoted.
+        {
+            QMimeData mime;
+            setRemoteMime(mime, u"host::prod"_s, {u"/var/log/syslog"_s, u"/var/log/my app's.log"_s});
+            mime.setUrls({QUrl::fromLocalFile(u"C:/ignored/file.txt"_s)});
+            const auto result = SshSetup::formatDroppedFiles(mime);
+            QVERIFY(result.rejected.isEmpty());
+            QCOMPARE(result.text, u"/var/log/syslog '/var/log/my app'\\''s.log'"_s);
+        }
+
+        // Local file URLs (or FilesPage drag from local place) format local paths with POSIX quoting.
+        {
+            QMimeData mime;
+            setRemoteMime(mime, LocalPlace::localId, {u"C:/work/a.txt"_s});
+            mime.setUrls({QUrl::fromLocalFile(u"C:/Users/me/my file.txt"_s)});
+            const auto result = SshSetup::formatDroppedFiles(mime);
+            QVERIFY(result.rejected.isEmpty());
+            QCOMPARE(result.text, u"'C:\\Users\\me\\my file.txt'"_s);
+        }
+
+        // Any C0, DEL, or C1 control character in any dropped path rejects the entire drop.
+        for (const QString& bad : {u"/tmp/a\x03;rm -rf /"_s, u"/tmp/a\nb"_s, u"/tmp/a\x1b[2Jb"_s,
+                                   u"/tmp/a\x7f" u"b"_s, QString(u"/tmp/a"_s) + QChar(0x85) + u"b"_s,
+                                   QString(u"/tmp/a"_s) + QChar(0x9b) + u"2J"_s}) {
+            QMimeData mime;
+            setRemoteMime(mime, u"host::prod"_s, {u"/tmp/clean.txt"_s, bad});
+            const auto result = SshSetup::formatDroppedFiles(mime);
+            QVERIFY(result.text.isEmpty());
+            QVERIFY(!result.rejected.isEmpty());
+        }
     }
 
 private:

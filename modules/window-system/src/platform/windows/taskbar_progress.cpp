@@ -25,6 +25,7 @@ struct WindowProgressState {
     TaskbarProgress appliedProgress;
     HWND appliedHandle = nullptr;
     bool applied = false;
+    bool everApplied = false; // Keeps failed clears retriable while avoiding COM startup on brand-new idle windows.
 };
 
 QHash<const QWindow*, WindowProgressState>& windowStates()
@@ -82,7 +83,7 @@ void applyProgress(QWindow* window, const TaskbarProgress& progress, bool force)
     }
     WindowProgressState& state = it.value();
     state.desired = progress;
-    if (!force && !state.applied && progress.state == PaneActivity::Progress::None)
+    if (!force && !state.applied && !state.everApplied && progress.state == PaneActivity::Progress::None)
         return;
     if (!window->handle())
         return;
@@ -96,42 +97,50 @@ void applyProgress(QWindow* window, const TaskbarProgress& progress, bool force)
         state.applied = false;
         return;
     }
+    bool ok = false;
     switch (progress.state) {
     case PaneActivity::Progress::None:
-        taskbar->SetProgressState(hwnd, TBPF_NOPROGRESS);
+        ok = SUCCEEDED(taskbar->SetProgressState(hwnd, TBPF_NOPROGRESS));
         break;
     case PaneActivity::Progress::Known: {
         const ULONGLONG value = ULONGLONG(std::clamp(progress.percent, 0, 100));
-        taskbar->SetProgressState(hwnd, TBPF_NORMAL);
-        taskbar->SetProgressValue(hwnd, value, 100);
+        ok = SUCCEEDED(taskbar->SetProgressState(hwnd, TBPF_NORMAL))
+            && SUCCEEDED(taskbar->SetProgressValue(hwnd, value, 100));
         break;
     }
     case PaneActivity::Progress::Unknown:
         // Clear any prior determinate bar first so Windows starts the spinner
         // when transitioning from Normal, Paused, or Error.
-        taskbar->SetProgressState(hwnd, TBPF_NOPROGRESS);
-        taskbar->SetProgressState(hwnd, TBPF_INDETERMINATE);
+        ok = SUCCEEDED(taskbar->SetProgressState(hwnd, TBPF_NOPROGRESS))
+            && SUCCEEDED(taskbar->SetProgressState(hwnd, TBPF_INDETERMINATE));
         break;
     case PaneActivity::Progress::Paused: {
         const ULONGLONG value = progress.percent < 0
             ? 100
             : ULONGLONG(std::clamp(progress.percent, minimumAlertPercent, 100));
-        taskbar->SetProgressState(hwnd, TBPF_PAUSED);
-        taskbar->SetProgressValue(hwnd, value, 100);
+        ok = SUCCEEDED(taskbar->SetProgressState(hwnd, TBPF_PAUSED))
+            && SUCCEEDED(taskbar->SetProgressValue(hwnd, value, 100));
         break;
     }
     case PaneActivity::Progress::Failed: {
         const ULONGLONG value = progress.percent < 0
             ? 100
             : ULONGLONG(std::clamp(progress.percent, minimumAlertPercent, 100));
-        taskbar->SetProgressState(hwnd, TBPF_ERROR);
-        taskbar->SetProgressValue(hwnd, value, 100);
+        ok = SUCCEEDED(taskbar->SetProgressState(hwnd, TBPF_ERROR))
+            && SUCCEEDED(taskbar->SetProgressValue(hwnd, value, 100));
         break;
     }
     }
-    state.applied = true;
-    state.appliedHandle = hwnd;
-    state.appliedProgress = progress;
+    if (ok) {
+        state.applied = true;
+        state.appliedHandle = hwnd;
+        state.appliedProgress = progress;
+        state.everApplied = progress.state != PaneActivity::Progress::None;
+    } else {
+        state.applied = false;
+        if (progress.state != PaneActivity::Progress::None)
+            state.everApplied = true;
+    }
 }
 
 } // namespace
@@ -149,6 +158,14 @@ void reapplyWindowTaskbarProgress(QWindow* window)
     if (it == windowStates().constEnd() || it.value().desired.state == PaneActivity::Progress::None)
         return;
     applyProgress(window, it.value().desired, true);
+}
+
+std::optional<TaskbarProgress> windowTaskbarProgress(const QWindow* window)
+{
+    if (!window)
+        return std::nullopt;
+    const auto it = windowStates().constFind(window);
+    return it == windowStates().cend() ? std::nullopt : std::optional(it.value().desired);
 }
 
 } // namespace window_system

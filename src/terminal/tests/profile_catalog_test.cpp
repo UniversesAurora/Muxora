@@ -136,6 +136,26 @@ private slots:
         QVERIFY(!overrides().contains("vs-cmd:gone"));
     }
 
+    void keepsPendingOverridesWhenAsyncDetectionFails()
+    {
+        write(u"terminal-profile-overrides.json"_s,
+              "{'vs-cmd:keep': {'name': 'My VS'}, 'stale': {'name': 'x'}}\n");
+        const auto overrides = [this] {
+            QFile file(path(u"terminal-profile-overrides.json"_s));
+            return file.open(QIODevice::ReadOnly) ? file.readAll().replace('"', '\'') : QByteArray();
+        };
+        ProfileCatalog catalog({{shell}, {}, directory_->path(), {}, {}, {u"vs-"_s}});
+        QVERIFY(catalog.isPending(u"vs-cmd:keep"_s));
+        QVERIFY(!catalog.isPending(u"cmd"_s));
+
+        QSignalSpy finished(&catalog, &ProfileCatalog::extraDetectionFinished);
+        catalog.setExtraDetected({}, false);
+        QCOMPARE(finished.count(), 1);
+        QVERIFY(!catalog.isPending(u"vs-cmd:keep"_s));
+        QVERIFY(overrides().contains("vs-cmd:keep"));
+        QVERIFY(!overrides().contains("stale"));
+    }
+
     void readsSettingsOfOneProfile()
     {
         write(u"terminals/mine.json"_s, "{'commandLine': 'x', 'settings': {'a': 1, 'b': 1}}");

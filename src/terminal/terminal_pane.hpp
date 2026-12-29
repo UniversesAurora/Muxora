@@ -34,8 +34,16 @@ class TerminalPane final : public QQuickItem {
     Q_PROPERTY(QRectF backgroundArea WRITE setBackgroundArea) // As a Page has it.
 
 public:
+    struct DropResult {
+        QString text;     // Formatted text to insert; empty when ignored or rejected.
+        QString rejected; // Non-empty user-visible reason when a drop is refused.
+    };
     using FolderChosen = std::function<void(const QString& folder)>;
-    using DropFormatter = std::function<QString(const QMimeData&)>;
+    using DropFormatter = std::function<DropResult(const QMimeData&)>;
+    // Shared drop path validator & formatter for both local and SSH terminals:
+    // rejects the entire drop if any raw or converted path contains control characters.
+    [[nodiscard]] static DropResult formatDroppedPaths(const QStringList& paths,
+                                                       const std::function<QString(const QString&)>& formatOne);
     static constexpr double usualFontSize = 12; // In points, as Windows Terminal.
     static QFont usualFont();
     static constexpr QSizeF unseenSize{800, 600}; // Until it is shown.
@@ -68,6 +76,9 @@ public:
 
     // Whether it has a size, or had one, and so has connected.
     [[nodiscard]] bool started() const { return started_; }
+    // Holds automatic start until asynchronous profile detection finishes.
+    [[nodiscard]] bool startDeferred() const { return startDeferred_; }
+    void setStartDeferred(bool deferred);
     // Does not connect before the user wants that. Says so instead.
     void startOnEnter(const QString& text);
     // Connects, also when it is not shown yet.
@@ -95,7 +106,9 @@ signals:
     void linkActivated(const QString& address);
     // The user wants to get files, and may have a folder for them already.
     void receiveFolderNeeded(const muxora::TerminalPane::FolderChosen& done);
+    void dropRejected(const QString& reason);
     void companionsChanged();
+    void startDeferredChanged();
 
 protected:
     bool event(QEvent* event) override;
@@ -106,7 +119,8 @@ protected:
     void dropEvent(QDropEvent* event) override;
 
 private:
-    [[nodiscard]] QString dropText(const QMimeData* mime) const;
+    [[nodiscard]] DropResult dropResult(const QMimeData* mime) const;
+    static bool acceptCopyDrop(QDropEvent* event);
     void showEnd(const TransportEnd& end);
     void showRetry(const TransportEnd& end, int attempt, int seconds);
 
@@ -118,6 +132,7 @@ private:
     QList<QPointer<TerminalPane>> companions_;
     QList<QPointer<TerminalPane>> unconfirmed_; // Those to paste into after the question.
     bool started_ = false;
+    bool startDeferred_ = false;
     bool finding_ = false;
     bool autocompleteVisible_ = false;
     bool autocompleteInlineHint_ = false;

@@ -10,6 +10,7 @@
 #include "ssh/remote_completion.hpp"
 #include "ssh/server_files.hpp"
 #include "table_state.hpp"
+#include "terminal/terminal_pane.hpp"
 
 #include <window_system/quick_workspace.hpp>
 #include <window_system/settings_registry.hpp>
@@ -65,6 +66,8 @@ public:
     [[nodiscard]] static QString serverOf(const window_system::TabOptions& terminal);
     // First pane in any tab whose content has the given type, including inactive panes.
     [[nodiscard]] static window_system::PaneId findContentPane(const window_system::WindowManager& windows, QStringView contentType);
+    // Formats dropped files (remote SFTP entries or local URLs) for an SSH POSIX shell.
+    [[nodiscard]] static TerminalPane::DropResult formatDroppedFiles(const QMimeData& mime);
     // Which system a server ran when it was last asked, as "ubuntu"; empty when not known.
     [[nodiscard]] QString systemOf(const QString& reference) const { return systems_.of(reference); }
     // Whether to connect again when the network fails, and how often; 0: always.
@@ -116,7 +119,11 @@ private:
     bool answers(const Question& question);
     // To tell what the server makes of the answer.
     std::function<void(bool right)> judge(const QString& secret, const QString& text);
-    [[nodiscard]] bool hasOtherLogins(window_system::PaneId current) const;
+    // Scope shared by "Skip all" button visibility, queued questions, and late arrivals.
+    [[nodiscard]] static bool isTerminalLogin(const Question& question) { return question.loginId != 0; }
+    [[nodiscard]] bool isSkipped(const Question& question) const;
+    void handleSkipped(const Question& question);
+    [[nodiscard]] bool hasOtherLogins(const Question& current) const;
     void skipAll();
     void askNext();
     void loginOver(const std::stop_token& login);

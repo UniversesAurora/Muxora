@@ -757,6 +757,93 @@ private slots:
         QVERIFY(failed.first().first().toString().contains(u"terminal.copy"_s));
     }
 
+    void defersOnlyVisualStudioProfilesOnColdStartAndKeepsOverridesOnFailure()
+    {
+        // Case 1: pending VS detection defers vs-* default open and restored vs-* tab, while cmd starts immediately.
+        {
+            QTemporaryDir dir;
+            QVERIFY(dir.isValid());
+            QFile overrides(dir.filePath(u"terminal-profile-overrides.json"_s));
+            QVERIFY(overrides.open(QIODevice::WriteOnly));
+            overrides.write("{\"vs-cmd:one\": {\"name\": \"My VS\"}}\n");
+            overrides.close();
+
+            WindowManager windows;
+            QuickWorkspace workspace(windows);
+            TerminalSetup::declareSettings(windows.settings());
+            QVERIFY(windows.settings().setValue(u"terminal.defaultProfile"_s, u"vs-cmd:one"_s));
+            const TerminalProfile cmd{u"cmd"_s, u"cmd"_s, u"\"%1\\System32\\cmd.exe\" /d"_s.arg(systemRoot_)};
+            std::function<void(VisualStudioDetection)> deliver;
+            auto* setup = new TerminalSetup(windows, workspace, {cmd}, dir.path(), {},
+                                            [&](QObject*, std::function<void(VisualStudioDetection)> done) {
+                                                deliver = std::move(done);
+                                                return true;
+                                            });
+            workspace.setContentFactory([setup](const TabOptions& tab, PaneId pane) { return setup->create(tab, pane); });
+            const WindowId window = windows.createWindow(WindowKind::Workbench, {u"VS Cold Start"_s, QSize(700, 500)});
+            const TabId vsTab = windows.addTab(window, {u"VS"_s, u"terminal.local"_s, {{u"profile"_s, u"vs-cmd:one"_s}}});
+            const TabId cmdTab = windows.addTab(window, {u"cmd"_s, u"terminal.local"_s, {{u"profile"_s, u"cmd"_s}}});
+            const auto paneOf = [&](TabId tab) {
+                return qobject_cast<TerminalPane*>(workspace.content(windows.model().panes(tab).first()));
+            };
+            QTRY_VERIFY(paneOf(cmdTab) && paneOf(vsTab));
+            QVERIFY(setup->isPendingProfile(u"vs-cmd:one"_s));
+            QVERIFY(!setup->isPendingProfile(u"cmd"_s));
+            // Non-VS tab starts immediately; restored vs-* tab stays deferred even when shown.
+            QTRY_VERIFY(paneOf(cmdTab)->session().running());
+            QVERIFY(windows.activateTab(vsTab));
+            QTRY_VERIFY(!paneOf(vsTab)->size().isEmpty());
+            QVERIFY(paneOf(vsTab)->startDeferred());
+            QVERIFY(!paneOf(vsTab)->started());
+            QVERIFY(!paneOf(vsTab)->session().running());
+
+            // Default profile (vs-cmd:one) via terminal.new defers instead of falling back to cmd.
+            const qsizetype tabsBefore = windows.model().tabs().size();
+            QVERIFY(windows.execute(u"terminal.new"_s, {}, window));
+            QCOMPARE(windows.model().tabs().size(), tabsBefore);
+
+            // Deliver detected VS profile: restored tab starts and deferred default opens vs-cmd:one.
+            const TerminalProfile vs{u"vs-cmd:one"_s, u"Developer Command Prompt"_s, u"\"%1\\System32\\cmd.exe\" /d"_s.arg(systemRoot_)};
+            deliver({.ok = true, .profiles = {vs}});
+            QTRY_VERIFY(!paneOf(vsTab)->startDeferred());
+            QTRY_VERIFY(paneOf(vsTab)->session().running());
+            QTRY_COMPARE(windows.model().tabs().size(), tabsBefore + 1);
+            const PaneId openedPane = windows.context(window).pane;
+            QCOMPARE(windows.paneOptions(openedPane).state.value(u"profile"_s).toString(), u"vs-cmd:one"_s);
+        }
+
+        // Case 2: failed detection keeps vs-* overrides and unblocks deferred tab.
+        {
+            QTemporaryDir dir;
+            QVERIFY(dir.isValid());
+            QFile overrides(dir.filePath(u"terminal-profile-overrides.json"_s));
+            QVERIFY(overrides.open(QIODevice::WriteOnly));
+            overrides.write("{\"vs-cmd:keep\": {\"name\": \"Kept VS\"}}\n");
+            overrides.close();
+
+            WindowManager windows;
+            QuickWorkspace workspace(windows);
+            TerminalSetup::declareSettings(windows.settings());
+            const TerminalProfile cmd{u"cmd"_s, u"cmd"_s, u"\"%1\\System32\\cmd.exe\" /d"_s.arg(systemRoot_)};
+            std::function<void(VisualStudioDetection)> deliver;
+            auto* setup = new TerminalSetup(windows, workspace, {cmd}, dir.path(), {},
+                                            [&](QObject*, std::function<void(VisualStudioDetection)> done) {
+                                                deliver = std::move(done);
+                                                return true;
+                                            });
+            workspace.setContentFactory([setup](const TabOptions& tab, PaneId pane) { return setup->create(tab, pane); });
+            const WindowId window = windows.createWindow(WindowKind::Workbench, {u"VS Failure"_s, QSize(700, 500)});
+            const TabId vsTab = windows.addTab(window, {u"VS"_s, u"terminal.local"_s, {{u"profile"_s, u"vs-cmd:keep"_s}}});
+            const auto pane = [&] { return qobject_cast<TerminalPane*>(workspace.content(windows.model().panes(vsTab).first())); };
+            QTRY_VERIFY(pane() && pane()->startDeferred());
+
+            deliver({.ok = false, .error = u"vswhere timed out."_s});
+            QTRY_VERIFY(!pane()->startDeferred());
+            QVERIFY(overrides.open(QIODevice::ReadOnly));
+            QVERIFY(overrides.readAll().contains("vs-cmd:keep"));
+        }
+    }
+
 private:
     void begin()
     {

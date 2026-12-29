@@ -89,6 +89,21 @@ private slots:
         QCOMPARE(activity.message(), u"Connection lost"_s);
     }
 
+    void disconnectingClearsRunningProgressWhileKeepingFinishedNotices()
+    {
+        TerminalActivity activity;
+        activity.programStatus(status(Reported::Done, u"step1"_s, u"Built"_s));
+        activity.programStatus(status(Reported::Working, u"step2"_s, u"Uploading"_s));
+        activity.progressChanged({Progress::State::Normal, 55});
+        QCOMPARE(activity.progress().percent, 55);
+        QCOMPARE(activity.state(), State::Working);
+
+        activity.disconnected();
+        QCOMPARE(activity.progress().state, Progress::State::None);
+        QCOMPARE(activity.state(), State::Done);
+        QCOMPARE(activity.message(), u"Built"_s);
+    }
+
     void seeingItEndsOnlyWhatIsOver()
     {
         TerminalActivity activity;

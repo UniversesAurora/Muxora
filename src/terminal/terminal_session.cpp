@@ -729,6 +729,7 @@ void TerminalSession::leave()
     transfer.reset();
     if (hadTransfer)
         emit transferChanged();
+    changeActivity([](TerminalActivity& activity) { activity.disconnected(); });
     if (!retrying_) {
         terminal_->access([](Terminal& terminal) { terminal.leaveProgram(); });
         terminal_->notifyChanged();

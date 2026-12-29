@@ -433,7 +433,7 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
 }
 
 TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, QList<TerminalProfile> detected,
-                             QString userDirectory, ShowNotification notify, bool detectVisualStudio)
+                             QString userDirectory, ShowNotification notify, VisualStudioDetector detectVisualStudio)
     : QObject(&workspace)
     , windows_(windows)
     , workspace_(workspace)
@@ -443,7 +443,7 @@ TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, 
                  setting("windowsTerminalProfiles.enabled"_L1).toBool() ? ProfileCatalog::windowsTerminalFiles() : QStringList(),
                  std::move(userDirectory), setting("defaultProfile"_L1).toString(),
                  setting("profileOrder"_L1).toVariant().toStringList(),
-                 detectVisualStudio && !vswherePath(SystemProbe()).isEmpty() ? QStringList{u"vs-"_s} : QStringList()})
+                 detectVisualStudio ? QStringList{u"vs-"_s} : QStringList()})
 {
     windows_.setContentSymbol(contentType, u"terminal"_s);
     FileIconProvider::addTo(QuickWorkspace::engine());
@@ -466,11 +466,19 @@ TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, 
         if (autocomplete_)
             autocomplete_->refreshSettings();
     });
-    if (detectVisualStudio && !vswherePath(SystemProbe()).isEmpty()) {
-        if (!detectVisualStudioProfiles(this, [this](QList<TerminalProfile> found) {
-                profiles_.setExtraDetected(std::move(found));
+    connect(&profiles_, &ProfileCatalog::extraDetectionFinished, this, [this] {
+        openPendingDefaults();
+        emit extraDetectionFinished();
+    });
+    if (detectVisualStudio) {
+        if (!detectVisualStudio(this, [this](VisualStudioDetection result) {
+                if (!result.ok && !result.error.isEmpty()) {
+                    windows_.setStatus(windows_.context().window,
+                        QCoreApplication::translate("Muxora", "Visual Studio terminals could not be detected: %1").arg(result.error));
+                }
+                profiles_.setExtraDetected(std::move(result.profiles), result.ok);
             })) {
-            profiles_.setExtraDetected({});
+            profiles_.setExtraDetected({}, true);
         }
     }
     QMetaObject::invokeMethod(this, report, Qt::QueuedConnection); // Once there is a window.
@@ -537,7 +545,6 @@ void TerminalSetup::setAutocomplete(TerminalAutocomplete* autocomplete)
 
                 return {
                     .host = [host] { return host; },
-                    .pathStyle = unixShell ? CommandCompletion::PathStyle::Unix : CommandCompletion::PathStyle::Windows,
                     .toLocalPath = std::move(toLocal),
                     .files = completionFiles_,
                     .runCommand = [jobs, paths, env](const QStringList& command,
@@ -649,12 +656,18 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
     };
     terminal_core::Options terminal;
     terminal.resizeRevealsHistory = false; // The pseudo console redraws its own screen.
+    const bool deferStart = !profiles_.find(id) && profiles_.isPending(id);
     TerminalPane* item = createPane(terminal, connectTo, pane, [this, id, title = options.title]() -> Description {
         const TerminalProfile* profile = profiles_.find(id);
         return profile ? Description{.name = profile->name, .settings = profile->settings, .symbol = profileSymbol(*profile)}
                        : Description{.name = title};
-    });
-    item->setDropFormatter([this, id, paths](const QMimeData& mime) -> QString {
+    }, deferStart);
+    if (deferStart) {
+        connect(&profiles_, &ProfileCatalog::extraDetectionFinished, item, [item] {
+            item->setStartDeferred(false);
+        }, Qt::SingleShotConnection);
+    }
+    item->setDropFormatter([this, id, paths](const QMimeData& mime) -> TerminalPane::DropResult {
         QStringList local;
         for (const QUrl& url : mime.urls()) {
             if (url.isLocalFile())
@@ -662,10 +675,12 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
         }
         if (local.isEmpty())
             return {};
-        if (*paths)
-            return (*paths)->formatDroppedPaths(local);
-        const TerminalProfile* profile = profiles_.find(id);
-        return ShellPaths(profile ? profile->commandLine : QString(), SystemProbe()).formatDroppedPaths(local);
+        const ShellPaths shellPaths = *paths
+            ? **paths
+            : ShellPaths(profiles_.find(id) ? profiles_.find(id)->commandLine : QString(), SystemProbe());
+        return TerminalPane::formatDroppedPaths(local, [&](const QString& path) {
+            return shellPaths.formatDroppedPath(path);
+        });
     });
     connect(&item->session(), &TerminalSession::directoryReported, this, [this, pane, paths](const QString& location) {
         const QString directory = *paths ? (*paths)->toWindows(location) : QString();
@@ -707,7 +722,7 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
 }
 
 TerminalPane* TerminalSetup::createPane(terminal_core::Options options, TerminalSession::Connect connectTo, PaneId pane,
-                                        const std::function<Description()>& describe)
+                                        const std::function<Description()>& describe, bool deferStart)
 {
     const auto description = std::make_shared<Description>(describe());
     const int initialScrollback = setting("scrollbackLines"_L1, description->settings).toInt();
@@ -716,6 +731,8 @@ TerminalPane* TerminalSetup::createPane(terminal_core::Options options, Terminal
     options.imageBytes = 320'000'000; // As kitty and Ghostty.
     (void)prepareFont(TerminalPane::usualFont()); // The pane measures it before the settings apply.
     auto* item = new TerminalPane(std::make_unique<TerminalSession>(options, std::move(connectTo)));
+    if (deferStart)
+        item->setStartDeferred(true);
     emit terminalCreated(item, pane); // What it shows from earlier is no output for the log and triggers.
     const auto useTextOptions = [this, item, pane, description] {
         if (!description->remote)
@@ -831,6 +848,9 @@ TerminalPane* TerminalSetup::createPane(terminal_core::Options options, Terminal
     });
     connect(item, &TerminalPane::pasteNeedsConfirmation, this,
             [this, pane](const QString& text) { askToPaste(pane, text); });
+    connect(item, &TerminalPane::dropRejected, this, [this, pane](const QString& reason) {
+        windows_.setStatus(windowOf(pane), reason);
+    });
     connect(item, &TerminalPane::linkActivated, this, [this, pane](const QString& address) { openLink(pane, address); });
     return item;
 }
@@ -860,6 +880,39 @@ bool TerminalSetup::open(const CommandContext& context, const QString& id)
     if (const QString directory = context.args.value(directoryKey).toString(); !directory.isEmpty())
         state.insert(directoryKey, directory);
     return profile && !windows_.addTab(context.window, {profile->name, contentType, state}, context.group).isNull();
+}
+
+bool TerminalSetup::isPendingProfile(const QString& profile) const
+{
+    const QString target = profile.isEmpty() ? setting("defaultProfile"_L1).toString() : profile;
+    return !profiles_.find(target) && profiles_.isPending(target);
+}
+
+bool TerminalSetup::openDefault(const CommandContext& context)
+{
+    if (isPendingProfile({})) {
+        pendingDefaultOpens_.append({context.window, context.group, context.args.value(directoryKey).toString()});
+        return true;
+    }
+    const TerminalProfile* preferred = profiles_.preferred();
+    return preferred && open(context, preferred->id);
+}
+
+void TerminalSetup::openPendingDefaults()
+{
+    for (const auto& pending : std::exchange(pendingDefaultOpens_, {})) {
+        if (!windows_.model().window(pending.window))
+            continue;
+        const TerminalProfile* preferred = profiles_.preferred();
+        if (!preferred)
+            continue;
+        CommandContext context = windows_.context(pending.window);
+        if (!pending.group.isNull() && windows_.model().group(pending.group))
+            context.group = pending.group;
+        if (!pending.directory.isEmpty())
+            context.args.insert(directoryKey, pending.directory);
+        open(context, preferred->id);
+    }
 }
 
 bool TerminalSetup::open(WindowId window, const QString& wanted, const QString& directory)
@@ -985,8 +1038,8 @@ void TerminalSetup::registerCommands()
 {
     CommandRegistry& commands = windows_.commands();
     commands.add({u"terminal.new"_s, QCoreApplication::translate("Muxora", "New terminal"), u"file"_s, {},
-                  [this](const CommandContext&) { return profiles_.preferred() != nullptr; },
-                  [this](const CommandContext& context) { return open(context, profiles_.preferred()->id); },
+                  [this](const CommandContext&) { return profiles_.preferred() != nullptr || isPendingProfile({}); },
+                  [this](const CommandContext& context) { return openDefault(context); },
                   {u"file"_s}, 5});
     // A terminal needs Ctrl+T itself; Ctrl+Shift+T works everywhere.
     commands.setBindings(u"terminal.new"_s, {{QKeySequence(u"Ctrl+T"_s), {}, u"!contentCapturesKeys"_s},

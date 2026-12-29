@@ -96,7 +96,8 @@ int main(int argc, char* argv[])
                 windows.activateWindow(windows.model().window(window) ? window : windows.context().window);
         });
     };
-    muxora::TerminalSetup terminals(windows, workspace, muxora::detectProfiles(muxora::SystemProbe()), userDirectory, notify, true);
+    muxora::TerminalSetup terminals(windows, workspace, muxora::detectProfiles(muxora::SystemProbe()), userDirectory, notify,
+                                    muxora::detectVisualStudioProfiles);
     muxora::TerminalHistories histories(windows, stateRoot + "/sessions-history");
     QObject::connect(&terminals, &muxora::TerminalSetup::terminalCreated, &histories, &muxora::TerminalHistories::follow);
     muxora::TerminalFind::addCommands(windows, workspace, qml);

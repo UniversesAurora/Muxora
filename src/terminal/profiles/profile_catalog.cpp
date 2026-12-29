@@ -101,6 +101,7 @@ QStringList ProfileCatalog::windowsTerminalFiles()
 ProfileCatalog::ProfileCatalog(Sources sources, QObject* parent)
     : QObject(parent)
     , sources_(std::move(sources))
+    , pendingDetection_(!sources_.pendingDetectedPrefixes.isEmpty())
     , overrides_(sources_.userDirectory + u"/terminal-profile-overrides.json"_s)
 {
     connect(&watched_, &WatchedFiles::changed, this, &ProfileCatalog::read);
@@ -123,11 +124,21 @@ void ProfileCatalog::setOrder(const QStringList& order)
     read();
 }
 
-void ProfileCatalog::setExtraDetected(QList<TerminalProfile> profiles)
+void ProfileCatalog::setExtraDetected(QList<TerminalProfile> profiles, bool complete)
 {
     extraDetected_ = std::move(profiles);
-    sources_.pendingDetectedPrefixes.clear();
+    pendingDetection_ = false;
+    if (complete)
+        sources_.pendingDetectedPrefixes.clear();
     read();
+    emit extraDetectionFinished();
+}
+
+bool ProfileCatalog::isPending(const QString& id) const
+{
+    return pendingDetection_ && !id.isEmpty()
+        && std::ranges::any_of(sources_.pendingDetectedPrefixes,
+                               [&](const QString& prefix) { return id.startsWith(prefix); });
 }
 
 const TerminalProfile* ProfileCatalog::preferred() const

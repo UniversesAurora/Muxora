@@ -2605,6 +2605,10 @@ Ctrl+Shift+D     移到轻量浮窗
         <translation>线条、方块和 Powerline 符号填满格子，连接处没有缝隙。关闭后使用字体里的图形。</translation>
     </message>
     <message>
+        <source>Visual Studio terminals could not be detected: %1</source>
+        <translation>无法检测 Visual Studio 终端：%1</translation>
+    </message>
+    <message>
         <source>The background picture %1 cannot be shown: %2</source>
         <translation>背景图 %1 显示不了：%2</translation>
     </message>
@@ -2945,6 +2949,10 @@ This ends these programs.</source>
     <message>
         <source>The program ended with code %1.</source>
         <translation>进程已退出，代码 %1。</translation>
+    </message>
+    <message>
+        <source>Paths containing control characters cannot be dropped into a terminal.</source>
+        <translation>含控制字符的路径不能拖入终端。</translation>
     </message>
     <message>
         <source>Press Enter to open it again.</source>
@@ -3671,6 +3679,18 @@ It is remembered, and you are warned should it ever change.</source>
     <message>
         <source>A folder cannot be copied into itself.</source>
         <translation>不能把文件夹复制到它自己里面。</translation>
+    </message>
+    <message>
+        <source>The copied file could not be verified; the original was kept.</source>
+        <translation>无法确认复制出的文件与记录一致，已保留源文件。</translation>
+    </message>
+    <message>
+        <source>The copied file is no longer there; the original was kept.</source>
+        <translation>复制出的文件已不存在，已保留源文件。</translation>
+    </message>
+    <message>
+        <source>The copied file is no longer a regular file; the original was kept.</source>
+        <translation>复制出的目标已不是普通文件，已保留源文件。</translation>
     </message>
     <message>
         <source>The copied file does not match the original; the original was kept.</source>
@@ -5143,6 +5163,18 @@ They are kept in %2</source>
     <message>
         <source>Autocomplete history cleared for this host.</source>
         <translation>已清除当前主机的补全历史。</translation>
+    </message>
+    <message>
+        <source>vswhere timed out.</source>
+        <translation>vswhere 超时。</translation>
+    </message>
+    <message>
+        <source>vswhere exited with code %1.</source>
+        <translation>vswhere 退出，返回码 %1。</translation>
+    </message>
+    <message>
+        <source>vswhere output could not be read.</source>
+        <translation>无法读取 vswhere 的输出。</translation>
     </message>
 </context>
 <context>

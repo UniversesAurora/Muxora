@@ -2614,6 +2614,10 @@ Ctrl+Shift+D     Move to floating window
         <translation>Lines, blocks and Powerline symbols fill their cells and join without gaps. Turned off, they come from the font.</translation>
     </message>
     <message>
+        <source>Visual Studio terminals could not be detected: %1</source>
+        <translation>Visual Studio terminals could not be detected: %1</translation>
+    </message>
+    <message>
         <source>The background picture %1 cannot be shown: %2</source>
         <translation>The background picture %1 cannot be shown: %2</translation>
     </message>
@@ -2955,6 +2959,10 @@ This ends these programs.</translation>
     <message>
         <source>The program ended with code %1.</source>
         <translation>The program ended with code %1.</translation>
+    </message>
+    <message>
+        <source>Paths containing control characters cannot be dropped into a terminal.</source>
+        <translation>Paths containing control characters cannot be dropped into a terminal.</translation>
     </message>
     <message>
         <source>Press Enter to open it again.</source>
@@ -3684,6 +3692,18 @@ It is remembered, and you are warned should it ever change.</translation>
     <message>
         <source>A folder cannot be copied into itself.</source>
         <translation>A folder cannot be copied into itself.</translation>
+    </message>
+    <message>
+        <source>The copied file could not be verified; the original was kept.</source>
+        <translation>The copied file could not be verified; the original was kept.</translation>
+    </message>
+    <message>
+        <source>The copied file is no longer there; the original was kept.</source>
+        <translation>The copied file is no longer there; the original was kept.</translation>
+    </message>
+    <message>
+        <source>The copied file is no longer a regular file; the original was kept.</source>
+        <translation>The copied file is no longer a regular file; the original was kept.</translation>
     </message>
     <message>
         <source>The copied file does not match the original; the original was kept.</source>
@@ -5159,6 +5179,18 @@ They are kept in %2</translation>
     <message>
         <source>Autocomplete history cleared for this host.</source>
         <translation>Autocomplete history cleared for this host.</translation>
+    </message>
+    <message>
+        <source>vswhere timed out.</source>
+        <translation>vswhere timed out.</translation>
+    </message>
+    <message>
+        <source>vswhere exited with code %1.</source>
+        <translation>vswhere exited with code %1.</translation>
+    </message>
+    <message>
+        <source>vswhere output could not be read.</source>
+        <translation>vswhere output could not be read.</translation>
     </message>
 </context>
 <context>

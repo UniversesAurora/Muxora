@@ -30,6 +30,9 @@ public:
     void commandMark(const terminal_core::CommandMark& mark, Time now);
     void notified(const QString& title, const QString& body);
     void rang();
+    // The connection has left (ending or entering retry): running progress and
+    // active program state end, while unread Done/Error notices stay.
+    void disconnected();
     // The connection has ended, with it all that ran there.
     void ended(const QString& text, bool failed);
     // The user has seen it: what is over does not count any more.

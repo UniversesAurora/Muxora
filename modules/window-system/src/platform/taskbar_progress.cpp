@@ -40,8 +40,35 @@ TaskbarProgress combineTaskbarProgress(std::span<const PaneActivity> activities)
 }
 
 #ifndef Q_OS_WIN
-void setWindowTaskbarProgress(QWindow*, const TaskbarProgress&) {}
+#include <QHash>
+#include <QWindow>
+
+namespace {
+QHash<const QWindow*, TaskbarProgress>& fallbackStates()
+{
+    static QHash<const QWindow*, TaskbarProgress> states;
+    return states;
+}
+} // namespace
+
+void setWindowTaskbarProgress(QWindow* window, const TaskbarProgress& progress)
+{
+    if (!window)
+        return;
+    auto& states = fallbackStates();
+    if (!states.contains(window)) {
+        QObject::connect(window, &QObject::destroyed, window, [key = static_cast<const QWindow*>(window)] {
+            fallbackStates().remove(key);
+        });
+    }
+    states.insert(window, progress);
+}
 void reapplyWindowTaskbarProgress(QWindow*) {}
+std::optional<TaskbarProgress> windowTaskbarProgress(const QWindow* window)
+{
+    const auto it = fallbackStates().constFind(window);
+    return it == fallbackStates().cend() ? std::nullopt : std::optional(*it);
+}
 #endif
 
 } // namespace window_system

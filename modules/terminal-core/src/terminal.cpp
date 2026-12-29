@@ -113,16 +113,17 @@ public:
         , terminal(newTerminal(options.size))
         , selection(terminal.get())
         , promptInput(terminal.get())
+        , historyLines(size_t(std::max<qsizetype>(options.historyLines, 0)))
+        , historyBytes(historyLines > 0 ? size_t(std::max<qsizetype>(options.historyBytes, 0)) : 0)
         , imageBytes(options.imageBytes)
     {
         if (imageBytes > 0)
             images.emplace(imageBytes);
         GhosttyTerminal t = terminal.get();
         set(t, GHOSTTY_TERMINAL_OPT_USERDATA, this);
-        set(t, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, size_t(options.historyLines));
+        set(t, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, historyLines);
         // Only the limit in bytes can turn the history off altogether.
-        set(t, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES,
-            size_t(options.historyLines > 0 ? options.historyBytes : 0));
+        set(t, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, historyBytes);
         set(t, GHOSTTY_TERMINAL_OPT_RESIZE_PULL_SCROLLBACK, options.resizeRevealsHistory);
         // Only what programs send themselves: the names of files, which they
         // may send as well, would be those of this computer. The library
@@ -213,6 +214,8 @@ public:
     } counted;
     CursorPlace readEnd; // Of what came before the last input, or was found by readTo().
     CursorPlace lookedEnd; // By readTo(), without a match.
+    size_t historyLines;
+    size_t historyBytes;
     qsizetype imageBytes;
     std::optional<ImageProtocols> images; // When there may be any.
     std::optional<Highlighter> highlighter;
@@ -583,6 +586,10 @@ void Terminal::setHistoryLimit(qsizetype lines, qsizetype bytes)
 {
     const size_t maxLines = size_t(std::max<qsizetype>(lines, 0));
     const size_t maxBytes = maxLines > 0 ? size_t(std::max<qsizetype>(bytes, 0)) : 0;
+    if (maxLines == d->historyLines && maxBytes == d->historyBytes)
+        return;
+    d->historyLines = maxLines;
+    d->historyBytes = maxBytes;
     GhosttyTerminal t = d->terminal.get();
     set(t, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, maxLines);
     set(t, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, maxBytes);

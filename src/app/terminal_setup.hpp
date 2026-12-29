@@ -26,12 +26,13 @@ class TerminalSetup final : public QObject {
     Q_OBJECT
 
 public:
+    using VisualStudioDetector = std::function<bool(QObject*, std::function<void(VisualStudioDetection)>)>;
     // Before anything is read or made that needs them.
     static void declareSettings(window_system::SettingsRegistry& settings);
 
     TerminalSetup(window_system::WindowManager& windows, window_system::QuickWorkspace& workspace,
                   QList<TerminalProfile> detected, QString userDirectory, ShowNotification notify = {},
-                  bool detectVisualStudio = false);
+                  VisualStudioDetector detectVisualStudio = {});
     ~TerminalSetup() override;
 
     // Null for content that is not a terminal.
@@ -49,7 +50,8 @@ public:
     // A terminal that pastes, copies and closes like all others. `describe`
     // is asked again with each viewSettingsChanged().
     [[nodiscard]] TerminalPane* createPane(terminal_core::Options options, TerminalSession::Connect connectTo,
-                                           window_system::PaneId pane, const std::function<Description()>& describe);
+                                           window_system::PaneId pane, const std::function<Description()>& describe,
+                                           bool deferStart = false);
     // Whether shells are to report their directory.
     [[nodiscard]] bool integratesShells(const QJsonObject& own) const;
     // For servers, as in TERM; empty when nothing is chosen.
@@ -62,6 +64,8 @@ public:
     void setAutocomplete(TerminalAutocomplete* autocomplete);
     // With the profile of this name or ID, or the usual one. False when there is none.
     bool open(window_system::WindowId window, const QString& profile, const QString& directory);
+    // True while asynchronous profile detection for `profile` (or default profile when empty) is still running.
+    [[nodiscard]] bool isPendingProfile(const QString& profile) const;
     // One for each shell, in the order of menus; an empty one between groups.
     [[nodiscard]] QStringList creationMenu() const;
     [[nodiscard]] bool mayClose();
@@ -70,6 +74,7 @@ signals:
     // Nothing has been written to it yet.
     void terminalCreated(muxora::TerminalPane* terminal, window_system::PaneId pane);
     void creationCommandsChanged();
+    void extraDetectionFinished();
     // A shell of this computer has files for the user, or a place for some.
     void transferRequested(const QStringList& files, const QString& folder, bool keepBoth);
     // Also to be emitted by those who describe terminals, when that changes.
@@ -84,6 +89,8 @@ private:
     void chooseProfile(const window_system::CommandContext& context);
     void chooseProfileIcon(window_system::WindowId window, const TerminalProfile& profile);
     bool open(const window_system::CommandContext& context, const QString& profile);
+    bool openDefault(const window_system::CommandContext& context);
+    void openPendingDefaults();
     // Asks for its parts, which start as those of the original.
     void addProfile(const TerminalProfile& original);
     // Fills in the pattern that the user has set.
@@ -107,6 +114,12 @@ private:
     std::function<QStringList()> environment_;
     QStringList creationCommands_;
     QVector<window_system::PaneId> closeApproved_;
+    struct PendingDefaultOpen {
+        window_system::WindowId window;
+        window_system::GroupId group;
+        QString directory;
+    };
+    QList<PendingDefaultOpen> pendingDefaultOpens_;
 };
 
 } // namespace muxora

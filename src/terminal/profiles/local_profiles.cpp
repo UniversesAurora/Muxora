@@ -3,14 +3,15 @@
 #include "platform/windows/system_probe.hpp"
 #include "terminal/connection_icons.hpp"
 
+#include <QCoreApplication>
 #include <QDeadlineTimer>
+#include <QFutureWatcher>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QMetaObject>
 #include <QObject>
-#include <QPointer>
 #include <QProcess>
+#include <QPromise>
 #include <QThreadPool>
 #include <QVersionNumber>
 #include <algorithm>
@@ -260,11 +261,17 @@ QString vswherePath(const SystemProbe& system)
     return system.fileExists(path) ? nativePath(path) : QString();
 }
 
-QList<TerminalProfile> parseVisualStudioProfiles(QByteArrayView json, const SystemProbe& system)
+QList<TerminalProfile> parseVisualStudioProfiles(QByteArrayView json, const SystemProbe& system, bool* ok)
 {
-    const QJsonDocument document = QJsonDocument::fromJson(QByteArray::fromRawData(json.data(), json.size()));
-    if (!document.isArray())
+    QJsonParseError parseError;
+    const QJsonDocument document = QJsonDocument::fromJson(QByteArray::fromRawData(json.data(), json.size()), &parseError);
+    if (parseError.error != QJsonParseError::NoError || !document.isArray()) {
+        if (ok)
+            *ok = false;
         return {};
+    }
+    if (ok)
+        *ok = true;
 
     QList<VsInstance> instances;
     for (const QJsonValue& value : document.array()) {
@@ -337,39 +344,63 @@ QList<TerminalProfile> parseVisualStudioProfiles(QByteArrayView json, const Syst
     return profiles;
 }
 
-bool detectVisualStudioProfiles(QObject* context, std::function<void(QList<TerminalProfile>)> done)
+bool detectVisualStudioProfiles(QObject* context, std::function<void(VisualStudioDetection)> done)
 {
     const QString program = vswherePath(SystemProbe());
     if (program.isEmpty())
         return false;
     auto cancelled = std::make_shared<std::atomic_bool>(false);
-    if (context) {
-        QObject::connect(context, &QObject::destroyed, context, [cancelled] {
-            cancelled->store(true, std::memory_order_relaxed);
-        });
-    }
-    QThreadPool::globalInstance()->start([program, cancelled, guard = QPointer(context), done = std::move(done)] {
-        if (cancelled->load(std::memory_order_relaxed))
-            return;
-        QProcess process;
-        process.start(program, {u"-products"_s, u"*"_s, u"-format"_s, u"json"_s, u"-utf8"_s});
-        QList<TerminalProfile> found;
-        if (process.waitForStarted(2000)) {
-            QDeadlineTimer deadline(5000);
-            while (process.state() != QProcess::NotRunning && !deadline.hasExpired()
-                   && !cancelled->load(std::memory_order_relaxed)) {
-                process.waitForFinished(50);
-            }
-            if (!cancelled->load(std::memory_order_relaxed) && process.state() == QProcess::NotRunning
-                && process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0) {
-                found = parseVisualStudioProfiles(process.readAllStandardOutput(), SystemProbe());
-            } else if (process.state() != QProcess::NotRunning) {
-                process.kill();
-                process.waitForFinished(500);
+    auto* watcher = new QFutureWatcher<VisualStudioDetection>(context);
+    QObject::connect(watcher, &QObject::destroyed, [cancelled] {
+        cancelled->store(true, std::memory_order_relaxed);
+    });
+    QObject::connect(watcher, &QFutureWatcher<VisualStudioDetection>::finished, watcher,
+                     [watcher, done = std::move(done)] {
+                         const VisualStudioDetection result = watcher->result();
+                         watcher->deleteLater();
+                         done(result);
+                     });
+    QPromise<VisualStudioDetection> promise;
+    watcher->setFuture(promise.future());
+    promise.start();
+    // Worker never touches GUI objects; QFutureWatcher delivers the result on `context`'s thread
+    // and disconnects automatically if `context` is destroyed first.
+    QThreadPool::globalInstance()->start([program, cancelled, promise = std::move(promise)]() mutable {
+        VisualStudioDetection result;
+        if (!cancelled->load(std::memory_order_relaxed)) {
+            QProcess process;
+            process.start(program, {u"-products"_s, u"*"_s, u"-format"_s, u"json"_s, u"-utf8"_s});
+            if (!process.waitForStarted(2000)) {
+                result.error = process.errorString();
+            } else {
+                QDeadlineTimer deadline(5000);
+                while (process.state() != QProcess::NotRunning && !deadline.hasExpired()
+                       && !cancelled->load(std::memory_order_relaxed)) {
+                    process.waitForFinished(50);
+                }
+                if (cancelled->load(std::memory_order_relaxed)) {
+                    if (process.state() != QProcess::NotRunning) {
+                        process.kill();
+                        process.waitForFinished(500);
+                    }
+                } else if (process.state() != QProcess::NotRunning) {
+                    process.kill();
+                    process.waitForFinished(500);
+                    result.error = QCoreApplication::translate("Muxora", "vswhere timed out.");
+                } else if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+                    result.error = QCoreApplication::translate("Muxora", "vswhere exited with code %1.").arg(process.exitCode());
+                } else {
+                    bool parsed = false;
+                    result.profiles = parseVisualStudioProfiles(process.readAllStandardOutput(), SystemProbe(), &parsed);
+                    if (parsed)
+                        result.ok = true;
+                    else
+                        result.error = QCoreApplication::translate("Muxora", "vswhere output could not be read.");
+                }
             }
         }
-        if (!cancelled->load(std::memory_order_relaxed) && guard)
-            QMetaObject::invokeMethod(guard, [done, found = std::move(found)] { done(found); }, Qt::QueuedConnection);
+        promise.addResult(std::move(result));
+        promise.finish();
     });
     return true;
 }

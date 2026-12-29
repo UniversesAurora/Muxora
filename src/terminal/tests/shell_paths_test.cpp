@@ -141,6 +141,15 @@ private slots:
         QTest::newRow("wsl other distro stays unc")
             << wsl << QStringList{u"\\\\wsl.localhost\\Other\\etc\\hosts"_s}
             << u"//wsl.localhost/Other/etc/hosts"_s;
+        QTest::newRow("pwsh unicode smart single quotes")
+            << pwsh << QStringList{u"C:/work/\u2018a\u2019\u201Ab\u201Bc.txt"_s}
+            << u"'C:\\work\\\u2018\u2018a\u2019\u2019\u201A\u201Ab\u201B\u201Bc.txt'"_s;
+        QTest::newRow("pwsh unicode smart double quotes")
+            << pwsh << QStringList{u"C:/work/\u201Ca\u201D\u201Eb.txt"_s}
+            << u"'C:\\work\\\u201Ca\u201D\u201Eb.txt'"_s;
+        QTest::newRow("control character rejects entire drop")
+            << pwsh << QStringList{u"C:/work/good.txt"_s, u"C:/work/bad\x03.txt"_s}
+            << QString();
     }
 
     void formatsDroppedPathsByShell()
@@ -148,13 +157,6 @@ private slots:
         QFETCH(QString, shell);
         QFETCH(QStringList, paths);
         QTEST(ShellPaths(shell, FakeSystem()).formatDroppedPaths(paths), "expected");
-    }
-
-    void quotesPosixPathsForRemoteShells()
-    {
-        QCOMPARE(ShellPaths::quote(u"/var/log/syslog"_s, ShellPaths::Kind::Posix), u"/var/log/syslog"_s);
-        QCOMPARE(ShellPaths::quote(u"/var/log/my app's.log"_s, ShellPaths::Kind::Posix), u"'/var/log/my app'\\''s.log'"_s);
-        QCOMPARE(ShellPaths::quote(u"C:\\Users\\me\\file.txt"_s, ShellPaths::Kind::Posix), u"'C:\\Users\\me\\file.txt'"_s);
     }
 };
 

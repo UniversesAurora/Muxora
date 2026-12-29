@@ -2,6 +2,7 @@
 #pragma once
 
 #include <window_system/pane_activity.hpp>
+#include <optional>
 #include <span>
 
 class QWindow;
@@ -25,5 +26,7 @@ void setWindowTaskbarProgress(QWindow* window, const TaskbarProgress& progress);
 // Re-applies the window's cached progress after Explorer creates or recreates
 // its taskbar button (WM "TaskbarButtonCreated").
 void reapplyWindowTaskbarProgress(QWindow* window);
+// Last taskbar progress delivered for `window`, or empty before any update.
+[[nodiscard]] std::optional<TaskbarProgress> windowTaskbarProgress(const QWindow* window);
 
 } // namespace window_system

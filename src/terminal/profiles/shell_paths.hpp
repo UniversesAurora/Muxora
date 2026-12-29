@@ -27,20 +27,20 @@ public:
         GitBash, // Also MSYS2 (/c/...).
         Cygwin,  // (/cygdrive/c/...).
         Wsl,     // (/mnt/c/..., \\wsl.localhost\<distro>\... -> /...).
-        Posix,   // Generic POSIX / remote shell: keep path text, POSIX-quote.
     };
 
     ShellPaths(const QString& commandLine, const SystemProbe& system);
 
-    [[nodiscard]] Kind kind() const { return kind_; }
     // What a terminal reported, a file URL or a path, as Windows names it.
     // Empty when it is not a directory of this computer: a program such as ssh
     // may report one of another.
     [[nodiscard]] QString toWindows(const QString& reported) const;
     // A local Windows file path as this shell names it (unquoted).
     [[nodiscard]] QString fromWindows(const QString& windowsPath) const;
+    // Formats one dropped file path for this shell (quoted).
+    [[nodiscard]] QString formatDroppedPath(const QString& path) const;
     // Formats dropped file paths for insertion into this shell, space-separated
-    // with no trailing newline.
+    // with no trailing newline; empty if any path contains control characters.
     [[nodiscard]] QString formatDroppedPaths(const QStringList& paths) const;
     [[nodiscard]] static QString quote(const QString& path, Kind kind);
 

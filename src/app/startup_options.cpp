@@ -106,15 +106,17 @@ std::optional<StartupOptions> readStartupOptions(const QStringList& arguments, c
         if (!parser.isSet("profile") && !parser.isSet("ssh"))
             options.requests.append({Kind::Terminal, {}});
         const bool hasLocal = std::ranges::any_of(options.requests, [](const StartupOptions::Request& request) { return request.kind == Kind::Terminal; });
+        const bool hasRemote = std::ranges::any_of(options.requests, [](const StartupOptions::Request& request) { return request.kind == Kind::Server; });
         if (hasLocal) {
             options.directory = QDir::cleanPath(base.absoluteFilePath(raw));
             if (!QFileInfo(options.directory).isDir()) {
                 *error = QCoreApplication::translate("Muxora", "There is no such directory: %1").arg(QDir::toNativeSeparators(options.directory));
                 return {};
             }
-        } else {
-            options.directory = raw;
-            if (options.directory.isEmpty()) {
+        }
+        if (hasRemote) {
+            options.remoteDirectory = raw;
+            if (options.remoteDirectory.isEmpty()) {
                 *error = QCoreApplication::translate("Muxora", "There is no such directory: %1").arg(raw);
                 return {};
             }

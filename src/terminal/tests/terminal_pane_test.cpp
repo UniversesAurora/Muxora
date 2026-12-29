@@ -566,17 +566,21 @@ private slots:
                 if (url.isLocalFile())
                     paths << url.toLocalFile();
             }
-            return paths.join(u' ');
+            return TerminalPane::formatDroppedPaths(paths, [](const QString& path) { return path; });
         });
         const QPointF center = pane_->mapToScene(pane_->boundingRect().center());
-        const auto sendDrop = [&](const QMimeData& mime) {
-            QDragEnterEvent enter(center.toPoint(), Qt::CopyAction | Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        const auto sendDrop = [&](const QMimeData& mime, Qt::DropActions actions = Qt::CopyAction | Qt::MoveAction) {
+            QDragEnterEvent enter(center.toPoint(), actions, &mime, Qt::LeftButton, Qt::NoModifier);
             QCoreApplication::sendEvent(window_.get(), &enter);
-            if (!enter.isAccepted())
+            if (!enter.isAccepted()) {
+                // Match OS drag cancellation so QQuickDeliveryAgent clears its per-drag ignoreList.
+                QDragLeaveEvent leave;
+                QCoreApplication::sendEvent(window_.get(), &leave);
                 return std::pair(false, Qt::IgnoreAction);
-            QDragMoveEvent move(center.toPoint(), Qt::CopyAction | Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+            }
+            QDragMoveEvent move(center.toPoint(), actions, &mime, Qt::LeftButton, Qt::NoModifier);
             QCoreApplication::sendEvent(window_.get(), &move);
-            QDropEvent drop(center, Qt::CopyAction | Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+            QDropEvent drop(center, actions, &mime, Qt::LeftButton, Qt::NoModifier);
             QCoreApplication::sendEvent(window_.get(), &drop);
             return std::pair(drop.isAccepted(), drop.dropAction());
         };
@@ -594,6 +598,24 @@ private slots:
         QVERIFY(pane_->view().hasActiveFocus());
         QCOMPARE(programs_.first()->received, "C:/work/a.txt C:/work/b.txt");
 
+        // MoveAction-only drags must be refused instead of claiming a move succeeded.
+        programs_.first()->received.clear();
+        const auto [moveAccepted, moveAction] = sendDrop(files, Qt::MoveAction);
+        QVERIFY(!moveAccepted);
+        QCOMPARE(moveAction, Qt::IgnoreAction);
+        QVERIFY(programs_.first()->received.isEmpty());
+
+        // Control characters in any path reject the entire drop and emit dropRejected.
+        QSignalSpy rejectedSpy(pane_, &TerminalPane::dropRejected);
+        QMimeData unsafeFiles;
+        unsafeFiles.setUrls({QUrl::fromLocalFile(u"C:/work/ok.txt"_s), QUrl::fromLocalFile(u"C:/work/bad\x03.txt"_s)});
+        const auto [unsafeAccepted, unsafeAction] = sendDrop(unsafeFiles);
+        QVERIFY(!unsafeAccepted);
+        QCOMPARE(unsafeAction, Qt::IgnoreAction);
+        QCOMPARE(rejectedSpy.count(), 1);
+        QVERIFY(!rejectedSpy.first().first().toString().isEmpty());
+        QVERIFY(programs_.first()->received.isEmpty());
+
         // With bracketed paste enabled, dropped paths are wrapped as a paste.
         programs_.first()->received.clear();
         output("\x1b[?2004h");
@@ -609,6 +631,17 @@ private slots:
         end({1, {}});
         QTRY_VERIFY(!pane_->session().acceptsInput());
         QVERIFY(!sendDrop(files).first);
+    }
+
+    void clearsRunningProgressWhenEnteringRetry()
+    {
+        show();
+        pane_->session().setRetry([](int attempt) { return attempt == 1; });
+        output("\x1b]9;4;1;60\x07");
+        QTRY_COMPARE(pane_->session().activity().progress().percent, 60);
+        end({std::nullopt, u"Connection lost"_s, TransportEnd::Network::Lost});
+        QTRY_VERIFY(pane_->session().retrying());
+        QTRY_COMPARE(pane_->session().activity().progress().state, terminal_core::Progress::State::None);
     }
 
 private:
