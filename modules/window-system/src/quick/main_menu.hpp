@@ -46,6 +46,8 @@ public:
     int selected() const { return selected_; }
     bool mnemonicsShown() const { return mnemonicsShown_; }
     [[nodiscard]] bool isOpen() const;
+    [[nodiscard]] bool hasFocusTarget() const { return hasActiveFocus_ || hasTargetFocus_ || selected_ >= 0; }
+    [[nodiscard]] QQuickItem* focusTarget() const;
     void dismiss();
     // Where a secondary choice menu should anchor while a main-menu command runs.
     [[nodiscard]] QRectF commandAnchor() const { return commandAnchor_; }
@@ -94,12 +96,13 @@ private:
     QStringList excluded_;
     QVariantList titles_;
     QList<QShortcut*> shortcuts_;
-    QPointer<QQuickItem> view_, previousFocus_;
+    QPointer<QQuickItem> view_, previousFocus_, targetFocus_, activeFocus_;
     QPointer<PopupMenu> popup_;
     QPointer<QQuickItem> popupButton_;
     QRectF commandAnchor_;
     int opened_ = -1, selected_ = -1;
     bool folded_ = false, refreshQueued_ = false;
+    bool hasTargetFocus_ = false, hasActiveFocus_ = false;
     bool altHeld_ = false, altCandidate_ = false;
     // A menu opened with the keys underlines access keys until it closes.
     bool byKeyboard_ = false;

@@ -194,30 +194,56 @@ void WindowManager::registerWindowCommands()
         [this](const CommandContext& c) { return !detachTab(c.tab, WindowKind::Workbench).isNull(); }, hasTab);
     const auto hasOwner = [this](const CommandContext& c) {
         const auto* w = d->model.window(c.window);
-        return w && w->kind == WindowKind::Floating && !d->model.isIndependent(c.window);
+        return w && w->kind == WindowKind::Floating && !d->model.isIndependent(c.window)
+            && !d->model.familyRoot(w->familyId).isNull();
     };
     add("window.promote", QCoreApplication::translate("WindowSystem", "Convert to workbench window"), "window", {},
         [this](const CommandContext& c) { return promoteWindow(c.window); },
         hasOwner);
-    const auto otherWorkbench = [this](const CommandContext& c) {
-        return [this, c](WindowId id) { return id != c.window && d->model.window(id)->kind == WindowKind::Workbench; };
+    const auto demoteTargets = [this](const CommandContext& c) {
+        return [this, source = c.window](WindowId id) {
+            const auto* record = d->model.window(id);
+            return id != source && record && record->kind == WindowKind::Workbench;
+        };
+    };
+    const auto reassignTargets = [this](const CommandContext& c) {
+        const auto* w = d->model.window(c.window);
+        const WindowId owner = w ? d->model.familyRoot(w->familyId) : WindowId{};
+        return [this, source = c.window, owner](WindowId id) {
+            const auto* record = d->model.window(id);
+            return id != source && id != owner && record && record->kind == WindowKind::Workbench;
+        };
+    };
+    const auto hasTarget = [this](const auto& eligible) {
+        return std::ranges::any_of(d->model.windowOrder(), eligible);
     };
     add("window.demote", QCoreApplication::translate("WindowSystem", "Convert to floating window…"), "window", {},
-        [this, offerWindows, otherWorkbench](const CommandContext& c) {
+        [this, offerWindows, demoteTargets](const CommandContext& c) {
             const auto target = c.args.value("targetWindow").toUuid();
-            if (target.isNull()) return offerWindows(c, "window.demote", otherWorkbench(c));
+            if (target.isNull()) return offerWindows(c, "window.demote", demoteTargets(c));
             return demoteWindow(c.window, target);
         },
-        [this](const CommandContext& c) { const auto* w = d->model.window(c.window); return w && w->kind == WindowKind::Workbench && d->model.windowOrder().size() > 1; });
+        [this, demoteTargets, hasTarget](const CommandContext& c) {
+            const auto* w = d->model.window(c.window);
+            return w && w->kind == WindowKind::Workbench && hasTarget(demoteTargets(c));
+        });
     add("window.reassignFamily", QCoreApplication::translate("WindowSystem", "Attach to another window…"), "window", {},
-        [this, offerWindows, otherWorkbench](const CommandContext& c) {
+        [this, offerWindows, reassignTargets](const CommandContext& c) {
             const auto target = c.args.value("targetWindow").toUuid();
-            if (target.isNull()) return offerWindows(c, "window.reassignFamily", otherWorkbench(c));
+            if (target.isNull()) return offerWindows(c, "window.reassignFamily", reassignTargets(c));
             return reassignFamily(c.window, target);
         },
-        hasOwner);
+        [hasOwner, reassignTargets, hasTarget](const CommandContext& c) {
+            return hasOwner(c) && hasTarget(reassignTargets(c));
+        });
     add("window.focusOwner", QCoreApplication::translate("WindowSystem", "Focus main window"), "window", QKeySequence("Ctrl+Alt+Home"),
-        [this](const CommandContext& c) { const auto* w = d->model.window(c.window); if (!w) return false; const auto root = d->model.familyRoot(w->familyId); showWindow(root); activateTab(context(root).tab); return true; }, hasWindow);
+        [this, hasOwner](const CommandContext& c) {
+            if (!hasOwner(c)) return false;
+            const auto root = d->model.familyRoot(d->model.window(c.window)->familyId);
+            showWindow(root);
+            activateTab(context(root).tab);
+            return true;
+        }, hasOwner);
     struct CycleScope { QString id; const char* next; const char* previous; };
     const CycleScope scopes[] = {
         {"family", QT_TRANSLATE_NOOP("WindowSystem", "Next window in family"), QT_TRANSLATE_NOOP("WindowSystem", "Previous window in family")},

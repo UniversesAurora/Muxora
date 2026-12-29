@@ -23,6 +23,13 @@ MainMenu::MainMenu(QQuickWindow& window, std::function<QVector<MenuItemDescripti
 MainMenu::~MainMenu() { delete popup_.data(); }
 
 bool MainMenu::isOpen() const { return popup_ && popup_->isOpen(); }
+QQuickItem* MainMenu::focusTarget() const
+{
+    if (hasActiveFocus_) return activeFocus_;
+    if (hasTargetFocus_) return targetFocus_;
+    if (selected_ >= 0) return previousFocus_;
+    return window_.activeFocusItem();
+}
 void MainMenu::dismiss() { if (popup_) popup_->dismiss(); }
 
 void MainMenu::setItems(const QVector<MenuItemDescription>& items)
@@ -106,8 +113,15 @@ void MainMenu::open(int title, QQuickItem* button, QQuickItem* face)
     const auto root = title < 0 ? QString() : shown_.at(title).id;
     const QPointer<MainMenu> self(this);
     const QPointer<QQuickItem> place(button);
+    if (!hasTargetFocus_) {
+        hasTargetFocus_ = true;
+        targetFocus_ = selected_ >= 0 ? previousFocus_.data() : window_.activeFocusItem();
+    }
     refresh();
-    if (!self || !place) return;
+    if (!self || !place) {
+        if (self) { hasTargetFocus_ = false; targetFocus_.clear(); }
+        return;
+    }
     auto* popup = new PopupMenu(this);
     popup->setMnemonicsShown(mnemonicsShown_);
     popup->setRefreshHandler([this, root] {
@@ -119,7 +133,9 @@ void MainMenu::open(int title, QQuickItem* button, QQuickItem* face)
         if (const int other = next(title, forward); other >= 0) want(other);
     };
     connect(popup, &PopupMenu::pointed, this, &MainMenu::pointed);
-    connect(popup, &PopupMenu::triggered, this, [this, popup = QPointer<PopupMenu>(popup)](const MenuItemDescription& item) {
+    connect(popup, &PopupMenu::triggered, this, [this, target = targetFocus_, popup = QPointer<PopupMenu>(popup)](const MenuItemDescription& item) {
+        const QScopedValueRollback has(hasActiveFocus_, true);
+        const QScopedValueRollback focus(activeFocus_, target);
         const QScopedValueRollback anchorGuard(commandAnchor_, popup ? popup->lastActivatedRect() : QRectF());
         emit triggered(item);
     });
@@ -131,6 +147,8 @@ void MainMenu::open(int title, QQuickItem* button, QQuickItem* face)
         // Unless the next one follows.
         QTimer::singleShot(0, this, [this] {
             if (isOpen()) return;
+            hasTargetFocus_ = false;
+            targetFocus_.clear();
             byKeyboard_ = false;
             leaveKeyboard();
             updateMnemonics();
@@ -142,6 +160,8 @@ void MainMenu::open(int title, QQuickItem* button, QQuickItem* face)
     if (!popup->openFrom(button, face, itemsFor(root))) {
         opened_ = -1;
         popupButton_ = nullptr;
+        hasTargetFocus_ = false;
+        targetFocus_.clear();
         delete popup;
         return;
     }
@@ -171,7 +191,9 @@ void MainMenu::select(int title)
 {
     selected_ = title;
     view_->setProperty("windowSystemKeyCapture", true);
-    view_->forceActiveFocus(Qt::MenuBarFocusReason);
+    // PopupFocusReason preserves an active TextInput/TextEdit selection so
+    // Alt -> Edit -> Copy acts on what the user had selected.
+    view_->forceActiveFocus(Qt::PopupFocusReason);
     updateMnemonics();
     emit stateChanged();
 }

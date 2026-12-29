@@ -65,6 +65,8 @@ public:
     QString emptyText() const { return setup_.emptyText; }
     QVariantList rows() const { return rowValues_; }
     int current() const { return current_; }
+    [[nodiscard]] bool holdsFocus() const;
+    [[nodiscard]] QQuickItem* focusBefore() const { return focusBefore_; }
 
     Q_INVOKABLE void search(const QString& query);
     Q_INVOKABLE void select(int index);
@@ -85,7 +87,6 @@ private:
     void comeOutOf(const PanelOrigin& origin);
     void dismissOnPress(QWindow* target, QPointF global);
     bool covers(QPointF point) const;
-    bool holdsFocus() const;
     void takeFocus();
     void giveFocusBack();
     void leave();

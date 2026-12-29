@@ -239,6 +239,13 @@ public:
         if (const QRectF fromTools = toolbars_->commandAnchor(); !fromTools.isEmpty()) return fromTools;
         return glass_ui::keyboardAnchorRect(activeFocusItem(), dock);
     }
+    [[nodiscard]] QQuickItem* focusItem() const
+    {
+        if (menu_ && menu_->hasFocusTarget()) return menu_->focusTarget();
+        if (auto* panel = findChild<quick::CommandPanel*>({}, Qt::FindDirectChildrenOnly); panel && panel->holdsFocus())
+            return panel->focusBefore();
+        return activeFocusItem();
+    }
     void setToolbarCommit(std::function<void(const QJsonObject&, const QJsonObject&)> commit)
     {
         toolbars_->committed = std::move(commit);
@@ -734,7 +741,7 @@ struct QuickWorkspace::Private final : WindowPresenter {
     QVariantMap focusContextKeys(WindowId id) const override
     {
         const auto* window = windows.value(id).data();
-        auto* focus = window ? window->activeFocusItem() : nullptr;
+        auto* focus = window ? window->focusItem() : nullptr;
         if (!focus) return {};
         QVariantMap keys{{QStringLiteral("textInputFocus"),
                           quick::textEditorFor(focus) == focus && !focus->property("readOnly").toBool()}};
@@ -1080,6 +1087,26 @@ bool QuickWorkspace::pick(WindowId window, PickRequest request)
 }
 QQuickWindow* QuickWorkspace::window(WindowId window) const { return d->windows.value(window); }
 QQuickItem* QuickWorkspace::content(PaneId pane) const { return d->host.item(pane); }
+
+std::optional<bool> QuickWorkspace::canEditFocusedText(WindowId window, const QString& action) const
+{
+    const auto* view = d->windows.value(window).data();
+    auto* editor = quick::textEditorFor(view ? view->focusItem() : nullptr);
+    if (!editor) return std::nullopt;
+    for (const auto& item : quick::describeTextEditMenu(editor))
+        if (item.kind == MenuItemDescription::Kind::TextEdit && item.commandId == action)
+            return item.action.enabled;
+    return false;
+}
+
+bool QuickWorkspace::editFocusedText(WindowId window, const QString& action)
+{
+    const auto* view = d->windows.value(window).data();
+    auto* editor = quick::textEditorFor(view ? view->focusItem() : nullptr);
+    if (!editor || !canEditFocusedText(window, action).value_or(false)) return false;
+    quick::executeTextEditAction(editor, action);
+    return true;
+}
 
 void QuickWorkspace::requestSync()
 {

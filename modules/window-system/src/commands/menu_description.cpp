@@ -33,8 +33,8 @@ std::optional<CommandActionDescription> describeCommandAction(
     const auto* group = manager->model().group(context.group);
 
     if (id == "window.demote") result.visible = window && window->kind == WindowKind::Workbench && enabled;
-    if (id == "window.promote" || id == "window.redock" || id == "window.reassignFamily") result.visible = window && window->kind == WindowKind::Floating && enabled;
-    if (id == "window.focusOwner") result.visible = window && window->kind == WindowKind::Floating;
+    if (id == "window.promote" || id == "window.redock" || id == "window.reassignFamily" || id == "window.focusOwner")
+        result.visible = window && window->kind == WindowKind::Floating && enabled;
     if (id == "window.moveAllTabs" || id == "workspace.moveTabToWindow" || id == "group.moveWindow"
         || id == "pane.moveToWindow" || id == "tabFolder.moveWindow")
         result.visible = manager->model().windowOrder().size() > 1 && enabled;

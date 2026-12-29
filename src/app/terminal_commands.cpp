@@ -4,6 +4,7 @@
 #include "terminal/terminal_pane.hpp"
 #include "terminal_text.hpp"
 
+#include <terminal_view/terminal_view.hpp>
 #include <window_system/settings_registry.hpp>
 
 #include <QClipboard>
@@ -12,6 +13,7 @@
 #include <QGuiApplication>
 #include <QQuickWindow>
 #include <QRegularExpression>
+#include <QSet>
 #include <QUrl>
 #include <utility>
 
@@ -66,13 +68,16 @@ QList<TerminalPane*> terminalsOf(const WindowManager& windows, const QuickWorksp
                                  const QVector<TabId>& tabs, const std::function<bool(const TabOptions&)>& filter)
 {
     QList<TerminalPane*> panes;
+    QSet<TerminalPane*> seen;
     const LayoutModel& model = windows.model();
     for (const TabId tab : tabs) {
         for (const PaneId pane : model.panes(tab)) {
             if (filter && !filter(windows.paneOptions(pane)))
                 continue;
-            if (auto* terminal = terminalAt(workspace, pane); terminal && !panes.contains(terminal))
+            if (auto* terminal = terminalAt(workspace, pane); terminal && !seen.contains(terminal)) {
+                seen.insert(terminal);
                 panes << terminal;
+            }
         }
     }
     return panes;
@@ -127,22 +132,53 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
         commands.setBindings(id, bindings);
     };
 
-    // Edit menu commands (grayed out when no terminal pane is active).
-    add(u"terminal.copy"_s, QCoreApplication::translate("Muxora", "Copy"),
-        [](TerminalPane* pane, const CommandContext&) { return pane->copy(); },
-        {.path = {u"edit"_s}, .order = 10, .contextOrder = 10}, u"edit"_s);
+    const auto terminalFocused = [this](const CommandContext& context) {
+        const TerminalPane* pane = terminalAt(context);
+        if (!pane)
+            return false;
+        const QVariantMap keys = windows_.contextKeys(context);
+        // When a Quick window has active focus (including captured focus before
+        // opening a menu), honor its focus context keys; otherwise fall back to
+        // whether the terminal view still owns focus within the pane.
+        if (keys.contains(u"textInputFocus"_s))
+            return keys.value(u"terminalFocus"_s).toBool();
+        return pane->view().hasFocus();
+    };
+    const auto addEdit = [this, &add, terminalFocused](const QString& id, const QString& title, const QString& textAction,
+                                                       const Handler& run, MenuPlacement placement) {
+        add(id, title,
+            [this, textAction, run, terminalFocused](TerminalPane* pane, const CommandContext& context) {
+                if (workspace_.canEditFocusedText(context.window, textAction).has_value())
+                    return workspace_.editFocusedText(context.window, textAction);
+                return terminalFocused(context) && pane && run(pane, context);
+            },
+            std::move(placement), u"edit"_s,
+            [this, textAction, terminalFocused](const CommandContext& context) {
+                if (const auto text = workspace_.canEditFocusedText(context.window, textAction))
+                    return *text;
+                return terminalFocused(context);
+            });
+    };
+
+    // Edit menu commands: Copy, Paste and Select all target the focused text
+    // editor or focused terminal; terminal-only edit items require terminal focus.
+    addEdit(u"terminal.copy"_s, QCoreApplication::translate("Muxora", "Copy"), u"copy"_s,
+            [](TerminalPane* pane, const CommandContext&) { return pane->copy(); },
+            {.path = {u"edit"_s}, .order = 10, .contextOrder = 10});
     bind(u"terminal.copy"_s, {u"Ctrl+Shift+C"_s, u"Ctrl+Ins"_s});
-    add(u"terminal.paste"_s, QCoreApplication::translate("Muxora", "Paste"),
-        [](TerminalPane* pane, const CommandContext&) {
-            pane->paste();
-            return true;
-        },
-        {.path = {u"edit"_s}, .order = 15, .contextOrder = 12}, u"edit"_s);
+    addEdit(u"terminal.paste"_s, QCoreApplication::translate("Muxora", "Paste"), u"paste"_s,
+            [](TerminalPane* pane, const CommandContext&) {
+                pane->paste();
+                return true;
+            },
+            {.path = {u"edit"_s}, .order = 15, .contextOrder = 12});
     bind(u"terminal.paste"_s, {u"Ctrl+Shift+V"_s, u"Shift+Ins"_s});
     windows_.addCommandsToSkipContent({u"terminal.copy"_s, u"terminal.paste"_s});
 
     add(u"terminal.pasteSelection"_s, QCoreApplication::translate("Muxora", "Paste selection"),
-        [](TerminalPane* pane, const CommandContext&) {
+        [terminalFocused](TerminalPane* pane, const CommandContext& context) {
+            if (!terminalFocused(context) || !pane)
+                return false;
             const QString selected = pane->session().terminal()->access([](terminal_core::Terminal& shown) { return shown.selectedText(); });
             if (selected.isEmpty())
                 return false;
@@ -150,49 +186,59 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
             return true;
         },
         {.path = {u"edit"_s}, .order = 20}, u"edit"_s,
-        [this](const CommandContext& context) {
+        [this, terminalFocused](const CommandContext& context) {
+            if (!terminalFocused(context))
+                return false;
             const TerminalPane* pane = terminalAt(context);
             return pane && pane->session().terminal()->access([](const terminal_core::Terminal& shown) { return shown.hasSelection(); });
         });
     add(u"terminal.pasteSingleLine"_s, QCoreApplication::translate("Muxora", "Paste as single line"),
-        [](TerminalPane* pane, const CommandContext&) {
+        [terminalFocused](TerminalPane* pane, const CommandContext& context) {
+            if (!terminalFocused(context) || !pane)
+                return false;
             const QString text = singleLineText(QGuiApplication::clipboard()->text());
             if (text.isEmpty())
                 return false;
             pane->pasteText(text);
             return true;
         },
-        {.path = {u"edit"_s}, .order = 22}, u"edit"_s);
-    add(u"terminal.selectAll"_s, QCoreApplication::translate("Muxora", "Select all"),
-        [](TerminalPane* pane, const CommandContext&) {
-            const auto& terminal = pane->session().terminal();
-            terminal->access([](terminal_core::Terminal& shown) { shown.selectAll(); });
-            terminal->notifyChanged();
-            return true;
-        },
-        {.path = {u"edit"_s}, .order = 25, .contextOrder = 14}, u"edit"_s);
+        {.path = {u"edit"_s}, .order = 22}, u"edit"_s, terminalFocused);
+    addEdit(u"terminal.selectAll"_s, QCoreApplication::translate("Muxora", "Select all"), u"selectAll"_s,
+            [](TerminalPane* pane, const CommandContext&) {
+                const auto& terminal = pane->session().terminal();
+                terminal->access([](terminal_core::Terminal& shown) { shown.selectAll(); });
+                terminal->notifyChanged();
+                return true;
+            },
+            {.path = {u"edit"_s}, .order = 25, .contextOrder = 14});
     add(u"terminal.selectOutput"_s, QCoreApplication::translate("Muxora", "Select last command output"),
-        [](TerminalPane* pane, const CommandContext&) {
+        [terminalFocused](TerminalPane* pane, const CommandContext& context) {
+            if (!terminalFocused(context) || !pane)
+                return false;
             const auto& terminal = pane->session().terminal();
             const bool found = terminal->access([](terminal_core::Terminal& shown) { return shown.selectOutput(); });
             terminal->notifyChanged();
             return found;
         },
-        {.path = {u"edit"_s}, .order = 28, .contextOrder = 16}, u"edit"_s);
+        {.path = {u"edit"_s}, .order = 28, .contextOrder = 16}, u"edit"_s, terminalFocused);
     add(u"terminal.clear"_s, QCoreApplication::translate("Muxora", "Clear screen"),
-        [](TerminalPane* pane, const CommandContext&) {
+        [terminalFocused](TerminalPane* pane, const CommandContext& context) {
+            if (!terminalFocused(context) || !pane)
+                return false;
             pane->session().clear();
             return true;
         },
-        {.path = {u"edit"_s}, .order = 70, .contextOrder = 24}, u"edit"_s);
+        {.path = {u"edit"_s}, .order = 70, .contextOrder = 24}, u"edit"_s, terminalFocused);
     add(u"terminal.reset"_s, QCoreApplication::translate("Muxora", "Reset terminal"),
-        [](TerminalPane* pane, const CommandContext&) {
+        [terminalFocused](TerminalPane* pane, const CommandContext& context) {
+            if (!terminalFocused(context) || !pane)
+                return false;
             const auto& terminal = pane->session().terminal();
             terminal->access([](terminal_core::Terminal& shown) { shown.reset(); });
             terminal->notifyChanged();
             return true;
         },
-        {.path = {u"edit"_s}, .order = 75}, u"edit"_s);
+        {.path = {u"edit"_s}, .order = 75}, u"edit"_s, terminalFocused);
 
     const auto goToPrompt = [](int count) {
         return [count](TerminalPane* pane, const CommandContext&) {
@@ -222,13 +268,15 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
             return true;
         },
         {.path = {u"terminal"_s}, .order = 10, .contextOrder = 32});
-    const auto isConnectedRemote = [this](const CommandContext& context) {
-        const TerminalPane* pane = terminalAt(context);
-        return pane && windows_.paneOptions(context.pane).contentType == u"terminal.ssh"
-            && (pane->session().running() || pane->session().retrying() || pane->session().waiting());
+    const auto activeSession = [](const TerminalPane* pane) {
+        return pane->session().running() || pane->session().retrying() || pane->session().waiting();
     };
-    const auto hangUp = [](TerminalPane* pane, const QString& type) {
-        const bool connected = type == u"terminal.ssh" && (pane->session().running() || pane->session().retrying() || pane->session().waiting());
+    const auto isConnectedRemote = [this, activeSession](const CommandContext& context) {
+        const TerminalPane* pane = terminalAt(context);
+        return pane && windows_.paneOptions(context.pane).contentType == u"terminal.ssh" && activeSession(pane);
+    };
+    const auto hangUp = [activeSession](TerminalPane* pane, const QString& type) {
+        const bool connected = type == u"terminal.ssh" && activeSession(pane);
         if (connected)
             pane->session().hangUp();
         return connected;
@@ -243,12 +291,17 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
                   .contextMenus = {{ContextMenuTarget::Pane, {}, u"terminal.ssh"_s, 34}}});
     commands.add({.id = u"terminal.disconnectAll"_s, .title = QCoreApplication::translate("Muxora", "Disconnect all"),
                   .category = u"terminal"_s,
-                  .enabled = [this](const CommandContext&) {
-                      const auto remote = terminalsOf(windows_, workspace_, allTabs(windows_.model()),
-                                                      [](const TabOptions& pane) { return pane.contentType == u"terminal.ssh"; });
-                      return std::ranges::any_of(remote, [](const TerminalPane* pane) {
-                          return pane->session().running() || pane->session().retrying() || pane->session().waiting();
-                      });
+                  .enabled = [this, activeSession](const CommandContext&) {
+                      const LayoutModel& model = windows_.model();
+                      for (const TabId tab : model.tabs().keys()) {
+                          for (const PaneId pane : model.panes(tab)) {
+                              if (windows_.paneOptions(pane).contentType != u"terminal.ssh")
+                                  continue;
+                              if (const auto* terminal = muxora::terminalAt(workspace_, pane); terminal && activeSession(terminal))
+                                  return true;
+                          }
+                      }
+                      return false;
                   },
                   .execute = [this, hangUp](const CommandContext&) {
                       int count = 0;

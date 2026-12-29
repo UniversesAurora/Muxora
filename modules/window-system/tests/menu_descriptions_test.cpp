@@ -114,6 +114,7 @@ private slots:
     void paneSymbolOverridesContentSymbolAndIsNotSaved();
     void tabCreationMenuCarriesAndUpdatesCommandIcons();
     void fileMenuBeginsWithNewTabsAndEndsWithExit();
+    void windowFamilyCommandsRequireEligibleTargets();
 };
 
 void MenuDescriptionsTest::applicationTreeUsesCleanTopLevelMenusAndOmitsUnpathedCommands()
@@ -706,6 +707,59 @@ void MenuDescriptionsTest::fileMenuBeginsWithNewTabsAndEndsWithExit()
         (QStringList{"file.newTab", "window.new", "---", "layout.save", "---",
             "window.settings", "preferences.openKeyboardShortcuts", "---",
             "workspace.closeTab", "window.close", "---", "application.exit"}));
+}
+
+// Prevents window.demote, window.reassignFamily, and window.focusOwner from
+// advertising themselves as enabled/visible when no eligible target exists.
+void MenuDescriptionsTest::windowFamilyCommandsRequireEligibleTargets()
+{
+    WindowManager manager;
+    const auto first = manager.createWindow(WindowKind::Workbench, {QStringLiteral("First")});
+    manager.addTab(first, TabOptions{QStringLiteral("One"), QStringLiteral("label"), {}});
+    const auto ownedFloating = manager.createWindow(WindowKind::Floating, {QStringLiteral("Owned")}, first);
+    manager.addTab(ownedFloating, TabOptions{QStringLiteral("Two"), QStringLiteral("label"), {}});
+    WindowOptions standaloneOpts{QStringLiteral("Standalone")};
+    standaloneOpts.independent = true;
+    const auto standaloneFloating = manager.createWindow(WindowKind::Floating, standaloneOpts);
+    manager.addTab(standaloneFloating, TabOptions{QStringLiteral("Three"), QStringLiteral("label"), {}});
+
+    // With only one workbench: demote has no other workbench; owned floating has no
+    // other family to move to; standalone floating has no owner to focus or reassign.
+    QVERIFY(!stateOf(manager, QStringLiteral("window.demote"), first).enabled);
+    QVERIFY(!stateOf(manager, QStringLiteral("window.reassignFamily"), ownedFloating).enabled);
+    QVERIFY(!stateOf(manager, QStringLiteral("window.reassignFamily"), standaloneFloating).enabled);
+    QVERIFY(stateOf(manager, QStringLiteral("window.focusOwner"), ownedFloating).visible);
+    QVERIFY(stateOf(manager, QStringLiteral("window.focusOwner"), ownedFloating).enabled);
+    QVERIFY(!stateOf(manager, QStringLiteral("window.focusOwner"), standaloneFloating).visible);
+    QVERIFY(!stateOf(manager, QStringLiteral("window.focusOwner"), standaloneFloating).enabled);
+
+    const auto standaloneMenu = describeApplicationMenu(CommandMenuSurface::FloatingApplication, &manager, standaloneFloating);
+    const auto* focusOwnerItem = itemWithId(menuAt(standaloneMenu, {QStringLiteral("window")})->children, QStringLiteral("window.focusOwner"));
+    const auto* standaloneReassign = itemWithId(menuAt(standaloneMenu, {QStringLiteral("window")})->children, QStringLiteral("window.reassignFamily"));
+    QVERIFY(!focusOwnerItem || !focusOwnerItem->action.visible);
+    QVERIFY(!standaloneReassign || !standaloneReassign->action.visible);
+
+    const auto singleWbMenu = describeApplicationMenu(CommandMenuSurface::Application, &manager, first);
+    const auto* demoteSingle = itemWithId(menuAt(singleWbMenu, {QStringLiteral("window")})->children, QStringLiteral("window.demote"));
+    QVERIFY(!demoteSingle || !demoteSingle->action.visible);
+
+    const auto ownedSingleMenu = describeApplicationMenu(CommandMenuSurface::FloatingApplication, &manager, ownedFloating);
+    const auto* reassignSingle = itemWithId(menuAt(ownedSingleMenu, {QStringLiteral("window")})->children, QStringLiteral("window.reassignFamily"));
+    QVERIFY(!reassignSingle || !reassignSingle->action.visible);
+
+    // Adding a second workbench enables demote and reassignFamily for ownedFloating
+    // (still disabled for standaloneFloating), and shows them in the Window menu.
+    const auto second = manager.createWindow(WindowKind::Workbench, {QStringLiteral("Second")});
+    manager.addTab(second, TabOptions{QStringLiteral("Four"), QStringLiteral("label"), {}});
+    QVERIFY(stateOf(manager, QStringLiteral("window.demote"), first).enabled);
+    QVERIFY(stateOf(manager, QStringLiteral("window.reassignFamily"), ownedFloating).enabled);
+    QVERIFY(!stateOf(manager, QStringLiteral("window.reassignFamily"), standaloneFloating).enabled);
+
+    const auto ownedMenu = describeApplicationMenu(CommandMenuSurface::FloatingApplication, &manager, ownedFloating);
+    const auto* reassignItem = itemWithId(menuAt(ownedMenu, {QStringLiteral("window")})->children, QStringLiteral("window.reassignFamily"));
+    QVERIFY(reassignItem && reassignItem->action.visible && reassignItem->action.enabled);
+    QVERIFY(manager.execute(QStringLiteral("window.reassignFamily"), {{QStringLiteral("targetWindow"), second}}, ownedFloating));
+    QCOMPARE(manager.model().familyRoot(manager.model().window(ownedFloating)->familyId), second);
 }
 
 WINDOW_SYSTEM_TEST_MAIN(MenuDescriptionsTest, "menu-descriptions", Gui)

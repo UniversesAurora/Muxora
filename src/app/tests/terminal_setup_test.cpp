@@ -640,6 +640,100 @@ private slots:
         }
     }
 
+    // Prevents Main Menu Edit commands from targeting the terminal when a text
+    // field has focus (or from losing text selection when opening the menu),
+    // and keeps terminal-only Edit actions disabled outside terminal focus.
+    void editCommandsFollowFocusedTextInputAndTerminal()
+    {
+        QTRY_VERIFY(text(tab_).contains(u'>'));
+        auto* pane = terminal(tab_);
+        auto* view = pane->window();
+        QVERIFY(pane && view && QTest::qWaitForWindowActive(view));
+        const auto enabled = [this](const QString& id) {
+            const auto* cmd = manager_->commands().find(id);
+            return cmd && (!cmd->enabled || cmd->enabled(manager_->context(window_)));
+        };
+        const auto dropRow = [view](const QString& id) -> QQuickItem* {
+            for (auto* child : view->contentItem()->childItems()) {
+                if (!child->inherits("QQuickOverlay"))
+                    continue;
+                if (auto* row = itemNamed(child, id); row && row->isVisible()) {
+                    const auto* menu = row->property("menu").value<QObject*>();
+                    const QSizeF whole(menu ? menu->property("width").toReal() : 0, menu ? menu->property("height").toReal() : 0);
+                    return !menu || menu->property("drawn").toRectF().size() == whole ? row : nullptr;
+                }
+            }
+            return nullptr;
+        };
+
+        // Open Find bar and focus its text field.
+        QTest::keyClick(view, Qt::Key_F, Qt::ControlModifier | Qt::ShiftModifier);
+        QQuickItem* findField = nullptr;
+        QTRY_VERIFY((findField = itemNamed(pane, u"TerminalFindText"_s)) && findField->hasActiveFocus());
+        muxora::type(view, u"hello world"_s);
+        QCOMPARE(findField->property("text").toString(), u"hello world"_s);
+        QCOMPARE(findField->property("selectedText").toString(), QString());
+
+        // With text field focused and nothing selected: copy and terminal-only actions are disabled, selectAll is enabled.
+        QVERIFY(!enabled(u"terminal.copy"_s));
+        QVERIFY(enabled(u"terminal.selectAll"_s));
+        for (const auto* id : {"terminal.pasteSelection", "terminal.pasteSingleLine",
+                               "terminal.selectOutput", "terminal.clear", "terminal.reset"}) {
+            QVERIFY2(!enabled(QString::fromLatin1(id)), id);
+        }
+
+        // Open the real Edit main menu and trigger Select all: acts on the find field, not the terminal.
+        QQuickItem* menuStrip = itemNamed(view->contentItem(), u"Strip/menu"_s);
+        QQuickItem* editMenu = menuStrip ? itemNamed(menuStrip, u"edit"_s) : nullptr;
+        QVERIFY(editMenu && QQuickTest::qWaitForPolish(view));
+        clickItem(editMenu);
+        QQuickItem* selectAllRow = nullptr;
+        QTRY_VERIFY((selectAllRow = dropRow(u"terminal.selectAll"_s)));
+        QQuickItem* copyRow = dropRow(u"terminal.copy"_s);
+        QQuickItem* clearRow = dropRow(u"terminal.clear"_s);
+        QVERIFY(copyRow && clearRow && selectAllRow);
+        QVERIFY(!copyRow->isEnabled());
+        QVERIFY(!clearRow->isEnabled());
+        QVERIFY(selectAllRow->isEnabled());
+        clickItem(selectAllRow);
+        QTRY_VERIFY(!dropRow(u"terminal.selectAll"_s));
+        QTRY_COMPARE(findField->property("selectedText").toString(), u"hello world"_s);
+        QVERIFY(!pane->session().terminal()->access([](const Terminal& t) { return t.hasSelection(); }));
+        QVERIFY(enabled(u"terminal.copy"_s));
+
+        // Pressing Alt to activate the menu bar must preserve text selection so Alt -> Edit -> Copy stays enabled.
+        QTest::keyPress(view, Qt::Key_Alt, Qt::AltModifier);
+        QTest::keyRelease(view, Qt::Key_Alt, Qt::NoModifier);
+        QCoreApplication::processEvents();
+        QCOMPARE(findField->property("selectedText").toString(), u"hello world"_s);
+        QTest::keyClick(view, Qt::Key_E);
+        QTRY_VERIFY((copyRow = dropRow(u"terminal.copy"_s)));
+        clearRow = dropRow(u"terminal.clear"_s);
+        QVERIFY(copyRow->isEnabled());
+        QVERIFY(clearRow && !clearRow->isEnabled());
+        QTest::keyClick(view, Qt::Key_Escape);
+        QTRY_VERIFY(!dropRow(u"terminal.copy"_s));
+
+        // Focusing a non-text button disables Edit commands (neither text editor nor terminal).
+        QQuickItem* closeBtn = itemNamed(pane, u"TerminalFindClose"_s);
+        QVERIFY(closeBtn);
+        closeBtn->forceActiveFocus();
+        QTRY_VERIFY(closeBtn->hasActiveFocus());
+        QVERIFY(!enabled(u"terminal.copy"_s));
+        QVERIFY(!enabled(u"terminal.selectAll"_s));
+        QVERIFY(!enabled(u"terminal.clear"_s));
+
+        // Closing the find bar restores terminal focus and Ctrl+Shift+C terminal interception.
+        QTest::keyClick(view, Qt::Key_Escape);
+        QTRY_VERIFY(pane->view().hasActiveFocus());
+        QVERIFY(enabled(u"terminal.clear"_s));
+        QVERIFY(enabled(u"terminal.selectAll"_s));
+        QSignalSpy failed(manager_.get(), &WindowManager::commandFailed);
+        QTest::keyClick(view, Qt::Key_C, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(failed.count(), 1);
+        QVERIFY(failed.first().first().toString().contains(u"terminal.copy"_s));
+    }
+
 private:
     void begin()
     {
