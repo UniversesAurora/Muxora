@@ -57,6 +57,7 @@ Page {
     Connections {
         target: root.page
         function onUpdated() { table.currentIndex = root.page.current }
+        function onColumnsChanged() { table.restoreColumns(root.page.columns) }
         function onStored(row: int) {
             root.select(row)
             table.showRow(row)

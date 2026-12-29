@@ -117,7 +117,8 @@ public:
     // From the view.
     Q_INVOKABLE void newTab(const QString& kind) { emit kindChosen(kind); }
     Q_INVOKABLE void changeColumn(double width, bool folded, bool restoreWidth = false);
-    Q_INVOKABLE void setColumnDragging(bool dragging);
+    Q_INVOKABLE void beginColumnDrag();
+    Q_INVOKABLE void endColumnDrag(bool commit);
     Q_INVOKABLE void setColumnFolded(bool folded);
 
 signals:
@@ -130,7 +131,8 @@ signals:
 
     void kindChosen(const QString& kind);
     void columnChanged(int width, bool folded, bool restoreWidth);
-    void columnDraggingChanged(bool dragging);
+    void columnDragStarted();
+    void columnDragEnded(bool commit);
     void columnFoldedChanged(bool folded);
 
 protected:

@@ -2,6 +2,7 @@
 
 #include "sessions/session_catalog.hpp"
 #include "sessions/tunnels.hpp"
+#include "table_state.hpp"
 
 #include <glass_ui/list_model.hpp>
 #include <window_system/window_manager.hpp>
@@ -31,7 +32,7 @@ class TunnelsPage final : public glass_ui::ListModel {
 
 public:
     TunnelsPage(window_system::WindowManager& windows, Tunnels& tunnels, SessionCatalog& catalog,
-                QString runtimeFile = {}, window_system::PaneId pane = {}, QObject* parent = nullptr);
+                SharedTableState& tableState, window_system::PaneId pane = {}, QObject* parent = nullptr);
 
     [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override;
     [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override;
@@ -45,9 +46,9 @@ public:
     [[nodiscard]] const QString& problem() const { return problem_; }
     [[nodiscard]] const QString& problemField() const { return problemField_; }
     [[nodiscard]] bool appliedProxy() const;
-    [[nodiscard]] QString sortRole() const { return sortRole_; }
-    [[nodiscard]] bool sortDescending() const { return sortDescending_; }
-    [[nodiscard]] QVariantList columns() const { return columns_; }
+    [[nodiscard]] QString sortRole() const { return tableState_.sortRole(); }
+    [[nodiscard]] bool sortDescending() const { return tableState_.sortDescending(); }
+    [[nodiscard]] QVariantList columns() const { return tableState_.columns(); }
     Q_INVOKABLE void sortBy(const QString& role, bool descending);
     Q_INVOKABLE void setColumns(const QVariantList& columns);
 
@@ -93,6 +94,7 @@ signals:
 
 private:
     void readStore();
+    void resort();
     void sortIds(QStringList& ids) const;
     void refresh(const QString& id);
     void load(const QString& id);
@@ -114,15 +116,12 @@ private:
     window_system::WindowManager& windows_;
     Tunnels& tunnels_;
     SessionCatalog& catalog_;
-    const QString runtimeFile_;
+    SharedTableState& tableState_;
     window_system::PaneId pane_;
     QStringList ids_; // In the order of the table.
     QHash<QString, QDeadlineTimer> retries_;
     QTimer clock_;
     int revision_ = 0;
-    QString sortRole_ = QStringLiteral("name");
-    bool sortDescending_ = false;
-    QVariantList columns_;
 
     bool editing_ = false;
     QString selected_; // Empty while creating a new tunnel or closed.

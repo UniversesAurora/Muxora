@@ -76,9 +76,9 @@ public:
     [[nodiscard]] int selectedCount() const { return selectedCount_; }
     [[nodiscard]] bool hasSelectedFile() const;
     [[nodiscard]] bool elsewhere() const;
-    [[nodiscard]] QString sortRole() const { return sortRole_; }
-    [[nodiscard]] bool sortDescending() const { return sortDescending_; }
-    [[nodiscard]] QVariantList columns() const { return columns_; }
+    [[nodiscard]] QString sortRole() const { return tableState_.sortRole(); }
+    [[nodiscard]] bool sortDescending() const { return tableState_.sortDescending(); }
+    [[nodiscard]] QVariantList columns() const { return tableState_.columns(); }
     Q_INVOKABLE void setColumns(const QVariantList& columns);
 
     Q_INVOKABLE void start();
@@ -164,9 +164,8 @@ private:
     bool stopped_ = false;
     quint64 skippedFolders_ = 0;
     QString error_;
-    QString sortRole_;
-    bool sortDescending_ = false;
-    QVariantList columns_;
+    std::unique_ptr<SharedTableState> ownedTable_;
+    SharedTableState& tableState_;
 
     std::shared_ptr<BackgroundJobs> searchJob_;
     BackgroundJobs deleteJobs_;

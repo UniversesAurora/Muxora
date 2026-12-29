@@ -8,6 +8,7 @@
 #include "sessions/session_catalog.hpp"
 #include "sessions/tunnels.hpp"
 #include "ssh/server_files.hpp"
+#include "table_state.hpp"
 
 #include <window_system/quick_workspace.hpp>
 #include <window_system/settings_registry.hpp>
@@ -54,6 +55,8 @@ public:
     [[nodiscard]] std::shared_ptr<FilePlace> files(const QString& reference);
     // By which reference a terminal knows its server; empty for one of this computer.
     [[nodiscard]] static QString serverOf(const window_system::TabOptions& terminal);
+    // First pane in any tab whose content has the given type, including inactive panes.
+    [[nodiscard]] static window_system::PaneId findContentPane(const window_system::WindowManager& windows, QStringView contentType);
     // Which system a server ran when it was last asked, as "ubuntu"; empty when not known.
     [[nodiscard]] QString systemOf(const QString& reference) const { return systems_.of(reference); }
     // Whether to connect again when the network fails, and how often; 0: always.
@@ -112,6 +115,8 @@ private:
     TerminalSetup& terminals_;
     QQmlEngine& engine_;
     QString stateDirectory_;
+    SharedTableState tunnelsTable_;
+    SharedTableState keysTable_;
     SessionCatalog catalog_;
     ConfigEditor configEditor_;
     RecentServers recent_;

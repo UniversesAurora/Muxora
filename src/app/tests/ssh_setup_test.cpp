@@ -726,13 +726,14 @@ private slots:
     {
         QTcpServer web;
         QVERIFY(web.listen(QHostAddress::LocalHost));
-        auto freePort = [] {
-            QTcpServer probe;
-            probe.listen(QHostAddress::LocalHost);
-            return probe.serverPort();
-        };
-        const quint16 firstPort = freePort();
-        const quint16 secondPort = freePort();
+        QTcpServer hold1, hold2;
+        QVERIFY(hold1.listen(QHostAddress::LocalHost));
+        QVERIFY(hold2.listen(QHostAddress::LocalHost));
+        const quint16 firstPort = hold1.serverPort();
+        const quint16 secondPort = hold2.serverPort();
+        QVERIFY(firstPort != secondPort);
+        hold1.close();
+
         QString error;
         Tunnel tunnel{.name = u"Web"_s, .server = SessionCatalog::hostReference(u"box"_s),
                       .forward = {.port = firstPort, .route = {.host = u"127.0.0.1"_s, .port = web.serverPort()}}};
@@ -771,13 +772,15 @@ private slots:
         QTRY_VERIFY(!apply->isEnabled() && !revert->isEnabled());
         QCOMPARE(itemNamed(content(tab), u"TunnelPort"_s)->property("text").toString(), QString::number(firstPort));
 
-        // Applying a valid new port saves and moves the running tunnel onto secondPort.
+        // Applying a valid new port saves and moves the running tunnel onto secondPort, releasing firstPort.
+        hold2.close();
         fill(tab, u"TunnelPort"_s, QString::number(secondPort));
         QTRY_VERIFY(apply->isEnabled());
         click(tab, u"TunnelApply"_s);
         QTRY_VERIFY(!apply->isEnabled() && !revert->isEnabled());
         QCOMPARE(ssh_->tunnels().store().tunnels()[tunnel.id].forward.port, int(secondPort));
         QTRY_COMPARE(ssh_->tunnels().state(tunnel.id).step, Tunnels::State::Step::Open);
+        QTRY_VERIFY(QTcpServer().listen(QHostAddress::LocalHost, firstPort));
         QTcpSocket probe;
         probe.setProxy(QNetworkProxy::NoProxy);
         probe.connectToHost(u"127.0.0.1"_s, secondPort);
@@ -921,14 +924,15 @@ private slots:
     // a running tunnel or starting another undrafted tunnel runs directly.
     void startingDraftedTunnelAsksToApplyFirst()
     {
-        auto freePort = [] {
-            QTcpServer probe;
-            probe.listen(QHostAddress::LocalHost);
-            return probe.serverPort();
-        };
-        const quint16 oldPort = freePort();
-        const quint16 newPort = freePort();
-        const quint16 otherPort = freePort();
+        QTcpServer holdOld, holdNew, holdOther;
+        QVERIFY(holdOld.listen(QHostAddress::LocalHost));
+        QVERIFY(holdNew.listen(QHostAddress::LocalHost));
+        QVERIFY(holdOther.listen(QHostAddress::LocalHost));
+        const quint16 oldPort = holdOld.serverPort();
+        const quint16 newPort = holdNew.serverPort();
+        const quint16 otherPort = holdOther.serverPort();
+        QVERIFY(oldPort != newPort && oldPort != otherPort && newPort != otherPort);
+        holdOld.close();
         QString error;
         Tunnel first{.name = u"Drafted"_s, .server = SessionCatalog::hostReference(u"box"_s),
                      .forward = {.port = oldPort}};
@@ -962,6 +966,7 @@ private slots:
         QCOMPARE(ssh_->tunnels().store().tunnels()[first.id].forward.port, int(oldPort));
 
         // Starting another tunnel without a draft runs immediately without asking.
+        holdOther.close();
         auto* pageModel = content(tab)->property("tunnels").value<QObject*>();
         QVERIFY(QMetaObject::invokeMethod(pageModel, "toggle", Q_ARG(QString, second.id)));
         QVERIFY(!dialog(u"ApplyTunnelDialog"_s));
@@ -970,6 +975,7 @@ private slots:
         ssh_->tunnels().stop(second.id);
 
         // Accepting ApplyTunnelDialog applies the draft and starts with the new port.
+        holdNew.close();
         click(tab, u"TunnelPanelToggle"_s);
         QTRY_VERIFY((prompt = dialog(u"ApplyTunnelDialog"_s)));
         clickItem(itemNamed(prompt->contentItem(), u"DialogAccept"_s));
@@ -977,6 +983,7 @@ private slots:
         QCOMPARE(ssh_->tunnels().store().tunnels()[first.id].forward.port, int(newPort));
         answer(u"secret"_s);
         QTRY_COMPARE(ssh_->tunnels().state(first.id).step, Tunnels::State::Step::Open);
+        QTRY_VERIFY(QTcpServer().listen(QHostAddress::LocalHost, oldPort));
         ssh_->tunnels().stop(first.id);
     }
 
@@ -1237,7 +1244,8 @@ private slots:
         QCOMPARE(tip->property("text").toString(), tipText);
     }
 
-    // Prevents KeysPage and TunnelsPage from losing sorting or column settings when reopened.
+    // Prevents KeysPage and TunnelsPage from losing sorting or column settings when reopened,
+    // or letting two open TunnelsPage tabs diverge or overwrite each other.
     void keysAndTunnelsTablesSortAndRememberColumns()
     {
         QVERIFY(manager_->execute(u"ssh.keys"_s));
@@ -1266,29 +1274,90 @@ private slots:
         QTRY_VERIFY(!itemNamed(content(keysAgain), u"TableHeading/fingerprint"_s));
         QVERIFY(manager_->closeTab(keysAgain));
 
-        QVERIFY(manager_->execute(u"ssh.tunnels"_s));
-        const TabId tunnelsTab = manager_->context().tab;
-        QTRY_VERIFY(content(tunnelsTab));
-        auto* tunnels = qobject_cast<TunnelsPage*>(content(tunnelsTab)->property("tunnels").value<QObject*>());
-        QVERIFY(tunnels);
-        tunnels->sortBy(u"server"_s, true);
-        tunnels->setColumns({
-            QVariantMap{{u"role"_s, u"kind"_s}, {u"shown"_s, false}, {u"width"_s, 80}},
-            QVariantMap{{u"role"_s, u"name"_s}, {u"shown"_s, false}, {u"width"_s, 160}},
-            QVariantMap{{u"role"_s, u"server"_s}, {u"shown"_s, true}, {u"width"_s, 140}},
-        });
-        QVERIFY(manager_->closeTab(tunnelsTab));
+        // Seed two tunnels so TunnelsList is visible and test real UI drag, resize, hide, and two-tab sync.
+        QString error;
+        Tunnel t1{.name = u"Alpha"_s, .server = SessionCatalog::hostReference(u"box"_s), .forward = {.port = 18201}};
+        Tunnel t2{.name = u"Beta"_s, .server = SessionCatalog::hostReference(u"box"_s), .forward = {.port = 18202}};
+        QVERIFY2(ssh_->tunnels().store().save(t1, &error), qPrintable(error));
+        QVERIFY2(ssh_->tunnels().store().save(t2, &error), qPrintable(error));
 
+        const TabId tunnelsTab1 = manager_->addTab(window_, {u"Tunnels 1"_s, u"tunnels"_s, {}});
+        const TabId tunnelsTab2 = manager_->addTab(window_, {u"Tunnels 2"_s, u"tunnels"_s, {}});
+        QVERIFY(manager_->activateTab(tunnelsTab1));
+        QTRY_VERIFY(content(tunnelsTab1) && content(tunnelsTab2));
+        auto* tunnels1 = qobject_cast<TunnelsPage*>(content(tunnelsTab1)->property("tunnels").value<QObject*>());
+        auto* tunnels2 = qobject_cast<TunnelsPage*>(content(tunnelsTab2)->property("tunnels").value<QObject*>());
+        QVERIFY(tunnels1 && tunnels2);
+        auto* view = workspace_->window(window_);
+        QVERIFY(view && QTest::qWaitForWindowActive(view));
+
+        // 1. Real header drag: drag Server before Kind in tab 1.
+        QQuickItem* serverHeading = nullptr;
+        QQuickItem* kindHeading = nullptr;
+        QTRY_VERIFY((serverHeading = itemNamed(content(tunnelsTab1), u"TableHeading/server"_s))
+                    && (kindHeading = itemNamed(content(tunnelsTab1), u"TableHeading/kind"_s)));
+        QVERIFY(QQuickTest::qWaitForPolish(view));
+        const QPoint fromServer = serverHeading->mapToScene(serverHeading->boundingRect().center()).toPoint();
+        const QPoint overKind = kindHeading->mapToScene(kindHeading->boundingRect().center()).toPoint();
+        QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, fromServer);
+        QTest::mouseMove(view, (fromServer + overKind) / 2);
+        QTest::mouseMove(view, overKind);
+        QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, overKind);
+        QTRY_VERIFY(itemNamed(content(tunnelsTab1), u"TableHeading/server"_s)->x()
+                    < itemNamed(content(tunnelsTab1), u"TableHeading/kind"_s)->x());
+
+        // 2. Real divider resize: widen Server by 40px in tab 1.
+        QVERIFY(QQuickTest::qWaitForPolish(view));
+        const double serverBefore = itemNamed(content(tunnelsTab1), u"TableHeading/server"_s)->width();
+        QQuickItem* divider = itemNamed(content(tunnelsTab1), u"TableLine/kind"_s);
+        QVERIFY(divider);
+        const QPoint divStart = divider->mapToScene(divider->boundingRect().center()).toPoint();
+        QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, divStart);
+        QTest::mouseMove(view, divStart + QPoint(40, 0));
+        QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, divStart + QPoint(40, 0));
+        QTRY_VERIFY(itemNamed(content(tunnelsTab1), u"TableHeading/server"_s)->width() >= serverBefore + 30.0);
+        const double resizedServer = itemNamed(content(tunnelsTab1), u"TableHeading/server"_s)->width();
+
+        // 3. Real header menu hide: hide Kind in tab 1.
+        QQuickItem* kindNow = itemNamed(content(tunnelsTab1), u"TableHeading/kind"_s);
+        auto* headerMenu = itemNamed(content(tunnelsTab1), u"TunnelsList"_s)->findChild<QObject*>(u"TableHeaderMenu"_s);
+        QVERIFY(kindNow && headerMenu && QQuickTest::qWaitForPolish(view));
+        QTest::mouseClick(view, Qt::RightButton, Qt::NoModifier, kindNow->mapToScene(kindNow->boundingRect().center()).toPoint());
+        QTRY_VERIFY(headerMenu->property("opened").toBool());
+        auto* menuContent = headerMenu->property("contentItem").value<QQuickItem*>();
+        QQuickItem* kindItem = itemNamed(menuContent, u"TableColumnItem/kind"_s);
+        QTRY_VERIFY(kindItem && kindItem->window());
+        QVERIFY(QQuickTest::qWaitForPolish(kindItem->window()));
+        QTest::mouseClick(kindItem->window(), Qt::LeftButton, Qt::NoModifier,
+                          kindItem->mapToScene(kindItem->boundingRect().center()).toPoint());
+        QTRY_VERIFY(!itemNamed(content(tunnelsTab1), u"TableHeading/kind"_s));
+
+        // 4. Tab 2 receives column updates live, and sorting tab 2 updates tab 1 live without losing columns.
+        QVERIFY(manager_->activateTab(tunnelsTab2));
+        QTRY_VERIFY(!itemNamed(content(tunnelsTab2), u"TableHeading/kind"_s));
+        QTRY_VERIFY(itemNamed(content(tunnelsTab2), u"TableHeading/server"_s)->x()
+                    < itemNamed(content(tunnelsTab2), u"TableHeading/listen"_s)->x());
+        tunnels2->sortBy(u"server"_s, true);
+        QCOMPARE(tunnels1->sortRole(), u"server"_s);
+        QVERIFY(tunnels1->sortDescending());
+        QVERIFY(manager_->closeTab(tunnelsTab1));
+        QVERIFY(manager_->closeTab(tunnelsTab2));
+
+        // 5. Reopen and verify restored heading order, non-first width, hidden column, and sort.
         QVERIFY(manager_->execute(u"ssh.tunnels"_s));
         const TabId tunnelsAgain = manager_->context().tab;
         QTRY_VERIFY(content(tunnelsAgain));
         auto* tunnelsRestored = qobject_cast<TunnelsPage*>(content(tunnelsAgain)->property("tunnels").value<QObject*>());
         QVERIFY(tunnelsRestored);
+        QVERIFY(QQuickTest::qWaitForPolish(view));
         QCOMPARE(tunnelsRestored->sortRole(), u"server"_s);
         QVERIFY(tunnelsRestored->sortDescending());
-        QCOMPARE(tunnelsRestored->columns().first().toMap().value(u"role"_s).toString(), u"name"_s);
-        QTRY_VERIFY(itemNamed(content(tunnelsAgain), u"TableHeading/name"_s));
         QTRY_VERIFY(!itemNamed(content(tunnelsAgain), u"TableHeading/kind"_s));
+        QQuickItem* restoredServer = itemNamed(content(tunnelsAgain), u"TableHeading/server"_s);
+        QQuickItem* restoredListen = itemNamed(content(tunnelsAgain), u"TableHeading/listen"_s);
+        QVERIFY(restoredServer && restoredListen);
+        QVERIFY(restoredServer->x() < restoredListen->x());
+        QVERIFY(qAbs(restoredServer->width() - resizedServer) < 2.0);
         QVERIFY(manager_->closeTab(tunnelsAgain));
     }
 
@@ -1317,6 +1386,256 @@ private slots:
         fill(list_, u"SessionsFilter"_s, u"zzz-no-such-session"_s);
         QTRY_COMPARE(list->property("count").toInt(), 0);
         QVERIFY(!emptyNew->isVisible());
+    }
+
+    // Prevents editing a tunnel after its target session was renamed (and another
+    // took the old name) from silently rebinding to the wrong session, and fails
+    // on "server" if the referenced session was deleted.
+    void tunnelKeepsSessionIdAcrossRenameAndRejectsDeletedSession()
+    {
+        QString error;
+        AppSessionStore& store = ssh_->catalog().sessions();
+        const QString idA = store.add(u"srv"_s, SshTarget{.host = u"a.example"_s, .port = 22}, &error);
+        QVERIFY2(!idA.isEmpty(), qPrintable(error));
+        const QString refA = SessionCatalog::reference(idA);
+        Tunnel tunnel{.name = u"App"_s, .server = refA, .forward = {.port = 18210, .route = {.host = u"127.0.0.1"_s, .port = 80}}};
+        QVERIFY2(ssh_->tunnels().store().save(tunnel, &error), qPrintable(error));
+
+        const TabId tab = manager_->addTab(window_, {u"Tunnels"_s, u"tunnels"_s, {}});
+        QTRY_VERIFY(content(tab));
+        auto* tunnels = qobject_cast<TunnelsPage*>(content(tab)->property("tunnels").value<QObject*>());
+        QVERIFY(tunnels);
+        tunnels->edit(tunnel.id);
+
+        // Rename session A to "srv-renamed" and create session B with old name "srv".
+        const auto beforeA = store.sessions().value(idA);
+        auto renamedA = beforeA;
+        renamedA.name = u"srv-renamed"_s;
+        QVERIFY2(store.update(beforeA, renamedA, &error), qPrintable(error));
+        const QString idB = store.add(u"srv"_s, SshTarget{.host = u"b.example"_s, .port = 22}, &error);
+        QVERIFY2(!idB.isEmpty(), qPrintable(error));
+
+        tunnels->change(u"name"_s, u"AppRenamed"_s);
+        QVERIFY(tunnels->apply());
+        QCOMPARE(ssh_->tunnels().store().tunnels()[tunnel.id].server, refA);
+
+        // Delete session A and create session C with name "srv-renamed": apply must fail on "server".
+        QVERIFY2(store.remove(idA, &error), qPrintable(error));
+        const QString idC = store.add(u"srv-renamed"_s, SshTarget{.host = u"c.example"_s, .port = 22}, &error);
+        QVERIFY2(!idC.isEmpty(), qPrintable(error));
+
+        tunnels->change(u"name"_s, u"AppAfterDelete"_s);
+        QVERIFY(!tunnels->apply());
+        QCOMPARE(tunnels->problemField(), u"server"_s);
+        QVERIFY(!tunnels->problem().isEmpty());
+        QCOMPARE(ssh_->tunnels().store().tunnels()[tunnel.id].server, refA);
+    }
+
+    // Prevents dirty tunnel drafts from being silently discarded or allowing tab
+    // switches when no confirmation dialog can be presented.
+    void unsavedTunnelDraftStaysWhenDialogCannotOpen()
+    {
+        QString error;
+        Tunnel first{.name = u"One"_s, .server = SessionCatalog::hostReference(u"box"_s), .forward = {.port = 18220}};
+        Tunnel second{.name = u"Two"_s, .server = SessionCatalog::hostReference(u"box"_s), .forward = {.port = 18221}};
+        QVERIFY2(ssh_->tunnels().store().save(first, &error), qPrintable(error));
+        QVERIFY2(ssh_->tunnels().store().save(second, &error), qPrintable(error));
+
+        // A bare WindowManager has no QuickWorkspace presentation, so openDialog() returns 0.
+        WindowManager bare;
+        const WindowId bareWin = bare.createWindow();
+        const TabId bareTab = bare.addTab(bareWin, {u"Tunnels"_s, u"tunnels"_s, {}});
+        const PaneId barePane = bare.model().panes(bareTab).first();
+        SharedTableState tableState(directory_->filePath(u"state/bare-runtime.json"_s), u"tunnels"_s, u"name"_s, {u"name"_s}, u"name"_s);
+        TunnelsPage page(bare, ssh_->tunnels(), ssh_->catalog(), tableState, barePane);
+
+        page.edit(first.id);
+        page.change(u"name"_s, u"UnsavedEdit"_s);
+        QVERIFY(page.dirty());
+
+        // Switching to another tunnel, creating, or leaving keeps the dirty draft intact.
+        page.edit(second.id);
+        QCOMPARE(page.selected(), first.id);
+        QCOMPARE(page.draft().value(u"name"_s).toString(), u"UnsavedEdit"_s);
+        QVERIFY(page.dirty());
+
+        page.create();
+        QCOMPARE(page.selected(), first.id);
+        QCOMPARE(page.draft().value(u"name"_s).toString(), u"UnsavedEdit"_s);
+
+        page.leave();
+        QVERIFY(page.editing());
+        QCOMPARE(page.selected(), first.id);
+        QVERIFY(page.dirty());
+
+        bool proceeded = false;
+        QVERIFY(!page.askToLeave([&] { proceeded = true; }));
+        QVERIFY(!proceeded);
+        QVERIFY(page.dirty());
+    }
+
+    // Prevents clearing the proxy password field from silently regenerating a
+    // random password, and prevents secret-store read errors from inventing one.
+    void clearingProxySecretStaysEmptyAndReadErrorFailsWithoutGenerating()
+    {
+        QString error;
+        Tunnel proxy{.name = u"Proxy"_s, .server = SessionCatalog::hostReference(u"box"_s), .forward = {.port = 18230}, .password = true};
+        proxy.forward.route.toThisComputer = true;
+        QVERIFY2(ssh_->tunnels().save(proxy, u"keep-secret"_s, &error), qPrintable(error));
+
+        const TabId tab = manager_->addTab(window_, {u"Tunnels"_s, u"tunnels"_s, {}});
+        QTRY_VERIFY(content(tab));
+        auto* tunnels = qobject_cast<TunnelsPage*>(content(tab)->property("tunnels").value<QObject*>());
+        QVERIFY(tunnels);
+        tunnels->edit(proxy.id);
+        QCOMPARE(tunnels->draft().value(u"secret"_s).toString(), u"keep-secret"_s);
+
+        // Clearing secret keeps it empty and fails validation on Apply without touching saved password.
+        tunnels->change(u"secret"_s, QString());
+        QCOMPARE(tunnels->draft().value(u"secret"_s).toString(), QString());
+        QVERIFY(tunnels->dirty());
+        QVERIFY(!tunnels->apply());
+        QCOMPARE(tunnels->problemField(), u"secret"_s);
+        QCOMPARE(ssh_->tunnels().existingPassword(proxy.id, &error), u"keep-secret"_s);
+
+        // Turning password off and back on repopulates the existing secret.
+        tunnels->change(u"password"_s, false);
+        tunnels->change(u"password"_s, true);
+        QCOMPARE(tunnels->draft().value(u"secret"_s).toString(), u"keep-secret"_s);
+
+        // Secret-store read error reports the error instead of generating a replacement password.
+        class FailingReadSecrets final : public SecretStore {
+        public:
+            std::optional<QString> read(const QString&, QString* err) const override
+            {
+                if (err) *err = u"Keychain locked."_s;
+                return std::nullopt;
+            }
+            bool write(const QString&, const QString&, QString*) override { return true; }
+            void remove(const QString&) override {}
+        };
+        Tunnels isolated(directory_->filePath(u"user-failread"_s), std::make_unique<FailingReadSecrets>(), {});
+        Tunnel plain{.name = u"NoPass"_s, .server = SessionCatalog::hostReference(u"box"_s), .forward = {.port = 18231}, .password = false};
+        plain.forward.route.toThisComputer = true;
+        QVERIFY2(isolated.store().save(plain, &error), qPrintable(error));
+        SharedTableState state(directory_->filePath(u"state/failread.json"_s), u"tunnels"_s, u"name"_s, {u"name"_s}, u"name"_s);
+        TunnelsPage isolatedPage(*manager_, isolated, ssh_->catalog(), state);
+        isolatedPage.edit(plain.id);
+        isolatedPage.change(u"password"_s, true);
+        QCOMPARE(isolatedPage.draft().value(u"secret"_s).toString(), QString());
+        QVERIFY(isolatedPage.problem().contains(u"Keychain locked"_s));
+    }
+
+    // Prevents sorting tunnels by dynamic columns (status/connections) from
+    // going stale when a tunnel starts or stops.
+    void tunnelsTableResortsWhenStatusChanges()
+    {
+        QTcpServer hold1, hold2;
+        QVERIFY(hold1.listen(QHostAddress::LocalHost));
+        QVERIFY(hold2.listen(QHostAddress::LocalHost));
+        const quint16 port1 = hold1.serverPort();
+        const quint16 port2 = hold2.serverPort();
+        QVERIFY(port1 != port2);
+        hold1.close();
+        hold2.close();
+
+        QString error;
+        Tunnel alpha{.name = u"Alpha"_s, .server = SessionCatalog::hostReference(u"box"_s), .forward = {.port = port1}};
+        Tunnel beta{.name = u"Beta"_s, .server = SessionCatalog::hostReference(u"box"_s), .forward = {.port = port2}};
+        QVERIFY2(ssh_->tunnels().store().save(alpha, &error), qPrintable(error));
+        QVERIFY2(ssh_->tunnels().store().save(beta, &error), qPrintable(error));
+
+        const TabId tab = manager_->addTab(window_, {u"Tunnels"_s, u"tunnels"_s, {}});
+        QTRY_VERIFY(content(tab));
+        auto* tunnels = qobject_cast<TunnelsPage*>(content(tab)->property("tunnels").value<QObject*>());
+        QVERIFY(tunnels);
+        tunnels->sortBy(u"status"_s, false);
+        QCOMPARE(tunnels->idOf(0), alpha.id); // Both stopped; tiebreaker by name.
+
+        // Starting Beta changes its status text ("Open" / traffic) and moves it ahead of Stopped Alpha.
+        tunnels->toggle(beta.id);
+        answer({});
+        answer(u"secret"_s);
+        QTRY_COMPARE(ssh_->tunnels().state(beta.id).step, Tunnels::State::Step::Open);
+        QTRY_COMPARE(tunnels->idOf(0), beta.id);
+
+        tunnels->toggle(beta.id);
+        QTRY_COMPARE(ssh_->tunnels().state(beta.id).step, Tunnels::State::Step::Stopped);
+        QTRY_COMPARE(tunnels->idOf(0), alpha.id);
+    }
+
+    // Prevents right-clicking a different tunnel while another tunnel has an
+    // unapplied draft from opening the row menu for the old tunnel.
+    void rightClickOtherTunnelWithDraftAsksWithoutOpeningMenu()
+    {
+        QString error;
+        Tunnel alpha{.name = u"Alpha"_s, .server = SessionCatalog::hostReference(u"box"_s), .forward = {.port = 18240}};
+        Tunnel beta{.name = u"Beta"_s, .server = SessionCatalog::hostReference(u"box"_s), .forward = {.port = 18241}};
+        QVERIFY2(ssh_->tunnels().store().save(alpha, &error), qPrintable(error));
+        QVERIFY2(ssh_->tunnels().store().save(beta, &error), qPrintable(error));
+
+        const TabId tab = manager_->addTab(window_, {u"Tunnels"_s, u"tunnels"_s, {}});
+        QTRY_VERIFY(content(tab));
+        click(tab, u"TableRow/Alpha"_s);
+        fill(tab, u"TunnelName"_s, u"AlphaDirty"_s);
+
+        auto* view = workspace_->window(window_);
+        QQuickItem* betaRow = itemNamed(content(tab), u"TableRow/Beta"_s);
+        auto* rowMenu = itemNamed(content(tab), u"TunnelsList"_s)->findChild<QObject*>(u"TunnelsRowMenu"_s);
+        QVERIFY(view && betaRow && rowMenu && QQuickTest::qWaitForPolish(view));
+
+        QTest::mouseClick(view, Qt::RightButton, Qt::NoModifier, betaRow->mapToScene(betaRow->boundingRect().center()).toPoint());
+        QQuickWindow* prompt = nullptr;
+        QTRY_VERIFY((prompt = dialog(u"UnsavedTunnelDialog"_s)));
+        QVERIFY(!rowMenu->property("opened").toBool());
+        // Neither the row menu nor a fallback pane context menu may open alongside the dialog.
+        for (auto* w : QGuiApplication::topLevelWindows())
+            QVERIFY(!(w->isVisible() && w->type() == Qt::Popup));
+
+        clickItem(itemNamed(prompt->contentItem(), u"DialogCancel"_s));
+        QTRY_VERIFY(!dialog(u"UnsavedTunnelDialog"_s));
+        QVERIFY(!rowMenu->property("opened").toBool());
+        QCOMPARE(itemNamed(content(tab), u"TunnelName"_s)->property("text").toString(), u"AlphaDirty"_s);
+    }
+
+    // Prevents terminal.restartEnded from appearing enabled when no terminal has ended.
+    void restartEndedEnabledOnlyWhenATerminalHasEnded()
+    {
+        const auto enabled = [this] {
+            const Command* cmd = manager_->commands().find(u"terminal.restartEnded"_s);
+            return cmd && (!cmd->enabled || cmd->enabled(manager_->context(window_)));
+        };
+        QVERIFY(!enabled());
+
+        QVERIFY(ssh_->open(u"box"_s));
+        const TabId tab = manager_->context().tab;
+        answer({});
+        answer(u"secret"_s);
+        QTRY_VERIFY(text(tab).contains(u"size "_s));
+        QVERIFY(!enabled());
+
+        QVERIFY(manager_->execute(u"terminal.disconnect"_s));
+        QTRY_VERIFY(!terminal(tab)->session().running());
+        QVERIFY(enabled());
+
+        QVERIFY(manager_->execute(u"terminal.restartEnded"_s));
+        QTRY_VERIFY(terminal(tab)->session().running());
+        QVERIFY(!enabled());
+    }
+
+    // Prevents sessions.show from opening a second Sessions tab when Sessions
+    // already exists in an inactive split pane.
+    void sessionsShowFocusesInactiveSplitPane()
+    {
+        const PaneId sessionsPane = manager_->model().tab(list_)->activePane;
+        const PaneId sibling = manager_->splitPane(list_, sessionsPane, Placement::Right, {u"Keys"_s, u"keys"_s, {}});
+        QVERIFY(manager_->focusPane(list_, sibling));
+        QCOMPARE(manager_->context(window_).pane, sibling);
+        const int tabsBefore = manager_->model().tabs().size();
+
+        QVERIFY(manager_->execute(u"sessions.show"_s, {}, window_));
+        QCOMPARE(manager_->model().tabs().size(), tabsBefore);
+        QCOMPARE(manager_->context(window_).pane, sessionsPane);
     }
 
 private:

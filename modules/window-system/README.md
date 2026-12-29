@@ -40,7 +40,7 @@ Windows 上界面字体的后备字体表由模块预先填进 Qt 的缓存（[�
 
 `LayoutModel::ownerOfNode(node)` 返回分割节点所在的布局树：窗口的中央树、某一侧的固定树，或某个标签的窗格树。已提交的模型上为 O(1)；叶节点、未知 ID 和固定侧的恢复骨架返回空。它只描述模型，不涉及宿主为这棵树创建的控件。
 
-内容由 [QuickWorkspace](include/window_system/quick_workspace.hpp) 的内容工厂创建并归工作区所有；附加栏用 `setTabBar` / `setPaneBar` 接入，接入成功归工作区，被拒绝的仍归调用者。观察内容用稳定 ID 或 QPointer。移动、拆出及窗口形态转换保留原内容实例；关闭许可由宿主回调控制，完整根关闭先检查整个窗口族。
+内容由 [QuickWorkspace](include/window_system/quick_workspace.hpp) 的内容工厂创建并归工作区所有；附加栏用 `setTabBar` / `setPaneBar` 接入，接入成功归工作区，被拒绝的仍归调用者。`canEditFocusedText()` / `editFocusedText()` 查询并调用窗口当前（或打开主菜单／命令面板前）有焦点的文本控件已有的复制、粘贴、全选等编辑操作，没有文本焦点时返回空。观察内容用稳定 ID 或 QPointer。移动、拆出及窗口形态转换保留原内容实例；关闭许可由宿主回调控制，完整根关闭先检查整个窗口族。
 
 窗格内容在第一次显示时才由内容工厂创建，显示过的保留；附加栏可在内容工厂里设置，随页面一起显示。只要文字的栏用管理器的 `setTabTextBar()` / `setPaneTextBar()`，不必自己建界面。
 

@@ -324,7 +324,7 @@ void DockSurfaceItem::endPeekResize(bool commit)
 
 bool DockSurfaceItem::takesEscape() const
 {
-    return (peek_ && !(menu_ && menu_->isOpen()))
+    return (peek_ && !(menu_ && menu_->isOpen())) || dragColumn_.has_value()
         || std::ranges::any_of(groups_, [](const GroupItem* group) { return group && group->rowsOpen(); });
 }
 
@@ -627,17 +627,18 @@ GroupItem* DockSurfaceItem::ensureGroup(GroupId id)
             manager_.updateTabFolder(changed);
         } else manager_.renameTab(item, name);
     });
-    connect(view, &GroupItem::columnDraggingChanged, this, [this, id](bool dragging) {
-        if (dragging) {
-            if (const auto* record = manager_.model().group(id))
-                dragColumnWidth_ = {id, record->tabStripWidth};
-        } else if (dragColumnWidth_ && dragColumnWidth_->first == id) {
-            dragColumnWidth_.reset();
-        }
+    connect(view, &GroupItem::columnDragStarted, this, [this, id] {
+        if (const auto* record = manager_.model().group(id))
+            dragColumn_ = ColumnDrag{id, record->tabStripWidth, record->tabStripIconsOnly};
+    });
+    connect(view, &GroupItem::columnDragEnded, this, [this, id](bool commit) {
+        if (!dragColumn_ || dragColumn_->group != id) return;
+        const ColumnDrag saved = *std::exchange(dragColumn_, std::nullopt);
+        if (!commit) manager_.setGroupTabStrip(id, saved.width, saved.folded);
     });
     connect(view, &GroupItem::columnChanged, this, [this, id](int width, bool folded, bool restoreWidth) {
-        const int chosen = restoreWidth && dragColumnWidth_ && dragColumnWidth_->first == id
-            ? dragColumnWidth_->second : width;
+        const int chosen = restoreWidth && dragColumn_ && dragColumn_->group == id
+            ? dragColumn_->width : width;
         manager_.setGroupTabStrip(id, chosen, folded);
     });
     connect(view, &GroupItem::columnFoldedChanged, this, [this, id](bool folded) {

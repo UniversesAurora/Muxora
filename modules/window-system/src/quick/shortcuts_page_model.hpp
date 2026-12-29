@@ -5,6 +5,7 @@
 #include <window_system/dialog_request.hpp>
 #include <glass_ui/list_model.hpp>
 
+#include <QJsonObject>
 #include <QPointer>
 #include <QVariantList>
 #include <qqmlintegration.h>
@@ -80,6 +81,7 @@ signals:
 
 private:
     enum Role { Title = Qt::UserRole, Command, Arguments, Shortcut, When, Source, Bound, Changed, Clash, Priority };
+    void loadTableState(bool notify);
     void saveTableState();
     QVector<ShortcutRow> found() const;
     QKeySequence keys(const ShortcutRow& row) const;
@@ -98,6 +100,7 @@ private:
     QString sortRole_ = QStringLiteral("shortcut"); // Those with one come first.
     bool sortDescending_ = false;
     QVariantList columns_;
+    QJsonObject lastSavedTable_;
 };
 
 [[nodiscard]] QQuickItem* createShortcutsContent(WindowManager& manager, ShortcutsPageModel::OpenDialog openDialog);

@@ -104,6 +104,8 @@ public:
     [[nodiscard]] int filteredCount() const { return int(entries_.size() - shown_.size()) - hiddenCount_; }
     [[nodiscard]] int hiddenCount() const { return hiddenCount_; }
     [[nodiscard]] bool canRestoreSelection() const { return !savedSelection_.isEmpty(); }
+    // The single selected entry in O(1), or null unless exactly one item is selected.
+    [[nodiscard]] const FileInfo* singleSelected() const;
     [[nodiscard]] QList<FileInfo> selected() const; // In the order shown.
     [[nodiscard]] QList<FilePath> selectedPaths() const;
     Q_INVOKABLE void select(int row, int how);

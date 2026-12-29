@@ -41,19 +41,20 @@ Glass {
     readonly property bool narrow: folded && !comesOut
     // Right now, from 0 to 1, for what is only there beside the symbols.
     readonly property real unfolded: Math.max(0, Math.min(1, (width - foldedWidth) / Math.max(1, fullWidth - foldedWidth)))
-    readonly property bool dragging: edge.pressed
+    readonly property bool dragging: edge.dragging
     // By its edge: also folded, when that is moved far in, and out again.
     signal widthChosen(width: real, folded: bool)
+    signal dragEnded(commit: bool)
     signal usualWidthChosen()
 
     property bool comesOut: false
-    readonly property bool wanted: within.hovered || edge.pressed || bar.dragging || bar.naming !== 0 || busy
+    readonly property bool wanted: within.hovered || edge.dragging || bar.dragging || bar.naming !== 0 || busy
     onWantedChanged: {
         if (!wanted) comesOut = false
         else if (folded && !within.hovered) comesOut = true
     }
     // Under the pointer it stays until that leaves.
-    onFoldedChanged: comesOut = folded && wanted && !edge.pressed
+    onFoldedChanged: comesOut = folded && wanted && !edge.dragging
 
     // Longer where the page moves as well, and shorter on the way in.
     component Unfold: NumberAnimation {
@@ -86,7 +87,7 @@ Glass {
     Timer {
         property real from
         property double since
-        running: root.folded && !root.comesOut && within.hovered && !edge.pressed
+        running: root.folded && !root.comesOut && within.hovered && !edge.dragging
         interval: 10
         repeat: true
         onRunningChanged: { from = within.point.position.x; since = Date.now() }
@@ -117,10 +118,17 @@ Glass {
         // Started while temporarily hovered open from icon-only mode: keeps it
         // folded and only resizes the remembered width.
         property bool wasOverlay: false
+        property bool dragging: false
         // The width is where the pointer is, except while it folds or unfolds.
-        readonly property bool leads: pressed && !folding.running
+        readonly property bool leads: dragging && !folding.running
         function along(event: MouseEvent): real { return mapToItem(null, event.x, 0).x * (root.onRight ? -1 : 1) }
-        visible: root.canUnfold || pressed
+        function cancel() {
+            if (!dragging) return
+            folding.stop()
+            dragging = false
+            root.dragEnded(false)
+        }
+        visible: root.canUnfold || dragging
         x: (root.onRight ? 0 : root.width) - width / 2
         width: 8 * GlassTheme.unit
         height: root.height
@@ -130,8 +138,10 @@ Glass {
             remembered = root.fullWidth
             wasOverlay = root.folded && !root.narrow
             before = root.narrow ? root.foldedWidth : root.fullWidth
+            dragging = true
         }
         onPositionChanged: event => {
+            if (!dragging) return
             const raw = before + along(event) - from
             if (wasOverlay) {
                 root.widthChosen(Math.max(root.leastWidth, Math.min(root.maxDragWidth, raw)), true)
@@ -149,7 +159,24 @@ Glass {
             // Folded it keeps the width from before, to have it again.
             root.widthChosen(folds ? remembered : Math.max(root.leastWidth, Math.min(root.maxDragWidth, raw)), folds)
         }
-        onDoubleClicked: if (!root.narrow) root.usualWidthChosen()
+        onReleased: {
+            if (!dragging) return
+            dragging = false
+            root.dragEnded(true)
+        }
+        onCanceled: cancel()
+        onDoubleClicked: {
+            if (dragging) {
+                dragging = false
+                root.dragEnded(true)
+            }
+            if (!root.narrow) root.usualWidthChosen()
+        }
         Timer { id: folding; interval: 400 }
+    }
+    Shortcut {
+        sequence: "Escape"
+        enabled: edge.dragging
+        onActivated: edge.cancel()
     }
 }

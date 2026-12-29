@@ -126,6 +126,10 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
     , terminals_(terminals)
     , engine_(engine)
     , stateDirectory_(stateDirectory)
+    , tunnelsTable_(stateDirectory + u"/runtime.json"_s, u"tunnels"_s, u"name"_s,
+                    {u"name"_s, u"kind"_s, u"listen"_s, u"to"_s, u"server"_s, u"connections"_s, u"status"_s}, u"name"_s)
+    , keysTable_(stateDirectory + u"/runtime.json"_s, u"keys"_s, u"name"_s,
+                 {u"name"_s, u"type"_s, u"fingerprint"_s, u"where"_s, u"sessions"_s, u"used"_s}, u"name"_s)
     , catalog_(userDirectory, directory)
     , configEditor_(windows, catalog_, configBackups())
     , recent_(stateDirectory + u"/runtime.json"_s)
@@ -200,10 +204,8 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
                              .menuPath = {u"server"_s, u"recent"_s}, .menuOrder = 100});
     windows_.commands().add({.id = u"sessions.show"_s, .title = QCoreApplication::translate("Muxora", "Sessions"), .category = u"ssh"_s,
                              .execute = [this](const CommandContext& context) {
-                                 for (const TabId& tab : windows_.model().tabs().keys()) {
-                                     if (windows_.tabOptions(tab).contentType == listType)
-                                         return windows_.activateTab(tab);
-                                 }
+                                 if (const PaneId existing = findContentPane(windows_, listType); !existing.isNull())
+                                     return windows_.goToPane(existing);
                                  return !windows_.addTab(context.window, {QCoreApplication::translate("Muxora", "Sessions"), listType, {}}, context.group).isNull();
                              },
                              .menuPath = {u"server"_s}, .menuOrder = 40, .icon = u"server"_s});
@@ -244,6 +246,18 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
     });
 }
 
+PaneId SshSetup::findContentPane(const WindowManager& windows, QStringView contentType)
+{
+    const LayoutModel& model = windows.model();
+    for (const TabId& tab : model.tabs().keys()) {
+        for (const PaneId& pane : model.panes(tab)) {
+            if (windows.paneOptions(pane).contentType == contentType)
+                return pane;
+        }
+    }
+    return {};
+}
+
 bool SshSetup::mayClose()
 {
     const auto pending = windows_.pendingClose();
@@ -252,11 +266,11 @@ bool SshSetup::mayClose()
         auto* page = item ? qobject_cast<TunnelsPage*>(item->property("tunnels").value<QObject*>()) : nullptr;
         if (!page || !page->dirty())
             continue;
-        if (page->askToLeave(pending.repeat, [self = QPointer(this), pane] {
-                if (self)
-                    self->windows_.goToPane(pane);
-            }))
-            return false;
+        page->askToLeave(pending.repeat, [self = QPointer(this), pane] {
+            if (self)
+                self->windows_.goToPane(pane);
+        });
+        return false;
     }
     return true;
 }
@@ -273,13 +287,13 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         return item;
     }
     if (options.contentType == tunnelsType) {
-        auto* page = new TunnelsPage(windows_, tunnels_, catalog_, stateDirectory_ + u"/runtime.json"_s, pane);
+        auto* page = new TunnelsPage(windows_, tunnels_, catalog_, tunnelsTable_, pane);
         QQuickItem* item = createPage(engine_, u"TunnelsPage"_s, {{u"tunnels"_s, QVariant::fromValue<QObject*>(page)}});
         page->setParent(item);
         return item;
     }
     if (options.contentType == keysType) {
-        auto* page = new KeysPage(windows_, catalog_, stateDirectory_ + u"/runtime.json"_s);
+        auto* page = new KeysPage(windows_, catalog_, keysTable_);
         QQuickItem* item = createPage(engine_, u"KeysPage"_s, {{u"keys"_s, QVariant::fromValue<QObject*>(page)}});
         page->setParent(item);
         return item;

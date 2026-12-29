@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include <QAbstractListModel>
 #include <QAccessible>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -557,7 +558,7 @@ private slots:
                     TableColumn { title: "Modified"; role: "modified"; width: 100; minimumWidth: 48 }
                 ]
                 model: [{name: "a.txt", size: "123456789012345 bytes", modified: "2026-01-01"}]
-                onColumnOrderRequested: roles => page.order = Array.from(roles)
+                onColumnsEdited: page.order = table.columnState().map(c => c.role)
             }
         )");
         auto* table = item("table");
@@ -667,7 +668,7 @@ private slots:
                     TableColumn { title: "Kind"; role: "kind"; width: 100 }
                 ]
                 model: [{name: "a.txt", size: "1 KB", kind: "Text"}]
-                onColumnOrderRequested: roles => page.order = Array.from(roles)
+                onColumnsEdited: page.order = table.columnState().map(c => c.role)
             }
         )");
         auto* table = item("table");
@@ -724,7 +725,7 @@ private slots:
                     TableColumn { title: "Kind"; role: "kind"; width: 60; minimumWidth: 48 }
                 ]
                 model: [{name: "a.txt", size: "123456789012 bytes", kind: "Very long document kind description"}]
-                onColumnOrderRequested: roles => page.order = Array.from(roles)
+                onColumnsEdited: page.order = table.columnState().map(c => c.role)
                 onSortRequested: ++page.sorts
             }
         )");
@@ -755,6 +756,7 @@ private slots:
         QTRY_VERIFY(named(table, u"TableHeading/kind"_s)->width() > kindBefore);
 
         // Pressing Esc mid-drag cancels reorder and must not trigger sort on mouse release.
+        view_->rootObject()->setProperty("order", QVariantList{});
         QQuickItem* kindNow = named(table, u"TableHeading/kind"_s);
         QQuickItem* sizeNow = named(table, u"TableHeading/size"_s);
         const QPoint from = centerOf(kindNow);
@@ -766,6 +768,7 @@ private slots:
         move(overSize + QPoint(4, 0));
         release(overSize + QPoint(4, 0));
         QVERIFY(view_->rootObject()->property("order").toStringList().isEmpty());
+        QVERIFY(named(table, u"TableHeading/size"_s)->x() < named(table, u"TableHeading/kind"_s)->x());
         QCOMPARE(view_->rootObject()->property("sorts").toInt(), 0);
     }
 
@@ -881,6 +884,225 @@ private slots:
         rows->setProperty("contentX", 1500);
         QTRY_VERIFY(named(table, u"TableCell/c15"_s));
         QTRY_VERIFY(!named(table, u"TableCell/c0"_s));
+    }
+
+    // Prevents prototype-chain role names, non-object entries, or oversized/negative
+    // widths passed to restoreColumns() from throwing or corrupting column widths.
+    void tableRestoreColumnsIgnoresPrototypeKeysAndOversizedWidths()
+    {
+        load(R"(
+            Table {
+                id: table
+                objectName: "table"
+                width: 460; height: 180
+                columns: [
+                    TableColumn { title: "Name"; role: "name"; width: 160; minimumWidth: 60 },
+                    TableColumn { title: "Size"; role: "size"; width: 80; minimumWidth: 48 },
+                    TableColumn { title: "Kind"; role: "kind"; width: 100; minimumWidth: 48 }
+                ]
+                model: [{name: "a.txt", size: "1 KB", kind: "Text"}]
+            }
+        )");
+        auto* table = item("table");
+        const QVariantList bad{
+            QVariant(),
+            QVariant(42),
+            QVariantMap{{u"role"_s, u"constructor"_s}, {u"shown"_s, false}, {u"width"_s, 120}},
+            QVariantMap{{u"role"_s, u"toString"_s}, {u"width"_s, 200}},
+            QVariantMap{{u"role"_s, u"size"_s}, {u"width"_s, 1e9}},
+            QVariantMap{{u"role"_s, u"kind"_s}, {u"width"_s, -5}},
+        };
+        QVERIFY(QMetaObject::invokeMethod(table, "restoreColumns", Q_ARG(QVariant, QVariant(bad))));
+        QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+        QCOMPARE(named(table, u"TableHeading/size"_s)->width(), 80.0);
+        QCOMPARE(named(table, u"TableHeading/kind"_s)->width(), 100.0);
+        QVERIFY(named(table, u"TableHeading/name"_s)->x() < named(table, u"TableHeading/size"_s)->x());
+    }
+
+    // Prevents cancelling a column divider resize via Escape or window deactivation
+    // from leaving either the dragged column or column 0 altered or emitting columnsEdited.
+    void tableDividerDragCancelRestoresColumnAndFirstColumnWidth()
+    {
+        load(R"(
+            property int edits: 0
+            Table {
+                id: table
+                objectName: "table"
+                width: 460; height: 180
+                columns: [
+                    TableColumn { title: "Name"; role: "name"; width: 160; minimumWidth: 60 },
+                    TableColumn { title: "Size"; role: "size"; width: 100; minimumWidth: 48 },
+                    TableColumn { title: "Kind"; role: "kind"; width: 100; minimumWidth: 48 }
+                ]
+                model: [{name: "a.txt", size: "1 KB", kind: "Text"}]
+                onColumnsEdited: ++page.edits
+            }
+        )");
+        auto* table = item("table");
+        QQuickItem* nameHeading = named(table, u"TableHeading/name"_s);
+        QQuickItem* sizeHeading = named(table, u"TableHeading/size"_s);
+        QQuickItem* divider = named(table, u"TableLine/kind"_s);
+        QVERIFY(nameHeading && sizeHeading && divider);
+        const double initialName = nameHeading->width();
+        const double initialSize = sizeHeading->width();
+        QVERIFY(initialName > 160.0); // Stretched to fill extra space.
+
+        // Dragging Size's divider right widens Size and locks col 0's width; Escape restores both.
+        const QPoint from = centerOf(divider);
+        const QPoint wider = from + QPoint(70, 0);
+        press(from);
+        move(wider);
+        QTRY_VERIFY(sizeHeading->width() > initialSize + 40.0);
+        key(Qt::Key_Escape);
+        move(wider + QPoint(10, 0));
+        release(wider + QPoint(10, 0));
+        QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+        QCOMPARE(sizeHeading->width(), initialSize);
+        QCOMPARE(nameHeading->width(), initialName);
+        QCOMPARE(view_->rootObject()->property("edits").toInt(), 0);
+
+        // Window deactivation mid-drag also cancels and restores both widths without emitting columnsEdited.
+        const QPoint fromAgain = centerOf(named(table, u"TableLine/kind"_s));
+        press(fromAgain);
+        move(fromAgain + QPoint(60, 0));
+        QTRY_VERIFY(sizeHeading->width() > initialSize + 30.0);
+        QEvent deactivate(QEvent::WindowDeactivate);
+        QCoreApplication::sendEvent(view_.get(), &deactivate);
+        release(fromAgain + QPoint(60, 0));
+        QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+        QCOMPARE(sizeHeading->width(), initialSize);
+        QCOMPARE(nameHeading->width(), initialName);
+        QCOMPARE(view_->rootObject()->property("edits").toInt(), 0);
+    }
+
+    // Prevents vertical pixelDelta wheel events with NoScrollPhase and zero angleDelta
+    // from being ignored by Flickable/WheelScroll, and checks edge pass-through.
+    void tableScrollsVerticallyWithPhaselessPixelDelta()
+    {
+        load(R"(
+            Table {
+                id: table
+                objectName: "table"
+                width: 320; height: 160
+                rowHeight: 24
+                columns: [TableColumn { title: "Name"; role: "name"; width: 200 }]
+                model: Array.from({length: 40}, (_, i) => ({name: "row" + i}))
+            }
+        )");
+        auto* table = item("table");
+        auto* rows = named(table, u"TableRows"_s);
+        QVERIFY(rows);
+        const QPointF mid = rows->mapToScene({rows->width() / 2, rows->height() / 2});
+        const double before = table->property("contentY").toDouble();
+
+        QWheelEvent down(mid, view_->mapToGlobal(mid.toPoint()), QPoint(0, -24), QPoint(0, 0),
+                         Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(view_.get(), &down);
+        QVERIFY(down.isAccepted());
+        QCOMPARE(table->property("contentY").toDouble() - before, 24.0);
+
+        // At the bottom edge, scrolling further down leaves the event unaccepted.
+        const double maxY = rows->property("originY").toDouble() + rows->property("contentHeight").toDouble()
+            + rows->property("bottomMargin").toDouble() - rows->height();
+        rows->setProperty("contentY", maxY);
+        QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+        QWheelEvent pastEnd(mid, view_->mapToGlobal(mid.toPoint()), QPoint(0, -24), QPoint(0, 0),
+                            Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(view_.get(), &pastEnd);
+        QVERIFY(!pastEnd.isAccepted());
+    }
+
+    // Prevents opening the row context menu when selectionRequested refuses to
+    // switch selection to the right-clicked row.
+    void tableRightClickSkipsMenuWhenSelectionRefused()
+    {
+        load(R"(
+            property var rows: [{name: "a", chosen: true}, {name: "b", chosen: false}]
+            Menu {
+                id: rowMenu
+                objectName: "RowMenu"
+                MenuItem { text: "Action" }
+            }
+            Table {
+                id: table
+                objectName: "table"
+                width: 320; height: 160
+                rowHeight: 24
+                selectedRole: "chosen"
+                menu: rowMenu
+                columns: [TableColumn { title: "Name"; role: "name"; width: 200 }]
+                model: page.rows
+                onSelectionRequested: index => { /* Refuse switching away from row 0. */ }
+            }
+        )");
+        auto* table = item("table");
+        auto* menu = view_->rootObject()->findChild<QObject*>(u"RowMenu"_s);
+        QVERIFY(menu);
+        QQuickItem* row0 = named(table, u"TableRow/a"_s);
+        QQuickItem* row1 = named(table, u"TableRow/b"_s);
+        QVERIFY(row0 && row1);
+
+        QTest::mouseClick(view_.get(), Qt::RightButton, {}, centerOf(row1));
+        QCoreApplication::processEvents();
+        QVERIFY(!menu->property("opened").toBool());
+
+        QTest::mouseClick(view_.get(), Qt::RightButton, {}, centerOf(row0));
+        QTRY_VERIFY(menu->property("opened").toBool());
+    }
+
+    // Prevents a rubber-band drag from staying active across a model reset.
+    void tableRubberBandCancelsOnModelReset()
+    {
+        class ResettableModel final : public QAbstractListModel {
+        public:
+            int count_ = 6;
+            int rowCount(const QModelIndex& = {}) const override { return count_; }
+            QVariant data(const QModelIndex& index, int role) const override
+            {
+                if (!index.isValid()) return {};
+                if (role == Qt::UserRole) return u"n%1"_s.arg(index.row());
+                if (role == Qt::UserRole + 1) return false;
+                return {};
+            }
+            QHash<int, QByteArray> roleNames() const override { return {{Qt::UserRole, "name"}, {Qt::UserRole + 1, "chosen"}}; }
+            void resetTo(int n)
+            {
+                beginResetModel();
+                count_ = n;
+                endResetModel();
+            }
+        };
+        ResettableModel model;
+        load(R"(
+            property string log
+            Table {
+                id: table
+                objectName: "table"
+                width: 320; height: 220
+                rowHeight: 24
+                selectedRole: "chosen"
+                columns: [TableColumn { title: "Name"; role: "name"; width: 100 }]
+                onBandSelectionRequested: ranges => page.log += "band:" + ranges.length + ";"
+                onBandSelectionCanceled: page.log += "cancel;"
+            }
+        )");
+        auto* table = item("table");
+        table->setProperty("model", QVariant::fromValue(static_cast<QAbstractItemModel*>(&model)));
+        QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+        QCOMPARE(table->property("count").toInt(), 6);
+        const QPoint blank = table->mapToScene({300, 180}).toPoint();
+        press(blank);
+        move(blank - QPoint(240, 120));
+        QVERIFY(takeLog().contains(u"band:"_s));
+
+        // Resetting the model cancels the band; further moves/release emit nothing.
+        model.resetTo(2);
+        QCOMPARE(table->property("count").toInt(), 2);
+        QTRY_COMPARE(view_->rootObject()->property("log").toString(), u"cancel;"_s);
+        takeLog();
+        move(blank - QPoint(200, 100));
+        release(blank - QPoint(200, 100));
+        QCOMPARE(takeLog(), QString());
     }
 
 private:

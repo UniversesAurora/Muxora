@@ -1,6 +1,7 @@
 #pragma once
 
 #include "files/folder_sync.hpp"
+#include "table_state.hpp"
 
 #include <window_system/window_manager.hpp>
 
@@ -31,7 +32,7 @@ public:
     static inline const QString contentType = QStringLiteral("compare");
 
     ComparePage(window_system::WindowManager& windows, window_system::PaneId pane, std::unique_ptr<FolderSync> sync,
-                QString leftText, QString rightText, QString runtimeFile = {});
+                QString leftText, QString rightText, SharedTableState& tableState);
 
     [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override;
     [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override;
@@ -51,9 +52,9 @@ public:
     [[nodiscard]] bool keeping() const { return sync_->keeping(); }
     [[nodiscard]] QString message() const { return message_; }
     [[nodiscard]] int chosen() const; // Rows with something to do.
-    [[nodiscard]] QString sortRole() const { return sortRole_; }
-    [[nodiscard]] bool sortDescending() const { return sortDescending_; }
-    [[nodiscard]] QVariantList columns() const { return columns_; }
+    [[nodiscard]] QString sortRole() const { return tableState_.sortRole(); }
+    [[nodiscard]] bool sortDescending() const { return tableState_.sortDescending(); }
+    [[nodiscard]] QVariantList columns() const { return tableState_.columns(); }
 
     Q_INVOKABLE void compare();
     Q_INVOKABLE void stop() { sync_->stopComparing(); }
@@ -86,14 +87,11 @@ private:
     const std::unique_ptr<FolderSync> sync_;
     const QString leftText_;
     const QString rightText_;
-    const QString runtimeFile_;
+    SharedTableState& tableState_;
     CompareOptions options_;
     QList<Row> rows_;
     bool busy_ = false;
     QString message_;
-    QString sortRole_;
-    bool sortDescending_ = false;
-    QVariantList columns_;
 };
 
 } // namespace muxora

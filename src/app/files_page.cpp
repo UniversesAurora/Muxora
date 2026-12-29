@@ -1,10 +1,11 @@
 #include "files_page.hpp"
 
-#include "common/table_state.hpp"
 #include "file_actions.hpp"
 #include "file_properties.hpp"
 #include "files/file_operations.hpp"
 #include "files/local_files.hpp"
+
+#include <glass_ui/table_columns.hpp>
 
 #include <QClipboard>
 #include <QCoreApplication>
@@ -94,9 +95,14 @@ bool FilesPage::isValidView(const QString& mode)
     return std::ranges::any_of(viewModes, [&](QLatin1StringView known) { return mode == known; });
 }
 
+bool FilesPage::isValidSortRole(const QString& role)
+{
+    return std::ranges::any_of(sortRoles, [&](const SortRole& entry) { return role == entry.role; });
+}
+
 QVariantList FilesPage::normalizeColumns(const QVariantList& columns)
 {
-    return normalizeTableColumns(columns, u"name"_s);
+    return glass_ui::normalizeTableColumns(columns, u"name"_s);
 }
 
 int FilesPage::renameSelectionEnd(const QString& name, bool isFolder)
@@ -863,16 +869,20 @@ void FilesPage::addCommands(WindowManager& windows, const std::function<FilesPag
             case Needs::Nothing: return true;
             case Needs::Some: return selected > 0;
             case Needs::One: return selected == 1;
-            case Needs::Link: return selected == 1 && active.selected().first().kind == FileInfo::Kind::Link;
+            case Needs::Link: {
+                const FileInfo* one = active.singleSelected();
+                return one && one->kind == FileInfo::Kind::Link;
+            }
             case Needs::Elsewhere: return selected > 0 && page.elsewhere();
             case Needs::Other: return selected > 0 && page.right() != nullptr;
             case Needs::Both: return page.right() != nullptr;
             case Needs::Rows: return active.rowCount() > 0;
             case Needs::Restore: return active.canRestoreSelection();
             case Needs::FileRow: return active.current() >= 0 && !active.isFolderAt(active.current());
-            case Needs::FolderInBoth:
-                return page.right() && selected == 1
-                    && (active.selected().first().kind == FileInfo::Kind::Directory || active.selected().first().leadsToDirectory);
+            case Needs::FolderInBoth: {
+                const FileInfo* one = page.right() ? active.singleSelected() : nullptr;
+                return one && (one->kind == FileInfo::Kind::Directory || one->leadsToDirectory);
+            }
             case Needs::LocalFolder:
                 return !active.place()->isServer() && !active.folder().bytes.isEmpty()
                     && !(LocalFiles::hasDrives && active.folder().bytes == "/");

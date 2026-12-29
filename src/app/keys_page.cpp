@@ -1,7 +1,5 @@
 #include "keys_page.hpp"
 
-#include "common/table_state.hpp"
-
 #include <window_system/settings_registry.hpp>
 
 #include <QClipboard>
@@ -60,15 +58,16 @@ Place KeysPage::place(const SettingsRegistry& settings)
     return settings.value(storage).toString() == "vault"_L1 ? Place::Vault : Place::Files;
 }
 
-KeysPage::KeysPage(WindowManager& windows, SessionCatalog& catalog, QString runtimeFile, QObject* parent)
-    : ListModel(parent), windows_(windows), catalog_(catalog), runtimeFile_(std::move(runtimeFile))
+KeysPage::KeysPage(WindowManager& windows, SessionCatalog& catalog, SharedTableState& tableState, QObject* parent)
+    : ListModel(parent), windows_(windows), catalog_(catalog), tableState_(tableState)
 {
-    const TableState saved = loadTableState(runtimeFile_, u"keys"_s, u"name"_s);
-    columns_ = saved.columns;
-    if (!saved.sortRole.isEmpty()) {
-        sortRole_ = saved.sortRole;
-        sortDescending_ = saved.sortDescending;
-    }
+    connect(&tableState_, &SharedTableState::columnsChanged, this, &KeysPage::columnsChanged);
+    connect(&tableState_, &SharedTableState::sortChanged, this, [this] {
+        emit sortChanged();
+        QList<SessionKeys::Key> sorted = keys_;
+        sortKeys(sorted);
+        update(keys_, sorted, [](const SessionKeys::Key& a, const SessionKeys::Key& b) { return a.reference == b.reference; });
+    });
     connect(&catalog_, &SessionCatalog::changed, this, &KeysPage::read); // For the sessions that use them.
     read();
 }
@@ -120,25 +119,12 @@ void KeysPage::read()
 
 void KeysPage::sortBy(const QString& role, bool descending)
 {
-    if (role.isEmpty())
-        return;
-    sortRole_ = role;
-    sortDescending_ = descending;
-    saveTableState(runtimeFile_, u"keys"_s, {columns_, sortRole_, sortDescending_}, u"name"_s);
-    emit sortChanged();
-    QList<SessionKeys::Key> sorted = keys_;
-    sortKeys(sorted);
-    update(keys_, sorted, [](const SessionKeys::Key& a, const SessionKeys::Key& b) { return a.reference == b.reference; });
+    tableState_.setSort(role, descending);
 }
 
 void KeysPage::setColumns(const QVariantList& columns)
 {
-    const QVariantList normalized = normalizeTableColumns(columns, u"name"_s);
-    if (columns_ == normalized)
-        return;
-    columns_ = normalized;
-    saveTableState(runtimeFile_, u"keys"_s, {columns_, sortRole_, sortDescending_}, u"name"_s);
-    emit columnsChanged();
+    tableState_.setColumns(columns);
 }
 
 QString KeysPage::whereText(const SessionKeys::Key& key) const
@@ -150,32 +136,34 @@ void KeysPage::sortKeys(QList<SessionKeys::Key>& keys) const
 {
     if (keys.size() < 2)
         return;
+    const QString role = tableState_.sortRole();
+    const bool descending = tableState_.sortDescending();
     QCollator order;
     order.setCaseSensitivity(Qt::CaseInsensitive);
     order.setNumericMode(true);
     std::ranges::stable_sort(keys, [&](const SessionKeys::Key& a, const SessionKeys::Key& b) {
-        if (sortRole_ == u"used"_s) {
+        if (role == u"used"_s) {
             const auto left = uses_.constFind(KeyVault::idIn(a.reference));
             const auto right = uses_.constFind(KeyVault::idIn(b.reference));
             const bool hasLeft = left != uses_.cend(), hasRight = right != uses_.cend();
             if (hasLeft != hasRight)
                 return hasLeft;
             if (hasLeft && left->time != right->time)
-                return sortDescending_ ? left->time > right->time : left->time < right->time;
+                return descending ? left->time > right->time : left->time < right->time;
             return order.compare(a.name, b.name) < 0;
         }
         const auto text = [&](const SessionKeys::Key& key) {
-            if (sortRole_ == u"type"_s) return key.publicKey.type();
-            if (sortRole_ == u"fingerprint"_s) return key.publicKey.fingerprint();
-            if (sortRole_ == u"where"_s) return whereText(key);
-            if (sortRole_ == u"sessions"_s) return sessionNames(key);
+            if (role == u"type"_s) return key.publicKey.type();
+            if (role == u"fingerprint"_s) return key.publicKey.fingerprint();
+            if (role == u"where"_s) return whereText(key);
+            if (role == u"sessions"_s) return sessionNames(key);
             return key.name;
         };
         const QString left = text(a), right = text(b);
         if (left.isEmpty() != right.isEmpty())
             return right.isEmpty();
         if (const int cmp = order.compare(left, right); cmp != 0)
-            return sortDescending_ ? cmp > 0 : cmp < 0;
+            return descending ? cmp > 0 : cmp < 0;
         return order.compare(a.name, b.name) < 0;
     });
 }

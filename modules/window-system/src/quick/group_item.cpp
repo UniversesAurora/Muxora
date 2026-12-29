@@ -124,7 +124,8 @@ void GroupItem::changeColumn(double width, bool folded, bool restoreWidth)
 {
     emit columnChanged(qRound(width), folded, restoreWidth);
 }
-void GroupItem::setColumnDragging(bool dragging) { emit columnDraggingChanged(dragging); }
+void GroupItem::beginColumnDrag() { emit columnDragStarted(); }
+void GroupItem::endColumnDrag(bool commit) { emit columnDragEnded(commit); }
 void GroupItem::setColumnFolded(bool folded) { emit columnFoldedChanged(folded); }
 
 QImage GroupItem::pagePicture() const

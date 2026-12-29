@@ -44,6 +44,7 @@ private:
         QPointer<TerminalPane> terminal;
         bool starting = false;
     };
+    [[nodiscard]] bool hasEndedTerminals() const;
     bool restartEnded();
     void enqueue(window_system::PaneId pane, TerminalPane* terminal);
     void begin();

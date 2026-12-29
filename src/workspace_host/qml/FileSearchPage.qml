@@ -348,6 +348,7 @@ Page {
     }
     Connections {
         target: root.search
+        function onColumnsChanged() { table.restoreColumns(root.search.columns) }
         function onFolderWanted() {
             chooser.sourceComponent = folderDialog
             chooser.item.open()

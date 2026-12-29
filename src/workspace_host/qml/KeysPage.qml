@@ -15,6 +15,7 @@ Page {
             table.currentIndex = root.keys.rowOf(root.selected)
             if (table.currentIndex < 0) root.selected = ""
         }
+        function onColumnsChanged() { table.restoreColumns(root.keys.columns) }
     }
 
     Toolbar {

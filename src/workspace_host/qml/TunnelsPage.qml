@@ -58,6 +58,7 @@ Page {
         }
         function onUpdated() { root.syncSelection() }
         function onFocusField(field) { root.showField(field) }
+        function onColumnsChanged() { table.restoreColumns(root.tunnels.columns) }
     }
     onVisibleChanged: tunnels.watch(visible)
     Component.onCompleted: tunnels.watch(visible)
@@ -212,24 +213,36 @@ Page {
                 }
             ]
             menu: Menu {
+                id: rowMenu
+                objectName: "TunnelsRowMenu"
+                property string targetId
+                property bool targetOpens: false
+                readonly property bool targetRunning: {
+                    root.tunnels.revision
+                    return targetId !== "" && root.tunnels.runs(targetId)
+                }
+                onAboutToShow: {
+                    targetId = table.currentEntry?.tunnelId ?? ""
+                    targetOpens = (table.currentEntry?.opens ?? false) && table.currentEntry.step === "open"
+                }
                 MenuItem {
-                    text: root.running ? qsTranslate("Muxora", "Stop") : qsTranslate("Muxora", "Start")
-                    onTriggered: if (root.selected) root.tunnels.toggle(root.selected)
+                    text: rowMenu.targetRunning ? qsTranslate("Muxora", "Stop") : qsTranslate("Muxora", "Start")
+                    onTriggered: if (rowMenu.targetId) root.tunnels.toggle(rowMenu.targetId)
                 }
                 MenuSeparator {}
                 MenuItem {
                     text: qsTranslate("Muxora", "Copy address")
-                    onTriggered: if (root.selected) root.tunnels.copy(root.tunnels.address(root.selected))
+                    onTriggered: if (rowMenu.targetId) root.tunnels.copy(root.tunnels.address(rowMenu.targetId))
                 }
                 MenuItem {
                     text: qsTranslate("Muxora", "Open in browser")
-                    enabled: (table.currentEntry?.opens ?? false) && table.currentEntry.step === "open"
-                    onTriggered: if (root.selected) root.tunnels.openInBrowser(root.selected)
+                    enabled: rowMenu.targetOpens
+                    onTriggered: if (rowMenu.targetId) root.tunnels.openInBrowser(rowMenu.targetId)
                 }
                 MenuSeparator {}
                 MenuItem {
                     text: qsTranslate("Muxora", "Delete…")
-                    onTriggered: if (root.selected) root.tunnels.remove(root.selected)
+                    onTriggered: if (rowMenu.targetId) root.tunnels.remove(rowMenu.targetId)
                 }
             }
         }

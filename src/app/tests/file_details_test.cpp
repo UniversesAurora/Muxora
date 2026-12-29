@@ -17,6 +17,7 @@
 #include <window_system/window_manager.hpp>
 
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -29,6 +30,7 @@
 #include <QSet>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimeZone>
 #include <QUrl>
 #include <algorithm>
 #include <atomic>
@@ -730,73 +732,252 @@ private slots:
         QVERIFY(notifications_.isEmpty());
     }
 
-    // Prevents FileSearchPage and ComparePage from forgetting column order/visibility/widths or sort order.
+    // Prevents FileSearchPage and ComparePage from forgetting column order/visibility/widths
+    // or sort order, or letting two open tabs of the same type diverge/overwrite each other.
     void searchAndCompareTablesRememberColumnsAndSort()
     {
         const TabId filesTab = show(LocalPlace::localId, u"here"_s);
         QTRY_VERIFY(file(filesTab, u"b.txt"_s));
 
-        // FileSearchPage saves columns and sort in runtime.json.
+        // Open two FileSearchPage tabs simultaneously; edit columns via real UI on tab 1
+        // and verify tab 2 syncs live, then sort tab 2 and verify tab 1 syncs live.
         QVERIFY(manager_->execute(u"files.search"_s));
-        const TabId searchTab = manager_->context().tab;
-        auto* search = qobject_cast<FileSearchPage*>(content(searchTab)->property("search").value<QObject*>());
-        QVERIFY(search);
-        search->setColumns({
-            QVariantMap{{u"role"_s, u"size"_s}, {u"shown"_s, false}, {u"width"_s, 110}},
-            QVariantMap{{u"role"_s, u"name"_s}, {u"shown"_s, false}, {u"width"_s, 260}},
-            QVariantMap{{u"role"_s, u"modified"_s}, {u"shown"_s, true}, {u"width"_s, 180}},
-            QVariantMap{{u"role"_s, u"folder"_s}, {u"shown"_s, true}, {u"width"_s, 200}},
-        });
-        search->sortBy(u"modified"_s);
-        QCOMPARE(search->sortRole(), u"modified"_s);
-        QVERIFY(search->sortDescending());
+        const TabId searchTab1 = manager_->context().tab;
+        const TabId searchTab2 = manager_->addTab(window_, {u"Find 2"_s, FileSearchPage::contentType,
+            FileSearchPage::stateFor(LocalPlace::localId, LocalFiles::path(directory_->filePath(u"here"_s)))});
+        QVERIFY(manager_->activateTab(searchTab1));
+        auto* search1 = qobject_cast<FileSearchPage*>(content(searchTab1)->property("search").value<QObject*>());
+        auto* search2 = qobject_cast<FileSearchPage*>(content(searchTab2)->property("search").value<QObject*>());
+        QVERIFY(search1 && search2);
+        search1->setMask(u"*"_s);
+        search1->start();
+        QTRY_VERIFY(!search1->busy() && search1->foundCount() >= 1);
+        search2->setMask(u"*"_s);
+        search2->start();
+        QTRY_VERIFY(!search2->busy() && search2->foundCount() >= 1);
 
-        // ComparePage sorts rows and saves columns and sort in runtime.json.
+        // Real header drag: move Modified before Folder on searchTab1.
+        QQuickItem* modHeading = nullptr;
+        QQuickItem* folderHeading = nullptr;
+        QTRY_VERIFY((modHeading = itemNamed(content(searchTab1), u"TableHeading/modified"_s))
+                    && (folderHeading = itemNamed(content(searchTab1), u"TableHeading/folder"_s)));
+        QVERIFY(QQuickTest::qWaitForPolish(window()));
+        const QPoint fromMod = modHeading->mapToScene(modHeading->boundingRect().center()).toPoint();
+        const QPoint overFolder = folderHeading->mapToScene(folderHeading->boundingRect().center()).toPoint();
+        QTest::mousePress(window(), Qt::LeftButton, Qt::NoModifier, fromMod);
+        QTest::mouseMove(window(), (fromMod + overFolder) / 2);
+        QTest::mouseMove(window(), overFolder);
+        QTest::mouseRelease(window(), Qt::LeftButton, Qt::NoModifier, overFolder);
+        QTRY_VERIFY(itemNamed(content(searchTab1), u"TableHeading/modified"_s)->x()
+                    < itemNamed(content(searchTab1), u"TableHeading/folder"_s)->x());
+
+        // Real divider resize: widen Modified by 40px on searchTab1.
+        QVERIFY(QQuickTest::qWaitForPolish(window()));
+        const double modBefore = itemNamed(content(searchTab1), u"TableHeading/modified"_s)->width();
+        QQuickItem* modDivider = itemNamed(content(searchTab1), u"TableLine/folder"_s);
+        QVERIFY(modDivider);
+        const QPoint divStart = modDivider->mapToScene(modDivider->boundingRect().center()).toPoint();
+        QTest::mousePress(window(), Qt::LeftButton, Qt::NoModifier, divStart);
+        QTest::mouseMove(window(), divStart + QPoint(40, 0));
+        QTest::mouseRelease(window(), Qt::LeftButton, Qt::NoModifier, divStart + QPoint(40, 0));
+        QTRY_VERIFY(itemNamed(content(searchTab1), u"TableHeading/modified"_s)->width() >= modBefore + 30.0);
+        const double resizedMod = itemNamed(content(searchTab1), u"TableHeading/modified"_s)->width();
+
+        // Real header menu hide: hide Size on searchTab1.
+        QQuickItem* sizeHeading = itemNamed(content(searchTab1), u"TableHeading/size"_s);
+        auto* headerMenu = itemNamed(content(searchTab1), u"SearchResults"_s)->findChild<QObject*>(u"TableHeaderMenu"_s);
+        QVERIFY(sizeHeading && headerMenu && QQuickTest::qWaitForPolish(window()));
+        QTest::mouseClick(window(), Qt::RightButton, Qt::NoModifier, sizeHeading->mapToScene(sizeHeading->boundingRect().center()).toPoint());
+        QTRY_VERIFY(headerMenu->property("opened").toBool());
+        auto* menuContent = headerMenu->property("contentItem").value<QQuickItem*>();
+        QQuickItem* sizeItem = itemNamed(menuContent, u"TableColumnItem/size"_s);
+        QTRY_VERIFY(sizeItem && sizeItem->window());
+        QVERIFY(QQuickTest::qWaitForPolish(sizeItem->window()));
+        QTest::mouseClick(sizeItem->window(), Qt::LeftButton, Qt::NoModifier,
+                          sizeItem->mapToScene(sizeItem->boundingRect().center()).toPoint());
+        QTRY_VERIFY(!itemNamed(content(searchTab1), u"TableHeading/size"_s));
+
+        // Tab 2 reflects the hidden column and reordered headings live; sorting tab 2 updates tab 1 live.
+        QVERIFY(manager_->activateTab(searchTab2));
+        QTRY_VERIFY(!itemNamed(content(searchTab2), u"TableHeading/size"_s));
+        QTRY_VERIFY(itemNamed(content(searchTab2), u"TableHeading/modified"_s)->x()
+                    < itemNamed(content(searchTab2), u"TableHeading/folder"_s)->x());
+        search2->sortBy(u"modified"_s);
+        QCOMPARE(search1->sortRole(), u"modified"_s);
+        QVERIFY(search1->sortDescending());
+
+        // Open two ComparePage tabs simultaneously: column edit on tab 1 syncs to tab 2,
+        // sort on tab 2 syncs to tab 1, and neither overwrites the other.
         put(u"here/a_first.txt"_s, "a");
         put(u"here/z_last.txt"_s, "z");
         const QString here = LocalFiles::path(directory_->filePath(u"here"_s)).encoded();
         const QString serverDir = LocalFiles::path(directory_->filePath(u"server"_s)).encoded();
-        const TabId cmpTab = manager_->addTab(window_, {u"Comparison"_s, ComparePage::contentType,
-            {{u"leftPlace"_s, LocalPlace::localId}, {u"leftFolder"_s, here}, {u"rightPlace"_s, LocalPlace::localId}, {u"rightFolder"_s, serverDir}}});
-        auto* cmp = content(cmpTab)->property("comparison").value<ComparePage*>();
-        QVERIFY(cmp);
-        cmp->compare();
-        QTRY_VERIFY(!cmp->busy() && cmp->rowCount() >= 2);
-        cmp->sortBy(u"path"_s, true);
-        QCOMPARE(cmp->sortRole(), u"path"_s);
-        QVERIFY(cmp->sortDescending());
-        const QString firstDesc = cmp->data(cmp->index(0), Qt::UserRole).toString();
-        const QString lastDesc = cmp->data(cmp->index(cmp->rowCount() - 1), Qt::UserRole).toString();
-        QVERIFY(firstDesc.compare(lastDesc, Qt::CaseInsensitive) > 0);
-        cmp->setColumns({
+        const QVariantMap cmpState{{u"leftPlace"_s, LocalPlace::localId}, {u"leftFolder"_s, here},
+                                   {u"rightPlace"_s, LocalPlace::localId}, {u"rightFolder"_s, serverDir}};
+        const TabId cmpTab1 = manager_->addTab(window_, {u"Comparison 1"_s, ComparePage::contentType, cmpState});
+        const TabId cmpTab2 = manager_->addTab(window_, {u"Comparison 2"_s, ComparePage::contentType, cmpState});
+        auto* cmp1 = content(cmpTab1)->property("comparison").value<ComparePage*>();
+        auto* cmp2 = content(cmpTab2)->property("comparison").value<ComparePage*>();
+        QVERIFY(cmp1 && cmp2);
+        cmp1->compare();
+        cmp2->compare();
+        QTRY_VERIFY(!cmp1->busy() && cmp1->rowCount() >= 2);
+        QTRY_VERIFY(!cmp2->busy() && cmp2->rowCount() >= 2);
+
+        cmp1->setColumns({
             QVariantMap{{u"role"_s, u"right"_s}, {u"shown"_s, false}, {u"width"_s, 160}},
             QVariantMap{{u"role"_s, u"path"_s}, {u"shown"_s, false}, {u"width"_s, 240}},
             QVariantMap{{u"role"_s, u"action"_s}, {u"shown"_s, true}, {u"width"_s, 140}},
-            QVariantMap{{u"role"_s, u"left"_s}, {u"shown"_s, true}, {u"width"_s, 170}},
+            QVariantMap{{u"role"_s, u"left"_s}, {u"shown"_s, true}, {u"width"_s, 175}},
         });
+        QTRY_VERIFY(!itemNamed(content(cmpTab2), u"TableHeading/right"_s));
+        QTRY_VERIFY(itemNamed(content(cmpTab2), u"TableHeading/action"_s)->x()
+                    < itemNamed(content(cmpTab2), u"TableHeading/left"_s)->x());
+        cmp2->sortBy(u"path"_s, true);
+        QCOMPARE(cmp1->sortRole(), u"path"_s);
+        QVERIFY(cmp1->sortDescending());
+        const QString firstDesc = cmp1->data(cmp1->index(0), Qt::UserRole).toString();
+        const QString lastDesc = cmp1->data(cmp1->index(cmp1->rowCount() - 1), Qt::UserRole).toString();
+        QVERIFY(firstDesc.compare(lastDesc, Qt::CaseInsensitive) > 0);
 
-        // Restart and verify both pages restore their saved column state and sort.
+        // Restart and verify both pages restore order, non-first column width, visibility, and sort.
         end();
         start();
-        const TabId searchAfter = manager_->addTab(window_, {u"Find"_s, FileSearchPage::contentType, FileSearchPage::stateFor(LocalPlace::localId, {})});
+        const TabId searchAfter = manager_->addTab(window_, {u"Find"_s, FileSearchPage::contentType,
+            FileSearchPage::stateFor(LocalPlace::localId, LocalFiles::path(directory_->filePath(u"here"_s)))});
         auto* searchRestored = qobject_cast<FileSearchPage*>(content(searchAfter)->property("search").value<QObject*>());
         QVERIFY(searchRestored);
+        searchRestored->setMask(u"*"_s);
+        searchRestored->start();
+        QTRY_VERIFY(!searchRestored->busy() && searchRestored->foundCount() >= 1);
+        QVERIFY(QQuickTest::qWaitForPolish(window()));
         QCOMPARE(searchRestored->sortRole(), u"modified"_s);
         QVERIFY(searchRestored->sortDescending());
-        QCOMPARE(searchRestored->columns().first().toMap().value(u"role"_s).toString(), u"name"_s);
-        QVERIFY(searchRestored->columns().first().toMap().value(u"shown"_s).toBool());
-        QTRY_VERIFY(itemNamed(content(searchAfter), u"TableHeading/name"_s));
         QTRY_VERIFY(!itemNamed(content(searchAfter), u"TableHeading/size"_s));
+        QQuickItem* restoredMod = itemNamed(content(searchAfter), u"TableHeading/modified"_s);
+        QQuickItem* restoredFolder = itemNamed(content(searchAfter), u"TableHeading/folder"_s);
+        QVERIFY(restoredMod && restoredFolder);
+        QVERIFY(restoredMod->x() < restoredFolder->x());
+        QVERIFY(qAbs(restoredMod->width() - resizedMod) < 2.0);
 
-        const TabId cmpAfter = manager_->addTab(window_, {u"Comparison"_s, ComparePage::contentType,
-            {{u"leftPlace"_s, LocalPlace::localId}, {u"leftFolder"_s, here}, {u"rightPlace"_s, LocalPlace::localId}, {u"rightFolder"_s, serverDir}}});
+        const TabId cmpAfter = manager_->addTab(window_, {u"Comparison"_s, ComparePage::contentType, cmpState});
         auto* cmpRestored = content(cmpAfter)->property("comparison").value<ComparePage*>();
         QVERIFY(cmpRestored);
+        cmpRestored->compare();
+        QTRY_VERIFY(!cmpRestored->busy() && cmpRestored->rowCount() >= 2);
+        QVERIFY(QQuickTest::qWaitForPolish(window()));
         QCOMPARE(cmpRestored->sortRole(), u"path"_s);
         QVERIFY(cmpRestored->sortDescending());
-        QCOMPARE(cmpRestored->columns().first().toMap().value(u"role"_s).toString(), u"path"_s);
-        QTRY_VERIFY(itemNamed(content(cmpAfter), u"TableHeading/path"_s));
         QTRY_VERIFY(!itemNamed(content(cmpAfter), u"TableHeading/right"_s));
+        QQuickItem* restoredAction = itemNamed(content(cmpAfter), u"TableHeading/action"_s);
+        QQuickItem* restoredLeft = itemNamed(content(cmpAfter), u"TableHeading/left"_s);
+        QVERIFY(restoredAction && restoredLeft);
+        QVERIFY(restoredAction->x() < restoredLeft->x());
+        QCOMPARE(restoredAction->width(), 140.0);
+        QCOMPARE(restoredLeft->width(), 175.0);
+    }
+
+    // Prevents FileSearchPage rubber-band cancellation from restoring stale row
+    // indices after the model resorts mid-band.
+    void searchBandSelectionRemapsAcrossSortAndClearsOnDelete()
+    {
+        put(u"here/band/a_item.txt"_s, "a");
+        put(u"here/band/b_item.txt"_s, "b");
+        put(u"here/band/c_item.txt"_s, "c");
+        const TabId searchTab = manager_->addTab(window_, {u"Find"_s, FileSearchPage::contentType,
+            FileSearchPage::stateFor(LocalPlace::localId, LocalFiles::path(directory_->filePath(u"here/band"_s)))});
+        auto* search = qobject_cast<FileSearchPage*>(content(searchTab)->property("search").value<QObject*>());
+        QVERIFY(search);
+        search->setMask(u"*"_s);
+        search->start();
+        QTRY_VERIFY(!search->busy() && search->foundCount() == 3);
+
+        // Sort ascending: 0=a_item, 1=b_item, 2=c_item.
+        if (search->sortRole() != u"name"_s)
+            search->sortBy(u"name"_s);
+        if (search->sortDescending())
+            search->sortBy(u"name"_s);
+        QCOMPARE(search->data(search->index(0), FileSearchPage::NameRole).toString(), u"a_item.txt"_s);
+        QCOMPARE(search->data(search->index(2), FileSearchPage::NameRole).toString(), u"c_item.txt"_s);
+
+        // Select a_item.txt, start a Ctrl rubber band covering c_item.txt, then reverse sort mid-band.
+        search->select(0, FileBrowser::Only);
+        search->selectBand({2, 2}, int(Qt::ControlModifier), true, 2);
+        QCOMPARE(search->selectedCount(), 2);
+        search->sortBy(u"name"_s); // Now descending: 0=c_item, 1=b_item, 2=a_item.
+        QCOMPARE(search->data(search->index(0), FileSearchPage::NameRole).toString(), u"c_item.txt"_s);
+        QCOMPARE(search->data(search->index(2), FileSearchPage::NameRole).toString(), u"a_item.txt"_s);
+
+        // Canceling the band restores a_item.txt (now row 2), not c_item.txt (now row 0).
+        search->cancelBand();
+        QCOMPARE(search->selectedCount(), 1);
+        QVERIFY(!search->data(search->index(0), FileSearchPage::SelectedRole).toBool());
+        QVERIFY(search->data(search->index(2), FileSearchPage::SelectedRole).toBool());
+    }
+
+    // Prevents ComparePage from sorting left/right columns by formatted display
+    // strings instead of raw modification time and file size, or placing missing entries first.
+    void comparePageSortsSidesByTimeAndSizeNotFormattedText()
+    {
+        const auto putTimed = [&](const QString& rel, const QByteArray& bytes, const QDateTime& when) {
+            put(rel, bytes);
+            QFile file(directory_->filePath(rel));
+            QVERIFY(file.open(QIODevice::ReadWrite));
+            QVERIFY(file.setFileTime(when, QFileDevice::FileModificationTime));
+        };
+        const QDateTime oldTime = QDateTime(QDate(2024, 6, 1), QTime(10, 0), QTimeZone::utc());
+        const QDateTime sameTime = QDateTime(QDate(2025, 5, 1), QTime(12, 0), QTimeZone::utc());
+        const QDateTime midTime = QDateTime(QDate(2025, 12, 20), QTime(8, 0), QTimeZone::utc());
+        const QDateTime newTime = QDateTime(QDate(2026, 1, 5), QTime(9, 0), QTimeZone::utc());
+
+        putTimed(u"here/cmp_l/old_big.txt"_s, QByteArray(2048, 'a'), oldTime);
+        putTimed(u"here/cmp_l/same_small.txt"_s, QByteArray(900, 'b'), sameTime);
+        putTimed(u"here/cmp_l/same_big.txt"_s, QByteArray(1536, 'c'), sameTime);
+        putTimed(u"here/cmp_l/mid_small.txt"_s, QByteArray(50, 'd'), midTime);
+        putTimed(u"here/cmp_l/new_tiny.txt"_s, QByteArray(10, 'e'), newTime);
+        putTimed(u"here/cmp_r/only_right.txt"_s, QByteArray(20, 'f'), newTime);
+
+        const QString leftDir = LocalFiles::path(directory_->filePath(u"here/cmp_l"_s)).encoded();
+        const QString rightDir = LocalFiles::path(directory_->filePath(u"here/cmp_r"_s)).encoded();
+        const TabId cmpTab = manager_->addTab(window_, {u"Comparison"_s, ComparePage::contentType,
+            {{u"leftPlace"_s, LocalPlace::localId}, {u"leftFolder"_s, leftDir},
+             {u"rightPlace"_s, LocalPlace::localId}, {u"rightFolder"_s, rightDir}}});
+        auto* cmp = content(cmpTab)->property("comparison").value<ComparePage*>();
+        QVERIFY(cmp);
+        cmp->setDirection(int(CompareOptions::Direction::Both));
+        cmp->compare();
+        QTRY_VERIFY(!cmp->busy() && cmp->rowCount() == 6);
+
+        const auto paths = [&] {
+            QStringList out;
+            for (int i = 0; i < cmp->rowCount(); ++i)
+                out << cmp->data(cmp->index(i), Qt::UserRole).toString();
+            return out;
+        };
+
+        cmp->sortBy(u"left"_s, false);
+        QCOMPARE(paths(), (QStringList{u"old_big.txt"_s, u"same_small.txt"_s, u"same_big.txt"_s,
+                                       u"mid_small.txt"_s, u"new_tiny.txt"_s, u"only_right.txt"_s}));
+
+        cmp->sortBy(u"left"_s, true);
+        QCOMPARE(paths(), (QStringList{u"new_tiny.txt"_s, u"mid_small.txt"_s, u"same_big.txt"_s,
+                                       u"same_small.txt"_s, u"old_big.txt"_s, u"only_right.txt"_s}));
+    }
+
+    // Prevents transfers.show from opening a duplicate Transfers tab when
+    // Transfers already lives in an inactive split pane.
+    void transfersShowFocusesInactiveSplitPane()
+    {
+        const TabId tab = manager_->addTab(window_, {u"Transfers"_s, TransfersPage::contentType, {}});
+        const PaneId transfersPane = manager_->model().tab(tab)->activePane;
+        const PaneId sibling = manager_->splitPane(tab, transfersPane, Placement::Right, {u"Notes"_s, u"notes"_s, {}});
+        QVERIFY(manager_->focusPane(tab, sibling));
+        QCOMPARE(manager_->context(window_).pane, sibling);
+        const int tabsBefore = manager_->model().tabs().size();
+
+        QVERIFY(manager_->execute(u"transfers.show"_s, {}, window_));
+        QCOMPARE(manager_->model().tabs().size(), tabsBefore);
+        QCOMPARE(manager_->context(window_).pane, transfersPane);
     }
 
 private:

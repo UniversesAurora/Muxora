@@ -202,10 +202,24 @@ FocusScope {
             }
             property real keptX: 0
             property real keptY: 0
+            function cancelActiveBand() {
+                if (!band.active) return
+                band.cancel()
+                mouseArea.banding = false
+                mouseArea.dragging = true // Ignore moves until release.
+            }
+            onModelChanged: cancelActiveBand()
             Connections {
-                target: control.keepsPlace ? control.model : null
-                function onModelAboutToBeReset() { grid.keptX = grid.contentX; grid.keptY = grid.contentY }
+                target: grid.model && typeof grid.model.rowCount === "function" ? grid.model : null
+                function onModelAboutToBeReset() {
+                    if (control.keepsPlace) {
+                        grid.keptX = grid.contentX
+                        grid.keptY = grid.contentY
+                    }
+                }
                 function onModelReset() {
+                    grid.cancelActiveBand()
+                    if (!control.keepsPlace) return
                     grid.forceLayout()
                     if (control.isVertical) grid.contentY = grid.keptY
                     else grid.contentX = grid.keptX

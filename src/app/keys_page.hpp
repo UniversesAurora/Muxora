@@ -3,6 +3,7 @@
 #include "common/background_jobs.hpp"
 #include "sessions/session_catalog.hpp"
 #include "sessions/session_keys.hpp"
+#include "table_state.hpp"
 
 #include <glass_ui/list_model.hpp>
 #include <window_system/window_manager.hpp>
@@ -21,7 +22,7 @@ class KeysPage final : public glass_ui::ListModel {
     Q_PROPERTY(QVariantList columns READ columns NOTIFY columnsChanged)
 
 public:
-    KeysPage(window_system::WindowManager& windows, SessionCatalog& catalog, QString runtimeFile = {}, QObject* parent = nullptr);
+    KeysPage(window_system::WindowManager& windows, SessionCatalog& catalog, SharedTableState& tableState, QObject* parent = nullptr);
 
     static const QString storage; // The setting for the place of new keys.
 
@@ -36,9 +37,9 @@ public:
     [[nodiscard]] QHash<int, QByteArray> roleNames() const override;
 
     [[nodiscard]] bool generating() const { return generateJob_ != nullptr; }
-    [[nodiscard]] QString sortRole() const { return sortRole_; }
-    [[nodiscard]] bool sortDescending() const { return sortDescending_; }
-    [[nodiscard]] QVariantList columns() const { return columns_; }
+    [[nodiscard]] QString sortRole() const { return tableState_.sortRole(); }
+    [[nodiscard]] bool sortDescending() const { return tableState_.sortDescending(); }
+    [[nodiscard]] QVariantList columns() const { return tableState_.columns(); }
     Q_INVOKABLE void sortBy(const QString& role, bool descending);
     Q_INVOKABLE void setColumns(const QVariantList& columns);
     Q_INVOKABLE void read(); // The files may have changed since.
@@ -69,13 +70,10 @@ private:
 
     window_system::WindowManager& windows_;
     SessionCatalog& catalog_;
-    const QString runtimeFile_;
+    SharedTableState& tableState_;
     QList<SessionKeys::Key> keys_;
     QHash<QUuid, KeyVault::Use> uses_; // By other programs.
     std::shared_ptr<BackgroundJobs> generateJob_;
-    QString sortRole_ = QStringLiteral("name");
-    bool sortDescending_ = false;
-    QVariantList columns_;
 };
 
 } // namespace muxora

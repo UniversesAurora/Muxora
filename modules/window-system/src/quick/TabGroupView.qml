@@ -144,9 +144,11 @@ Item {
             busy: root.group.busy
             head: name.visible ? 34 * GlassTheme.unit : 0
             onDraggingChanged: {
-                if (dragging) dragStartedOverlay = root.look.folded && !narrow
-                root.group.setColumnDragging(dragging)
+                if (!dragging) return
+                dragStartedOverlay = root.look.folded && !narrow
+                root.group.beginColumnDrag()
             }
+            onDragEnded: commit => root.group.endColumnDrag(commit)
             onWidthChosen: (width, folded) => {
                 if (root.autoFolded) return
                 root.group.changeColumn(width / GlassTheme.unit, folded, folded && !dragStartedOverlay)

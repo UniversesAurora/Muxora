@@ -224,8 +224,6 @@ OperationResult WindowManager::restoreLayout(const QJsonObject& snapshot)
     if (!snapshot.value("visibilityProfiles").isObject() || !snapshot.value("toolbarProfiles").isObject())
         return {false, QCoreApplication::translate("WindowSystem", "Invalid layout version")};
     const auto shortcutsTable = snapshot.value("shortcutsTable");
-    if (!shortcutsTable.isUndefined() && !shortcutsTable.isObject())
-        return {false, QCoreApplication::translate("WindowSystem", "Invalid layout version")};
     const auto visibilityParsed = parseVisibilityProfiles(snapshot.value("visibilityProfiles"), restoredVisibilityProfiles);
     if (!visibilityParsed) return visibilityParsed;
     const auto parsedProfiles = validateToolbarKinds(snapshot.value("toolbarProfiles"));
@@ -329,7 +327,7 @@ OperationResult WindowManager::restoreLayout(const QJsonObject& snapshot)
     }
     WindowPresenter* const presenter = d->presenter;
     const QJsonObject previousShortcutsTable = d->shortcutsTable;
-    d->shortcutsTable = shortcutsTable.toObject();
+    d->shortcutsTable = shortcutsTable.isObject() ? shortcutsTable.toObject() : QJsonObject{};
     auto revertShortcutsTable = qScopeGuard([self, previousShortcutsTable] {
         if (self) self->d->shortcutsTable = previousShortcutsTable;
     });

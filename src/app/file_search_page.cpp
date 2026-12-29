@@ -1,6 +1,5 @@
 #include "file_search_page.hpp"
 
-#include "common/table_state.hpp"
 #include "file_actions.hpp"
 #include "files/file_operations.hpp"
 #include "files/file_search.hpp"
@@ -40,7 +39,12 @@ bool hasMaskSyntax(const QString& text)
 
 } // namespace
 
-FileSearchPage::FileSearchPage(const FileServices& services, PaneId pane) : services_(services), pane_(pane)
+FileSearchPage::FileSearchPage(const FileServices& services, PaneId pane)
+    : services_(services)
+    , pane_(pane)
+    , ownedTable_(services.searchTable ? nullptr : std::make_unique<SharedTableState>(QString(), u"fileSearch"_s, u"name"_s,
+                                                                                      QStringList{u"name"_s, u"folder"_s, u"size"_s, u"modified"_s}))
+    , tableState_(services.searchTable ? *services.searchTable : *ownedTable_)
 {
     const QVariantMap state = services_.windows.paneOptions(pane).state;
     place_ = services_.place(state.value(placeKey).toString());
@@ -51,10 +55,11 @@ FileSearchPage::FileSearchPage(const FileServices& services, PaneId pane) : serv
     rootText_ = folderText_ = place_->text(root_);
     if (const QString savedMask = state.value(maskKey).toString(); !savedMask.isEmpty())
         mask_ = savedMask;
-    const TableState savedTable = loadTableState(services_.runtimeFile, u"fileSearch"_s, u"name"_s);
-    columns_ = savedTable.columns;
-    sortRole_ = savedTable.sortRole;
-    sortDescending_ = savedTable.sortDescending;
+    connect(&tableState_, &SharedTableState::columnsChanged, this, &FileSearchPage::columnsChanged);
+    connect(&tableState_, &SharedTableState::sortChanged, this, [this] {
+        emit sortChanged();
+        sort();
+    });
 }
 
 QVariantMap FileSearchPage::stateFor(const QString& place, const FilePath& folder) { return {{placeKey, place}, {folderKey, folder.encoded()}}; }
@@ -283,7 +288,7 @@ void FileSearchPage::finish(bool stopped)
     if (!std::exchange(searchJob_, nullptr))
         return;
     stopped_ = stopped;
-    if (!sortRole_.isEmpty())
+    if (!tableState_.sortRole().isEmpty())
         sort(); // What was found since the user chose the order came last.
     emit stateChanged();
 }
@@ -292,26 +297,19 @@ void FileSearchPage::sortBy(const QString& role)
 {
     if (role.isEmpty())
         return;
-    sortDescending_ = role == sortRole_ ? !sortDescending_ : (role == u"size"_s || role == u"modified"_s);
-    sortRole_ = role;
-    saveTableState(services_.runtimeFile, u"fileSearch"_s, {columns_, sortRole_, sortDescending_}, u"name"_s);
-    emit sortChanged();
-    sort();
+    const bool descending = role == tableState_.sortRole() ? !tableState_.sortDescending() : (role == u"size"_s || role == u"modified"_s);
+    tableState_.setSort(role, descending);
 }
 
 void FileSearchPage::setColumns(const QVariantList& columns)
 {
-    const QVariantList normalized = normalizeTableColumns(columns, u"name"_s);
-    if (columns_ == normalized)
-        return;
-    columns_ = normalized;
-    saveTableState(services_.runtimeFile, u"fileSearch"_s, {columns_, sortRole_, sortDescending_}, u"name"_s);
-    emit columnsChanged();
+    tableState_.setColumns(columns);
 }
 
 void FileSearchPage::sort()
 {
-    if (entries_.size() < 2)
+    const QString role = tableState_.sortRole();
+    if (entries_.size() < 2 || role.isEmpty())
         return;
 
     QCollator collator;
@@ -322,7 +320,7 @@ void FileSearchPage::sort()
     nameKeys.reserve(count);
     for (const Entry& e : entries_)
         nameKeys.push_back(collator.sortKey(QString::fromUtf8(e.name())));
-    const bool byFolder = sortRole_ == u"folder"_s, bySize = sortRole_ == u"size"_s, byModified = sortRole_ == u"modified"_s;
+    const bool byFolder = role == u"folder"_s, bySize = role == u"size"_s, byModified = role == u"modified"_s;
     if (byFolder) {
         folderKeys.reserve(count);
         QHash<QByteArray, QCollatorSortKey> cache;
@@ -336,7 +334,7 @@ void FileSearchPage::sort()
     }
     std::vector<size_t> order(count);
     std::iota(order.begin(), order.end(), 0);
-    const auto by = [desc = sortDescending_](const auto& l, const auto& r) { return desc ? r < l : l < r; };
+    const auto by = [desc = tableState_.sortDescending()](const auto& l, const auto& r) { return desc ? r < l : l < r; };
     std::ranges::stable_sort(order, [&](size_t a, size_t b) {
         if (bySize && entries_[a].size != entries_[b].size)
             return by(entries_[a].size, entries_[b].size);
@@ -351,15 +349,27 @@ void FileSearchPage::sort()
         return nameKeys[a].compare(nameKeys[b]) < 0;
     });
     const int oldCurrent = std::exchange(current_, -1), oldAnchor = std::exchange(anchor_, -1);
+    const int oldBandCurrent = std::exchange(bandCurrent_, -1), oldBandAnchor = std::exchange(bandAnchor_, -1);
+    std::vector<uint8_t> sortedBandBase;
+    if (!bandBase_.empty())
+        sortedBandBase.reserve(count);
     std::vector<Entry> sorted;
     sorted.reserve(count);
     for (size_t idx : order) {
+        const int next = int(sorted.size());
         if (int(idx) == oldCurrent)
-            current_ = int(sorted.size());
+            current_ = next;
         if (int(idx) == oldAnchor)
-            anchor_ = int(sorted.size());
+            anchor_ = next;
+        if (int(idx) == oldBandCurrent)
+            bandCurrent_ = next;
+        if (int(idx) == oldBandAnchor)
+            bandAnchor_ = next;
+        if (!bandBase_.empty())
+            sortedBandBase.push_back(idx < bandBase_.size() ? bandBase_[idx] : 0);
         sorted.push_back(std::move(entries_[idx]));
     }
+    bandBase_ = std::move(sortedBandBase);
     beginResetModel();
     entries_ = std::move(sorted);
     endResetModel();
@@ -538,6 +548,8 @@ void FileSearchPage::removeDeleted(const QSet<FilePath>& removed)
     };
     beginResetModel();
     std::erase_if(entries_, [&](const Entry& e) { return wasRemoved(fullPath(e)); });
+    bandBase_.clear();
+    bandCurrent_ = bandAnchor_ = -1;
     selectedCount_ = 0;
     for (const Entry& e : entries_)
         selectedCount_ += e.selected;

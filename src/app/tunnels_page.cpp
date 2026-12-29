@@ -1,7 +1,5 @@
 #include "tunnels_page.hpp"
 
-#include "common/table_state.hpp"
-
 #include <QClipboard>
 #include <QCollator>
 #include <QCoreApplication>
@@ -11,6 +9,8 @@
 #include <QPointer>
 #include <QRegularExpression>
 #include <QUrl>
+#include <optional>
+#include <vector>
 
 using namespace Qt::StringLiterals;
 
@@ -79,22 +79,30 @@ QString formatHostForProbe(const QString& host)
     return (host.contains(u':') ? u'[' + host + u']' : host) + u":1"_s;
 }
 
+bool isProxyDraft(const QVariantMap& map)
+{
+    const QString kind = map.value(u"kind"_s).toString();
+    return kind == "dynamic"_L1 || (kind == "remote"_L1 && map.value(u"proxy"_s).toBool());
+}
+
 } // namespace
 
 TunnelsPage::TunnelsPage(window_system::WindowManager& windows, Tunnels& tunnels, SessionCatalog& catalog,
-                         QString runtimeFile, window_system::PaneId pane, QObject* parent)
-    : ListModel(parent), windows_(windows), tunnels_(tunnels), catalog_(catalog), runtimeFile_(std::move(runtimeFile)), pane_(pane)
+                         SharedTableState& tableState, window_system::PaneId pane, QObject* parent)
+    : ListModel(parent), windows_(windows), tunnels_(tunnels), catalog_(catalog), tableState_(tableState), pane_(pane)
 {
-    const TableState saved = loadTableState(runtimeFile_, u"tunnels"_s, u"name"_s);
-    columns_ = saved.columns;
-    if (!saved.sortRole.isEmpty()) {
-        sortRole_ = saved.sortRole;
-        sortDescending_ = saved.sortDescending;
-    }
     clock_.setInterval(1000);
     connect(&clock_, &QTimer::timeout, this, [this] {
-        if (!ids_.isEmpty())
-            emit dataChanged(index(0), index(int(ids_.size()) - 1), {Connections, Status});
+        if (ids_.isEmpty())
+            return;
+        emit dataChanged(index(0), index(int(ids_.size()) - 1), {Connections, Status});
+        if (tableState_.sortRole() == u"connections"_s || tableState_.sortRole() == u"status"_s)
+            resort();
+    });
+    connect(&tableState_, &SharedTableState::columnsChanged, this, &TunnelsPage::columnsChanged);
+    connect(&tableState_, &SharedTableState::sortChanged, this, [this] {
+        emit sortChanged();
+        resort();
     });
     connect(&tunnels_, &Tunnels::changed, this, &TunnelsPage::refresh);
     connect(&tunnels_.store(), &TunnelStore::changed, this, &TunnelsPage::readStore);
@@ -118,27 +126,22 @@ void TunnelsPage::readStore()
     emit revisionChanged();
 }
 
-void TunnelsPage::sortBy(const QString& role, bool descending)
+void TunnelsPage::resort()
 {
-    if (role.isEmpty())
-        return;
-    sortRole_ = role;
-    sortDescending_ = descending;
-    saveTableState(runtimeFile_, u"tunnels"_s, {columns_, sortRole_, sortDescending_}, u"name"_s);
-    emit sortChanged();
     QStringList sorted = ids_;
     sortIds(sorted);
-    update(ids_, sorted, std::equal_to());
+    if (sorted != ids_)
+        update(ids_, sorted, std::equal_to());
+}
+
+void TunnelsPage::sortBy(const QString& role, bool descending)
+{
+    tableState_.setSort(role, descending);
 }
 
 void TunnelsPage::setColumns(const QVariantList& columns)
 {
-    const QVariantList normalized = normalizeTableColumns(columns, u"name"_s);
-    if (columns_ == normalized)
-        return;
-    columns_ = normalized;
-    saveTableState(runtimeFile_, u"tunnels"_s, {columns_, sortRole_, sortDescending_}, u"name"_s);
-    emit columnsChanged();
+    tableState_.setColumns(columns);
 }
 
 void TunnelsPage::sortIds(QStringList& ids) const
@@ -146,37 +149,56 @@ void TunnelsPage::sortIds(QStringList& ids) const
     if (ids.size() < 2)
         return;
     const auto& known = tunnels_.store().tunnels();
+    const QString role = tableState_.sortRole();
+    const bool descending = tableState_.sortDescending();
     QCollator order;
     order.setCaseSensitivity(Qt::CaseInsensitive);
     order.setNumericMode(true);
-    std::ranges::stable_sort(ids, [&](const QString& a, const QString& b) {
-        const Tunnel& ta = known[a];
-        const Tunnel& tb = known[b];
-        if (sortRole_ == u"connections"_s) {
-            const auto countOf = [&](const QString& id) {
-                const SshTraffic* traffic = tunnels_.state(id).step == Step::Open ? tunnels_.traffic(id) : nullptr;
-                return traffic ? traffic->connections.load() : 0;
-            };
-            const int ca = countOf(a), cb = countOf(b);
-            if (ca != cb)
-                return sortDescending_ ? ca > cb : ca < cb;
-            return order.compare(ta.name, tb.name) < 0;
+
+    // Snapshot keys once so live atomic traffic/connection updates or timers
+    // cannot violate strict weak ordering mid-sort.
+    struct SortKey {
+        QString id;
+        int connections = 0;
+        bool empty = false;
+        std::optional<QCollatorSortKey> primary;
+        QCollatorSortKey name;
+    };
+    const bool byConnections = role == u"connections"_s;
+    std::vector<SortKey> keys;
+    keys.reserve(size_t(ids.size()));
+    for (const QString& id : ids) {
+        const Tunnel& tunnel = known[id];
+        SortKey key{.id = id, .name = order.sortKey(tunnel.name)};
+        if (byConnections) {
+            const SshTraffic* traffic = tunnels_.state(id).step == Step::Open ? tunnels_.traffic(id) : nullptr;
+            key.connections = traffic ? traffic->connections.load() : 0;
+        } else {
+            const QString text = role == u"kind"_s   ? kindName(tunnel)
+                               : role == u"listen"_s ? listenText(tunnel)
+                               : role == u"to"_s     ? toText(tunnel)
+                               : role == u"server"_s ? serverName(tunnel)
+                               : role == u"status"_s ? status(id)
+                                                     : tunnel.name;
+            key.empty = text.isEmpty();
+            key.primary.emplace(order.sortKey(text));
         }
-        const auto text = [&](const QString& id, const Tunnel& tunnel) {
-            if (sortRole_ == u"kind"_s) return kindName(tunnel);
-            if (sortRole_ == u"listen"_s) return listenText(tunnel);
-            if (sortRole_ == u"to"_s) return toText(tunnel);
-            if (sortRole_ == u"server"_s) return serverName(tunnel);
-            if (sortRole_ == u"status"_s) return status(id);
-            return tunnel.name;
-        };
-        const QString left = text(a, ta), right = text(b, tb);
-        if (left.isEmpty() != right.isEmpty())
-            return right.isEmpty();
-        if (const int cmp = order.compare(left, right); cmp != 0)
-            return sortDescending_ ? cmp > 0 : cmp < 0;
-        return order.compare(ta.name, tb.name) < 0;
+        keys.push_back(std::move(key));
+    }
+    std::ranges::stable_sort(keys, [&](const SortKey& a, const SortKey& b) {
+        if (byConnections) {
+            if (a.connections != b.connections)
+                return descending ? a.connections > b.connections : a.connections < b.connections;
+            return a.name.compare(b.name) < 0;
+        }
+        if (a.empty != b.empty)
+            return b.empty;
+        if (const int cmp = a.primary->compare(*b.primary); cmp != 0)
+            return descending ? cmp > 0 : cmp < 0;
+        return a.name.compare(b.name) < 0;
     });
+    for (qsizetype i = 0; i < ids.size(); ++i)
+        ids[i] = std::move(keys[size_t(i)].id);
 }
 
 QString TunnelsPage::listenText(const Tunnel& tunnel) const
@@ -200,6 +222,8 @@ void TunnelsPage::refresh(const QString& id)
         retries_[id].setRemainingTime(state.seconds * 1000);
     if (const auto row = ids_.indexOf(id); row >= 0)
         emit dataChanged(index(int(row)), index(int(row)));
+    if (tableState_.sortRole() == u"connections"_s || tableState_.sortRole() == u"status"_s)
+        resort();
     ++revision_;
     emit revisionChanged();
 }
@@ -467,6 +491,10 @@ void TunnelsPage::ensureDraftPassword()
             draft_[u"secret"_s] = *stored;
             return;
         }
+        if (!error.isEmpty()) {
+            fail({}, error);
+            return;
+        }
     }
     draft_[u"secret"_s] = Tunnels::makePassword();
 }
@@ -475,11 +503,15 @@ void TunnelsPage::change(const QString& field, const QVariant& value)
 {
     if (!editing_)
         return;
+    const bool neededPasswordBefore = isProxyDraft(draft_) && draft_.value(u"password"_s).toBool();
     const QVariant previous = draft_.value(field);
     draft_[field] = value;
     if (field == "server"_L1) {
-        if (value.toString() == baseline_.value(u"server"_s).toString())
-            draft_[u"serverReference"_s] = baseline_.value(u"serverReference"_s);
+        const QString baselineRef = baseline_.value(u"serverReference"_s).toString();
+        const auto currentServer = baselineRef.isEmpty() ? std::nullopt : catalog_.find(baselineRef);
+        if (currentServer && value.toString() == baseline_.value(u"server"_s).toString()
+            && value.toString() == currentServer->name)
+            draft_[u"serverReference"_s] = baselineRef;
         else
             draft_[u"serverReference"_s] = QString();
     }
@@ -490,11 +522,9 @@ void TunnelsPage::change(const QString& field, const QVariant& value)
         draft_[u"environment"_s] = remote;
         draft_[u"thisComputer"_s] = false;
     }
-    const QString kind = draft_.value(u"kind"_s).toString();
-    const bool proxy = kind == "dynamic"_L1 || (kind == "remote"_L1 && draft_.value(u"proxy"_s).toBool());
-    if (proxy && draft_.value(u"password"_s).toBool())
-        ensureDraftPassword();
     clearProblem();
+    if (!neededPasswordBefore && isProxyDraft(draft_) && draft_.value(u"password"_s).toBool())
+        ensureDraftPassword();
     dirty_ = !sameDraft(draft_, baseline_);
     emit draftChanged();
 }
@@ -546,10 +576,22 @@ bool TunnelsPage::apply()
     if (serverText.isEmpty())
         return fail(u"server"_s, QCoreApplication::translate("Muxora", "Choose or enter a server."));
     const QString kept = text(u"serverReference"_s);
-    const auto keptServer = kept.isEmpty() ? std::nullopt : catalog_.find(kept);
-    const QString server = keptServer && keptServer->name == serverText ? kept : catalog_.referenceTo(serverText);
-    if (const auto found = catalog_.find(server); !found || !std::holds_alternative<SshTarget>(found->target))
-        return fail(u"server"_s, QCoreApplication::translate("Muxora", "This is not the address of a server: %1").arg(serverText));
+    QString server;
+    if (!kept.isEmpty()) {
+        // The user did not edit the server field: keep the original reference even
+        // if that session was renamed, and fail rather than re-resolving by old name if deleted.
+        const auto keptServer = catalog_.find(kept);
+        if (!keptServer || !std::holds_alternative<SshTarget>(keptServer->target)) {
+            return fail(u"server"_s, !SessionCatalog::sessionId(kept).isEmpty()
+                ? QCoreApplication::translate("Muxora", "This session was deleted.")
+                : QCoreApplication::translate("Muxora", "This host is not in the OpenSSH configuration any more."));
+        }
+        server = kept;
+    } else {
+        server = catalog_.referenceTo(serverText);
+        if (const auto found = catalog_.find(server); !found || !std::holds_alternative<SshTarget>(found->target))
+            return fail(u"server"_s, QCoreApplication::translate("Muxora", "This is not the address of a server: %1").arg(serverText));
+    }
 
     const QString listenAddress = text(u"address"_s);
     if (!listenAddress.isEmpty() && !SshForward::parse({formatHostForProbe(listenAddress)}))
@@ -624,10 +666,7 @@ void TunnelsPage::confirmLeave(std::function<void()> proceed)
         proceed();
         return;
     }
-    if (!askToLeave(std::move(proceed))) {
-        discardDraft();
-        proceed();
-    }
+    askToLeave(std::move(proceed));
 }
 
 bool TunnelsPage::askToLeave(std::function<void()> proceed, std::function<void()> onInvalid)

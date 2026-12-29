@@ -1,12 +1,15 @@
 #include "compose_bar.hpp"
 #include "compose_strip.hpp"
 #include "terminal_commands.hpp"
+#include "terminal_setup.hpp"
 
 #include "terminal/terminal_pane.hpp"
 
 #include <terminal_view/terminal_view.hpp>
 #include <window_system/window_manager.hpp>
 
+#include <QClipboard>
+#include <QGuiApplication>
 #include <QHash>
 #include <QMap>
 #include <QQuickItem>
@@ -438,6 +441,67 @@ private slots:
         QCOMPARE(bar->receiverCount(), bar->count(bar->target()));
         QTRY_VERIFY(targetButton->property("text").toString().contains(u"(0)"_s));
         QTRY_VERIFY(!sendButton->isEnabled());
+    }
+
+    // Prevents Edit menu Copy, Paste and Select all from bypassing a focused
+    // text editor (ComposeBar) to act on the terminal underneath. Runs offscreen
+    // so its clipboard stays isolated from the user's desktop clipboard.
+    void editCommandsCopyPasteSelectAllInFocusedComposeBar()
+    {
+        TerminalSetup::declareSettings(manager_->settings());
+        TerminalCommands commands(*manager_, *workspace_, nullptr);
+        ComposeStrip strip(*manager_, *workspace_, QuickWorkspace::engine());
+        const WindowId win = manager_->createWindow(WindowKind::Workbench, {u"Compose"_s, QSize(900, 600)});
+        const PaneId pane = openTerminal(win, {u"Local"_s, u"terminal.local"_s});
+        Endpoint& endpoint = *endpoints_.value(pane);
+        QVERIFY(manager_->execute(u"terminal.compose"_s, {}, win));
+
+        QQuickWindow* view = nullptr;
+        QQuickItem* composeText = nullptr;
+        QQuickItem* editor = nullptr;
+        QTRY_VERIFY((view = workspace_->window(win))
+                    && (composeText = view->contentItem()->findChild<QQuickItem*>(u"ComposeText"_s))
+                    && (editor = composeText->property("editor").value<QQuickItem*>())
+                    && editor->hasActiveFocus());
+
+        const auto enabled = [&](const QString& id) {
+            const auto* cmd = manager_->commands().find(id);
+            return cmd && (!cmd->enabled || cmd->enabled(manager_->context(win)));
+        };
+
+        editor->setProperty("text", u"hello"_s);
+        QVERIFY(!enabled(u"terminal.copy"_s));
+        QVERIFY(enabled(u"terminal.selectAll"_s));
+        QVERIFY(!enabled(u"terminal.pasteSingleLine"_s));
+        QVERIFY(!enabled(u"terminal.clear"_s));
+        QVERIFY(!enabled(u"terminal.reset"_s));
+
+        // Select all acts on ComposeText, leaving the terminal unselected.
+        QVERIFY(manager_->execute(u"terminal.selectAll"_s, {}, win));
+        QCOMPARE(editor->property("selectedText").toString(), u"hello"_s);
+        QVERIFY(!endpoint.pane->session().terminal()->access([](const auto& t) { return t.hasSelection(); }));
+        QVERIFY(enabled(u"terminal.copy"_s));
+
+        // Copy copies from ComposeText without touching the terminal.
+        QGuiApplication::clipboard()->setText(u"initial"_s);
+        QVERIFY(manager_->execute(u"terminal.copy"_s, {}, win));
+        QCOMPARE(QGuiApplication::clipboard()->text(), u"hello"_s);
+        QCOMPARE(endpoint.received, QByteArray());
+
+        // Paste inserts into ComposeText without sending bytes to the terminal.
+        QGuiApplication::clipboard()->setText(u" world"_s);
+        editor->setProperty("cursorPosition", 5);
+        QVERIFY(enabled(u"terminal.paste"_s));
+        QVERIFY(manager_->execute(u"terminal.paste"_s, {}, win));
+        QCOMPARE(editor->property("text").toString(), u"hello world"_s);
+        QCOMPARE(endpoint.received, QByteArray());
+
+        // Returning focus to the terminal sends Paste directly to the terminal.
+        endpoint.pane->view().forceActiveFocus();
+        QTRY_VERIFY(endpoint.pane->view().hasActiveFocus());
+        QVERIFY(enabled(u"terminal.pasteSingleLine"_s));
+        QVERIFY(manager_->execute(u"terminal.paste"_s, {}, win));
+        QCOMPARE(endpoint.received, " world"_ba);
     }
 
 private:

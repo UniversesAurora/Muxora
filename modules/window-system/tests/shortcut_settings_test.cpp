@@ -9,6 +9,7 @@
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -138,6 +139,7 @@ private slots:
     void recordedKeysSearchWithoutRunningOrEditing();
     void aDraftSurvivesAnOutsideChangeAndCannotOverwriteIt();
     void tableColumnsAndSortSurviveLayoutRestore();
+    void corruptShortcutsTableFallsBackToDefaults();
 };
 
 // After a combination, plain letters, digits and Tab continue the sequence
@@ -461,27 +463,73 @@ void ShortcutSettingsTest::aDraftSurvivesAnOutsideChangeAndCannotOverwriteIt()
 }
 
 // Prevents the shortcuts table from forgetting column visibility, order, widths
-// or sort order across closing/reopening and layout persistence.
+// or sort order across closing/reopening and layout persistence, or letting two
+// open Shortcuts pages diverge or overwrite each other.
 void ShortcutSettingsTest::tableColumnsAndSortSurviveLayoutRestore()
 {
     ShortcutsFixture f;
     QVERIFY(f.open());
-    auto* table = f.item("ShortcutTable");
-    QObject* model = f.page->property("page").value<QObject*>();
-    QVERIFY(table && model);
+    const TabId firstTab = f.manager->context(f.window).tab;
+    const TabId secondTab = f.manager->addTab(f.window, {QStringLiteral("Shortcuts 2"), QStringLiteral("window_system.shortcuts"), {}});
+    QVERIFY(f.manager->activateTab(firstTab));
+    QQuickItem* secondPage = nullptr;
+    QTRY_VERIFY((secondPage = f.workspace->content(f.manager->model().panes(secondTab).first())));
+    QObject* firstModel = f.page->property("page").value<QObject*>();
+    QObject* secondModel = secondPage->property("page").value<QObject*>();
+    QVERIFY(firstModel && secondModel);
 
-    // Edit columns and sort via the model and verify persistence in saveLayout().
-    QVERIFY(QMetaObject::invokeMethod(model, "sort", Q_ARG(QString, QStringLiteral("title")), Q_ARG(bool, true)));
-    const QVariantList edited{
-        QVariantMap{{QStringLiteral("role"), QStringLiteral("source")}, {QStringLiteral("shown"), false}, {QStringLiteral("width"), 90}},
-        QVariantMap{{QStringLiteral("role"), QStringLiteral("title")}, {QStringLiteral("shown"), false}, {QStringLiteral("width"), 260}},
-        QVariantMap{{QStringLiteral("role"), QStringLiteral("when")}, {QStringLiteral("shown"), true}, {QStringLiteral("width"), 180}},
-        QVariantMap{{QStringLiteral("role"), QStringLiteral("shortcut")}, {QStringLiteral("shown"), true}, {QStringLiteral("width"), 200}},
-    };
-    QVERIFY(QMetaObject::invokeMethod(model, "setColumns", Q_ARG(QVariantList, edited)));
+    // 1. Real header drag: drag When before Shortcut in tab 1.
+    QQuickItem* whenHeading = nullptr;
+    QQuickItem* shortcutHeading = nullptr;
+    QTRY_VERIFY((whenHeading = namedItem(f.page, QStringLiteral("TableHeading/when")))
+                && (shortcutHeading = namedItem(f.page, QStringLiteral("TableHeading/shortcut")))
+                && whenHeading->width() > 0 && shortcutHeading->width() > 0);
+    const QPoint fromWhen = centre(whenHeading);
+    const QPoint overShortcut = centre(shortcutHeading);
+    QTest::mousePress(f.view, Qt::LeftButton, Qt::NoModifier, fromWhen);
+    QTest::mouseMove(f.view, (fromWhen + overShortcut) / 2);
+    QTest::mouseMove(f.view, overShortcut);
+    QTest::mouseRelease(f.view, Qt::LeftButton, Qt::NoModifier, overShortcut);
+    QTRY_VERIFY(namedItem(f.page, QStringLiteral("TableHeading/when"))->x()
+                < namedItem(f.page, QStringLiteral("TableHeading/shortcut"))->x());
+
+    // 2. Real divider drag: widen When by 50px in tab 1.
+    const double whenBefore = namedItem(f.page, QStringLiteral("TableHeading/when"))->width();
+    QQuickItem* divider = nullptr;
+    QTRY_VERIFY((divider = namedItem(f.page, QStringLiteral("TableLine/shortcut"))) && divider->width() > 0);
+    const QPoint divStart = centre(divider);
+    QTest::mousePress(f.view, Qt::LeftButton, Qt::NoModifier, divStart);
+    QTest::mouseMove(f.view, divStart + QPoint(50, 0));
+    QTest::mouseRelease(f.view, Qt::LeftButton, Qt::NoModifier, divStart + QPoint(50, 0));
+    QTRY_VERIFY(namedItem(f.page, QStringLiteral("TableHeading/when"))->width() >= whenBefore + 40.0);
+    const double resizedWhen = namedItem(f.page, QStringLiteral("TableHeading/when"))->width();
+
+    // 3. Real header context menu: hide Source in tab 1.
+    QQuickItem* sourceHeading = namedItem(f.page, QStringLiteral("TableHeading/source"));
+    QVERIFY(sourceHeading && sourceHeading->width() > 0);
+    auto* headerMenu = f.item("ShortcutTable")->findChild<QObject*>(QStringLiteral("TableHeaderMenu"));
+    QVERIFY(headerMenu);
+    QTest::mouseClick(f.view, Qt::RightButton, Qt::NoModifier, centre(sourceHeading));
+    QTRY_VERIFY(headerMenu->property("opened").toBool());
+    auto* menuContent = headerMenu->property("contentItem").value<QQuickItem*>();
+    QQuickItem* sourceItem = namedItem(menuContent, QStringLiteral("TableColumnItem/source"));
+    QTRY_VERIFY(sourceItem && sourceItem->window() && sourceItem->width() > 0 && sourceItem->height() > 0);
+    QVERIFY(QTest::qWaitForWindowExposed(sourceItem->window()));
+    QTest::mouseClick(sourceItem->window(), Qt::LeftButton, Qt::NoModifier,
+                      sourceItem->mapToScene(sourceItem->boundingRect().center()).toPoint());
+    QTRY_VERIFY(!namedItem(f.page, QStringLiteral("TableHeading/source")));
+
+    // 4. Switch to tab 2: column edits synced live, and sorting in tab 2 syncs back to tab 1 without losing columns.
+    QVERIFY(f.manager->activateTab(secondTab));
+    QTRY_VERIFY(!namedItem(secondPage, QStringLiteral("TableHeading/source")));
+    QTRY_VERIFY(namedItem(secondPage, QStringLiteral("TableHeading/when"))->x()
+                < namedItem(secondPage, QStringLiteral("TableHeading/shortcut"))->x());
+    QVERIFY(QMetaObject::invokeMethod(secondModel, "sort", Q_ARG(QString, QStringLiteral("title")), Q_ARG(bool, true)));
+    QCOMPARE(firstModel->property("sortRole").toString(), QStringLiteral("title"));
+    QCOMPARE(firstModel->property("sortDescending").toBool(), true);
     const QJsonObject snapshot = f.manager->saveLayout();
 
-    // Restore into a fresh manager and open the shortcuts page again.
+    // 5. Restore into a fresh manager and verify order, non-first width, hidden column, and sort.
     WindowManager restored;
     QuickWorkspace workspace(restored);
     workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
@@ -497,7 +545,47 @@ void ShortcutSettingsTest::tableColumnsAndSortSurviveLayoutRestore()
     QCOMPARE(restoredModel->property("sortRole").toString(), QStringLiteral("title"));
     QCOMPARE(restoredModel->property("sortDescending").toBool(), true);
     QTRY_VERIFY(!namedItem(page, QStringLiteral("TableHeading/source")));
-    QVERIFY(namedItem(page, QStringLiteral("TableHeading/title")));
+    QQuickItem* restoredWhen = nullptr;
+    QQuickItem* restoredShortcut = nullptr;
+    QTRY_VERIFY((restoredWhen = namedItem(page, QStringLiteral("TableHeading/when")))
+                && (restoredShortcut = namedItem(page, QStringLiteral("TableHeading/shortcut")))
+                && restoredWhen->x() < restoredShortcut->x()
+                && qAbs(restoredWhen->width() - resizedWhen) < 2.0);
+}
+
+// Prevents corrupt shortcutsTable data (non-object, unknown sort role, bad
+// column widths/roles) from failing layout restore or crashing the page.
+void ShortcutSettingsTest::corruptShortcutsTableFallsBackToDefaults()
+{
+    WindowManager source;
+    const WindowId sourceWin = source.createWindow(WindowKind::Workbench, {QStringLiteral("Main"), QSize(900, 600)});
+    source.addTab(sourceWin, {QStringLiteral("Content")});
+    QJsonObject snapshot = source.saveLayout();
+    snapshot.insert(QStringLiteral("shortcutsTable"), QJsonObject{
+        {QStringLiteral("sortRole"), QStringLiteral("removedColumn")},
+        {QStringLiteral("sortDescending"), true},
+        {QStringLiteral("columns"), QJsonArray{
+            QJsonObject{{QStringLiteral("role"), QStringLiteral("constructor")}, {QStringLiteral("width"), 100}},
+            QJsonObject{{QStringLiteral("role"), QStringLiteral("shortcut")}, {QStringLiteral("width"), 999999}},
+        }},
+    });
+
+    WindowManager restored;
+    QuickWorkspace workspace(restored);
+    workspace.setContentFactory([](const TabOptions&, PaneId) { return new QQuickItem; });
+    QVERIFY(restored.restoreLayout(snapshot).ok);
+    const WindowId win = restored.model().windowOrder().first();
+    QVERIFY(restored.execute(QStringLiteral("preferences.openKeyboardShortcuts"), {}, win));
+    QQuickWindow* view = nullptr;
+    QTRY_VERIFY((view = workspace.window(win)));
+    QQuickItem* page = nullptr;
+    QTRY_VERIFY((page = namedItem(view->contentItem(), QStringLiteral("ShortcutsPage"))) && page->width() > 0);
+    QObject* model = page->property("page").value<QObject*>();
+    QVERIFY(model);
+    QCOMPARE(model->property("sortRole").toString(), QStringLiteral("shortcut"));
+    QCOMPARE(model->property("sortDescending").toBool(), false);
+    QQuickItem* shortcutHeading = namedItem(page, QStringLiteral("TableHeading/shortcut"));
+    QVERIFY(shortcutHeading && shortcutHeading->width() < 4000.0);
 }
 
 WINDOW_SYSTEM_TEST_MAIN(ShortcutSettingsTest, "shortcut-settings", Gui)

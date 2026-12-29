@@ -15,6 +15,11 @@ Page {
         none: {text: qsTranslate("Muxora", "Leave as it is"), symbol: "remove"}
     })
 
+    Connections {
+        target: root.comparison
+        function onColumnsChanged() { table.restoreColumns(root.comparison.columns) }
+    }
+
     Toolbar {
         id: bar
         width: parent.width

@@ -4,6 +4,7 @@
 #include "files/file_browser.hpp"
 #include "files/offered_files.hpp"
 #include "files/transfer_queue.hpp"
+#include "table_state.hpp"
 
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
@@ -38,7 +39,7 @@ struct FileServices {
     std::function<void(const QString& role, bool descending)> rememberSort;
     std::function<QStringList()> recentMasks;
     std::function<void(const QString& mask)> rememberMask;
-    QString runtimeFile;
+    SharedTableState* searchTable = nullptr;
     // Enqueues a transfer with the exact options in the request.
     std::function<quint64(TransferQueue::Request)> transfer;
     // Opens a read-only copy in the editor without watching or uploading.
@@ -78,6 +79,7 @@ public:
     // For a tab that starts there. `follows`: the pane of a terminal.
     [[nodiscard]] static QVariantMap stateFor(const QString& place, const FilePath& folder, window_system::PaneId follows = {});
     [[nodiscard]] static bool isValidView(const QString& mode);
+    [[nodiscard]] static bool isValidSortRole(const QString& role);
     [[nodiscard]] static QVariantList normalizeColumns(const QVariantList& columns);
     // Selection end when renaming: excludes the extension for ordinary files,
     // selects all for folders and leading-dot names like ".bashrc".

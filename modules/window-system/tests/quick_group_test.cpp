@@ -1734,6 +1734,77 @@ private slots:
         QTRY_COMPARE(sheet->width(), foldedW);
         QVERIFY(f.manager.model().group(groupId)->tabStripIconsOnly);
     }
+
+    // Prevents pressing Escape or losing window focus mid-drag on a vertical
+    // tab strip from committing the tentative width or fold state.
+    void verticalColumnDragCancelRestoresWidthAndFoldState_data()
+    {
+        QTest::addColumn<TabBarPlacement>("placement");
+        QTest::newRow("left") << TabBarPlacement::Left;
+        QTest::newRow("right") << TabBarPlacement::Right;
+    }
+
+    void verticalColumnDragCancelRestoresWidthAndFoldState()
+    {
+        QFETCH(TabBarPlacement, placement);
+        const bool onRight = placement == TabBarPlacement::Right;
+        const int sign = onRight ? -1 : 1;
+
+        WorkspaceFixture f;
+        auto appearance = f.manager.tabAppearance();
+        appearance.centralPlacement = placement;
+        QVERIFY(f.manager.setTabAppearance(appearance));
+
+        const auto window = f.openWindow({940, 480});
+        const auto tab = f.addTab(window, QStringLiteral("First"));
+        f.addTab(window, QStringLiteral("Second"));
+        const auto groupId = f.manager.model().groupForTab(tab);
+        QVERIFY(f.manager.setGroupTabStrip(groupId, 290, false));
+
+        auto* view = f.activateView(window);
+        QVERIFY(view);
+        GroupItem* group = nullptr;
+        QQuickItem* sheet = nullptr;
+        QTRY_VERIFY(f.dock(window) && (group = f.dock(window)->group(groupId))
+                    && (sheet = groupControl(view, group, QStringLiteral("TabSheet"))) && sheet->isVisible());
+        const double foldedW = sheet->property("foldedWidth").toDouble();
+        const double threshold = sheet->property("foldThreshold").toDouble();
+        QTRY_COMPARE(int(std::lround(sheet->width())), 290);
+        const auto edgePos = [&] {
+            return sheet->mapToScene(QPointF(onRight ? 0 : sheet->width(), sheet->height() / 2)).toPoint();
+        };
+
+        // Expanded -> drag past fold threshold -> Escape cancels and restores expanded width 290.
+        const QPoint expandedEdge = edgePos();
+        const QPoint pastFold(expandedEdge.x() + int(std::lround((threshold - 15 - 290) * sign)), expandedEdge.y());
+        QTest::mouseMove(view, expandedEdge);
+        QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, expandedEdge);
+        QTest::mouseMove(view, pastFold);
+        QTRY_VERIFY(f.manager.model().group(groupId)->tabStripIconsOnly);
+        QTest::keyClick(view, Qt::Key_Escape);
+        QTest::mouseMove(view, pastFold + QPoint(4 * sign, 0));
+        QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, pastFold + QPoint(4 * sign, 0));
+        QTRY_VERIFY(!f.manager.model().group(groupId)->tabStripIconsOnly);
+        QCOMPARE(f.manager.model().group(groupId)->tabStripWidth, 290);
+        QTRY_COMPARE(int(std::lround(sheet->width())), 290);
+
+        // Folded -> drag outward past unfold threshold -> WindowDeactivate cancels and restores folded state.
+        QVERIFY(f.manager.setGroupTabStrip(groupId, 290, true));
+        QTest::mouseMove(view, view->mapFromGlobal(group->pageRectGlobal().center()));
+        QTRY_COMPARE(sheet->width(), foldedW);
+        const QPoint foldedEdge = edgePos();
+        const QPoint pastUnfold(foldedEdge.x() + int(std::lround((threshold + 20 - foldedW) * sign)), foldedEdge.y());
+        QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, foldedEdge);
+        QTest::mouseMove(view, pastUnfold);
+        QTRY_VERIFY(!f.manager.model().group(groupId)->tabStripIconsOnly);
+        QEvent deactivate(QEvent::WindowDeactivate);
+        QCoreApplication::sendEvent(view, &deactivate);
+        QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, pastUnfold);
+        QTRY_VERIFY(f.manager.model().group(groupId)->tabStripIconsOnly);
+        QCOMPARE(f.manager.model().group(groupId)->tabStripWidth, 290);
+        QTest::mouseMove(view, view->mapFromGlobal(group->pageRectGlobal().center()));
+        QTRY_COMPARE(sheet->width(), foldedW);
+    }
 };
 
 WINDOW_SYSTEM_TEST_MAIN(QuickGroupTest, "quick-group", Gui)

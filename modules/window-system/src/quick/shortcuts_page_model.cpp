@@ -4,6 +4,7 @@
 #include "qml_scene_component.hpp"
 #include "settings/shortcut_priority_settings.hpp"
 #include "window_manager_p.hpp"
+#include <glass_ui/table_columns.hpp>
 #include <window_system/settings_registry.hpp>
 #include <window_system/window_manager.hpp>
 #include <QClipboard>
@@ -15,7 +16,6 @@
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
-#include <QSet>
 #include <algorithm>
 
 namespace window_system::quick {
@@ -36,25 +36,10 @@ QString sourceName(BindingSource source)
     Q_UNREACHABLE_RETURN({});
 }
 
-QVariantList normalizeShortcutColumns(const QVariantList& columns)
+const QStringList& shortcutSortRoles()
 {
-    QVariantList result;
-    QSet<QString> seen;
-    QVariantMap titleEntry;
-    for (const QVariant& item : columns) {
-        const QVariantMap map = item.toMap();
-        const QString role = map.value(QStringLiteral("role")).toString();
-        if (role.isEmpty() || seen.contains(role)) continue;
-        seen.insert(role);
-        const bool locked = role == QLatin1String("title");
-        QVariantMap clean{{QStringLiteral("role"), role}, {QStringLiteral("shown"), locked ? true : map.value(QStringLiteral("shown"), true).toBool()}};
-        if (const double width = map.value(QStringLiteral("width")).toDouble(); width > 0)
-            clean.insert(QStringLiteral("width"), width);
-        if (locked) titleEntry = clean;
-        else result.append(clean);
-    }
-    if (!titleEntry.isEmpty()) result.prepend(titleEntry);
-    return result;
+    static const QStringList roles{QStringLiteral("title"), QStringLiteral("shortcut"), QStringLiteral("when"), QStringLiteral("source")};
+    return roles;
 }
 
 } // namespace
@@ -62,18 +47,12 @@ QVariantList normalizeShortcutColumns(const QVariantList& columns)
 ShortcutsPageModel::ShortcutsPageModel(WindowManager& manager, OpenDialog openDialog, QObject* parent)
     : ListModel(parent), manager_(&manager), openDialog_(std::move(openDialog))
 {
-    const QJsonObject saved = manager.d->shortcutsTable;
-    if (!saved.isEmpty()) {
-        QVariantList parsed;
-        for (const QJsonValue& item : saved.value(QStringLiteral("columns")).toArray())
-            if (item.isObject()) parsed.append(item.toObject().toVariantMap());
-        columns_ = normalizeShortcutColumns(parsed);
-        if (const QString savedRole = saved.value(QStringLiteral("sortRole")).toString(); !savedRole.isEmpty()) {
-            sortRole_ = savedRole;
-            sortDescending_ = saved.value(QStringLiteral("sortDescending")).toBool();
-        }
-    }
+    loadTableState(false);
     connect(&manager, &WindowManager::commandsChanged, this, &ShortcutsPageModel::refresh);
+    connect(&manager, &WindowManager::layoutChanged, this, [this] {
+        if (manager_ && manager_->d->shortcutsTable != lastSavedTable_)
+            loadTableState(true);
+    });
     connect(&manager.settings(), &SettingsRegistry::changed, this, [this](const QStringList& ids) {
         if (!std::ranges::any_of(ids, isShortcutPrioritySetting)) return;
         refresh();
@@ -81,6 +60,32 @@ ShortcutsPageModel::ShortcutsPageModel(WindowManager& manager, OpenDialog openDi
     });
     updateCategories();
     rows_ = found();
+}
+
+void ShortcutsPageModel::loadTableState(bool notify)
+{
+    if (!manager_) return;
+    const QJsonObject saved = manager_->d->shortcutsTable;
+    lastSavedTable_ = saved;
+    QVariantList parsed;
+    for (const QJsonValue& item : saved.value(QStringLiteral("columns")).toArray())
+        if (item.isObject()) parsed.append(item.toObject().toVariantMap());
+    const QVariantList nextColumns = glass_ui::normalizeTableColumns(parsed, QStringLiteral("title"));
+    const QJsonValue rawRole = saved.value(QStringLiteral("sortRole"));
+    const QJsonValue rawDesc = saved.value(QStringLiteral("sortDescending"));
+    const auto [nextRole, nextDesc] = glass_ui::normalizeTableSort(
+        rawRole.isString() ? rawRole.toString() : QString(), rawDesc.isBool() && rawDesc.toBool(),
+        shortcutSortRoles(), QStringLiteral("shortcut"));
+    const bool colsChanged = std::exchange(columns_, nextColumns) != nextColumns;
+    const bool sortDiff = sortRole_ != nextRole || sortDescending_ != nextDesc;
+    sortRole_ = nextRole;
+    sortDescending_ = nextDesc;
+    if (!notify) return;
+    if (colsChanged) emit columnsChanged();
+    if (sortDiff) {
+        emit sorted();
+        restart();
+    }
 }
 
 QHash<int, QByteArray> ShortcutsPageModel::roleNames() const
@@ -219,6 +224,8 @@ void ShortcutsPageModel::search(const QString& query)
 
 void ShortcutsPageModel::sort(const QString& role, bool descending)
 {
+    if (!shortcutSortRoles().contains(role)) return;
+    if (sortRole_ == role && sortDescending_ == descending) return;
     sortRole_ = role;
     sortDescending_ = descending;
     saveTableState();
@@ -228,7 +235,7 @@ void ShortcutsPageModel::sort(const QString& role, bool descending)
 
 void ShortcutsPageModel::setColumns(const QVariantList& columns)
 {
-    const QVariantList normalized = normalizeShortcutColumns(columns);
+    const QVariantList normalized = glass_ui::normalizeTableColumns(columns, QStringLiteral("title"));
     if (columns_ == normalized) return;
     columns_ = normalized;
     saveTableState();
@@ -241,7 +248,7 @@ void ShortcutsPageModel::saveTableState()
     QJsonArray cols;
     for (const QVariant& item : std::as_const(columns_))
         cols.append(QJsonObject::fromVariantMap(item.toMap()));
-    manager_->d->shortcutsTable = QJsonObject{
+    lastSavedTable_ = manager_->d->shortcutsTable = QJsonObject{
         {QStringLiteral("columns"), cols},
         {QStringLiteral("sortRole"), sortRole_},
         {QStringLiteral("sortDescending"), sortDescending_},

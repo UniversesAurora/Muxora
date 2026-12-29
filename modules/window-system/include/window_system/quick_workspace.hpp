@@ -82,6 +82,12 @@ public:
     bool pick(WindowId window, PickRequest request);
     [[nodiscard]] QQuickWindow* window(WindowId window) const;
     [[nodiscard]] QQuickItem* content(PaneId pane) const;
+    /// Checks whether the text editor focused in `window` (or before opening a
+    /// menu or command panel) can perform `action` ("copy", "paste", "selectAll",
+    /// etc.). Nullopt when focus is not in a text editor.
+    [[nodiscard]] std::optional<bool> canEditFocusedText(WindowId window, const QString& action) const;
+    /// Runs `action` on that focused text editor when enabled.
+    bool editFocusedText(WindowId window, const QString& action);
 
 private:
     struct Private;

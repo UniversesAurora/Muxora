@@ -5,6 +5,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
@@ -48,6 +49,8 @@ private slots:
     void missingFileIsNotAnError();
     void invalidSettingResetsOnlyItsSection_data();
     void invalidSettingResetsOnlyItsSection();
+    void invalidShortcutsTableResetsOnlyTableState_data();
+    void invalidShortcutsTableResetsOnlyTableState();
     void invalidFileKeepsTheFile_data();
     void invalidFileKeepsTheFile();
 };
@@ -119,6 +122,32 @@ void LayoutFileTest::invalidSettingResetsOnlyItsSection()
     const auto kept = copies(directory);
     QCOMPARE(kept.size(), 1); QCOMPARE(read(QDir(directory.path()).filePath(kept.first())), original);
     QVERIFY(result.message.contains(QDir::toNativeSeparators(QDir(directory.path()).filePath(kept.first()))));
+}
+
+void LayoutFileTest::invalidShortcutsTableResetsOnlyTableState_data()
+{
+    QTest::addColumn<QJsonValue>("value");
+    QTest::newRow("null") << QJsonValue(QJsonValue::Null);
+    QTest::newRow("array") << QJsonValue(QJsonArray{1, 2});
+    QTest::newRow("string") << QJsonValue(QStringLiteral("bad"));
+}
+
+// Prevents a corrupt shortcutsTable field from discarding the saved windows and tabs.
+void LayoutFileTest::invalidShortcutsTableResetsOnlyTableState()
+{
+    QFETCH(QJsonValue, value);
+    QTemporaryDir directory; QVERIFY(directory.isValid());
+    const auto path = directory.filePath("window-layout.json");
+    auto layout = savedLayout();
+    layout.insert("shortcutsTable", value);
+    QVERIFY(write(path, QJsonDocument(layout).toJson()));
+    WindowManager manager;
+    const auto result = muxora::restoreLayoutFile(manager, path);
+    QVERIFY(result.restored);
+    QVERIFY(result.message.isEmpty());
+    QCOMPARE(manager.model().tabs().size(), 2);
+    QVERIFY(manager.saveLayout().value("shortcutsTable").toObject().isEmpty());
+    QVERIFY(copies(directory).isEmpty());
 }
 
 void LayoutFileTest::invalidFileKeepsTheFile_data()

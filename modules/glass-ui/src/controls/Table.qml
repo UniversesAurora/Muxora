@@ -60,8 +60,6 @@ FocusScope {
     signal dragStarted(index: int)
     // What was typed without a pause.
     signal typed(text: string)
-    signal columnVisibilityRequested(role: string, shown: bool)
-    signal columnOrderRequested(order: list<string>)
     // Emitted after any user edit to column visibility, order or width.
     signal columnsEdited()
 
@@ -97,16 +95,18 @@ FocusScope {
     function restoreColumns(saved: var) {
         if (!saved || saved.length === 0) return
         const order = []
-        const byRole = {}
-        for (const col of columns) byRole[col.role] = col
+        const byRole = new Map()
+        for (const col of columns) byRole.set(col.role, col)
         for (const entry of saved) {
-            const role = entry.role
+            if (!entry || typeof entry !== "object") continue
+            const role = typeof entry.role === "string" ? entry.role : ""
             if (!role) continue
             order.push(role)
-            const col = byRole[role]
+            const col = byRole.get(role)
             if (!col) continue
             if (canHide(col) && entry.shown !== undefined) ControlValue.set(col, "wanted", Boolean(entry.shown))
-            if (entry.width !== undefined && entry.width >= col.minimumWidth) col.width = entry.width
+            if (entry.width !== undefined && Number.isFinite(entry.width) && entry.width >= col.minimumWidth && entry.width <= 4000)
+                col.width = entry.width
         }
         ControlValue.set(control, "columnOrder", order)
     }
@@ -126,13 +126,14 @@ FocusScope {
         const fixed = all.filter(column => !canMove(column))
         const movable = all.filter(column => canMove(column))
         if (!columnOrder || columnOrder.length === 0) return fixed.concat(movable)
-        const byRole = {}
-        for (const column of all) byRole[column.role] = column
+        const byRole = new Map()
+        for (const column of all) byRole.set(column.role, column)
         const result = fixed.slice()
         const seen = new Set(fixed.map(column => column.role))
         for (const role of columnOrder) {
-            if (byRole[role] && !seen.has(role)) {
-                result.push(byRole[role])
+            const col = byRole.get(role)
+            if (col && !seen.has(role)) {
+                result.push(col)
                 seen.add(role)
             }
         }
@@ -147,6 +148,8 @@ FocusScope {
     // columns that changed so unaffected columns evaluate zero row bindings.
     readonly property var columnBoxes: {
         const cols = shown
+        const indexByCol = new Map()
+        for (let i = 0; i < columns.length; ++i) indexByCol.set(columns[i], i)
         const u = unit
         const avail = Math.max(0, width - 2 * inset)
         let baseSum = 0
@@ -158,7 +161,7 @@ FocusScope {
         for (let i = 0; i < cols.length; ++i) {
             const col = cols[i]
             const w = Math.max(col.minimumWidth, col.width) * u + (i === 0 ? extra : 0)
-            boxes.push({col: col, x: pos, w: w})
+            boxes.push({col: col, colId: indexByCol.get(col) ?? -1, x: pos, w: w})
             pos += w
         }
         return {total: cols.length > 0 ? Math.max(avail, pos) : avail, overflows: baseSum > avail + 0.5, boxes: boxes}
@@ -172,15 +175,10 @@ FocusScope {
     property int firstVisibleColumn: 0
     property int lastVisibleColumn: -1
 
-    function columnIndexOf(column: TableColumn): int {
-        for (let i = 0; i < columns.length; ++i)
-            if (columns[i] === column) return i
-        return -1
-    }
     function syncVisibleColumns() {
-        const cols = shown
+        const boxes = columnBoxes.boxes
         const w = list.width
-        if (cols.length === 0 || w <= 0) {
+        if (boxes.length === 0 || w <= 0) {
             if (visibleColumnModel.count > 0) visibleColumnModel.clear()
             firstVisibleColumn = 0
             lastVisibleColumn = -1
@@ -188,36 +186,35 @@ FocusScope {
         }
         const viewLeft = list.contentX - inset
         const viewRight = list.contentX + w - inset
-        let first = cols.length
-        let last = -1
-        for (let i = 0; i < cols.length; ++i) {
-            const col = cols[i]
-            if (col.displayX + col.displayWidth > viewLeft) {
-                if (first === cols.length) first = i
-                if (col.displayX < viewRight) last = i
-                else break
-            }
+        // Binary search for the first column whose right edge passes viewLeft.
+        let lo = 0, hi = boxes.length
+        while (lo < hi) {
+            const mid = (lo + hi) >> 1
+            if (boxes[mid].x + boxes[mid].w <= viewLeft) lo = mid + 1
+            else hi = mid
         }
+        let first = lo
+        let last = first - 1
+        for (let i = first; i < boxes.length && boxes[i].x < viewRight; ++i) last = i
         if (first > last) { first = 0; last = -1 }
         firstVisibleColumn = first
         lastVisibleColumn = last
-        const wanted = []
-        for (let i = first; i <= last; ++i)
-            wanted.push(columnIndexOf(cols[i]))
-        if (visibleColumnModel.count === wanted.length) {
+        const wantedCount = last >= first ? last - first + 1 : 0
+        if (visibleColumnModel.count === wantedCount) {
             let same = true
-            for (let i = 0; i < wanted.length; ++i) {
-                if (visibleColumnModel.get(i).colId !== wanted[i]) { same = false; break }
+            for (let i = 0; i < wantedCount; ++i) {
+                if (visibleColumnModel.get(i).colId !== boxes[first + i].colId) { same = false; break }
             }
             if (same) return
         }
-        const wantedSet = new Set(wanted)
+        const wantedSet = new Set()
+        for (let i = first; i <= last; ++i) wantedSet.add(boxes[i].colId)
         for (let i = visibleColumnModel.count - 1; i >= 0; --i) {
             if (!wantedSet.has(visibleColumnModel.get(i).colId))
                 visibleColumnModel.remove(i, 1)
         }
-        for (let i = 0; i < wanted.length; ++i) {
-            const id = wanted[i]
+        for (let i = 0; i < wantedCount; ++i) {
+            const id = boxes[first + i].colId
             if (i < visibleColumnModel.count && visibleColumnModel.get(i).colId === id)
                 continue
             let existing = -1
@@ -384,7 +381,6 @@ FocusScope {
                 onTriggered: {
                     const next = !modelData.wanted
                     ControlValue.set(modelData, "wanted", next)
-                    control.columnVisibilityRequested(modelData.role, next)
                     control.columnsEdited()
                 }
             }
@@ -428,19 +424,40 @@ FocusScope {
             startWidth = col ? Math.max(col.minimumWidth, col.width) : 0
             startCol0Displayed = first ? first.displayWidth / control.unit : 0
             startCol0Stored = first ? Math.max(first.minimumWidth, first.width) : 0
+            header.resizeStartWidth = col ? col.width : 0
+            header.resizeStartCol0Width = first ? first.width : 0
+            header.resizeCanceled = false
+            header.resizing = targetIndex
             moved = false
         }
         onPositionChanged: mouse => {
-            if (!(mouse.buttons & Qt.LeftButton)) return
+            if (header.resizeCanceled || header.resizing !== targetIndex || !(mouse.buttons & Qt.LeftButton)) return
             const curX = area.mapToItem(header, mouse.x, 0).x
             const dx = curX - pressX
             if (!moved && Math.abs(dx) < 1) return
             moved = true
             control.resizeColumn(targetIndex, startWidth, startCol0Displayed, startCol0Stored, dx / control.unit)
         }
-        onReleased: if (moved) control.columnsEdited()
+        onReleased: {
+            if (header.resizeCanceled) {
+                moved = false
+                header.resizeCanceled = false
+                return
+            }
+            header.resizing = -1
+            if (moved) {
+                moved = false
+                control.columnsEdited()
+            }
+        }
+        onCanceled: {
+            moved = false
+            header.cancelResize(false)
+        }
         onDoubleClicked: {
             moved = false
+            header.resizing = -1
+            header.resizeCanceled = false
             control.fitColumn(targetIndex)
         }
     }
@@ -463,6 +480,10 @@ FocusScope {
         property real dragPointerX: 0
         property real dragGrabOffset: 0
         property bool dragCanceled: false
+        property int resizing: -1
+        property real resizeStartWidth: 0
+        property real resizeStartCol0Width: 0
+        property bool resizeCanceled: false
         readonly property int firstMovable: {
             for (let i = 0; i < control.shown.length; ++i) {
                 if (control.canMove(control.shown[i])) return i
@@ -515,13 +536,21 @@ FocusScope {
             if (toAt < 0) return
             roles.splice(from < to ? toAt + 1 : toAt, 0, fromRole)
             ControlValue.set(control, "columnOrder", roles)
-            control.columnOrderRequested(roles)
             control.columnsEdited()
         }
         function cancelDrag(byEscape: bool) {
             dragged = -1
             dragTarget = -1
             if (byEscape) dragCanceled = true
+        }
+        function cancelResize(byEscape: bool) {
+            if (resizing < 0) return
+            const col = control.shown[resizing]
+            const first = control.shown[0]
+            if (col) col.width = resizeStartWidth
+            if (resizing > 0 && first) first.width = resizeStartCol0Width
+            resizing = -1
+            if (byEscape) resizeCanceled = true
         }
 
         Timer {
@@ -545,8 +574,11 @@ FocusScope {
         }
         Shortcut {
             sequence: "Escape"
-            enabled: header.dragged >= 0
-            onActivated: header.cancelDrag(true)
+            enabled: header.dragged >= 0 || header.resizing >= 0
+            onActivated: {
+                if (header.dragged >= 0) header.cancelDrag(true)
+                else if (header.resizing >= 0) header.cancelResize(true)
+            }
         }
         ScrollEdge {
             anchors.fill: parent
@@ -801,10 +833,24 @@ FocusScope {
             }
             property real keptX: 0
             property real keptY: 0
+            function cancelActiveBand() {
+                if (!band.active) return
+                band.cancel()
+                bandMouse.banding = false
+                bandMouse.dragging = true // Ignore moves until release.
+            }
+            onModelChanged: cancelActiveBand()
             Connections {
-                target: control.keepsPlace ? control.model : null
-                function onModelAboutToBeReset() { list.keptX = list.contentX; list.keptY = list.contentY }
+                target: list.model && typeof list.model.rowCount === "function" ? list.model : null
+                function onModelAboutToBeReset() {
+                    if (control.keepsPlace) {
+                        list.keptX = list.contentX
+                        list.keptY = list.contentY
+                    }
+                }
                 function onModelReset() {
+                    list.cancelActiveBand()
+                    if (!control.keepsPlace) return
                     list.forceLayout()
                     list.contentX = list.keptX
                     list.contentY = list.keptY
@@ -812,8 +858,9 @@ FocusScope {
                 }
             }
             Keys.onPressed: event => {
-                if (event.key === Qt.Key_Escape && header.dragged >= 0) {
-                    header.cancelDrag(true)
+                if (event.key === Qt.Key_Escape && (header.dragged >= 0 || header.resizing >= 0)) {
+                    if (header.dragged >= 0) header.cancelDrag(true)
+                    else header.cancelResize(true)
                     event.accepted = true
                     return
                 }
@@ -997,6 +1044,7 @@ FocusScope {
                     dragging = false
                 }
                 onDoubleClicked: mouse => {
+                    if (mouse.button !== Qt.LeftButton) return
                     const at = list.contentItem.mapFromItem(list, mouse.x, mouse.y)
                     const idx = list.indexAt(at.x, at.y)
                     if (idx >= 0) {
@@ -1038,7 +1086,8 @@ FocusScope {
                 }
                 const local = list.mapFromGlobal(globalPos)
                 const at = list.contentItem.mapFromItem(list, local)
-                if (list.indexAt(at.x, at.y) >= 0) ContextMenu.open(control.menu, list, globalPos, anchorRect, false)
+                // Choosing it may have been refused, as with a draft in the way.
+                if (list.itemAtIndex(list.indexAt(at.x, at.y))?.chosen) ContextMenu.open(control.menu, list, globalPos, anchorRect, false)
             }
 
             delegate: Item {

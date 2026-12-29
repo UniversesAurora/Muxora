@@ -40,6 +40,7 @@ int main(int argc, char** argv)
         };
         while (!ready() && clock.elapsed() < 10000) QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
         if (!ready()) return 182;
+        if (workspace.canEditFocusedText(window, QStringLiteral("copy")).has_value()) return 184;
         if (!shown.requestCloseWindow(window)) return 183;
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     }

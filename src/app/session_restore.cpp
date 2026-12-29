@@ -22,6 +22,11 @@ const QString restoreSessions = u"workbench.restoreSessions"_s;
 const QString atATime = u"ssh.restore.maxConcurrent"_s;
 const QString progress = u"sessions.restore"_s;
 
+bool isEnded(const TerminalPane* terminal)
+{
+    return terminal && !terminal->session().running() && !terminal->session().retrying() && !terminal->session().waiting();
+}
+
 } // namespace
 
 void SessionRestore::declareSettings(SettingsRegistry& settings)
@@ -54,6 +59,7 @@ SessionRestore::SessionRestore(WindowManager& windows, QuickWorkspace& workspace
     windows_.registerStatusItem({progress, {}, {}, {}});
     windows_.commands().add({.id = u"terminal.restartEnded"_s,
                              .title = QCoreApplication::translate("Muxora", "Reconnect ended terminals"), .category = u"terminal"_s,
+                             .enabled = [this](const CommandContext&) { return hasEndedTerminals(); },
                              .execute = [this](const CommandContext&) { return restartEnded(); },
                              .menuPath = {u"terminal"_s}, .menuOrder = 25});
 }
@@ -90,6 +96,18 @@ void SessionRestore::follow(TerminalPane* terminal, PaneId pane)
     enqueue(pane, terminal);
 }
 
+bool SessionRestore::hasEndedTerminals() const
+{
+    const LayoutModel& model = windows_.model();
+    for (const TabId tab : model.tabs().keys()) {
+        for (const PaneId pane : model.panes(tab)) {
+            if (isEnded(qobject_cast<TerminalPane*>(workspace_.content(pane))))
+                return true;
+        }
+    }
+    return false;
+}
+
 bool SessionRestore::restartEnded()
 {
     const LayoutModel& model = windows_.model();
@@ -97,7 +115,7 @@ bool SessionRestore::restartEnded()
     for (const TabId tab : model.tabs().keys()) {
         for (const PaneId pane : model.panes(tab)) {
             auto* terminal = qobject_cast<TerminalPane*>(workspace_.content(pane));
-            if (!terminal || terminal->session().running() || terminal->session().retrying() || terminal->session().waiting())
+            if (!isEnded(terminal))
                 continue;
             enqueue(pane, terminal);
             found = true;

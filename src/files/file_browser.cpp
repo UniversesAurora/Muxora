@@ -669,6 +669,14 @@ int FileBrowser::current() const
     return rowOf(current_);
 }
 
+const FileInfo* FileBrowser::singleSelected() const
+{
+    if (selected_.size() != 1)
+        return nullptr;
+    const int row = rows_.value(*selected_.cbegin(), -1);
+    return row >= 0 ? &entries_[size_t(shown_[size_t(row)])].info : nullptr;
+}
+
 QList<FileInfo> FileBrowser::selected() const
 {
     QList<FileInfo> infos;

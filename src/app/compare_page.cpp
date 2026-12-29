@@ -1,6 +1,5 @@
 #include "compare_page.hpp"
 
-#include "common/table_state.hpp"
 #include "files/local_files.hpp"
 
 #include <QCollator>
@@ -9,6 +8,8 @@
 #include <QLocale>
 #include <QPointer>
 #include <algorithm>
+#include <numeric>
+#include <vector>
 
 using namespace Qt::StringLiterals;
 using namespace window_system;
@@ -49,18 +50,23 @@ QString actionKey(const CompareStep& step, bool wanted)
 } // namespace
 
 ComparePage::ComparePage(WindowManager& windows, PaneId pane, std::unique_ptr<FolderSync> sync,
-                         QString leftText, QString rightText, QString runtimeFile)
+                         QString leftText, QString rightText, SharedTableState& tableState)
     : windows_(windows), pane_(pane), sync_(std::move(sync)), leftText_(std::move(leftText)), rightText_(std::move(rightText))
-    , runtimeFile_(std::move(runtimeFile))
+    , tableState_(tableState)
 {
     const QVariantMap state = windows_.paneOptions(pane).state;
     options_.direction = Direction(state.value(directionKey, int(options_.direction)).toInt());
     options_.by = By(state.value(byKey, int(options_.by)).toInt());
     options_.removeExtra = state.value(removeExtraKey).toBool();
-    const TableState savedTable = loadTableState(runtimeFile_, u"compare"_s, u"path"_s);
-    columns_ = savedTable.columns;
-    sortRole_ = savedTable.sortRole;
-    sortDescending_ = savedTable.sortDescending;
+    connect(&tableState_, &SharedTableState::columnsChanged, this, &ComparePage::columnsChanged);
+    connect(&tableState_, &SharedTableState::sortChanged, this, [this] {
+        emit sortChanged();
+        if (rows_.size() < 2)
+            return;
+        beginResetModel();
+        sort();
+        endResetModel();
+    });
     connect(sync_.get(), &FolderSync::reading, this, [this](const QString& folder) {
         if (busy_)
             tell(folder);
@@ -70,7 +76,7 @@ ComparePage::ComparePage(WindowManager& windows, PaneId pane, std::unique_ptr<Fo
         rows_.clear();
         for (const CompareStep& step : steps)
             rows_ << Row{step, step.action != Action::Conflict};
-        if (!sortRole_.isEmpty())
+        if (!tableState_.sortRole().isEmpty())
             sort();
         endResetModel();
         busy_ = false;
@@ -252,53 +258,84 @@ void ComparePage::applyNow()
 
 void ComparePage::sortBy(const QString& role, bool descending)
 {
-    if (role.isEmpty())
-        return;
-    sortRole_ = role;
-    sortDescending_ = descending;
-    saveTableState(runtimeFile_, u"compare"_s, {columns_, sortRole_, sortDescending_}, u"path"_s);
-    emit sortChanged();
-    if (rows_.size() < 2)
-        return;
-    beginResetModel();
-    sort();
-    endResetModel();
+    tableState_.setSort(role, descending);
 }
 
 void ComparePage::setColumns(const QVariantList& columns)
 {
-    const QVariantList normalized = normalizeTableColumns(columns, u"path"_s);
-    if (columns_ == normalized)
-        return;
-    columns_ = normalized;
-    saveTableState(runtimeFile_, u"compare"_s, {columns_, sortRole_, sortDescending_}, u"path"_s);
-    emit columnsChanged();
+    tableState_.setColumns(columns);
 }
 
 void ComparePage::sort()
 {
-    if (rows_.size() < 2 || sortRole_.isEmpty())
+    const QString role = tableState_.sortRole();
+    if (rows_.size() < 2 || role.isEmpty())
         return;
+    const bool descending = tableState_.sortDescending();
     QCollator order;
     order.setCaseSensitivity(Qt::CaseInsensitive);
     order.setNumericMode(true);
-    const auto text = [&](const Row& row) {
-        if (sortRole_ == u"left"_s)
-            return describe(row.step.left);
-        if (sortRole_ == u"right"_s)
-            return describe(row.step.right);
-        if (sortRole_ == u"action"_s)
-            return actionKey(row.step, row.wanted);
-        return QString::fromUtf8(row.step.path);
+    const size_t count = size_t(rows_.size());
+    std::vector<QCollatorSortKey> pathKeys;
+    pathKeys.reserve(count);
+    for (const Row& row : rows_)
+        pathKeys.push_back(order.sortKey(QString::fromUtf8(row.step.path)));
+
+    const bool byLeft = role == u"left"_s, byRight = role == u"right"_s, byAction = role == u"action"_s;
+    std::vector<QCollatorSortKey> actionKeys;
+    if (byAction) {
+        actionKeys.reserve(count);
+        for (const Row& row : rows_)
+            actionKeys.push_back(order.sortKey(actionKey(row.step, row.wanted)));
+    }
+    const auto compareInfo = [descending](const std::optional<FileInfo>& a, const std::optional<FileInfo>& b) -> int {
+        if (a.has_value() != b.has_value())
+            return a.has_value() ? -1 : 1; // Missing side stays last either way.
+        if (!a)
+            return 0;
+        const bool folderA = isFolder(a), folderB = isFolder(b);
+        if (folderA != folderB)
+            return (folderA ? -1 : 1) * (descending ? -1 : 1);
+        if (folderA)
+            return 0;
+        if (a->modified != b->modified) {
+            int cmp = 0;
+            if (a->modified.has_value() != b->modified.has_value())
+                cmp = a->modified.has_value() ? 1 : -1;
+            else
+                cmp = *a->modified < *b->modified ? -1 : 1;
+            return descending ? -cmp : cmp;
+        }
+        if (a->size != b->size) {
+            const int cmp = a->size < b->size ? -1 : 1;
+            return descending ? -cmp : cmp;
+        }
+        return 0;
     };
-    std::ranges::stable_sort(rows_, [&](const Row& a, const Row& b) {
-        const QString left = text(a), right = text(b);
-        if (left.isEmpty() != right.isEmpty())
-            return right.isEmpty();
-        if (const int cmp = order.compare(left, right); cmp != 0)
-            return sortDescending_ ? cmp > 0 : cmp < 0;
-        return order.compare(QString::fromUtf8(a.step.path), QString::fromUtf8(b.step.path)) < 0;
+
+    std::vector<size_t> indices(count);
+    std::iota(indices.begin(), indices.end(), 0);
+    std::ranges::stable_sort(indices, [&](size_t a, size_t b) {
+        if (byLeft || byRight) {
+            const auto& infoA = byLeft ? rows_[qsizetype(a)].step.left : rows_[qsizetype(a)].step.right;
+            const auto& infoB = byLeft ? rows_[qsizetype(b)].step.left : rows_[qsizetype(b)].step.right;
+            if (const int cmp = compareInfo(infoA, infoB); cmp != 0)
+                return cmp < 0;
+        } else if (byAction) {
+            if (const int cmp = actionKeys[a].compare(actionKeys[b]); cmp != 0)
+                return descending ? cmp > 0 : cmp < 0;
+        } else {
+            if (const int cmp = pathKeys[a].compare(pathKeys[b]); cmp != 0)
+                return descending ? cmp > 0 : cmp < 0;
+        }
+        return pathKeys[a].compare(pathKeys[b]) < 0;
     });
+
+    QList<Row> sorted;
+    sorted.reserve(rows_.size());
+    for (size_t idx : indices)
+        sorted.append(std::move(rows_[qsizetype(idx)]));
+    rows_ = std::move(sorted);
 }
 
 void ComparePage::setKeeping(bool keeps)

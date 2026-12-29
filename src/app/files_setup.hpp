@@ -69,6 +69,8 @@ private:
     ShowNotification notify_;
     const QString transfersFile_;
     const QString runtimeFile_;
+    SharedTableState compareTable_;
+    SharedTableState searchTable_;
     QString lastView_ = QStringLiteral("details");
     QVariantList columns_;
     QString sortRole_ = QStringLiteral("name");

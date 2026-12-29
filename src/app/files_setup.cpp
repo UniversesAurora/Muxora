@@ -64,13 +64,6 @@ const auto sortRoleStateKey = u"sortRole"_s;
 const auto sortDescendingStateKey = u"sortDescending"_s;
 const auto masksStateKey = u"masks"_s;
 
-QJsonObject runtimeContents(const QString& path)
-{
-    JsonFile file;
-    QString error;
-    return file.read(path, &error) ? file.value.toObject() : QJsonObject();
-}
-
 // Of a session that is not there any more.
 class MissingPlace final : public FilePlace {
 public:
@@ -161,6 +154,8 @@ FilesSetup::FilesSetup(WindowManager& windows, QuickWorkspace& workspace, SshSet
     , notify_(std::move(notify))
     , transfersFile_(QDir(stateDirectory).filePath(u"transfers.json"_s))
     , runtimeFile_(QDir(stateDirectory).filePath(u"runtime.json"_s))
+    , compareTable_(runtimeFile_, u"compare"_s, u"path"_s, {u"path"_s, u"left"_s, u"action"_s, u"right"_s})
+    , searchTable_(runtimeFile_, u"fileSearch"_s, u"name"_s, {u"name"_s, u"folder"_s, u"size"_s, u"modified"_s})
     , local_(std::make_shared<LocalPlace>())
     , edits_(QDir(stateDirectory).filePath(u"edits"_s))
     , services_{windows, workspace,
@@ -191,7 +186,7 @@ FilesSetup::FilesSetup(WindowManager& windows, QuickWorkspace& workspace, SshSet
                 [this](const QString& role, bool descending) { rememberSort(role, descending); },
                 [this] { return recentMasks_; },
                 [this](const QString& mask) { rememberMask(mask); },
-                runtimeFile_,
+                &searchTable_,
                 [this](TransferQueue::Request request) { return transfers_.add(request); },
                 [this](const auto& place, const FilePath& file) { view(place, file); },
                 [this](const FileBrowser& from) { openSearch(from); },
@@ -236,10 +231,8 @@ FilesSetup::FilesSetup(WindowManager& windows, QuickWorkspace& workspace, SshSet
                              .icon = u"folder"_s, .label = QCoreApplication::translate("Muxora", "Files")});
     windows_.commands().add({.id = u"transfers.show"_s, .title = QCoreApplication::translate("Muxora", "Transfers"), .category = u"files"_s,
                              .execute = [this](const CommandContext& context) {
-                                 for (const TabId& tab : windows_.model().tabs().keys()) {
-                                     if (windows_.tabOptions(tab).contentType == TransfersPage::contentType)
-                                         return windows_.activateTab(tab);
-                                 }
+                                 if (const PaneId existing = SshSetup::findContentPane(windows_, TransfersPage::contentType); !existing.isNull())
+                                     return windows_.goToPane(existing);
                                  return !windows_.addTab(context.window, {QCoreApplication::translate("Muxora", "Transfers"), TransfersPage::contentType, {}}).isNull();
                              },
                              .menuPath = {u"server"_s}, .menuOrder = 70, .icon = u"transfers"_s, .label = QCoreApplication::translate("Muxora", "Transfers")});
@@ -328,7 +321,7 @@ QQuickItem* FilesSetup::createComparison(const QVariantMap& state, PaneId pane)
         }
         return name + side.place->text(side.folder);
     };
-    auto* page = new ComparePage(windows_, pane, std::move(sync), text(left), text(right), runtimeFile_);
+    auto* page = new ComparePage(windows_, pane, std::move(sync), text(left), text(right), compareTable_);
     QQuickItem* item = createPage(engine_, u"ComparePage"_s, {{u"comparison"_s, QVariant::fromValue<QObject*>(page)}});
     page->setParent(item);
     return item;
@@ -401,7 +394,7 @@ void FilesSetup::restoreTransfers()
 
 void FilesSetup::loadViewState()
 {
-    const QJsonObject section = runtimeContents(runtimeFile_).value(filesStateKey).toObject();
+    const QJsonObject section = readRuntimeJson(runtimeFile_).value(filesStateKey).toObject();
     if (const QString savedView = section.value(viewStateKey).toString(); FilesPage::isValidView(savedView))
         lastView_ = savedView;
     QVariantList parsed;
@@ -410,9 +403,13 @@ void FilesSetup::loadViewState()
             parsed.append(item.toObject().toVariantMap());
     }
     columns_ = FilesPage::normalizeColumns(parsed);
-    if (const QString savedSort = section.value(sortRoleStateKey).toString(); !savedSort.isEmpty())
+    if (const QString savedSort = section.value(sortRoleStateKey).toString(); FilesPage::isValidSortRole(savedSort)) {
         sortRole_ = savedSort;
-    sortDescending_ = section.value(sortDescendingStateKey).toBool();
+        sortDescending_ = section.value(sortDescendingStateKey).toBool();
+    } else {
+        sortRole_ = u"name"_s;
+        sortDescending_ = false;
+    }
     recentMasks_.clear();
     for (const QJsonValue& item : section.value(masksStateKey).toArray()) {
         if (const QString text = item.toString().trimmed(); !text.isEmpty() && !recentMasks_.contains(text))
@@ -422,7 +419,7 @@ void FilesSetup::loadViewState()
 
 void FilesSetup::saveViewState() const
 {
-    QJsonObject all = runtimeContents(runtimeFile_);
+    QJsonObject all = readRuntimeJson(runtimeFile_);
     QJsonArray columnsArray;
     for (const QVariant& item : columns_)
         columnsArray.append(QJsonObject::fromVariantMap(item.toMap()));
@@ -565,17 +562,11 @@ void FilesSetup::notifyBatchDone()
         return;
     if (windows_.settings().find(u"notifications.system"_s) && !windows_.settings().value(u"notifications.system"_s).toBool())
         return;
-    PaneId transfersPane;
+    PaneId transfersPane = SshSetup::findContentPane(windows_, TransfersPage::contentType);
     WindowId targetWindow = windows_.context().window;
-    for (const TabId& tab : windows_.model().tabs().keys()) {
-        if (windows_.tabOptions(tab).contentType == TransfersPage::contentType) {
-            if (const auto panes = windows_.model().panes(tab); !panes.isEmpty()) {
-                transfersPane = panes.first();
-                if (const auto* group = windows_.model().group(windows_.model().groupForTab(tab)))
-                    targetWindow = group->windowId;
-                break;
-            }
-        }
+    if (!transfersPane.isNull()) {
+        if (const auto* group = windows_.model().group(windows_.model().groupForTab(windows_.model().tabForPane(transfersPane))))
+            targetWindow = group->windowId;
     }
     QString text;
     if (failed == 0)
@@ -600,11 +591,11 @@ void FilesSetup::reveal(const QString& placeId, const FilePath& target)
     PaneId foundPane;
     FilesPage* foundPage = nullptr;
     for (const TabId& tab : windows_.model().tabs().keys()) {
-        if (windows_.tabOptions(tab).contentType != FilesPage::contentType)
-            continue;
         const auto* group = windows_.model().group(windows_.model().groupForTab(tab));
         const bool inWindow = group && group->windowId == currentWindow;
         for (const PaneId& pane : windows_.model().panes(tab)) {
+            if (windows_.paneOptions(pane).contentType != FilesPage::contentType)
+                continue;
             const QQuickItem* item = workspace_.content(pane);
             auto* page = item ? qobject_cast<FilesPage*>(item->property("files").value<QObject*>()) : nullptr;
             if (!page)

@@ -18,6 +18,7 @@ add_library(GlassUi STATIC
     include/glass_ui/context_menu.hpp
     include/glass_ui/glass_ui.hpp
     include/glass_ui/list_model.hpp
+    include/glass_ui/table_columns.hpp
     include/glass_ui/wheel_motion.hpp
     src/glass_ui.cpp)
 add_library(GlassUi::GlassUi ALIAS GlassUi)
