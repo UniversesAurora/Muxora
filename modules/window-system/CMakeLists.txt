@@ -133,7 +133,7 @@ add_library(WindowSystemQuick STATIC
     src/quick/qml_scene_component.cpp src/quick/tab_model.cpp
     src/quick/split_tree_item.cpp src/quick/content_host.cpp src/quick/content_bars.cpp
     src/quick/button_item.cpp src/quick/tab_bar_owner.cpp src/quick/group_item.cpp src/quick/edge_bar_item.cpp
-    src/quick/popup_menu.cpp src/quick/popup_menu.hpp src/quick/popup_menu_position.cpp
+    src/quick/popup_menu.cpp src/quick/popup_menu.hpp
     src/quick/main_menu.cpp src/quick/main_menu.hpp
     src/quick/strip_item.cpp src/quick/strip_item.hpp src/quick/strip_host_item.cpp src/quick/tool_strip_model.cpp
     src/quick/window_drag_area_item.cpp

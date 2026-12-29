@@ -63,13 +63,23 @@ Item {
     signal middleClicked(tab: int)
     signal doubleClicked(tab: int) // where they are snug
     signal unpinWanted(tab: int)
-    // 0 is the bar itself.
-    signal menuWanted(tab: int, at: point)
+    // 0 is the bar itself. `where` is in global coordinates: empty size for pointer, non-empty for keyboard anchor.
+    signal menuWanted(tab: int, where: rect)
     signal folderClicked(folder: int)
     signal newInFolderWanted(folder: int)
     // Where a drag has brought a tab to, see TabFlow.
     signal dropped(tab: int, before: int, pinned: bool, folder: int)
     signal detached(tab: int, at: point)
+
+    function keyboardMenuRect(tab: int): rect {
+        const rect = flow.revealPlace(tab)
+        if (rect.width > 0 && rect.height > 0) {
+            const topLeft = flow.mapToGlobal(rect.x, rect.y)
+            const bottomRight = flow.mapToGlobal(rect.x + rect.width, rect.y + rect.height)
+            return Qt.rect(topLeft.x, topLeft.y, bottomRight.x - topLeft.x, bottomRight.y - topLeft.y)
+        }
+        return ContextMenu.itemRect(root)
+    }
 
     implicitHeight: flow.implicitHeight
     Accessible.role: Accessible.PageTabList
@@ -82,8 +92,7 @@ Item {
         else if (event.key === Qt.Key_Delete) deletePressed(current)
         else if (event.key === Qt.Key_F2) naming = current
         else if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier)) {
-            const pill = flow.pill
-            menuWanted(current, pill.mapToItem(root, pill.width / 2, pill.height))
+            menuWanted(current, keyboardMenuRect(current))
         } else event.accepted = by !== 0
     }
 
@@ -141,7 +150,7 @@ Item {
                 // At the side only a shade of what is below, until it is lifted.
                 readonly property color solid: GlassTheme.dark ? "#4a4a50" : "#fdfdfd"
                 opacity: Math.max(flow.lift, pill.strength)
-                Behavior on opacity { NumberAnimation { duration: 150 } }
+                Behavior on opacity { enabled: !GlassTheme.reduceMotion; NumberAnimation { duration: 150 } }
                 color: root.column || root.snug ? Qt.tint(GlassTheme.ink(GlassTheme.dark ? 0.14 : 0.09), Qt.alpha(solid, flow.lift)) : solid
                 borderWidth: 1
                 borderColor: GlassTheme.dark ? Qt.rgba(1, 1, 1, root.column || root.snug ? 0.05 : 0.1) : Qt.rgba(0, 0, 0, root.column || root.snug ? 0 : 0.05)
@@ -163,7 +172,8 @@ Item {
         DelegateChoice { TabFace { bar: root } }
     }
     Component { id: snugFaces; SnugTab { bar: root } }
-    T.ContextMenu.onRequested: at => root.menuWanted(0, at)
+    ContextMenu.onRequested: (globalPos, anchorRect, byKeyboard) =>
+        root.menuWanted(byKeyboard ? root.current : 0, byKeyboard ? root.keyboardMenuRect(root.current) : Qt.rect(globalPos.x, globalPos.y, 0, 0))
     Shortcut { sequence: "Escape"; enabled: flow.dragging; onActivated: flow.cancel() }
     ScrollBar {
         visible: root.arrangement !== TabFlow.Row && !root.slim && !root.snug && size < 1

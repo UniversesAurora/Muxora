@@ -51,7 +51,8 @@ TabItem {
     HoverHandler { id: hover; enabled: !shell.buried }
     hovered: hover.hovered
     // Not a TapHandler: what lies below would open its menu as well.
-    T.ContextMenu.onRequested: at => shell.bar.menuWanted(shell.buried ? 0 : shell.tabId, shell.mapToItem(shell.bar, at))
+    ContextMenu.onRequested: (globalPos, anchorRect, byKeyboard) =>
+        shell.bar.menuWanted(shell.buried ? 0 : shell.tabId, byKeyboard ? anchorRect : Qt.rect(globalPos.x, globalPos.y, 0, 0))
     DragHandler {
         target: null
         dragThreshold: 4

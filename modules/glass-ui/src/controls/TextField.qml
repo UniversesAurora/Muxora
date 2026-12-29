@@ -22,7 +22,7 @@ T.TextField {
     selectionColor: activeFocus ? GlassTheme.selectedText : GlassTheme.inactiveSelection
     selectedTextColor: color
     cursorDelegate: Caret { editor: control }
-    T.ContextMenu.menu: TextMenu { editor: control }
+    ContextMenu.menu: TextMenu { editor: control }
 
     background: FieldFrame {
         field: control

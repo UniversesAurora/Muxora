@@ -43,7 +43,7 @@ public:
     [[nodiscard]] QHash<PaneId, QRect> paneRects() const;
 
 signals:
-    void contextMenuRequested(TabId tab, PaneId pane, QPoint global, QQuickItem* source);
+    void contextMenuRequested(TabId tab, PaneId pane, QPoint global, QQuickItem* source, QRect anchor = {});
 
 private:
     ContentColumnItem* frame(PaneId pane);

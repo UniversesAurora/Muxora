@@ -99,7 +99,12 @@ void CommandPanel::takeFocus() { content_->findChild<QQuickItem*>(QStringLiteral
 
 void CommandPanel::giveFocusBack()
 {
-    if (!ownsWindow_ && focusBefore_ && holdsFocus()) focusBefore_->forceActiveFocus(Qt::PopupFocusReason);
+    if (ownsWindow_ || !window_ || !holdsFocus()) return;
+    if (focusBefore_ && focusBefore_->window() == window_ && focusBefore_->isVisible() && focusBefore_->isEnabled()) {
+        focusBefore_->forceActiveFocus(Qt::PopupFocusReason);
+        return;
+    }
+    if (setup_.fallbackFocus) setup_.fallbackFocus();
 }
 
 void CommandPanel::leave()
@@ -114,6 +119,7 @@ void CommandPanel::gone() { deleteLater(); }
 
 bool CommandPanel::covers(QPointF point) const
 {
+    if (closing_ || !content_) return false;
     bool covered = false;
     QMetaObject::invokeMethod(content_, "covers", qReturnArg(covered), point);
     return covered;

@@ -64,7 +64,11 @@ bool TabBarOwner::scrollBar(QPoint global, qreal distance, bool smooth)
     return scrolled_;
 }
 
-void TabBarOwner::ask(Ask what, int tab, QRectF where) { emit asked(what, tabs_->id(tab), where.toAlignedRect()); }
+void TabBarOwner::ask(Ask what, int tab, QRectF where)
+{
+    const QRect rect = where.isEmpty() ? QRect(where.topLeft().toPoint(), QSize()) : where.toRect();
+    emit asked(what, tabs_->id(tab), rect);
+}
 
 void TabBarOwner::drop(int tab, int before, bool pinned, int folder)
 {

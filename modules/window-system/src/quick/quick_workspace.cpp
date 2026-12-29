@@ -25,6 +25,7 @@
 #include "dialog_window.hpp"
 #include "commands/command_dialogs.hpp"
 #include "window_manager_p.hpp"
+#include <glass_ui/context_menu.hpp>
 #ifdef Q_OS_WIN
 #include "platform/windows/window_frame.hpp"
 #endif
@@ -143,10 +144,11 @@ public:
         updateCaption();
         toolbars_->windowItems = [this] { return describeContextMenu(CommandMenuSurface::Window, &manager_, manager_.context(id_)); };
         // Beside the strips: what they have in common, then the window's.
-        toolbars_->menuRequested = [this](QPoint global) {
+        toolbars_->menuRequested = [this](QPoint global, QRect anchor) {
             auto items = describeToolbarAreaMenu(*toolbars_);
             if (const auto window = toolbars_->windowItems(); !window.isEmpty()) items += QVector{menuSeparator()} + window;
-            dock->showMenu(items, manager_.context(id_), global);
+            if (!anchor.isEmpty()) dock->showMenu(items, manager_.context(id_), anchor);
+            else dock->showMenu(items, manager_.context(id_), global);
         };
         // A minimum the host sets stays a floor under the content's.
         const auto hostMinimum = [this] {
@@ -230,6 +232,13 @@ public:
     ToolbarEditor* toolbarEditor() const { return toolbars_; }
     [[nodiscard]] bool toolbarDragging() const { return toolbars_->dragging(); }
     [[nodiscard]] quick::PanelOrigin panelOrigin() const { return toolbars_->panelOrigin(); }
+    [[nodiscard]] QRectF commandAnchor() const
+    {
+        if (const QRectF fromDock = dock->commandAnchor(); !fromDock.isEmpty()) return fromDock;
+        if (menu_) if (const QRectF fromMenu = menu_->commandAnchor(); !fromMenu.isEmpty()) return fromMenu;
+        if (const QRectF fromTools = toolbars_->commandAnchor(); !fromTools.isEmpty()) return fromTools;
+        return glass_ui::keyboardAnchorRect(activeFocusItem(), dock);
+    }
     void setToolbarCommit(std::function<void(const QJsonObject&, const QJsonObject&)> commit)
     {
         toolbars_->committed = std::move(commit);
@@ -643,6 +652,12 @@ struct QuickWorkspace::Private final : WindowPresenter {
     QPointer<quick::CommandPanel> showPanel(WindowId id, const FloatingPanelOptions& options, quick::CommandPanel::Setup setup)
     {
         const auto window = windows.value(id);
+        if (!setup.fallbackFocus) {
+            setup.fallbackFocus = [this, id] {
+                if (auto* item = host.item(manager.context(id).pane); item && item->isVisible() && item->isEnabled())
+                    item->forceActiveFocus(Qt::PopupFocusReason);
+            };
+        }
         QPointer panel = new quick::CommandPanel(window, options, std::move(setup), window ? window->panelOrigin() : quick::PanelOrigin{});
         panel->open();
         return panel;
@@ -957,12 +972,14 @@ QuickWorkspace::QuickWorkspace(WindowManager& manager, QObject* parent)
                 item.arguments = arguments;
                 level->append(std::move(item));
             }
-            view->dock->showMenu(items, context, QCursor::pos());
+            const QRectF anchor = view->commandAnchor();
+            if (!anchor.isEmpty()) view->dock->showMenu(items, context, anchor.toRect());
+            else view->dock->showMenu(items, context, view->dock->globalRect().center());
         });
     connect(&manager, &WindowManager::contextMenuRequested, this,
-        [this](CommandMenuSurface surface, const CommandContext& context, QPoint global, QObject* source) {
+        [this](CommandMenuSurface surface, const CommandContext& context, QPoint global, QObject* source, QRect anchor) {
             if (const auto window = d->windows.value(context.window); window && d->manager.validCommandContext(context))
-                window->dock->showContextMenu(surface, context, global, nullptr, qobject_cast<QQuickItem*>(source));
+                window->dock->showContextMenu(surface, context, global, nullptr, qobject_cast<QQuickItem*>(source), anchor);
         });
     // Model changes often come from a strip's own input handler; rebuilding
     // there would replace the strip under it. One sync per event-loop turn.
@@ -1138,7 +1155,9 @@ void QuickWorkspace::sync()
             window = new WorkspaceQuickWindow(d->manager, d->host, d->bars, d->drag, id, menus);
             connect(window->dock, &quick::DockSurfaceItem::kindsClosed, this, &QuickWorkspace::requestSync);
             connect(window->dock, &quick::DockSurfaceItem::paneMenuRequested, this,
-                [this](TabId tab, PaneId pane, QPoint global, QQuickItem* source) { d->manager.showPaneMenu(tab, pane, global, source); });
+                [this](TabId tab, PaneId pane, QPoint global, QQuickItem* source, QRect anchor) {
+                    d->manager.showPaneMenu(tab, pane, global, source, anchor);
+                });
             d->ownedWindows.insert(window);
             connect(window, &QObject::destroyed, this, [this, retired = window.data()] { d->ownedWindows.remove(retired); });
             connect(window, &QQuickWindow::activeFocusItemChanged, this, [this, observed = QPointer<QQuickWindow>(window)] {

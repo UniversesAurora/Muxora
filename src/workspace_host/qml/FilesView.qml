@@ -156,10 +156,7 @@ FocusScope {
                 separated: true
                 icon.name: view.viewSymbol
                 tip: qsTranslate("Muxora", "View options")
-                onClicked: {
-                    const from = visible ? viewButton : bar
-                    viewMenu.popup(from, visible ? 0 : bar.width - viewMenu.width, from.height + 4 * view.unit)
-                }
+                onClicked: ContextMenu.openAtItem(viewMenu, visible ? viewButton : bar.moreButton)
                 Menu {
                     id: viewMenu
                     objectName: "FilesViewMenu"

@@ -106,7 +106,7 @@ MenuBase {
     // Neither side has room for the submenu.
     function covers(submenu: DropLevel): bool {
         const popup = contentItem.parent
-        const wide = submenu.implicitWidth - 10 * point
+        const wide = Math.min(submenu.implicitWidth, submenu.maxWidth) - 10 * point
         return popup.x + width + wide > (popup.parent?.width ?? 1e6) - margins && popup.x - wide < margins
     }
     function delayOf(submenu: MenuBase): int {
@@ -126,7 +126,9 @@ MenuBase {
     padding: 8 * point
     cascade: true
     font: GlassTheme.fontOf(GlassTheme.Regular)
+    readonly property real maxWidth: Math.max(1, (parent?.Window.width ?? 1e6) - 2 * margins)
     implicitWidth: Math.max((hasSubmenus || checkColumn ? 236 : 224) * point, Math.ceil(contentItem.implicitWidth + 2 * padding))
+    width: Math.min(implicitWidth, maxWidth)
     // Not from the list, which tells it only after it got this height.
     implicitHeight: {
         let sum = (header ? titleHeight : 0) + 2 * padding
@@ -141,11 +143,13 @@ MenuBase {
     // Stops the way out, on which it may still be.
     enter: Transition { PauseAnimation { duration: 0 } }
     onAboutToHide: held = false
+    onLeavingChanged: MenuOpener.setPopupPassThrough(control, leaving)
 
     readonly property MenuList list: contentItem as MenuList
     contentItem: MenuList {
         id: list
         open: control.opened && !control.covered
+        interactive: open && contentHeight > height
         onPointed: (row, at) => {
             if (!open || control.rests(at)) return
             (row as DropMenuItem)?.aim(at)
@@ -204,7 +208,7 @@ MenuBase {
                     else value.target = target
                 }
             }
-            SpringValue { id: fade; response: 0.3; tolerance: 0.004 }
+            SpringValue { id: fade; response: 0.3; tolerance: 0.004; enabled: !GlassTheme.reduceMotion }
             component Slide: SpringValue {
                 response: 0.12
                 tolerance: 0.1
@@ -222,6 +226,7 @@ MenuBase {
             z: 2
             PressHold {
                 id: hold
+                enabled: control.opened
                 property Item began: null
                 onHeldChanged: {
                     if (held) {

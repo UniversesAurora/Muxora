@@ -80,5 +80,6 @@ T.ToolTip {
     enter: Transition { PropertyAction { property: "opacity"; value: 1 } }
     // On macOS it stays for 0.25 s and takes 0.5 s to fade. Users of Windows
     // find that slow.
-    exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 150 } }
+    Transition { id: fadeOut; NumberAnimation { property: "opacity"; to: 0; duration: 150 } }
+    exit: GlassTheme.reduceMotion ? null : fadeOut
 }

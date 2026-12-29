@@ -233,6 +233,25 @@ QRectF TabFlow::placeOf(int id) const
     return found == laidOut_.end() ? QRectF() : layout_.places[found - laidOut_.begin()].rect;
 }
 
+QRectF TabFlow::revealPlace(int id)
+{
+    if (id != 0 && id == current_) {
+        reveals_ = true;
+        arrange();
+    }
+    QRectF rect = placeOf(id);
+    if (rect.isEmpty())
+        return {};
+    if (shape_.arrangement == TabArrangement::Column)
+        rect = inColumn(rect);
+    if (!layout_.view.isEmpty() && (shape_.arrangement != TabArrangement::Row || layout_.range > 0)) {
+        const QRectF clipped = rect.intersected(layout_.view);
+        if (!clipped.isEmpty())
+            rect = clipped;
+    }
+    return rect;
+}
+
 void TabFlow::setPill(QQuickItem* pill)
 {
     if (pill_ == pill)

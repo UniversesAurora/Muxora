@@ -11,5 +11,5 @@ ToolButton {
     implicitWidth: implicitHeight
     horizontalPadding: 0
     focusPolicy: Qt.NoFocus
-    onClicked: if (asks >= 0) owner.ask(asks, 0, Qt.rect(mapToGlobal(0, 0).x, mapToGlobal(0, 0).y, width, height))
+    onClicked: if (asks >= 0) owner.ask(asks, 0, ContextMenu.itemRect(button))
 }

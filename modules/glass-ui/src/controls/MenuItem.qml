@@ -11,10 +11,14 @@ T.MenuItem {
     property bool showsAccessKey: false
     // Kept free at the end, for what an item of another kind has there.
     property real endRoom: 0
+    // Set when a subclass provides its own tooltip.
+    property bool hasCustomToolTip: false
     readonly property bool lit: ((highlighted && enabled) || (menu as Menu)?.chosen === control) && !blinking
     readonly property real symbolStart: (menu as Menu)?.checkColumn ? 25 * GlassTheme.unit : 11 * GlassTheme.unit
     readonly property real naturalWidth: widthFor(title.implicitWidth, keys.implicitWidth)
     readonly property real titleStart: symbolStart + ((menu as Menu)?.besideSymbols.includes(control) ? 21 * GlassTheme.unit : 0)
+    readonly property real rightRoom: 12 * GlassTheme.unit + (subMenu ? 24 * GlassTheme.unit : 0) + endRoom
+    readonly property bool showsKeys: shortcut !== "" && width - titleStart - rightRoom - (28 * GlassTheme.unit + keys.implicitWidth) >= 48 * GlassTheme.unit
 
     function widthFor(title: real, keys: real): real {
         return titleStart + title + 12 * GlassTheme.unit + (keys > 0 ? 28 * GlassTheme.unit + keys : 0) + (subMenu ? 24 * GlassTheme.unit : 0) + endRoom
@@ -68,7 +72,7 @@ T.MenuItem {
         MenuTitle {
             id: title
             x: control.titleStart
-            width: control.width - x - 12 * GlassTheme.unit - (keys.text ? 28 * GlassTheme.unit + keys.implicitWidth : 0) - (control.subMenu ? 24 * GlassTheme.unit : 0) - control.endRoom
+            width: Math.max(0, control.width - x - control.rightRoom - (control.showsKeys ? 28 * GlassTheme.unit + keys.implicitWidth : 0))
             height: parent.height
             title: control.text
             showsAccessKey: control.showsAccessKey
@@ -80,10 +84,20 @@ T.MenuItem {
             anchors.right: parent.right
             anchors.rightMargin: 12 * GlassTheme.unit + control.endRoom
             height: parent.height
+            visible: control.showsKeys
             text: control.shortcut
             font: control.font
             color: control.lit ? GlassTheme.accentLabel : GlassTheme.disabledLabel
             verticalAlignment: Text.AlignVCenter
+        }
+        Loader {
+            active: !control.hasCustomToolTip && title.truncated && control.lit && (control.menu?.opened ?? false)
+            sourceComponent: ToolTip {
+                parent: control
+                popupType: T.Popup.Window
+                visible: true
+                text: title.plainText
+            }
         }
     }
     arrow: Mark {

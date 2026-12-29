@@ -99,7 +99,7 @@ StripItem {
     readonly property BackdropItem backdrop: beneath.item as BackdropItem ?? plain
     Component { id: menuContent; StripMenu { strip: root; backdrop: root.backdrop; onOpensHeld: root.leads = true } }
     Component { id: titleContent; StripTitle { strip: root; backdrop: root.backdrop } }
-    Component { id: toolContent; StripTools { strip: root; backdrop: root.backdrop; onMenuWanted: at => root.openMenu(at); onOpensHeld: root.leads = true } }
+    Component { id: toolContent; StripTools { strip: root; backdrop: root.backdrop; onMenuWanted: root.showMenu(root.capsule, root.capsule?.face ?? null); onOpensHeld: root.leads = true } }
     Component { id: panelContent; StripPanels { strip: root; backdrop: root.backdrop } }
     Component { id: statusContent; StripStatus { strip: root; backdrop: root.backdrop } }
     Component { id: hostedContent; StripHosted { strip: root; backdrop: root.backdrop } }
@@ -125,13 +125,8 @@ StripItem {
         onCentroidChanged: if (active) root.carry(centroid.scenePosition)
     }
 
-    // Beside the pointer, for a menu that does not come out of its own glass.
-    Item { id: spot; width: 28 * root.unit; height: root.height }
-    function openMenu(at: real) {
-        spot.x = Math.max(0, Math.min(width - spot.width, at - spot.width / 2))
-        showMenu(capsule ?? spot, capsule?.face ?? null)
-    }
-    T.ContextMenu.onRequested: at => { if (kind !== StripItem.Tabs) openMenu(at.x) }
+    ContextMenu.enabled: kind !== StripItem.Tabs
+    ContextMenu.onRequested: (globalPos, anchorRect, byKeyboard) => showContextMenu(globalPos, anchorRect, byKeyboard)
 
     // Pulled, it gets narrower or wider.
     component End: MouseArea {

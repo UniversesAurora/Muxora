@@ -23,7 +23,11 @@ public:
     void setPlaces(const QRectF& button, const QRectF& menu, double corner);
     // How much larger the button is when the menu opens, as while it is pressed.
     void setPressedScale(double scale) { pressedScale_ = scale; }
-    void setStill(bool still) override { still_ = still; }
+    // True when the popup hides and morphs back into a real glass control;
+    // false when the origin stays visible, has no glass, or disappeared.
+    void setReplacesButton(bool replaces);
+    [[nodiscard]] bool replacesButton() const { return replacesButton_; }
+    void setStill(bool still) override;
     void setOpen(bool open) override;
     void advance(double seconds) override;
     bool settled() const override { return settled_; }
@@ -71,7 +75,7 @@ private:
         void to(const Shape& shape, const Spring& way);
         void jump(const Shape& shape);
         void advance(double seconds);
-        bool settled() const;
+        bool settled(double lengthTolerance = 0.1, double scaleTolerance = 0.001) const;
         Drop drop() const;
     };
 
@@ -81,16 +85,19 @@ private:
     Shape swallowedButton() const;
     double kick() const;
     void rest(bool open);
+    void finishImmediate();
     void aim();
     void begin();
     void move(double seconds);
     void takeSteps(double from, double to);
+    bool isFinished() const;
     double contentBlur(double part, double scale) const;
 
     QRectF buttonPlace_;
     QRectF menuPlace_;
     double corner_ = 0;
     double pressedScale_ = 1;
+    bool replacesButton_ = true;
     bool still_ = false;
     bool open_ = false;
     bool settled_ = true;
@@ -102,6 +109,7 @@ private:
     // Both are drawn twice, as the button and over it as the menu.
     Moving menuLayer_;
     Moving menuStays_; // the menu fades away sooner than the button comes
+    Moving presence_{{1, 0, 1}, {}}; // fades out completely when not returning to a glass button
     Moving softness_;
     Moving lensBlur_;
     Moving lensScale_{{1, 0, 1}, {}};

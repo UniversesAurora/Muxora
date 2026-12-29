@@ -504,13 +504,16 @@ private slots:
         };
         QVERIFY(!kind("test.default"));
 
-        // Right-clicking "+" opens the type menu.
+        // Right-clicking "+" opens the type list as a normal context menu at the pointer.
         QTRY_VERIFY((plus = groupControl(view, group, QStringLiteral("NewTabButton"))) && plus->isVisible());
         QTest::mouseClick(view, Qt::RightButton, Qt::NoModifier, sceneCenter(plus));
-        QTRY_VERIFY(inPlace("test.default"));
-        QVERIFY(kind("test.alternate"));
-        QTest::keyClick(view, Qt::Key_Escape);
-        QTRY_VERIFY(!kind("test.default"));
+        QTRY_VERIFY(popup(view));
+        auto* contextMenu = popup(view);
+        QVERIFY(QTest::qWaitForWindowExposed(contextMenu));
+        QTRY_VERIFY(namedItem(contextMenu->contentItem(), QStringLiteral("test.default")));
+        QVERIFY(namedItem(contextMenu->contentItem(), QStringLiteral("test.alternate")));
+        QTest::keyClick(contextMenu, Qt::Key_Escape);
+        QTRY_VERIFY(!popup(view));
 
         // Holding "+" opens the same menu and executes the chosen type in that group.
         QTRY_VERIFY((plus = groupControl(view, group, QStringLiteral("NewTabButton"))) && plus->isVisible());

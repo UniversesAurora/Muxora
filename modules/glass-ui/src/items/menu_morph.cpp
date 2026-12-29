@@ -48,4 +48,14 @@ void MenuMorph::setPressedScale(double scale)
     emit pressedScaleChanged();
 }
 
+void MenuMorph::setReplacesButton(bool replaces)
+{
+    if (replaces == replacesButton_)
+        return;
+    replacesButton_ = replaces;
+    motion_.setReplacesButton(replaces);
+    emit replacesButtonChanged();
+    emit moved();
+}
+
 } // namespace glass_ui

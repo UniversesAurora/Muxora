@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QKeyEvent>
 #include <QQuickWindow>
+#include <QScopedValueRollback>
 #include <QShortcut>
 #include <QTimer>
 
@@ -98,6 +99,8 @@ QVector<MenuItemDescription> MainMenu::itemsFor(const QString& root) const
 void MainMenu::open(int title, QQuickItem* button, QQuickItem* face)
 {
     const bool again = isOpen() && title == opened_;
+    // Replace an exiting instance on the same button immediately so two menus never fight over its opacity.
+    if (popup_ && !again && popupButton_ == button) delete popup_.data();
     if (popup_) popup_->dismiss();
     if (again) return;
     const auto root = title < 0 ? QString() : shown_.at(title).id;
@@ -116,7 +119,10 @@ void MainMenu::open(int title, QQuickItem* button, QQuickItem* face)
         if (const int other = next(title, forward); other >= 0) want(other);
     };
     connect(popup, &PopupMenu::pointed, this, &MainMenu::pointed);
-    connect(popup, &PopupMenu::triggered, this, &MainMenu::triggered);
+    connect(popup, &PopupMenu::triggered, this, [this, popup = QPointer<PopupMenu>(popup)](const MenuItemDescription& item) {
+        const QScopedValueRollback anchorGuard(commandAnchor_, popup ? popup->lastActivatedRect() : QRectF());
+        emit triggered(item);
+    });
     connect(popup, &PopupMenu::closed, popup, &QObject::deleteLater);
     connect(popup, &PopupMenu::leaving, this, [this, popup] {
         if (popup_ != popup) return;
@@ -131,9 +137,11 @@ void MainMenu::open(int title, QQuickItem* button, QQuickItem* face)
         });
     });
     popup_ = popup;
+    popupButton_ = button;
     opened_ = title; // The pointer may lie on another title at once.
     if (!popup->openFrom(button, face, itemsFor(root))) {
         opened_ = -1;
+        popupButton_ = nullptr;
         delete popup;
         return;
     }

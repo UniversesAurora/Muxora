@@ -20,7 +20,7 @@ public:
     // At rest, and where the row is that opens it.
     void setPlaces(const QRectF& menu, const QRectF& row);
     void setOver(bool over) { over_ = over; }
-    void setStill(bool still) override { still_ = still; }
+    void setStill(bool still) override;
     void setOpen(bool open) override;
     void advance(double seconds) override;
     bool settled() const override { return settled_; }
@@ -35,6 +35,8 @@ public:
     double grown() const { return still_ ? shown_.value : grown_.value; }
 
 private:
+    void finishImmediate();
+
     QRectF menu_;
     QRectF row_;
     bool over_ = false;

@@ -25,6 +25,10 @@ void Morph::setStill(bool still)
         return;
     still_ = still;
     motion_.setStill(still);
+    if (motion_.settled()) {
+        ticker_.stop();
+        setMoving(false);
+    }
     emit stillChanged();
     emit moved();
 }
@@ -35,8 +39,14 @@ void Morph::setOpen(bool open)
         return;
     open_ = open;
     motion_.setOpen(open);
-    ticker_.start();
-    setMoving(true);
+    if (motion_.settled()) {
+        ticker_.stop();
+        setMoving(false);
+        emit moved();
+    } else {
+        ticker_.start();
+        setMoving(true);
+    }
     emit openChanged();
 }
 

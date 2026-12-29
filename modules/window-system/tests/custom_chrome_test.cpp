@@ -190,13 +190,12 @@ void CustomChromeTest::statusItemsUpdateInPlaceAndParticipateInVisibilityAndRest
     QTRY_VERIFY(stripItem(view, QStringLiteral("status")));
     QVERIFY(comesToRest(stripItem(view, QStringLiteral("status"))));
     askForMenu(view, middleOf(stripItem(view, QStringLiteral("status"))));
-    choose(view, QStringLiteral("StatusItemsMenu"));
+    choosePopup(view, QStringLiteral("StatusItemsMenu"));
     QQuickItem *toggle = nullptr;
-    QTRY_VERIFY((toggle = dropRow(view, QStringLiteral("StatusItemToggle/custom.state"))));
+    QTRY_VERIFY((toggle = popupRow(view, QStringLiteral("StatusItemToggle/custom.state")).second));
     QVERIFY(!toggle->property("checked").toBool());
-    QTest::keyClick(view, Qt::Key_Escape);
-    QTest::keyClick(view, Qt::Key_Escape);
-    QTRY_VERIFY(!dropRow(view, QStringLiteral("StatusItemsMenu")));
+    closePopups(view);
+    QTRY_VERIFY(!popup(view));
     const auto snapshot = manager.saveLayout();
     {
         QuickFixture withoutProvider;

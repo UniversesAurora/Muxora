@@ -68,7 +68,9 @@ public:
     // Doing what a group asks may close the window, whose view is still in
     // the middle of asking then.
     [[nodiscard]] bool answering() const { return answering_ > 0; }
-    void showContextMenu(CommandMenuSurface surface, const CommandContext& context, QPoint global, TabBarOwner* bar = nullptr, QQuickItem* source = nullptr);
+    void showContextMenu(CommandMenuSurface surface, const CommandContext& context, QPoint global, TabBarOwner* bar = nullptr, QQuickItem* source = nullptr, QRect anchor = {});
+    // Where a secondary choice menu should anchor while a dock menu command runs.
+    [[nodiscard]] QRectF commandAnchor() const { return commandAnchor_; }
     // The workspace's drag, which the strips start.
     void setTabDrag(TabDrag* drag) { drag_ = drag; }
     // What the menu of a tab at the top or bottom has on the strip it is in.
@@ -112,7 +114,7 @@ public:
     // and new-tab items act on their targets.
     PopupMenu* showMenu(const QVector<MenuItemDescription>& items, const CommandContext& context, QPoint global, TabBarOwner* bar = nullptr, QQuickItem* editor = nullptr);
     // A menu dropped from a trigger rectangle in global coordinates.
-    PopupMenu* showMenu(const QVector<MenuItemDescription>& items, const CommandContext& context, const QRect& trigger, TabBarOwner* bar);
+    PopupMenu* showMenu(const QVector<MenuItemDescription>& items, const CommandContext& context, const QRect& trigger, TabBarOwner* bar = nullptr, QQuickItem* editor = nullptr);
     // Whether the menu for a new tab is open.
     [[nodiscard]] bool showsKinds() const { return std::ranges::any_of(groups_, [](const GroupItem* group) { return group && group->busy(); }); }
     // Whether an open peek panel or expanded tab rows claim Escape before window shortcuts.
@@ -122,7 +124,7 @@ public:
 
 signals:
     void kindsClosed();
-    void paneMenuRequested(TabId tab, PaneId pane, QPoint global, QQuickItem* source);
+    void paneMenuRequested(TabId tab, PaneId pane, QPoint global, QQuickItem* source, QRect anchor = {});
 
 protected:
     void geometryChange(const QRectF& now, const QRectF& previous) override;
@@ -166,7 +168,7 @@ private:
     void endPeekResize(bool commit);
     [[nodiscard]] LayoutTree composedTree(QSize area);
     void resizePinned(Edge edge, double ratio);
-    void showContextMenu(CommandMenuSurface surface, GroupId group, TabId tab, QPoint global, TabBarOwner* bar = nullptr);
+    void showContextMenu(CommandMenuSurface surface, GroupId group, TabId tab, QPoint global, TabBarOwner* bar = nullptr, QRect anchor = {});
 
     WindowManager& manager_;
     ContentHost& host_;
@@ -176,6 +178,7 @@ private:
     DockGuideItem* guides_;
     QPointer<TabDrag> drag_;
     QPointer<PopupMenu> menu_;
+    QRectF commandAnchor_;
     GroupId tabListGroup_;
     QPointer<TabBarOwner> guestBar_;
     GroupId previewGroup_;

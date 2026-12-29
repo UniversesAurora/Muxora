@@ -85,6 +85,8 @@ public:
     Q_INVOKABLE void resetWidth();
     // Out of `face`, which is on the glass `button`; without one beside it.
     Q_INVOKABLE void showMenu(QQuickItem* button, QQuickItem* face);
+    // Normal context menu at pointer or visible keyboard anchor.
+    Q_INVOKABLE void showContextMenu(QPointF globalPos, QRectF anchorRect, bool byKeyboard);
     Q_INVOKABLE void run(const QString& command);
 
 protected:

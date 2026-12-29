@@ -82,7 +82,11 @@ Item {
             unit: GlassTheme.unit
         }
         // With a MouseArea there would be no menus here.
-        T.Pane { anchors.fill: parent; T.ContextMenu.onRequested: at => bar.menuWanted(0, mapToItem(bar, at)) }
+        T.Pane {
+            anchors.fill: parent
+            ContextMenu.onRequested: (globalPos, anchorRect, byKeyboard) =>
+                bar.menuWanted(0, byKeyboard ? anchorRect : Qt.rect(globalPos.x, globalPos.y, 0, 0))
+        }
         HoverHandler { blocking: true; cursorShape: Qt.ArrowCursor } // not that of the page
     }
     WindowContents {

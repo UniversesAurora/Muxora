@@ -18,6 +18,10 @@ DropLevel {
     // It opens towards the middle of the window.
     property bool upwards: false
 
+    readonly property bool sourceAlive: button !== null && button.visible && button.Window.window !== null
+        && button.width > 0 && button.height > 0
+    readonly property bool shouldReplace: !keepsButton && sourceAlive
+
     modal: !leaving // The rest of the window does not wait for the way back.
     // Not the button, which a press that opens the menu has pulled out of place.
     parent: button.parent
@@ -26,13 +30,8 @@ DropLevel {
     y: button.y + (keepsButton ? upwards ? -height - gap : button.height + gap : upwards ? button.height - height : 0)
     drawn: morph.menuRect
     drawnScale: morph.menuScale
-    drawnOpacity: morph.moving ? 1 : morph.menuShown
+    drawnOpacity: morph.moving ? 1 : (opened ? morph.menuShown : 0)
     hinge: Qt.point(morph.buttonPlace.x + morph.buttonPlace.width / 2, morph.buttonPlace.y + morph.buttonPlace.height / 2)
-
-    // Beside a button that stays nothing takes the glass over at the end: it
-    // fades on the way, or a last drop of it would be cut off at once.
-    readonly property real parting: !leaving || !keepsButton ? 1
-        : Math.max(0, Math.min(1, 2 * (morph.menuRect.height - button.height) / Math.max(1, height - button.height)))
 
     // The menu together with its button, which may be much wider.
     readonly property rect span: {
@@ -42,8 +41,14 @@ DropLevel {
 
     // All is at rest again, and the button is seen itself.
     readonly property bool isBack: leaving && !morph.moving
-    // Until then: sooner, the button would jump to its place.
-    exit: Transition { PauseAnimation { duration: GlassTheme.reduceMotion ? 250 : 800 } }
+    // Ended by morph completion; the transition only keeps the popup alive until then.
+    Transition { id: exitHold; PauseAnimation { duration: 10000 } }
+    exit: GlassTheme.reduceMotion ? null : exitHold
+    function checkExit() {
+        if (leaving && !morph.moving) MenuOpener.finishExit(control)
+    }
+    onLeavingChanged: if (leaving && !morph.moving) Qt.callLater(checkExit)
+
     property bool fresh: false
     property point opener
     function rests(at: point): bool {
@@ -55,23 +60,24 @@ DropLevel {
     // which Qt would give them only at the end of that.
     property Item hadFocus: null
     onAboutToHide: {
-        if (hadFocus) hadFocus.forceActiveFocus(Qt.PopupFocusReason)
+        const previous = hadFocus
         hadFocus = null
+        MenuOpener.restoreFocus(previous, button?.Window.window ?? null, contentItem.parent)
     }
     // A pointer that was quicker than the menu may already lie still on a row.
     onOpened: if (follower.source.position !== follower.source.start) follower.follow()
     onAboutToShow: {
         fresh = true
-        hadFocus = button.Window.activeFocusItem
+        if (!hadFocus) hadFocus = button?.Window.activeFocusItem ?? null
         const place = button.mapToItem(null, 0, button.height / 2)
         upwards = place.y > button.Window.height / 2
         const right = button.mapToItem(parent, button.width, 0).x
         morph.pressedScale = button.width > 0 ? (right - button.mapToItem(parent, 0, 0).x) / button.width : 1
     }
-    // One menu at a time may come out of a button: each gives it back.
-    readonly property bool replacesButton: visible && !keepsButton && !isBack
-    onReplacesButtonChanged: button.opacity = replacesButton ? 0 : 1
-    Component.onDestruction: if (replacesButton && button) button.opacity = 1
+    // One menu at a time owns hiding the button; releasing restores only if still owner.
+    readonly property bool replacesButton: visible && shouldReplace && !isBack
+    onReplacesButtonChanged: MenuOpener.claimButton(button, control, replacesButton)
+    Component.onDestruction: MenuOpener.claimButton(button, control, false)
 
     component DropGlass: GlassGroup {
         id: glass
@@ -115,11 +121,13 @@ DropLevel {
     MenuMorph {
         id: morph
         open: control.opened
+        replacesButton: control.shouldReplace
         still: GlassTheme.reduceMotion
         unit: control.point
         corner: control.cornerRadius
         menuPlace: Qt.rect(0, 0, control.width, control.height)
         buttonPlace: Qt.rect(control.button.x - control.x, control.button.y - control.y, control.button.width, control.button.height)
+        onMovingChanged: control.checkExit()
     }
 
     background: Item {
@@ -157,16 +165,17 @@ DropLevel {
         DropGlass {
             id: buttonDrops
             visible: opacity > 0 && !control.isBack
-            opacity: morph.buttonGlass * control.parting
+            opacity: morph.buttonGlass
             shortSide: Math.min(morph.buttonPlace.width, morph.buttonPlace.height)
-            hasButton: !control.keepsButton
+            hasButton: control.shouldReplace
             hasMenu: !morph.still
         }
         DropGlass {
             id: drops
-            opacity: morph.menuGlass * control.parting
+            visible: opacity > 0
+            opacity: morph.menuGlass
             shortSide: Math.min(control.width, control.height)
-            hasButton: morph.moving && !morph.still && !control.keepsButton
+            hasButton: morph.moving && !morph.still && control.shouldReplace
             hasFlex: true
         }
         // On the way both are drawn as seen through the glass.
@@ -174,7 +183,7 @@ DropLevel {
             id: faceLayer
             readonly property real room: 8 * GlassTheme.unit // for its blur
             readonly property size faceSize: Qt.size(control.face?.width ?? 0, control.face?.height ?? 0)
-            sourceItem: morph.moving && !control.keepsButton ? control.face : null
+            sourceItem: morph.moving && control.shouldReplace ? control.face : null
             sourceRect: Qt.rect(-room, -room, faceSize.width + 2 * room, faceSize.height + 2 * room)
             mipmap: true
             visible: false
@@ -183,14 +192,14 @@ DropLevel {
             level: control
             // The one that is seen: the outline of the other stays as it was.
             field: morph.still || morph.menuGlass > morph.buttonGlass ? drops : buttonDrops
-            visible: morph.moving
+            visible: morph.moving && (morph.menuGlass > 0 || morph.buttonGlass > 0)
             symbol: faceLayer
             buttonRect: onDrops(morph.buttonRect)
             symbolSize: Qt.size(faceLayer.sourceRect.width, faceLayer.sourceRect.height)
-            menuShown: morph.menuShown * control.parting
+            menuShown: morph.menuShown
             menuBlur: morph.menuBlur
             buttonScale: morph.buttonScale
-            buttonShown: control.keepsButton ? 0 : morph.buttonShown
+            buttonShown: control.shouldReplace ? morph.buttonShown : 0
             buttonBlur: morph.buttonBlur
             lensScale: morph.lensScale
             lensHeight: morph.lensHeight

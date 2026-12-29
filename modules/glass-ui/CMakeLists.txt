@@ -15,6 +15,7 @@ set(QT_NO_PRIVATE_MODULE_WARNING ON)
 find_package(Qt6 REQUIRED COMPONENTS GuiPrivate QmlModelsPrivate QuickPrivate QuickTemplates2Private)
 
 add_library(GlassUi STATIC
+    include/glass_ui/context_menu.hpp
     include/glass_ui/glass_ui.hpp
     include/glass_ui/list_model.hpp
     include/glass_ui/wheel_motion.hpp
@@ -136,6 +137,8 @@ qt_add_qml_module(GlassUi
         src/items/backdrop_item.hpp
         src/items/behind_window.cpp
         src/items/behind_window.hpp
+        src/items/context_menu.cpp
+        src/items/context_menu.hpp
         src/items/control_font.hpp
         src/items/control_value.cpp
         src/items/control_value.hpp

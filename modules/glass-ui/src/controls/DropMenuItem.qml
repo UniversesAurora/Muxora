@@ -16,7 +16,9 @@ T.MenuItem {
     // Shown at the right, as the keys that do the same.
     property string shortcut: typeof action?.shortcut === "string" ? action.shortcut : ""
     property bool showsAccessKey: false // See MenuTitle.
+    readonly property real rightPad: (subMenu ? 28 : 12) * point
     readonly property real room: roomFor(keys.implicitWidth)
+    readonly property bool showsKeys: shortcut !== "" && width - titleStart - rightPad - (keys.implicitWidth + 24 * point) >= 48 * point
     readonly property real naturalWidth: widthFor(title.implicitWidth, keys.implicitWidth)
     function roomFor(keys: real): real { return (subMenu ? 28 : 12) * point + (keys > 0 ? keys + 24 * point : 0) }
     function widthFor(title: real, keys: real): real { return titleStart + title + roomFor(keys) }
@@ -41,10 +43,14 @@ T.MenuItem {
     // Qt would take a click for the key that opens the submenu, which also goes
     // to its first item, and cannot turn back one that is going away.
     property bool takesClicks: subMenu !== null
+    containmentMask: (level?.leaving ?? false) ? MenuOpener.emptyMask() : null
     MouseArea {
         anchors.fill: parent
-        visible: control.takesClicks
-        onClicked: control.choose()
+        visible: control.takesClicks && (control.menu?.opened ?? true)
+        onClicked: mouse => {
+            control.aim(mapToItem(null, mouse.x, mouse.y))
+            control.choose()
+        }
     }
 
     font: menu ? menu.font : GlassTheme.fontOf(GlassTheme.Regular)
@@ -89,7 +95,7 @@ T.MenuItem {
         }
         component Title: MenuTitle {
             x: control.titleStart
-            width: control.width - x - control.room
+            width: Math.max(0, control.width - x - (control.showsKeys ? control.room : control.rightPad))
             height: parent.height
             title: control.text
             showsAccessKey: control.showsAccessKey
@@ -111,12 +117,21 @@ T.MenuItem {
             id: keys
             x: parent.width - width - 12 * control.point
             height: parent.height
-            visible: text !== ""
+            visible: control.showsKeys
             text: control.shortcut
             textFormat: Text.PlainText
             font: control.font
             color: GlassTheme.ink(control.enabled ? 0.5 : GlassTheme.dark ? 0.4 : 0.3)
             verticalAlignment: Text.AlignVCenter
+        }
+        Loader {
+            active: title.truncated && control.highlighted && (control.level?.opened ?? false)
+            sourceComponent: ToolTip {
+                parent: control
+                popupType: T.Popup.Window
+                visible: true
+                text: title.plainText
+            }
         }
         Mark {
             x: parent.width - width - 13 * control.point

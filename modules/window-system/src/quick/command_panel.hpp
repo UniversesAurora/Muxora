@@ -50,6 +50,7 @@ public:
         // Whether the chosen ID can be accepted now.
         std::function<bool(const QString& id)> acceptable;
         std::function<void(const QString& id)> accepted;
+        std::function<void()> fallbackFocus;
     };
     CommandPanel(QWindow* owner, const FloatingPanelOptions& options, Setup setup, const PanelOrigin& origin = {});
     ~CommandPanel() override;

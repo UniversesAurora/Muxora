@@ -58,7 +58,7 @@ signals:
     // From the view, with places in the scene.
     void pinWanted();
     void closeWanted();
-    void menuWanted(QPointF at);
+    void menuWanted(QRectF where);
     void dragged(QPointF at);
     void resized(QRectF place);
     void resizeFinished(bool keep);

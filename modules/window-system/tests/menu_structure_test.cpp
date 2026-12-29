@@ -202,11 +202,12 @@ void MenuStructureTest::lateRootMenusJoinTheMenuStripCustomization()
     QTRY_VERIFY(!menuTitle(view, "view"));
     QCOMPARE(manager.toolbarState(window, "menu")->hiddenItems, QStringList{"view"});
     askForMenu(view, middleOf(menuTitle(view, root)));
-    QVERIFY(keysTo(view, "StripCustomizeMenu"));
-    QTest::keyClick(view, Qt::Key_Right);
-    QTRY_VERIFY(dropRow(view, root) && dropRow(view, "view"));
-    QVERIFY(dropRow(view, root)->property("checked").toBool());
-    QVERIFY(!dropRow(view, "view")->property("checked").toBool());
+    auto* stripMenu = keysToPopup(view, "StripCustomizeMenu");
+    QVERIFY(stripMenu);
+    QTest::keyClick(stripMenu, Qt::Key_Right);
+    QTRY_VERIFY(popupRow(view, root).second && popupRow(view, "view").second);
+    QVERIFY(popupRow(view, root).second->property("checked").toBool());
+    QVERIFY(!popupRow(view, "view").second->property("checked").toBool());
 }
 
 // Closing a window from its own menu releases the window and its menus.

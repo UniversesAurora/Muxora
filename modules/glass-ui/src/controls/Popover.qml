@@ -24,11 +24,22 @@ T.Popup {
     y: !parent ? 0 : above ? -height - arrowHeight : parent.height + arrowHeight
     focus: true
 
+    property bool leaving: false
+    onLeavingChanged: {
+        MenuOpener.setPopupPassThrough(control, leaving)
+        if (leaving && !grow.moving) Qt.callLater(checkExit)
+    }
+    function checkExit() {
+        if (leaving && !grow.moving) MenuOpener.finishExit(control)
+    }
+
     // Grows out of the tip of the pointer and goes back into it.
     SpringValue {
         id: grow
         damping: 0.8
         tolerance: 0.001
+        enabled: !GlassTheme.reduceMotion
+        onMovingChanged: control.checkExit()
     }
     Scale {
         id: growth
@@ -42,16 +53,20 @@ T.Popup {
     Component.onCompleted: background.parent.transform = [growth]
     opacity: Math.max(0, Math.min(1, grow.value))
     onAboutToShow: {
+        const wasLeaving = leaving
+        leaving = false
         grow.response = 0.32
-        grow.jump(0)
+        if (!wasLeaving) grow.jump(GlassTheme.reduceMotion ? 1 : 0)
         grow.target = 1
     }
     onAboutToHide: {
+        leaving = true
         grow.response = 0.36
         grow.target = 0
     }
-    // As long as the spring takes to get there.
-    exit: Transition { PauseAnimation { duration: 240 } }
+    // Ended when the spring settles; the transition only keeps the popup alive until then.
+    Transition { id: exitHold; PauseAnimation { duration: 10000 } }
+    exit: GlassTheme.reduceMotion ? null : exitHold
     background: GlassPanel {
         id: panel
         backdrop: control.backdrop

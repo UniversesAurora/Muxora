@@ -4,6 +4,7 @@
 #include "content_bars.hpp"
 #include "split_tree_item.hpp"
 #include <window_system/window_manager.hpp>
+#include <glass_ui/context_menu.hpp>
 #include <QContextMenuEvent>
 #include <QQuickWindow>
 #include <QtMath>
@@ -37,7 +38,7 @@ void offerBackground(QQuickItem& item, const QRectF& part, const QRectF& area, c
 class ContentColumnItem final : public QQuickItem {
 public:
     explicit ContentColumnItem(QQuickItem* parent) : QQuickItem(parent) { setClip(true); }
-    std::function<void(QPoint, QQuickItem*)> contextMenuRequested;
+    std::function<void(QPoint, QQuickItem*, QRect)> contextMenuRequested;
 
     // Where the backgrounds of what is in it go, which may be further.
     void setBackgroundArea(const QRectF& area)
@@ -88,17 +89,18 @@ protected:
     {
         if (event->type() == QEvent::ContextMenu) if (const auto callback = contextMenuRequested) {
             const auto* menu = static_cast<QContextMenuEvent*>(event);
-            const auto global = menu->reason() == QContextMenuEvent::Keyboard
-                ? mapToGlobal(boundingRect().center()).toPoint() : menu->globalPos();
+            const auto resolved = glass_ui::resolveContextMenu(this, menu);
             QQuickItem* source = this;
-            if (menu->reason() == QContextMenuEvent::Keyboard) source = window()->activeFocusItem();
+            if (resolved.byKeyboard) source = window()->activeFocusItem();
             else for (;;) {
-                const auto local = source->mapFromGlobal(global);
+                const auto local = source->mapFromGlobal(resolved.globalPos);
                 auto* child = source->childAt(local.x(), local.y());
                 if (!child) break;
                 source = child;
             }
-            event->accept(); callback(global, source); return true;
+            event->accept();
+            callback(resolved.globalPos.toPoint(), source, resolved.anchorRect.toRect());
+            return true;
         }
         return QQuickItem::event(event);
     }
@@ -186,7 +188,9 @@ ContentColumnItem* TabContentItem::frame(PaneId pane)
         const auto spread = [this, frame = frame.data()] { spreadBackground(*frame); };
         for (const auto changed : {&QQuickItem::xChanged, &QQuickItem::yChanged, &QQuickItem::widthChanged, &QQuickItem::heightChanged})
             connect(frame, changed, this, spread);
-        frame->contextMenuRequested = [this, pane](QPoint global, QQuickItem* source) { emit contextMenuRequested(tab_, pane, global, source); };
+        frame->contextMenuRequested = [this, pane](QPoint global, QQuickItem* source, QRect anchor) {
+            emit contextMenuRequested(tab_, pane, global, source, anchor);
+        };
     }
     return frame;
 }

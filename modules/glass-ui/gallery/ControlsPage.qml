@@ -179,7 +179,7 @@ Item {
             text: "Menu"
             backdrop: scenery
             controlSize: GlassTheme.Large
-            onClicked: menu.popup(menuButton, 0, height + 4)
+            onClicked: ContextMenu.openAtItem(menu, menuButton)
             Menu {
                 id: menu
                 backdrop: scenery
@@ -290,10 +290,7 @@ Item {
             MenuItem { text: "Second" }
         }
     }
-    TapHandler {
-        acceptedButtons: Qt.RightButton
-        onTapped: point => windowMenu.popup(root, point.position.x, point.position.y)
-    }
+    ContextMenu.menu: windowMenu
 
     Alert {
         id: alert
@@ -321,14 +318,14 @@ Item {
     }
 
     Component.onCompleted: {
-        if (open === "menu") menu.popup(menuButton, 0, menuButton.height + 4)
+        if (open === "menu") ContextMenu.openAtItem(menu, menuButton)
         else if (open === "tool-menu") toolMenu.show()
         else if (open === "popover") popover.open()
         else if (open === "alert") alert.open()
         else if (open === "window-alert") windowAlert.open()
         else if (open === "sheet") sheet.open()
         else if (open === "combo") combo.popup.open()
-        else if (open === "window-menu") Qt.callLater(() => windowMenu.popup(root, 250, 650))
+        else if (open === "window-menu") Qt.callLater(() => ContextMenu.open(windowMenu, root, root.mapToGlobal(250, 650), Qt.rect(0, 0, 0, 0), false))
         else if (open === "window") Qt.callLater(glassWindow.show) // after its parent
     }
 }

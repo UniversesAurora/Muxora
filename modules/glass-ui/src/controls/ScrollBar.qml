@@ -89,7 +89,7 @@ T.ScrollBar {
             from: "shown"
             SequentialAnimation {
                 PauseAnimation { duration: 500 }
-                NumberAnimation { property: "opacity"; duration: 250; easing.type: Easing.InOutQuad }
+                NumberAnimation { property: "opacity"; duration: GlassTheme.reduceMotion ? 0 : 250; easing.type: Easing.InOutQuad }
                 ScriptAction {
                     script: {
                         control.wide = false

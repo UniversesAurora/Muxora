@@ -5,18 +5,24 @@ import QtQuick.Templates as T
 import GlassUi
 import WindowSystem.Internal
 
-// A click opens a tab of the usual kind. The right button or holding it makes
-// the menu of all kinds come out of it, as on iPadOS.
+// A click opens a tab of the usual kind. Holding it makes the menu of all kinds
+// come out of it as on iPadOS; right-click or keyboard opens a normal context menu.
 ToolGroup {
     id: root
     required property GroupItem owner
-    function menu() {
+    function openDropMenu() {
         owner.ask(GroupItem.Kinds)
         if (owner.kinds.length === 0) return
         // Towards the side of the window that has more room.
         kinds.alignRight = mapToItem(null, width / 2, 0).x > Window.width / 2
         kinds.show()
     }
+    function openContextMenu(globalPos: point, anchorRect: rect, byKeyboard: bool) {
+        owner.ask(GroupItem.Kinds)
+        if (owner.kinds.length === 0) return
+        ContextMenu.open(contextKinds, root, globalPos, anchorRect, byKeyboard)
+    }
+    function updateBusy() { root.owner.busy = kinds.visible || contextKinds.visible }
     buttonHeight: 28 * GlassTheme.unit
     ToolButton {
         objectName: "NewTabButton"
@@ -26,16 +32,16 @@ ToolGroup {
         focusPolicy: Qt.NoFocus
         tip: qsTranslate("WindowSystem", "New tab")
         onClicked: root.owner.ask(GroupItem.NewTab)
-        onPressAndHold: root.menu()
+        onPressAndHold: root.openDropMenu()
     }
-    T.ContextMenu.onRequested: root.menu()
+    ContextMenu.onRequested: (globalPos, anchorRect, byKeyboard) => root.openContextMenu(globalPos, anchorRect, byKeyboard)
 
     DropMenu {
         id: kinds
         objectName: "NewTabMenu"
         button: root
         backdrop: contents
-        onVisibleChanged: root.owner.busy = visible
+        onVisibleChanged: root.updateBusy()
         Instantiator {
             model: root.owner.kinds
             delegate: DelegateChooser {
@@ -54,6 +60,30 @@ ToolGroup {
             }
             onObjectAdded: (index, object) => kinds.insertItem(index, object)
             onObjectRemoved: (index, object) => kinds.removeItem(object)
+        }
+    }
+    Menu {
+        id: contextKinds
+        objectName: "NewTabContextMenu"
+        onVisibleChanged: root.updateBusy()
+        Instantiator {
+            model: root.owner.kinds
+            delegate: DelegateChooser {
+                role: "separator"
+                DelegateChoice { roleValue: true; MenuSeparator {} }
+                DelegateChoice {
+                    MenuItem {
+                        required property var modelData
+                        objectName: modelData.id
+                        text: modelData.title
+                        icon.name: modelData.icon
+                        enabled: modelData.enabled
+                        onTriggered: root.owner.newTab(modelData.id)
+                    }
+                }
+            }
+            onObjectAdded: (index, object) => contextKinds.insertItem(index, object)
+            onObjectRemoved: (index, object) => contextKinds.removeItem(object)
         }
     }
     // Around the menu.

@@ -24,6 +24,7 @@
 #include <QMouseEvent>
 #include <QQuickWindow>
 #include <QScopeGuard>
+#include <QScopedValueRollback>
 
 namespace window_system::quick {
 namespace {
@@ -133,7 +134,7 @@ void DockSurfaceItem::answer(EdgeBarItem& bar, TabBarOwner::Ask what, TabId tab,
     case TabBarOwner::CloseByKey:
     case TabBarOwner::MiddleClick: manager_.closeTab(tab); break;
     case TabBarOwner::Menu:
-        if (!group.isNull()) showContextMenu(CommandMenuSurface::Tab, group, tab, where.topLeft(), &bar);
+        if (!group.isNull()) showContextMenu(CommandMenuSurface::Tab, group, tab, where.topLeft(), &bar, where);
         break;
     case TabBarOwner::Detach: if (drag_) drag_->beginTab(window_, group, tab, where.topLeft()); break;
     default: break;
@@ -161,8 +162,9 @@ void DockSurfaceItem::showPeek(GroupId group, TabId tab)
         };
         connect(panel, &PeekItem::pinWanted, this, answering([this, tab] { manager_.pinTab(tab, true); }));
         connect(panel, &PeekItem::closeWanted, this, answering([this, tab] { manager_.closeTab(tab); }));
-        connect(panel, &PeekItem::menuWanted, this, answering([this, group, tab](QPointF at) {
-            showContextMenu(CommandMenuSurface::Tab, group, tab, window()->mapToGlobal(at).toPoint());
+        connect(panel, &PeekItem::menuWanted, this, answering([this, group, tab](QRectF where) {
+            const QRect anchor = where.isEmpty() ? QRect() : where.toRect();
+            showContextMenu(CommandMenuSurface::Tab, group, tab, where.topLeft().toPoint(), nullptr, anchor);
         }));
         connect(panel, &PeekItem::dragged, this, answering([this, group, tab](QPointF at) {
             if (drag_) drag_->beginTab(window_, group, tab, window()->mapToGlobal(at).toPoint());
@@ -458,9 +460,9 @@ PopupMenu* DockSurfaceItem::showMenu(const QVector<MenuItemDescription>& items, 
 }
 
 PopupMenu* DockSurfaceItem::showMenu(const QVector<MenuItemDescription>& items, const CommandContext& context,
-                               const QRect& trigger, TabBarOwner* bar)
+                               const QRect& trigger, TabBarOwner* bar, QQuickItem* editor)
 {
-    auto* menu = createMenu(context, bar, nullptr);
+    auto* menu = createMenu(context, bar, editor);
     if (!menu->open(this, trigger, items)) { delete menu; return nullptr; }
     return menu;
 }
@@ -489,7 +491,7 @@ PopupMenu* DockSurfaceItem::createMenu(const CommandContext& context, TabBarOwne
         else owner->activateTab(tab);
     };
     connect(menu, &PopupMenu::rowActionTriggered, menu, tabAction);
-    connect(menu, &PopupMenu::triggered, menu, [this, owner, context, tabAction, edit](const MenuItemDescription& item) {
+    connect(menu, &PopupMenu::triggered, menu, [this, owner, context, tabAction, edit, menu = QPointer<PopupMenu>(menu)](const MenuItemDescription& item) {
         if (!owner) return;
         if (item.kind == MenuItemDescription::Kind::TextEdit) {
             if (edit && edit->window() == window() && host_.paneForItem(edit) == context.pane)
@@ -499,13 +501,14 @@ PopupMenu* DockSurfaceItem::createMenu(const CommandContext& context, TabBarOwne
         if (item.kind == MenuItemDescription::Kind::Tab) { tabAction(item, {}); return; }
         auto captured = context;
         for (auto it = item.arguments.cbegin(); it != item.arguments.cend(); ++it) captured.args.insert(it.key(), it.value());
+        const QScopedValueRollback anchorGuard(commandAnchor_, menu ? menu->lastActivatedRect() : QRectF());
         owner->executeInContext(item.commandId, captured);
     });
     return menu;
 }
 
 void DockSurfaceItem::showContextMenu(CommandMenuSurface surface, GroupId group, TabId tab,
-                                      QPoint global, TabBarOwner* bar)
+                                      QPoint global, TabBarOwner* bar, QRect anchor)
 {
     const auto* record = manager_.model().group(group);
     if (!record || record->windowId != window_ || (!tab.isNull() && !record->tabs.contains(tab))) return;
@@ -513,11 +516,11 @@ void DockSurfaceItem::showContextMenu(CommandMenuSurface surface, GroupId group,
     captured.group = group; captured.tab = tab.isNull() ? record->activeTab : tab;
     const auto* target = manager_.model().tab(captured.tab);
     captured.pane = target ? target->activePane : PaneId{};
-    showContextMenu(surface, captured, global, bar);
+    showContextMenu(surface, captured, global, bar, nullptr, anchor);
 }
 
 void DockSurfaceItem::showContextMenu(CommandMenuSurface surface, const CommandContext& captured,
-                                      QPoint global, TabBarOwner* shownIn, QQuickItem* source)
+                                      QPoint global, TabBarOwner* shownIn, QQuickItem* source, QRect anchor)
 {
     Q_ASSERT(captured.window == window_);
     const QPointer<DockSurfaceItem> self(this);
@@ -561,7 +564,9 @@ void DockSurfaceItem::showContextMenu(CommandMenuSurface surface, const CommandC
     };
     const auto items = describe();
     if (!self || !owner || !valid()) return;
-    auto* menu = showMenu(items, captured, global, bar, editor);
+    auto* menu = !anchor.isEmpty()
+        ? showMenu(items, captured, anchor, bar, editor)
+        : showMenu(items, captured, global, bar, editor);
     if (!menu) return;
     menu->setRefreshHandler(describe);
     connect(owner, &WindowManager::commandsChanged, menu, &PopupMenu::requestRefresh);
@@ -669,8 +674,8 @@ void DockSurfaceItem::answer(GroupId group, TabBarOwner::Ask what, QUuid item, Q
         if (folder) {
             const auto tabs = model.folderTabs(item);
             showContextMenu(CommandMenuSurface::TabFolder, group, tabs.contains(record->activeTab) ? record->activeTab : tabs.value(0),
-                            where.topLeft(), groups_.value(group));
-        } else showContextMenu(item.isNull() ? CommandMenuSurface::Group : CommandMenuSurface::Tab, group, item, where.topLeft(), groups_.value(group));
+                            where.topLeft(), groups_.value(group), where);
+        } else showContextMenu(item.isNull() ? CommandMenuSurface::Group : CommandMenuSurface::Tab, group, item, where.topLeft(), groups_.value(group), where);
         break;
     case TabBarOwner::NewTab: manager_.requestNewTab(window_, group); break;
     case TabBarOwner::Kinds: offerKinds(*groups_.value(group), group); break;

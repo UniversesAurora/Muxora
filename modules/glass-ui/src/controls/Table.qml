@@ -553,16 +553,12 @@ FocusScope {
             view: control.bar ? null : list
             strong: true
         }
-        // Covers the inset margins beside the headings so right-clicking there
-        // also opens the column menu instead of the pane menu.
-        MouseArea {
-            anchors.fill: parent
-            visible: control.customizable
-            acceptedButtons: Qt.RightButton
-            onPressed: mouse => {
-                headerMenu.columnIndex = -1
-                headerMenu.popup(header, mouse.x, mouse.y)
-            }
+        // Right-clicking the inset margins beside the headings opens the column
+        // menu instead of the pane menu.
+        ContextMenu.enabled: control.customizable
+        ContextMenu.onRequested: (globalPos, anchorRect, byKeyboard) => {
+            headerMenu.columnIndex = -1
+            ContextMenu.open(headerMenu, header, globalPos, anchorRect, byKeyboard)
         }
         Item {
             id: headerClip
@@ -648,19 +644,19 @@ FocusScope {
                             color: GlassTheme.secondaryLabel
                             path: control.sortDescending ? "M 0 0 L 0.5 1 L 1 0" : "M 0 1 L 0.5 0 L 1 1"
                         }
+                        ContextMenu.enabled: control.customizable
+                        ContextMenu.onRequested: (globalPos, anchorRect, byKeyboard) => {
+                            headerMenu.columnIndex = heading.index
+                            ContextMenu.open(headerMenu, heading, globalPos, anchorRect, byKeyboard)
+                        }
                         MouseArea {
                             anchors.fill: parent
-                            acceptedButtons: control.customizable ? (Qt.LeftButton | Qt.RightButton) : Qt.LeftButton
+                            acceptedButtons: Qt.LeftButton
                             preventStealing: true
                             property real startX: 0
                             property real startHeadingX: 0
                             property bool dragging: false
                             onPressed: mouse => {
-                                if (mouse.button === Qt.RightButton) {
-                                    headerMenu.columnIndex = heading.index
-                                    headerMenu.popup(heading, mouse.x, mouse.y)
-                                    return
-                                }
                                 header.dragCanceled = false
                                 startX = heading.mapToItem(headerContent, mouse.x, 0).x
                                 startHeadingX = heading.baseX
@@ -897,7 +893,10 @@ FocusScope {
                 }
             }
             function openMenu() {
-                if (currentItem) control.menu.popup(currentItem, Qt.point(list.contentX + control.inset + 8 * control.unit, currentItem.height))
+                if (currentIndex < 0 || currentIndex >= count) return
+                positionViewAtIndex(currentIndex, ListView.Contain)
+                forceLayout()
+                if (currentItem) ContextMenu.openAtItem(control.menu, currentItem)
             }
 
             // Single host MouseArea below the rows so interactive controls inside
@@ -1029,8 +1028,17 @@ FocusScope {
                     const at = list.contentItem.mapFromItem(list, point.position)
                     const row = list.itemAtIndex(list.indexAt(at.x, at.y))
                     if (!row?.chosen) list.choose(row?.index ?? -1, Qt.NoModifier)
-                    if (row && control.menu) control.menu.popup(list, point.position.x, point.position.y)
                 }
+            }
+            ContextMenu.enabled: control.menu !== null
+            ContextMenu.onRequested: (globalPos, anchorRect, byKeyboard) => {
+                if (byKeyboard) {
+                    openMenu()
+                    return
+                }
+                const local = list.mapFromGlobal(globalPos)
+                const at = list.contentItem.mapFromItem(list, local)
+                if (list.indexAt(at.x, at.y) >= 0) ContextMenu.open(control.menu, list, globalPos, anchorRect, false)
             }
 
             delegate: Item {

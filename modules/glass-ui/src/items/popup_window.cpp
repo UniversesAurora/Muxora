@@ -2,6 +2,7 @@
 #include "popup_window.hpp"
 
 #include "../platform/window_cloak.hpp"
+#include <glass_ui/context_menu.hpp>
 
 #include <QGuiApplication>
 #include <QQuickWindow>
@@ -25,7 +26,10 @@ void PopupWindow::setPopup(QObject* popup)
 {
     Q_ASSERT(!popup_ && qobject_cast<QQuickPopup*>(popup));
     popup_ = popup;
-    connect(static_cast<QQuickPopup*>(popup), &QQuickPopup::heightChanged, this, &PopupWindow::place);
+    // Queued because QQuickPopupWindow::resizeEvent temporarily replaces
+    // popupPrivate->x/y with window coordinates before emitting widthChanged/heightChanged.
+    connect(static_cast<QQuickPopup*>(popup), &QQuickPopup::widthChanged, this, &PopupWindow::place, Qt::QueuedConnection);
+    connect(static_cast<QQuickPopup*>(popup), &QQuickPopup::heightChanged, this, &PopupWindow::place, Qt::QueuedConnection);
     // Its size is asked for before there is a window.
     connect(static_cast<QQuickPopup*>(popup), &QQuickPopup::aboutToShow, this, &PopupWindow::measure);
     connect(static_cast<QQuickPopup*>(popup), &QQuickPopup::aboutToShow, this, &PopupWindow::place);
@@ -225,7 +229,11 @@ QRectF PopupWindow::bounds() const
 {
     auto* popup = qobject_cast<QQuickPopup*>(popup_);
     const auto* asked = QQuickPopupPrivate::get(popup);
-    const QScreen* screen = QGuiApplication::screenAt(popup->parentItem()->mapToGlobal(QPointF(asked->x, asked->y)).toPoint());
+    const QRectF anchorRect = popup->property("anchorRect").toRectF();
+    const QPointF ref = !anchorRect.isEmpty()
+        ? anchorRect.center()
+        : popup->parentItem()->mapToGlobal(QPointF(asked->x, asked->y));
+    const QScreen* screen = QGuiApplication::screenAt(ref.toPoint());
     if (!screen)
         screen = popup->parentItem()->window()->screen();
     const double margin = qMax(0.0, popup->margins());
@@ -259,22 +267,30 @@ void PopupWindow::place()
     if (!d->popupWindow || d->popupWindow != window())
         return;
     const QRectF bounds = this->bounds();
+    const QRectF anchorRect = popup->property("anchorRect").toRectF();
+    const QSizeF size = popup->popupItem()->size();
     const QPointF asked(d->x, d->y);
-    QRectF rect(popup->parentItem()->mapToGlobal(asked), popup->popupItem()->size());
-    if (above_)
-        rect.translate(0, -rect.height());
-    // As Qt does it: to the other side of the item it belongs to, if it is to
-    // stay beside that, and then as far as needed.
-    const double overlap = popup->property("overlap").toDouble();
-    if (d->allowHorizontalFlip && (rect.left() < bounds.left() || rect.right() > bounds.right())) {
-        const auto* outer = qobject_cast<QQuickPopup*>(popup->parent());
-        rect.moveLeft(rect.left() - asked.x() - rect.width() + overlap - (outer ? outer->leftPadding() : 0));
+    QPointF topLeft;
+    if (!anchorRect.isEmpty()) {
+        topLeft = placeMenuAtRect(anchorRect, size, bounds);
+    } else if (!d->allowHorizontalFlip && !above_ && !flipsUp_ && qobject_cast<QQuickMenu*>(popup)) {
+        topLeft = placeMenuAtPoint(popup->parentItem()->mapToGlobal(asked), size, bounds);
+    } else {
+        QRectF rect(popup->parentItem()->mapToGlobal(asked), size);
+        if (above_)
+            rect.translate(0, -rect.height());
+        const double overlap = popup->property("overlap").toDouble();
+        if (d->allowHorizontalFlip && (rect.left() < bounds.left() || rect.right() > bounds.right())) {
+            const auto* outer = qobject_cast<QQuickPopup*>(popup->parent());
+            rect.moveLeft(rect.left() - asked.x() - rect.width() + overlap - (outer ? outer->leftPadding() : 0));
+        }
+        if (flipsUp_ && (rect.top() < bounds.top() || rect.bottom() > bounds.bottom()))
+            rect.moveTop(rect.top() - asked.y() - rect.height() + overlap);
+        rect.moveLeft(qMax(bounds.left(), qMin(rect.left(), bounds.right() - rect.width())));
+        rect.moveTop(qMax(bounds.top(), qMin(rect.top(), bounds.bottom() - rect.height())));
+        topLeft = rect.topLeft();
     }
-    if (flipsUp_ && (rect.top() < bounds.top() || rect.bottom() > bounds.bottom()))
-        rect.moveTop(rect.top() - asked.y() - rect.height() + overlap);
-    rect.moveLeft(qMax(bounds.left(), qMin(rect.left(), bounds.right() - rect.width())));
-    rect.moveTop(qMax(bounds.top(), qMin(rect.top(), bounds.bottom() - rect.height())));
-    window()->setPosition((rect.topLeft() - d->windowInsetsTopLeft()).toPoint());
+    window()->setPosition((topLeft - d->windowInsetsTopLeft()).toPoint());
 }
 
 } // namespace glass_ui

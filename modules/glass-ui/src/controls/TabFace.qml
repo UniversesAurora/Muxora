@@ -102,7 +102,7 @@ TabShell {
         color: GlassTheme.ink(GlassTheme.dark ? 0.07 : 0.05)
         opacity: tab.hovered && !tab.current && !tab.leaving ? 1 : 0
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: 150 } }
+        Behavior on opacity { enabled: !GlassTheme.reduceMotion; NumberAnimation { duration: 150 } }
     }
     Rectangle {
         x: -1
@@ -112,7 +112,7 @@ TabShell {
         color: GlassTheme.ink(0.12)
         opacity: tab.parted ? 1 : 0
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: 200 } }
+        Behavior on opacity { enabled: !GlassTheme.reduceMotion; NumberAnimation { duration: 200 } }
     }
 
     Item {
@@ -129,7 +129,7 @@ TabShell {
         height: tab.height
         clip: tab.width < groupWidth + 2 * tab.gap
         opacity: tab.buried ? 0 : 1
-        Behavior on opacity { NumberAnimation { duration: 150 } }
+        Behavior on opacity { enabled: !GlassTheme.reduceMotion; NumberAnimation { duration: 150 } }
         Symbol {
             id: symbolSpace
             x: content.start + tab.markRoom
@@ -159,7 +159,7 @@ TabShell {
             color: GlassTheme.label
             property real shown: tab.titled ? 1 : 0
             // A new one is in place at once.
-            Behavior on shown { enabled: tab.visible && tab.opacity === 1; NumberAnimation { duration: 150 } }
+            Behavior on shown { enabled: !GlassTheme.reduceMotion && tab.visible && tab.opacity === 1; NumberAnimation { duration: 150 } }
             // Comes and goes with the width as well.
             readonly property real least: tab.symbolSize + 24 * GlassTheme.unit
             readonly property real range: tab.restWidth > least ? Math.min(32 * GlassTheme.unit, tab.restWidth - least) : 32 * GlassTheme.unit
@@ -211,7 +211,7 @@ TabShell {
         readonly property bool wanted: tab.naming ? false : tab.marked || (tab.hovered && (tab.closes || tab.unpins))
         active: wanted || opacity > 0
         opacity: wanted ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 160 } }
+        Behavior on opacity { enabled: !GlassTheme.reduceMotion; NumberAnimation { duration: 160 } }
         x: tab.marked ? content.start
             : tab.closesAtEnd ? tab.width - width - (tab.column ? 8 : 5) * GlassTheme.unit
             : content.start + (tab.symbolSize - width) / 2
@@ -228,7 +228,7 @@ TabShell {
                 radius: height / 2
                 color: GlassTheme.ink(button.down ? 0.2 : 0.1)
                 opacity: button.hovered || button.down ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: 150 } }
+                Behavior on opacity { enabled: !GlassTheme.reduceMotion; NumberAnimation { duration: 150 } }
             }
             contentItem: Item {
                 Symbol {

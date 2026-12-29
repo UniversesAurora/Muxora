@@ -76,7 +76,7 @@ public:
     std::function<void()> maximizeRequested;
     std::function<bool()> carriesTabs;
     std::function<void(QPoint pressGlobal)> carryRequested;
-    std::function<void(QPoint)> menuRequested;
+    std::function<void(QPoint, QRect)> menuRequested;
     // The status items, with whether they show.
     std::function<QVector<MenuItemDescription>()> statusItems;
     // What a blank that the window is moved by has in its menu besides.
@@ -85,6 +85,8 @@ public:
     // Where the panel of a command comes from: the strip whose button runs it,
     // otherwise the title.
     [[nodiscard]] PanelOrigin panelOrigin() const;
+    // Where a secondary choice menu should anchor while a strip command runs.
+    [[nodiscard]] QRectF commandAnchor() const;
 
     [[nodiscard]] QStringList toolbarIds() const override;
     [[nodiscard]] QString toolbarTitle(const QString& id) const override;
@@ -119,7 +121,9 @@ private:
     void endPull(bool keep);
     void commit();
     void showMenu(StripItem& strip, QQuickItem* button, QQuickItem* face);
+    void showContextMenu(StripItem& strip, QPointF globalPos, QRectF anchorRect, bool byKeyboard);
     void run(const QString& strip, const QString& command, const QVariantMap& arguments = {});
+    std::pair<PopupMenu*, QVector<MenuItemDescription>> prepareStripMenu(StripItem& strip);
 
     [[nodiscard]] StripLayoutSnapshot defaultLayout() const;
     void restoreLayout(const QJsonObject& saved);
@@ -181,6 +185,7 @@ private:
     QPointer<PopupMenu> popup_;
     QString popupStrip_;
     QString asking_; // the strip that runs a command right now
+    QRectF commandAnchor_;
     int topInset_ = 0, bottomInset_ = 0, minimumWidth_ = 0;
     bool arranging_ = false;
 };

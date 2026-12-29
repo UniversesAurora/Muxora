@@ -44,6 +44,11 @@ private slots:
     void submenu_movesAsInIpadOs();
     void submenu_goesBackToItsRow_data();
     void submenu_goesBackToItsRow();
+    void menu_closeEndsCleanlyWithoutLeftoverDroplet_data();
+    void menu_closeEndsCleanlyWithoutLeftoverDroplet();
+    void menu_quickReversalKeepsPositionAndClearsButtonKick_data();
+    void menu_quickReversalKeepsPositionAndClearsButtonKick();
+    void menuAndSubmenu_stillEndsImmediately();
 };
 
 void MotionTest::spring_isWhereItWouldBeAtAnyFrameRate_data()
@@ -635,6 +640,137 @@ void MotionTest::submenu_goesBackToItsRow()
         QCOMPARE(motion.rect(), row);
     else
         QVERIFY(motion.scale() < 0.5);
+}
+
+void MotionTest::menu_closeEndsCleanlyWithoutLeftoverDroplet_data()
+{
+    QTest::addColumn<QRectF>("origin");
+    QTest::addColumn<QRectF>("menuRect");
+    QTest::addColumn<bool>("replacesButton");
+    QTest::newRow("replaces long capsule") << QRectF(100, 300, 200, 28) << QRectF(100, 20, 280, 260) << true;
+    QTest::newRow("replaces round button") << button << rows << true;
+    QTest::newRow("keeps button or vanished") << QRectF(100, 300, 200, 28) << QRectF(100, 20, 280, 260) << false;
+}
+
+void MotionTest::menu_closeEndsCleanlyWithoutLeftoverDroplet()
+{
+    QFETCH(QRectF, origin);
+    QFETCH(QRectF, menuRect);
+    QFETCH(bool, replacesButton);
+    MenuMotion motion;
+    motion.setReplacesButton(replacesButton);
+    motion.setPlaces(origin, menuRect, 20);
+    motion.setOpen(true);
+    QVERIFY(settles(motion));
+
+    motion.setOpen(false);
+    MenuMotion::Drop prevButton = motion.button();
+    MenuMotion::Drop prevMenu = motion.menu();
+    int frames = 0;
+    for (; frames < 300 && !motion.settled(); ++frames) {
+        prevButton = motion.button();
+        prevMenu = motion.menu();
+        if (!replacesButton)
+            QCOMPARE(prevButton.shown, 0.0);
+        motion.advance(1 / 60.0);
+    }
+    QVERIFY(motion.settled());
+    if (replacesButton) {
+        // Right before handoff, the recovered silhouette matches the real control
+        // and the shrinking menu drop no longer sticks out past it.
+        const QRectF b = prevButton.rect;
+        QVERIFY(std::abs(b.left() - origin.left()) < 0.25);
+        QVERIFY(std::abs(b.right() - origin.right()) < 0.25);
+        QVERIFY(std::abs(b.top() - origin.top()) < 0.25);
+        QVERIFY(std::abs(b.bottom() - origin.bottom()) < 0.25);
+        QVERIFY(b.adjusted(-0.5, -0.5, 0.5, 0.5).contains(prevMenu.rect));
+        QVERIFY(prevMenu.glass <= 0.02);
+        QVERIFY(prevMenu.shown <= 0.01);
+        QCOMPARE(motion.button().rect, origin);
+        QCOMPARE(motion.button().shown, 1.0);
+        QCOMPARE(motion.menu().shown, 0.0);
+    } else {
+        // Without a hidden glass control to hand back to, all glass fades to zero
+        // quickly instead of lingering as a small droplet at the origin.
+        QVERIFY(frames < 30);
+        QVERIFY(prevMenu.glass <= 0.05);
+        QVERIFY(prevButton.glass <= 0.05);
+        QCOMPARE(motion.menu().glass, 0.0);
+        QCOMPARE(motion.button().glass, 0.0);
+        QCOMPARE(motion.menu().shown, 0.0);
+        QCOMPARE(motion.button().shown, 0.0);
+    }
+}
+
+void MotionTest::menu_quickReversalKeepsPositionAndClearsButtonKick_data()
+{
+    QTest::addColumn<bool>("replacesButton");
+    QTest::newRow("replaces button") << true;
+    QTest::newRow("fades away") << false;
+}
+
+void MotionTest::menu_quickReversalKeepsPositionAndClearsButtonKick()
+{
+    QFETCH(bool, replacesButton);
+    MenuMotion reference;
+    reference.setReplacesButton(replacesButton);
+    reference.setPlaces(button, rows, 24);
+    reference.setOpen(true);
+    QVERIFY(settles(reference));
+
+    MenuMotion motion;
+    motion.setReplacesButton(replacesButton);
+    motion.setPlaces(button, rows, 24);
+    motion.setOpen(true);
+    QVERIFY(settles(motion));
+
+    // Close briefly (before buttonTurns at 117.5 ms while button kick is active),
+    // then reverse back open without jumping or leaving button kick stuck non-zero.
+    motion.setOpen(false);
+    motion.advance(0.05);
+    const MenuMotion::Drop menuBefore = motion.menu();
+    const MenuMotion::Drop buttonBefore = motion.button();
+    motion.setOpen(true);
+    QCOMPARE(motion.menu().rect, menuBefore.rect);
+    QCOMPARE(motion.menu().glass, menuBefore.glass);
+    QCOMPARE(motion.button().rect, buttonBefore.rect);
+    QCOMPARE(motion.button().glass, buttonBefore.glass);
+
+    QVERIFY(settles(motion));
+    QCOMPARE(motion.menu().rect, reference.menu().rect);
+    QCOMPARE(motion.menu().glass, 1.0);
+    QCOMPARE(motion.menu().shown, 1.0);
+    QVERIFY(QLineF(motion.button().rect.center(), reference.button().rect.center()).length() < 0.01);
+}
+
+void MotionTest::menuAndSubmenu_stillEndsImmediately()
+{
+    for (const bool replacesButton : {true, false}) {
+        MenuMotion motion;
+        motion.setReplacesButton(replacesButton);
+        motion.setStill(true);
+        motion.setPlaces(button, rows, 24);
+        motion.setOpen(true);
+        QVERIFY(motion.settled());
+        QCOMPARE(motion.menu().rect, rows);
+        QCOMPARE(motion.menu().shown, 1.0);
+        motion.setOpen(false);
+        QVERIFY(motion.settled());
+        QCOMPARE(motion.menu().shown, 0.0);
+        QCOMPARE(motion.button().shown, replacesButton ? 1.0 : 0.0);
+        QCOMPARE(motion.menu().glass, 0.0);
+        QCOMPARE(motion.button().glass, replacesButton ? 1.0 : 0.0);
+    }
+
+    SubmenuMotion submenu;
+    submenu.setStill(true);
+    submenu.setPlaces(QRectF(224, 92, 236, 260), QRectF(8, 100, 218, 38));
+    submenu.setOpen(true);
+    QVERIFY(submenu.settled());
+    QCOMPARE(submenu.shown(), 1.0);
+    submenu.setOpen(false);
+    QVERIFY(submenu.settled());
+    QCOMPARE(submenu.shown(), 0.0);
 }
 
 QTEST_APPLESS_MAIN(MotionTest)

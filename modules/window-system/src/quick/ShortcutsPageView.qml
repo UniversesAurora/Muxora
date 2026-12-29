@@ -161,10 +161,7 @@ Page {
                     separated: true
                     icon.name: "more"
                     tip: qsTranslate("WindowSystem", "More")
-                    onClicked: {
-                        const from = visible ? this : bar
-                        more.popup(from, visible ? 0 : bar.width - more.width, from.height + 4 * root.unit)
-                    }
+                    onClicked: ContextMenu.openAtItem(more, visible ? this : bar.moreButton)
                     Menu {
                         id: more
                         MenuItem {

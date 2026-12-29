@@ -66,15 +66,13 @@ Item {
     DropContent {
         id: sheet
         open: root.panel.way === PeekItem.Open || root.lands
+        replacesButton: false
         from: root.panel.entry
         place: Qt.rect(root.mix(slideX.value, root.panel.entry.x), root.mix(slideY.value, root.panel.entry.y),
                        Math.max(1, root.mix(slideWidth.value, root.panel.entry.width)),
                        Math.max(1, root.mix(slideHeight.value, root.panel.entry.height)))
         backdrop: behind
-        // Its entry has stayed as it was: it fades on the way there, or a drop
-        // would be left to vanish at once.
-        opacity: root.lands ? 1 - landed.value : open ? 1
-            : Math.max(0, Math.min(1, 2 * (rect.height - from.height) / Math.max(1, place.height - from.height)))
+        opacity: root.lands ? 1 - landed.value : 1
         onMovingChanged: root.checkFolded()
 
         Item {
@@ -82,7 +80,8 @@ Item {
             objectName: "PeekHead"
             width: parent.width
             height: 40 * root.unit
-            T.ContextMenu.onRequested: at => root.panel.menuWanted(mapToItem(null, at))
+            ContextMenu.onRequested: (globalPos, anchorRect, byKeyboard) =>
+                root.panel.menuWanted(byKeyboard ? anchorRect : Qt.rect(globalPos.x, globalPos.y, 0, 0))
             TapHandler {
                 gesturePolicy: TapHandler.DragThreshold
                 onDoubleTapped: root.panel.pinWanted()

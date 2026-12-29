@@ -15,7 +15,7 @@ public:
     std::function<void()> maximizeRequested;
     std::function<bool()> carriesTabs;
     std::function<void(QPoint pressGlobal)> carryRequested;
-    std::function<void(QPoint)> menuRequested;
+    std::function<void(QPoint, QRect)> menuRequested;
 
 protected:
     bool event(QEvent* event) override;

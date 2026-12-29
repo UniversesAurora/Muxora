@@ -13,7 +13,7 @@ DropLevel {
     small: !over
     // At the side it covers a little of the edge of the menu.
     overlap: over ? width : 10 * point
-    width: over && outer ? Math.max(implicitWidth, outer.width) : implicitWidth
+    width: Math.min(over && outer ? Math.max(implicitWidth, outer.width) : implicitWidth, maxWidth)
     corner: Qt.point(leftwards ? width : 0, 0)
     hinge: corner
 
@@ -45,7 +45,13 @@ DropLevel {
         folding = true
         folded.target = 0
     }
-    SpringValue { id: folded; response: 0.35; damping: 0.85 }
+    SpringValue {
+        id: folded
+        response: 0.35
+        damping: 0.85
+        enabled: !GlassTheme.reduceMotion
+        onMovingChanged: control.checkExit()
+    }
     readonly property real foldScale: 44 / 236 + (1 - 44 / 236) * folded.value
     readonly property point foldTo: {
         if (!folding) return Qt.point(0, 0)
@@ -72,6 +78,26 @@ DropLevel {
             return Qt.rect(shift.x, shift.y, control.width, control.height)
         }
         rowPlace: control.rowPlace
+        onMovingChanged: control.checkExit()
+    }
+
+    function checkExit() {
+        if (leaving && !morph.moving && (!folding || !folded.moving)) MenuOpener.finishExit(control)
+    }
+    onLeavingChanged: if (leaving && !morph.moving && (!folding || !folded.moving)) Qt.callLater(checkExit)
+
+    function checkLayout() {
+        if (opened && outer?.opened && outer.covers(control) !== over) close()
+    }
+    onImplicitWidthChanged: checkLayout()
+    Connections {
+        target: control.outer?.contentItem?.parent ?? null
+        function onXChanged() { control.checkLayout() }
+        function onWidthChanged() { control.checkLayout() }
+    }
+    Connections {
+        target: control.outer?.parent?.Window.window ?? null
+        function onWidthChanged() { control.checkLayout() }
     }
 
     onAboutToShow: {
@@ -81,7 +107,10 @@ DropLevel {
     }
     // Qt gives the keys back only when nothing of it is seen any more, and then
     // to any menu that does not have them. They are where they belong before.
-    onAboutToHide: if (outer.opened) outer.contentItem.forceActiveFocus(Qt.PopupFocusReason)
+    onAboutToHide: {
+        if (outer?.opened && outer.contentItem && outer.contentItem.visible && outer.contentItem.enabled)
+            outer.contentItem.forceActiveFocus(Qt.PopupFocusReason)
+    }
     property Item keysAt: null
     Connections {
         target: control.contentItem
@@ -91,15 +120,19 @@ DropLevel {
     }
     onClosed: {
         morph.finish()
-        keysAt?.forceActiveFocus(Qt.PopupFocusReason)
+        const target = keysAt
         keysAt = null
+        // Undo Qt's exit-transition focus theft back to the still-open parent menu.
+        if (target && target.Window.window && target.visible && target.enabled)
+            target.forceActiveFocus(Qt.PopupFocusReason)
     }
     // The keys go on from the row they came from, the pointer does not.
     function goBack() {
         close()
         outer.clearCurrent()
     }
-    exit: Transition { PauseAnimation { duration: !control.over ? 400 : 700 } }
+    Transition { id: exitHold; PauseAnimation { duration: 10000 } }
+    exit: GlassTheme.reduceMotion ? null : exitHold
 
     header: over ? title : null
     Component {

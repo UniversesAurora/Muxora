@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "window_drag_area_item.hpp"
 
+#include <glass_ui/context_menu.hpp>
 #include <QContextMenuEvent>
 #include <QGuiApplication>
 #include <QMouseEvent>
@@ -27,9 +28,10 @@ bool WindowDragAreaItem::event(QEvent* event)
 {
     if (event->type() == QEvent::ContextMenu) if (const auto callback = menuRequested) {
         const auto* menu = static_cast<QContextMenuEvent*>(event);
-        const auto global = menu->reason() == QContextMenuEvent::Keyboard
-            ? mapToGlobal(boundingRect().center()).toPoint() : menu->globalPos();
-        event->accept(); callback(global); return true;
+        const auto resolved = glass_ui::resolveContextMenu(this, menu);
+        event->accept();
+        callback(resolved.globalPos.toPoint(), resolved.anchorRect.toRect());
+        return true;
     }
     return QQuickItem::event(event);
 }

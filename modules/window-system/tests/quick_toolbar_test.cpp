@@ -190,21 +190,23 @@ private slots:
         QCOMPARE(f.state().hiddenItems, QStringList{"test.2"});
         const auto open = [&] { askForMenu(f.view, middleOf(f.bar())); };
         open();
-        QTRY_VERIFY(dropRow(f.view, "StripTiles/0"));
-        QVERIFY(comesToRest(dropRow(f.view, "StripTiles/0")));
+        QPair<QQuickWindow*, QQuickItem*> tilesFound{nullptr, nullptr};
+        QTRY_VERIFY((tilesFound = popupRow(f.view, "StripTiles/0")).second != nullptr);
+        QVERIFY(QTest::qWaitForWindowExposed(tilesFound.first));
+        QVERIFY(comesToRest(tilesFound.second));
         // Hidden ones come first.
-        const auto* tiles = dropRow(f.view, "StripTiles/0");
-        QTest::mouseClick(f.view, Qt::LeftButton, Qt::NoModifier, tiles->mapToScene(QPointF(tiles->width() / 6, tiles->height() / 2)).toPoint());
+        const auto* tiles = tilesFound.second;
+        QTest::mouseClick(tilesFound.first, Qt::LeftButton, Qt::NoModifier, tiles->mapToScene(QPointF(tiles->width() / 6, tiles->height() / 2)).toPoint());
         QTRY_COMPARE(f.runs.size(), 1);
-        QTRY_VERIFY(!dropRow(f.view, "StripTiles/0"));
+        QTRY_VERIFY(!popup(f.view));
         open();
-        choose(f.view, "StripCustomizeMenu");
-        choose(f.view, "test.2");
+        choosePopup(f.view, "StripCustomizeMenu");
+        choosePopup(f.view, "test.2");
         QTRY_VERIFY(f.button(2));
         QVERIFY(f.state().hiddenItems.isEmpty());
-        QTRY_VERIFY(!dropRow(f.view, "StripCustomizeMenu"));
+        QTRY_VERIFY(!popup(f.view));
         open();
-        choose(f.view, "StripHideAction");
+        choosePopup(f.view, "StripHideAction");
         QTRY_VERIFY(!f.state().visible);
         QTRY_VERIFY(!f.bar()->isVisible());
     }
@@ -235,7 +237,7 @@ private slots:
         f.show();
         const auto before = f.rows(ToolbarArea::Top);
         askForMenu(f.view, middleOf(f.bar()));
-        choose(f.view, "StripAddBlankAction");
+        choosePopup(f.view, "StripAddBlankAction");
         QTRY_VERIFY(f.rows(ToolbarArea::Top) != before);
         const auto blank = f.rows(ToolbarArea::Top).first().value(f.state().index + 1);
         QVERIFY(stripItem(f.view, blank));
@@ -245,9 +247,9 @@ private slots:
         QCOMPARE(f.state(blank).width, -1);
         QVERIFY(f.manager.setToolbarWidth(f.id, blank, 60));
         QTRY_COMPARE(qRound(stripItem(f.view, blank)->width()), uiPixels(60));
-        QTRY_VERIFY(!dropRow(f.view, "StripAddBlankAction"));
+        QTRY_VERIFY(!popup(f.view));
         askForMenu(f.view, middleOf(stripItem(f.view, blank)));
-        choose(f.view, "StripRemoveBlankAction");
+        choosePopup(f.view, "StripRemoveBlankAction");
         QTRY_COMPARE(f.rows(ToolbarArea::Top), before);
         QVERIFY(!f.layout().value("strips").toObject().contains(blank));
     }

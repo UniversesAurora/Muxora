@@ -29,6 +29,11 @@ MenuBase {
     }
     // The item just chosen, here or in a submenu, which blinks before the menu fades.
     property Item chosen: null
+    // Global anchor geometry set by ContextMenu or PopupMenu for screen-aware placement.
+    property rect anchorRect: Qt.rect(0, 0, 0, 0)
+    property point pointerAnchor: Qt.point(0, 0)
+    property bool hasPointerAnchor: false
+    readonly property size available: panel.available
 
     // The press that opened a menu may go straight on to an item. The pointer
     // is the last menu's then, also over the others.
@@ -57,12 +62,22 @@ MenuBase {
     onAboutToShow: {
         if (chosen) chosen.blinking = false // it was still going away
         chosen = null
+        if (popupType === T.Popup.Item) ContextMenu.placeInWindow(control)
+    }
+    onWidthChanged: if (visible && popupType === T.Popup.Item) ContextMenu.placeInWindow(control)
+    onHeightChanged: if (visible && popupType === T.Popup.Item) ContextMenu.placeInWindow(control)
+    onClosed: {
+        anchorRect = Qt.rect(0, 0, 0, 0)
+        hasPointerAnchor = false
     }
 
     contentItem: MenuList {
         id: list
         open: control.opened
-        onPointed: (row, at) => control.pointer.move(row, at)
+        onPointed: (row, at) => {
+            (row as DropMenuItem)?.aim(at)
+            control.pointer.move(row, at)
+        }
         onUnpointed: control.pointer.leave()
         titleColumn: (control.checkColumn ? 25 : 11) * GlassTheme.unit
         opacity: panel.ready ? 1 : 0

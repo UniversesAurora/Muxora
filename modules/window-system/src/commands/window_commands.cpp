@@ -512,13 +512,13 @@ void WindowManager::registerWindowCommands()
             if (command.id.startsWith(QLatin1String(prefix))) skipping << command.id;
     setCommandsToSkipContent(skipping);
 }
-void WindowManager::showPaneMenu(TabId tab, PaneId pane, QPoint global, QObject* content)
+void WindowManager::showPaneMenu(TabId tab, PaneId pane, QPoint global, QObject* content, QRect anchor)
 {
     if (!d->model.panes(tab).contains(pane)) return;
     const QPointer<QObject> source(content);
     activateTab(tab); focusPane(tab, pane);
     const auto group = d->model.groupForTab(tab); const auto window = d->model.group(group)->windowId;
     const auto captured = context(window);
-    emit contextMenuRequested(CommandMenuSurface::Pane, captured, global, source);
+    emit contextMenuRequested(CommandMenuSurface::Pane, captured, global, source, anchor);
 }
 } // namespace window_system

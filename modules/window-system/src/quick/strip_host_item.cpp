@@ -12,6 +12,7 @@
 #include "window_drag_area_item.hpp"
 
 #include <window_system/ui_scale.hpp>
+#include <glass_ui/context_menu.hpp>
 
 #include <QCoreApplication>
 #include <QKeyEvent>
@@ -50,7 +51,7 @@ StripHostItem::StripHostItem(QQuickItem* parent)
         ground->maximizeRequested = [this] { if (const auto callback = maximizeRequested) callback(); };
         ground->carriesTabs = [this] { return carriesTabs && carriesTabs(); };
         ground->carryRequested = [this](QPoint point) { if (const auto callback = carryRequested) callback(point); };
-        ground->menuRequested = [this](QPoint point) { if (const auto callback = menuRequested) callback(point); };
+        ground->menuRequested = [this](QPoint point, QRect anchor) { if (const auto callback = menuRequested) callback(point, anchor); };
     }
 }
 
@@ -714,9 +715,20 @@ PanelOrigin StripHostItem::panelOrigin() const
     return origin;
 }
 
-void StripHostItem::showMenu(StripItem& strip, QQuickItem* button, QQuickItem* face)
+QRectF StripHostItem::commandAnchor() const
 {
-    if (drag_) return;
+    if (!commandAnchor_.isEmpty()) return commandAnchor_;
+    if (const auto* strip = strips_.value(asking_); strip && strip->shown()) {
+        if (auto* capsule = strip->property("capsule").value<QQuickItem*>())
+            return glass_ui::visibleItemRect(capsule);
+        return glass_ui::visibleItemRect(strip);
+    }
+    return {};
+}
+
+std::pair<PopupMenu*, QVector<MenuItemDescription>> StripHostItem::prepareStripMenu(StripItem& strip)
+{
+    if (drag_) return {nullptr, {}};
     // The one that is still on its way back into the same glass ends there.
     if (popup_ && popupStrip_ == strip.id_) delete popup_;
     if (popup_) popup_->dismiss();
@@ -732,9 +744,29 @@ void StripHostItem::showMenu(StripItem& strip, QQuickItem* button, QQuickItem* f
         return items;
     };
     popup->setRefreshHandler(describe);
-    connect(popup, &PopupMenu::triggered, this, [this, id = strip.id_](const MenuItemDescription& item) { run(id, item.commandId, item.arguments); });
+    connect(popup, &PopupMenu::triggered, this, [this, id = strip.id_, popup = QPointer<PopupMenu>(popup)](const MenuItemDescription& item) {
+        const QScopedValueRollback anchorGuard(commandAnchor_, popup ? popup->lastActivatedRect() : QRectF());
+        run(id, item.commandId, item.arguments);
+    });
     connect(popup, &PopupMenu::closed, popup, &QObject::deleteLater);
-    if (!popup->openFrom(button, face, describe())) delete popup;
+    return {popup, describe()};
+}
+
+void StripHostItem::showMenu(StripItem& strip, QQuickItem* button, QQuickItem* face)
+{
+    auto [popup, items] = prepareStripMenu(strip);
+    if (!popup) return;
+    if (!popup->openFrom(button, face, items)) delete popup;
+}
+
+void StripHostItem::showContextMenu(StripItem& strip, QPointF globalPos, QRectF anchorRect, bool byKeyboard)
+{
+    auto [popup, items] = prepareStripMenu(strip);
+    if (!popup) return;
+    const bool opened = byKeyboard && !anchorRect.isEmpty()
+        ? popup->open(&strip, anchorRect, items)
+        : popup->open(&strip, globalPos, items);
+    if (!opened) delete popup;
 }
 
 } // namespace window_system::quick

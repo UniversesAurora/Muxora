@@ -443,7 +443,7 @@ private:
     void contentVisibilityChanged(const QVector<ContentVisibilityChange>& changes);
     Q_SIGNAL void contentVisibilityRequested(bool enabled);
     Q_SIGNAL void hierarchyBarsRequested(const QVector<QPair<TabId, PaneId>>& sources);
-    Q_SIGNAL void contextMenuRequested(CommandMenuSurface surface, const CommandContext& context, QPoint global, QObject* source = nullptr);
+    Q_SIGNAL void contextMenuRequested(CommandMenuSurface surface, const CommandContext& context, QPoint global, QObject* source = nullptr, QRect anchor = {});
     // A command run without its arguments: each choice runs the same command in the same context with
     // its arguments added. Its path holds the submenu titles, then its own.
     using CommandChoices = QVector<QPair<QStringList, QVariantMap>>;
@@ -499,7 +499,7 @@ private:
     void pressGlobalHotkey(QKeyCombination combination);
     // Gives a window just made from `source`'s tabs its options, then shows it.
     WindowId adoptDetachedWindow(WindowId created, WindowId source, WindowKind kind, TabId activate);
-    void showPaneMenu(TabId tab, PaneId pane, QPoint globalPosition, QObject* content);
+    void showPaneMenu(TabId tab, PaneId pane, QPoint globalPosition, QObject* content, QRect anchor = {});
     bool setBarVisible(WindowId window, WindowBar bar, bool visible);
     void applyWindowViewState(WindowId window);
     void applyWindowViewStates();

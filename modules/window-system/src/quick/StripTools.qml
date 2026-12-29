@@ -18,7 +18,7 @@ ToolGroup {
         }
         return widths
     }
-    signal menuWanted(at: real)
+    signal menuWanted()
     signal opensHeld()
     buttonHeight: height
     Repeater {
@@ -46,7 +46,7 @@ ToolGroup {
             onClicked: root.strip.run(command)
             onPressAndHold: {
                 root.opensHeld()
-                root.menuWanted(x + width / 2)
+                root.menuWanted()
             }
         }
     }

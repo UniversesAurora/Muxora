@@ -7,6 +7,7 @@ import GlassUi
 Item {
     id: root
     required property CommandPanel panel
+    property bool interactive: true
     property real cornerRadius: 26 * GlassTheme.unit
     readonly property real natural: (heading.visible ? heading.height : 0)
         + (panel.rows.length ? panel.rows.length * list.rowHeight + 2 * list.margin : 44 * GlassTheme.unit)
@@ -57,6 +58,7 @@ Item {
         anchors.topMargin: (heading.visible ? heading.height : 0) + margin
         anchors.bottomMargin: margin
         clip: true
+        interactive: root.interactive
         boundsBehavior: Flickable.StopAtBounds
         acceptedButtons: Qt.NoButton // Of the mouse; a finger scrolls.
         model: root.panel.rows
@@ -162,10 +164,11 @@ Item {
             MouseArea {
                 id: area
                 anchors.fill: parent
+                enabled: root.interactive
                 onPressed: root.panel.select(row.index)
                 onClicked: root.panel.activate(row.index)
             }
-            HoverHandler { id: pointer }
+            HoverHandler { id: pointer; enabled: root.interactive }
             Loader {
                 active: pointer.hovered && row.modelData.toolTip.length > 0
                 sourceComponent: ToolTip {

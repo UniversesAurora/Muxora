@@ -25,21 +25,30 @@ Item {
     readonly property real gap: 10 * unit
 
     property bool leaving: false
+    property bool listReady: GlassTheme.reduceMotion
+    readonly property bool sourceAlive: button !== null && button.visible && button.Window.window !== null
+        && button.width > 0 && button.height > 0
     function leave() {
         if (leaving) return
-        measure()
+        if (sourceAlive) measure()
         leaving = true
         later.stop()
         if (GlassTheme.reduceMotion) panel.gone()
     }
     property rect from
-    function measure() { from = button.mapToItem(root, Qt.rect(0, 0, button.width, button.height)) }
+    function measure() {
+        if (!button) return
+        from = button.mapToItem(root, Qt.rect(0, 0, button.width, button.height))
+    }
     readonly property bool upwards: from.y > height / 2
     readonly property rect place: Qt.rect(Math.max(room.x, Math.min(room.x + room.width - wide, from.x + (from.width - wide) / 2)),
                                           upwards ? from.y + from.height - high : from.y, wide, high)
     // Whether something is drawn there.
     function covers(at: point): bool {
-        return [bar.rect, list.rect].some(rect => at.x >= rect.x && at.y >= rect.y && at.x < rect.x + rect.width && at.y < rect.y + rect.height)
+        if (leaving) return false
+        const rects = [bar.rect]
+        if (list.open) rects.push(list.rect)
+        return rects.some(rect => at.x >= rect.x && at.y >= rect.y && at.x < rect.x + rect.width && at.y < rect.y + rect.height)
     }
 
     anchors.fill: parent
@@ -54,6 +63,20 @@ Item {
     Component.onDestruction: if (button) button.opacity = 1
     onWidthChanged: Qt.callLater(measure)
     onHeightChanged: Qt.callLater(measure)
+    Connections {
+        target: root.button
+        function onXChanged() { if (!root.leaving && root.sourceAlive) root.measure() }
+        function onYChanged() { if (!root.leaving && root.sourceAlive) root.measure() }
+        function onWidthChanged() { if (!root.leaving && root.sourceAlive) root.measure() }
+        function onHeightChanged() { if (!root.leaving && root.sourceAlive) root.measure() }
+    }
+    Connections {
+        target: root.button?.parent?.parent ?? null
+        function onXChanged() { if (!root.leaving && root.sourceAlive) root.measure() }
+        function onYChanged() { if (!root.leaving && root.sourceAlive) root.measure() }
+        function onWidthChanged() { if (!root.leaving && root.sourceAlive) root.measure() }
+        function onHeightChanged() { if (!root.leaving && root.sourceAlive) root.measure() }
+    }
 
     MouseArea {
         anchors.fill: parent
@@ -82,6 +105,7 @@ Item {
         target: root.button
         property: "opacity"
         value: root.leaving ? 1 - root.solid : root.begun ? 0 : 1
+        when: root.sourceAlive
     }
 
     WindowContents {
@@ -99,11 +123,13 @@ Item {
     Timer {
         id: later
         interval: 70
-        running: true
-        onTriggered: list.open = true
+        running: !GlassTheme.reduceMotion && !root.leaving
+        onTriggered: root.listReady = true
     }
     DropContent {
         id: list
+        open: !root.leaving && root.listReady
+        replacesButton: false
         readonly property real most: Math.max(0, (root.upwards ? root.place.y : root.height - root.place.y - root.high) - root.gap - 20 * root.unit)
         readonly property real back: root.leaving ? Math.max(0, Math.min(1, grown.value)) : 1
         readonly property real tall: length.value * (0.3 + 0.7 * back)
@@ -129,6 +155,7 @@ Item {
         }
         PanelRows {
             id: matches
+            interactive: !root.leaving && list.open
             width: root.wide
             height: parent.height / scale
             transformOrigin: Item.TopLeft
@@ -156,20 +183,23 @@ Item {
         id: bar
         readonly property real t: grown.value
         function mix(from: real, to: real): real { return from + (to - from) * t }
-        readonly property rect rect: Qt.rect(mix(root.from.x, root.place.x), mix(root.from.y, root.place.y),
-                                             mix(root.from.width, root.place.width), mix(root.from.height, root.place.height))
+        readonly property rect rect: root.sourceAlive
+            ? Qt.rect(mix(root.from.x, root.place.x), mix(root.from.y, root.place.y),
+                      mix(root.from.width, root.place.width), mix(root.from.height, root.place.height))
+            : root.place
         x: rect.x
         y: rect.y
         width: rect.width
         height: rect.height
         MouseArea {
             anchors.fill: parent
+            enabled: !root.leaving
             acceptedButtons: Qt.AllButtons
         }
 
         LiveLayer {
             id: was
-            sourceItem: bar.t < 0.99 ? root.button.face : null
+            sourceItem: root.sourceAlive && bar.t < 0.99 ? root.button.face : null
             anchors.centerIn: parent
             width: root.from.width
             height: root.from.height
@@ -186,10 +216,12 @@ Item {
         }
         PanelField {
             // The keys are for it, not for the shortcuts of the window.
-            property bool windowSystemKeyCapture: true
+            property bool windowSystemKeyCapture: !root.leaving
             panel: root.panel
             width: root.wide
             height: root.high
+            readOnly: root.leaving
+            containmentMask: root.leaving ? MenuOpener.emptyMask() : bar
             anchors.verticalCenter: parent.verticalCenter
             transformOrigin: Item.Left
             opacity: Math.max(0, Math.min(1, root.leaving ? 3 * bar.t - 2 : 2 * bar.t - 0.7))

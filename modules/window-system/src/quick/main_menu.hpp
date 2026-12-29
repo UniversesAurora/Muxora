@@ -47,6 +47,8 @@ public:
     bool mnemonicsShown() const { return mnemonicsShown_; }
     [[nodiscard]] bool isOpen() const;
     void dismiss();
+    // Where a secondary choice menu should anchor while a main-menu command runs.
+    [[nodiscard]] QRectF commandAnchor() const { return commandAnchor_; }
 
     // The menu of a title, or of all of them with -1; see PopupMenu::openFrom().
     // Where that is open already, it closes.
@@ -94,6 +96,8 @@ private:
     QList<QShortcut*> shortcuts_;
     QPointer<QQuickItem> view_, previousFocus_;
     QPointer<PopupMenu> popup_;
+    QPointer<QQuickItem> popupButton_;
+    QRectF commandAnchor_;
     int opened_ = -1, selected_ = -1;
     bool folded_ = false, refreshQueued_ = false;
     bool altHeld_ = false, altCandidate_ = false;

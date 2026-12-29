@@ -2,6 +2,8 @@
 #include "items/glass_item.hpp"
 #include "items/round_rect.hpp"
 
+#include <glass_ui/context_menu.hpp>
+#include <QContextMenuEvent>
 #include <QImage>
 #include <QLineF>
 #include <QQmlComponent>
@@ -113,6 +115,9 @@ private slots:
     void rowsUnderTheBarAreNotForThePointer();
     void whatAToolbarHasNoRoomForIsInItsMenu();
     void symbolHandlesLogosAndImageUrls();
+    void contextMenu_placesAtPointerEdgeAndKeyboardFocus();
+    void popover_reopeningWhileClosingContinuesWithoutJumpingToZero();
+    void dropSubmenu_closesAndKeepsParentSelectionWhenWindowShrinks();
 
 private:
     void load(const QByteArray& content);
@@ -2266,6 +2271,186 @@ void ControlsTest::symbolHandlesLogosAndImageUrls()
     auto* pictureSymbol = item("picture");
     QVERIFY(pictureSymbol && pictureSymbol->property("isImage").toBool() && !pictureSymbol->property("isLogo").toBool());
     QCOMPARE(activeLoaders(pictureSymbol), 1);
+}
+
+void ControlsTest::contextMenu_placesAtPointerEdgeAndKeyboardFocus()
+{
+    // Pure pointer placement flips away from screen edges and clamps inside bounds.
+    const QRectF bounds(10, 10, 480, 380);
+    const QSizeF menuSize(140, 100);
+    QCOMPARE(glass_ui::placeMenuAtPoint({100, 100}, menuSize, bounds), QPointF(100, 100));
+    QCOMPARE(glass_ui::placeMenuAtPoint({460, 100}, menuSize, bounds), QPointF(320, 100));
+    QCOMPARE(glass_ui::placeMenuAtPoint({100, 360}, menuSize, bounds), QPointF(100, 260));
+    QCOMPARE(glass_ui::placeMenuAtPoint({460, 360}, menuSize, bounds), QPointF(320, 260));
+    const QPointF oversize = glass_ui::placeMenuAtPoint({200, 200}, {600, 500}, bounds);
+    QCOMPARE(oversize, bounds.topLeft());
+
+    // Shared ContextMenu entry on TextField (pointer away from caret keeps selection)
+    // and on a generic item near the edge / keyboard-focused list item.
+    load(R"(
+        GlassBackdrop { id: back; anchors.fill: parent }
+        TextField {
+            id: field
+            objectName: "field"
+            x: 20; y: 20; width: 420
+            text: "hello world from a wide text field"
+        }
+        Item {
+            id: corner
+            objectName: "corner"
+            x: 340; y: 260; width: 150; height: 130
+            ContextMenu.menu: Menu {
+                id: cornerMenu
+                objectName: "cornerMenu"
+                backdrop: back
+                MenuItem { text: "First option" }
+                MenuItem { text: "Second option" }
+                MenuItem { text: "Third option" }
+            }
+        }
+        ListView {
+            id: list
+            objectName: "list"
+            x: 20; y: 120; width: 180; height: 120
+            clip: true
+            focus: false
+            model: 20
+            currentIndex: 12
+            delegate: Item {
+                required property int index
+                width: 180; height: 24
+                Text { text: "Row " + parent.index }
+            }
+            ContextMenu.menu: Menu {
+                id: listMenu
+                objectName: "listMenu"
+                backdrop: back
+                MenuItem { text: "Inspect row" }
+            }
+        }
+    )");
+
+    auto* field = item("field");
+    field->forceActiveFocus();
+    QVERIFY(QMetaObject::invokeMethod(field, "select", Q_ARG(int, 0), Q_ARG(int, 5)));
+    QCOMPARE(field->property("selectedText").toString(), QStringLiteral("hello"));
+
+    // Right-click near the far right end of the text field, far from the caret at index 0.
+    const QPoint clickPoint = field->mapToScene({field->width() - 20, field->height() / 2}).toPoint();
+    QContextMenuEvent mouseOnField(QContextMenuEvent::Mouse, clickPoint, view_->mapToGlobal(clickPoint));
+    QCoreApplication::sendEvent(view_.get(), &mouseOnField);
+    QQuickWindow* textMenuWin = nullptr;
+    QTRY_VERIFY(([&] {
+        for (QWindow* w : QGuiApplication::topLevelWindows())
+            if (w->isVisible() && w->transientParent() == view_.get() && w->type() == Qt::Popup)
+                return (textMenuWin = qobject_cast<QQuickWindow*>(w)) != nullptr;
+        return false;
+    })());
+    QVERIFY(QTest::qWaitForWindowExposed(textMenuWin));
+    QCOMPARE(field->property("selectedText").toString(), QStringLiteral("hello"));
+    const int globalClickX = view_->mapToGlobal(clickPoint).x();
+    const int caretGlobalX = view_->mapToGlobal(field->mapToScene({10, 10}).toPoint()).x();
+    // Opened near the pointer rather than near the caret at the left edge.
+    const QRect textMenuRect(textMenuWin->position(), textMenuWin->size());
+    QVERIFY(std::abs(textMenuRect.center().x() - globalClickX) < std::abs(textMenuRect.center().x() - caretGlobalX));
+    QTest::keyClick(textMenuWin, Qt::Key_Escape);
+    QTRY_VERIFY(!textMenuWin->isVisible());
+
+    // Near the bottom-right corner of the window, an overlay menu stays inside bounds.
+    const QPoint edgeClick(485, 385);
+    QContextMenuEvent mouseOnCorner(QContextMenuEvent::Mouse, edgeClick, view_->mapToGlobal(edgeClick));
+    QCoreApplication::sendEvent(view_.get(), &mouseOnCorner);
+    auto* cornerMenu = object("cornerMenu");
+    QTRY_VERIFY(cornerMenu->property("opened").toBool());
+    auto* cornerContent = cornerMenu->property("contentItem").value<QQuickItem*>();
+    QVERIFY(cornerContent);
+    QTRY_VERIFY(cornerContent->height() > 0 && QQuickTest::qWaitForPolish(view_.get()));
+    auto* cornerPopup = cornerContent->parentItem();
+    QVERIFY(cornerPopup);
+    const QRectF placed = cornerPopup->mapRectToScene({0, 0, cornerPopup->width(), cornerPopup->height()});
+    QVERIFY(QRectF(QPointF(), view_->size()).contains(placed));
+    QVERIFY(placed.right() <= edgeClick.x() + 1);
+    QVERIFY(placed.bottom() <= edgeClick.y() + 1);
+    QMetaObject::invokeMethod(cornerMenu, "close");
+    QTRY_VERIFY(!cornerMenu->property("visible").toBool());
+
+    // Keyboard open on a scrolled ListView scrolls the current item into view and anchors at it.
+    view_->requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(view_.get()));
+    auto* list = item("list");
+    list->setProperty("contentY", 0.0);
+    QVERIFY(QQuickTest::qWaitForPolish(view_.get()));
+    list->forceActiveFocus();
+    QTRY_VERIFY(view_->activeFocusItem() != nullptr);
+    QContextMenuEvent keyOnList(QContextMenuEvent::Keyboard, QPoint(0, 0), view_->mapToGlobal(QPoint(0, 0)));
+    QCoreApplication::sendEvent(view_.get(), &keyOnList);
+    auto* listMenu = object("listMenu");
+    QTRY_VERIFY(listMenu->property("opened").toBool());
+    auto* currentItem = list->property("currentItem").value<QQuickItem*>();
+    QVERIFY(currentItem);
+    const QRectF listRect = list->mapRectToScene({0, 0, list->width(), list->height()});
+    const QRectF rowRect = currentItem->mapRectToScene({0, 0, currentItem->width(), currentItem->height()});
+    QVERIFY(listRect.intersects(rowRect));
+    auto* listMenuItem = listMenu->property("contentItem").value<QQuickItem*>();
+    QVERIFY(listMenuItem);
+    QTRY_VERIFY(listMenuItem->height() > 0 && QQuickTest::qWaitForPolish(view_.get()));
+    auto* listMenuPopup = listMenuItem->parentItem();
+    QVERIFY(listMenuPopup);
+    const QRectF listMenuRect = listMenuPopup->mapRectToScene({0, 0, listMenuPopup->width(), listMenuPopup->height()});
+    QVERIFY(QRectF(QPointF(), view_->size()).contains(listMenuRect));
+    QVERIFY(std::abs(listMenuRect.left() - rowRect.left()) < 20);
+}
+
+void ControlsTest::popover_reopeningWhileClosingContinuesWithoutJumpingToZero()
+{
+    load(R"(
+        Button {
+            objectName: "button"; x: 100; y: 40; width: 60
+            Popover {
+                objectName: "popover"
+                contentItem: Item { implicitWidth: 160; implicitHeight: 80 }
+            }
+        }
+    )");
+    auto* popover = object("popover");
+    QMetaObject::invokeMethod(popover, "open");
+    QTRY_VERIFY(popover->property("opened").toBool());
+    QTRY_VERIFY(popover->property("opacity").toDouble() > 0.95);
+
+    QMetaObject::invokeMethod(popover, "close");
+    QTRY_VERIFY(popover->property("opacity").toDouble() < 0.95 && popover->property("opacity").toDouble() > 0.1);
+    const double mid = popover->property("opacity").toDouble();
+    QMetaObject::invokeMethod(popover, "open");
+    double minimum = std::min(mid, popover->property("opacity").toDouble());
+    for (int step = 0; step < 30 && !popover->property("opened").toBool(); ++step) {
+        minimum = std::min(minimum, popover->property("opacity").toDouble());
+        QTest::qWait(10);
+    }
+    QTRY_VERIFY(popover->property("opened").toBool());
+    QTRY_VERIFY(popover->property("opacity").toDouble() > 0.95);
+    QVERIFY(minimum > 0.05);
+}
+
+void ControlsTest::dropSubmenu_closesAndKeepsParentSelectionWhenWindowShrinks()
+{
+    loadDropMenu(20);
+    click(at(item("button"), 0.5));
+    auto* menu = object("menu");
+    auto* submenu = object("submenu");
+    QTRY_VERIFY(menu->property("opened").toBool());
+    QQuickItem* more = nullptr;
+    QTRY_VERIFY((more = grown(view_->contentItem(), "More")));
+    click(at(more, 0.5));
+    QTRY_VERIFY(submenu->property("opened").toBool());
+    QCOMPARE(submenu->property("over").toBool(), false);
+    QCOMPARE(menu->property("currentIndex").toInt(), 1);
+
+    // Narrow the window so side-by-side placement no longer fits.
+    view_->resize(260, 400);
+    view_->rootObject()->setWidth(260);
+    QTRY_VERIFY(!submenu->property("visible").toBool());
+    QVERIFY(menu->property("opened").toBool());
+    QCOMPARE(menu->property("currentIndex").toInt(), 1);
 }
 
 QTEST_MAIN(ControlsTest)

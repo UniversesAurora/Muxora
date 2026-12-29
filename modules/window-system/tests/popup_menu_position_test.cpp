@@ -2,12 +2,10 @@
 // Where a menu dropped from a trigger goes on the trigger's screen: below it
 // by their left edges, else by their right edges or above, and inside the
 // work area.
-#include "quick/popup_menu_position.hpp"
+#include <glass_ui/context_menu.hpp>
 
 #include <QTest>
 #include "support/test_main.hpp"
-
-using namespace window_system;
 
 class PopupMenuPositionTest final : public QObject {
     Q_OBJECT
@@ -29,7 +27,7 @@ private slots:
     void positionPrefersLeftBelowAndFallsBackRightAbove()
     {
         QFETCH(QRect, anchor); QFETCH(QSize, size); QFETCH(QRect, available); QFETCH(QPoint, expected);
-        QCOMPARE(popupMenuPosition(anchor, size, available), expected);
+        QCOMPARE(glass_ui::placeMenuAtRect(QRectF(anchor), QSizeF(size), QRectF(available)).toPoint(), expected);
     }
 };
 

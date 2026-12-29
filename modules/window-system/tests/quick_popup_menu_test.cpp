@@ -968,16 +968,20 @@ private slots:
         QQuickItem* button = nullptr;
         QTRY_VERIFY((button = groupControl(view, group, QStringLiteral("NewTabButton"))) && button->isVisible());
         QTest::mouseClick(view, Qt::RightButton, Qt::NoModifier, button->mapToScene(button->boundingRect().center()).toPoint());
-        const auto create = [&] { return namedItem(view->contentItem(), QStringLiteral("test.create")); };
+        const auto create = [&]() -> QQuickItem* {
+            auto* menu = popup(view);
+            return menu ? namedItem(menu->contentItem(), QStringLiteral("test.create")) : nullptr;
+        };
         QTRY_VERIFY(create());
+        QVERIFY(QTest::qWaitForWindowExposed(popup(view)));
         QVERIFY(!create()->isEnabled());
         allowed = true;
         QVERIFY(manager.commands().setShortcut("test.create", QKeySequence("Ctrl+Alt+N")));
         QTRY_VERIFY(create() && create()->isEnabled());
         QCOMPARE(manager.context().tab, first);
-        QTest::keyClick(view, Qt::Key_Down); QTest::keyClick(view, Qt::Key_Return);
+        QTest::keyClick(popup(view), Qt::Key_Down); QTest::keyClick(popup(view), Qt::Key_Return);
         QTRY_COMPARE(executed, targetGroup);
-        QTRY_VERIFY(!create());
+        QTRY_VERIFY(!popup(view));
         QVERIFY(manager.model().tab(first)); QVERIFY(manager.model().tab(target));
 
         // The window may go while the menu is open.

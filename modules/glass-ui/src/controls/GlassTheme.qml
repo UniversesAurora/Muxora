@@ -71,7 +71,7 @@ QtObject {
     // Of what is under the pointer on glass, in added light. It comes and goes
     // slowly: together with the light of a press, a jump looks like a flash.
     readonly property real glassLight: dark ? 0.08 : -0.05
-    readonly property int hoverFade: 200
+    readonly property int hoverFade: reduceMotion ? 0 : 200
     readonly property color accentFill: Qt.tint(accent, ink(0.0245))
     // Instead of the accent in windows that are not active. What lies on
     // them is drawn as a label then, no longer in `accentLabel`.

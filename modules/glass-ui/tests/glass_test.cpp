@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+#include "items/menu_morph.hpp"
+
 #include <QImage>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -54,6 +56,10 @@ private:
 
 void GlassTest::initTestCase()
 {
+    // Keep scene-graph animation steps at fixed frame intervals so slow GPU
+    // readbacks in grabWindow() under parallel test load never trip Qt's
+    // QSGDefaultAnimationDriver into wall-clock jumps across handoff.
+    qputenv("QSG_FIXED_ANIMATION_STEP", "1");
     glass_ui::registerModule();
 }
 
@@ -335,14 +341,18 @@ void GlassTest::menuGivesItsButtonBackAsItIs()
     const auto before = ink();
     QVERIFY(std::ranges::min(before) > 0);
     auto* menu = view_->rootObject()->findChild<QObject*>("menu");
+    auto* morph = menu->findChild<glass_ui::MenuMorph*>();
+    QVERIFY(morph);
     QMetaObject::invokeMethod(menu, "show");
     QTRY_VERIFY(menu->property("opened").toBool());
-    QTest::qWait(500); // until nothing of it moves any more
+    QTRY_VERIFY(!morph->moving());
     QMetaObject::invokeMethod(menu, "close");
     auto last = before;
     int pictures = 0;
     for (;; ++pictures) {
         QTest::qWait(1);
+        if (!menu->property("visible").toBool())
+            break;
         const auto now = ink();
         if (!menu->property("visible").toBool())
             break;

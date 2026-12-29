@@ -16,6 +16,8 @@ class MenuMorph : public Morph {
     Q_PROPERTY(double corner MEMBER corner_ WRITE setCorner NOTIFY placesChanged FINAL)
     // How much larger the button is when the menu opens.
     Q_PROPERTY(double pressedScale MEMBER pressedScale_ WRITE setPressedScale NOTIFY pressedScaleChanged FINAL)
+    // True when replacing a hidden glass control; false to fade out completely on close.
+    Q_PROPERTY(bool replacesButton MEMBER replacesButton_ WRITE setReplacesButton NOTIFY replacesButtonChanged FINAL)
     // Where they are now.
     Q_PROPERTY(QRectF menuRect READ menuRect NOTIFY moved FINAL)
     Q_PROPERTY(double menuRadius READ menuRadius NOTIFY moved FINAL)
@@ -42,6 +44,7 @@ public:
     void setMenuPlace(const QRectF& place);
     void setCorner(double corner);
     void setPressedScale(double scale);
+    void setReplacesButton(bool replaces);
 
     QRectF menuRect() const { return fromPoints(motion_.menu().rect); }
     double menuRadius() const { return motion_.menu().radius * unit(); }
@@ -63,6 +66,7 @@ public:
 signals:
     void placesChanged();
     void pressedScaleChanged();
+    void replacesButtonChanged();
 
 private:
     void place() override;
@@ -71,6 +75,7 @@ private:
     QRectF menuPlace_;
     double corner_ = 0;
     double pressedScale_ = 1;
+    bool replacesButton_ = true;
     MenuMotion motion_;
 };
 

@@ -11,9 +11,10 @@ Text {
 
     // Translations add the key in brackets where their script has no such
     // letter: 打开(&O).
+    readonly property string plainText: title.includes("&") ? title.replace(/\(&[^&]\)/, "").replace(/&(.)/g, "$1") : title
     text: {
         if (!title.includes("&")) return title
-        if (!showsAccessKey) return title.replace(/\(&[^&]\)/, "").replace(/&(.)/g, "$1")
+        if (!showsAccessKey) return plainText
         return title.replace(/</g, "&lt;").replace(/&(?!lt;)(.)/g, (match, key) => key === "&" ? "&amp;" : `<u>${key}</u>`)
     }
     textFormat: showsAccessKey && title.includes("&") ? Text.StyledText : Text.PlainText

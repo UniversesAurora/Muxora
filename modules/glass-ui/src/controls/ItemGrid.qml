@@ -293,7 +293,10 @@ FocusScope {
                 }
             }
             function openMenu() {
-                if (currentItem) control.menu.popup(currentItem, Qt.point(currentItem.width / 2, currentItem.height))
+                if (currentIndex < 0 || currentIndex >= count) return
+                positionViewAtIndex(currentIndex, GridView.Contain)
+                forceLayout()
+                if (currentItem) ContextMenu.openAtItem(control.menu, currentItem)
             }
 
             MouseArea {
@@ -419,8 +422,21 @@ FocusScope {
                     const local = tile ? tile.mapFromItem(grid, point.position) : Qt.point(0, 0)
                     const hit = tile && (tile.chosen || tile.hitsContent(local.x, local.y)) ? tile : null
                     if (!hit?.chosen) grid.choose(hit ? hit.index : -1, Qt.NoModifier)
-                    if (hit && control.menu) control.menu.popup(grid, point.position.x, point.position.y)
                 }
+            }
+            ContextMenu.enabled: control.menu !== null
+            ContextMenu.onRequested: (globalPos, anchorRect, byKeyboard) => {
+                if (byKeyboard) {
+                    openMenu()
+                    return
+                }
+                const local = grid.mapFromGlobal(globalPos)
+                const at = grid.contentItem.mapFromItem(grid, local)
+                const idx = grid.indexAt(at.x, at.y)
+                const tile = idx >= 0 ? grid.itemAtIndex(idx) : null
+                const tileLocal = tile ? tile.mapFromItem(grid, local) : Qt.point(0, 0)
+                if (tile && (tile.chosen || tile.hitsContent(tileLocal.x, tileLocal.y)))
+                    ContextMenu.open(control.menu, grid, globalPos, anchorRect, false)
             }
 
             delegate: Item {

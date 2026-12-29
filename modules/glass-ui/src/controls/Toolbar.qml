@@ -18,6 +18,7 @@ Item {
     property real headerHeight: 0
     // Where the groups at the end begin.
     readonly property real groupsStart: after.x
+    readonly property Item moreButton: more
     readonly property real gap: 8 * GlassTheme.unit
     readonly property var crowdedOut: {
         let room = width - 24 * GlassTheme.unit + gap - (title === "" ? 0 : 24 * GlassTheme.unit - gap + (subtitle ? 96 * GlassTheme.unit : Math.min(label.implicitWidth, 96 * GlassTheme.unit)))
@@ -103,7 +104,7 @@ Item {
             objectName: "ToolbarMore"
             icon.name: "overflow"
             tip: qsTr("More")
-            onClicked: menu.popup(more, 0, more.height + 4 * GlassTheme.unit)
+            onClicked: ContextMenu.openAtItem(menu, more)
             Menu {
                 id: menu
                 objectName: "ToolbarMoreMenu"

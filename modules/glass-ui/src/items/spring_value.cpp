@@ -10,6 +10,7 @@ SpringValue::SpringValue(QObject* parent)
         if (state_.settled(spring_, tolerance_)) {
             state_.finish();
             ticker_.stop();
+            setMoving(false);
         }
         emit valueChanged();
     })
@@ -26,6 +27,7 @@ void SpringValue::setTarget(double target)
         return;
     state_.target = target;
     ticker_.start();
+    setMoving(true);
     emit targetChanged();
 }
 
@@ -45,13 +47,36 @@ void SpringValue::setDamping(double damping)
     emit springChanged();
 }
 
+void SpringValue::setEnabled(bool enabled)
+{
+    if (enabled == enabled_)
+        return;
+    enabled_ = enabled;
+    if (!enabled_ && moving_) {
+        ticker_.stop();
+        state_.finish();
+        setMoving(false);
+        emit valueChanged();
+    }
+    emit enabledChanged();
+}
+
 void SpringValue::jump(double value)
 {
     started_ = true;
     ticker_.stop();
     state_ = {value, 0, value};
+    setMoving(false);
     emit targetChanged();
     emit valueChanged();
+}
+
+void SpringValue::setMoving(bool moving)
+{
+    if (moving == moving_)
+        return;
+    moving_ = moving;
+    emit movingChanged();
 }
 
 } // namespace glass_ui

@@ -87,6 +87,46 @@ inline void choose(QQuickWindow* view, const QString& id)
     click(view, dropRow(view, id));
 }
 
+// A row in a normal popup menu (or its open submenu) belonging to `view`.
+inline QPair<QQuickWindow*, QQuickItem*> popupRow(QQuickWindow* view, const QString& id)
+{
+    for (QQuickWindow* menu = popup(view); menu; menu = popup(menu))
+        if (auto* row = namedItem(menu->contentItem(), id); row && row->isVisible())
+            return {menu, row};
+    return {nullptr, nullptr};
+}
+
+inline void choosePopup(QQuickWindow* view, const QString& id)
+{
+    QPair<QQuickWindow*, QQuickItem*> found{nullptr, nullptr};
+    QTRY_VERIFY2((found = popupRow(view, id)).second != nullptr, qPrintable(id));
+    QVERIFY(QTest::qWaitForWindowExposed(found.first));
+    QVERIFY(comesToRest(found.second));
+    click(found.first, found.second);
+}
+
+inline QQuickWindow* keysToPopup(QQuickWindow* view, const QString& id)
+{
+    QPair<QQuickWindow*, QQuickItem*> found{nullptr, nullptr};
+    if (!QTest::qWaitFor([&] { return (found = popupRow(view, id)).second != nullptr; })) return nullptr;
+    if (!QTest::qWaitForWindowExposed(found.first)) return nullptr;
+    const auto lit = [&] { const auto now = popupRow(view, id); return now.second && now.second->property("highlighted").toBool(); };
+    QTest::keyClick(found.first, Qt::Key_Home);
+    for (int step = 0; step < 40 && !lit(); ++step) QTest::keyClick(found.first, Qt::Key_Down);
+    return lit() ? found.first : nullptr;
+}
+
+inline void closePopups(QQuickWindow* view)
+{
+    for (int step = 0; step < 5; ++step) {
+        QPointer<QQuickWindow> deepest;
+        for (QQuickWindow* menu = popup(view); menu; menu = popup(menu)) deepest = menu;
+        if (!deepest) break;
+        QTest::keyClick(deepest, Qt::Key_Escape);
+        QTest::qWaitFor([&] { return !deepest || !deepest->isVisible(); }, 500);
+    }
+}
+
 // Moves the keyboard to a row of the menu that has it, from its first.
 inline bool keysTo(QQuickWindow* view, const QString& id)
 {

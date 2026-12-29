@@ -68,12 +68,6 @@ QString detailDescription(const QQuickItem* row)
     return children.size() > 1 && children.at(1)->isVisible() ? children.at(1)->property("text").toString() : QString{};
 }
 
-void closeDropMenus(QQuickWindow* view)
-{
-    for (int step = 0; step < 3 && dropRow(view, QStringLiteral("StatusItemsMenu")); ++step)
-        QTest::keyClick(view, Qt::Key_Escape);
-}
-
 } // namespace
 
 class StatusBarTest final : public QObject {
@@ -104,6 +98,7 @@ private slots:
     void statusStripMovesToTopRowAndRestoresFromLayout();
     void emptyCommandItemsPreserveVisibilityPreferences();
     void focusedCommandItemShowsFocusRingWithoutHover();
+    void detailClampsAndScrollsWhenManyItemsDoNotFit();
 };
 
 // The strip's context menu offers "显示哪些内容" with each status item checked
@@ -124,32 +119,32 @@ void StatusBarTest::theMenuListsEachEntryWithItsStateAndInToolbarList()
     const auto openItems = [&] {
         QVERIFY(comesToRest(f.bar(window)));
         askForMenu(view, middleOf(f.bar(window)));
-        QTRY_VERIFY(dropRow(view, QStringLiteral("StatusItemsMenu")));
-        QCOMPARE(dropRow(view, QStringLiteral("StatusItemsMenu"))->property("text").toString(), QStringLiteral("显示哪些内容"));
-        choose(view, QStringLiteral("StatusItemsMenu"));
-        QTRY_VERIFY(dropRow(view, QStringLiteral("StatusItemToggle/") + id));
+        QTRY_VERIFY(popupRow(view, QStringLiteral("StatusItemsMenu")).second);
+        QCOMPARE(popupRow(view, QStringLiteral("StatusItemsMenu")).second->property("text").toString(), QStringLiteral("显示哪些内容"));
+        choosePopup(view, QStringLiteral("StatusItemsMenu"));
+        QTRY_VERIFY(popupRow(view, QStringLiteral("StatusItemToggle/") + id).second);
     };
 
     openItems();
-    auto* messageRow = dropRow(view, QStringLiteral("StatusItemToggle/message"));
-    auto* workspaceRow = dropRow(view, QStringLiteral("StatusItemToggle/") + id);
+    auto* messageRow = popupRow(view, QStringLiteral("StatusItemToggle/message")).second;
+    auto* workspaceRow = popupRow(view, QStringLiteral("StatusItemToggle/") + id).second;
     QVERIFY(messageRow && workspaceRow && messageRow->y() < workspaceRow->y());
     QVERIFY(workspaceRow->property("checked").toBool());
-    choose(view, QStringLiteral("StatusItemToggle/") + id);
+    choosePopup(view, QStringLiteral("StatusItemToggle/") + id);
     QTRY_VERIFY(!manager.statusItemVisible(window, id));
     QTRY_VERIFY(!f.part(window, id));
-    QTRY_VERIFY(!dropRow(view, QStringLiteral("StatusItemsMenu")));
+    QTRY_VERIFY(!popup(view));
 
     openItems();
-    QVERIFY(!dropRow(view, QStringLiteral("StatusItemToggle/") + id)->property("checked").toBool());
-    choose(view, QStringLiteral("StatusItemToggle/") + id);
+    QVERIFY(!popupRow(view, QStringLiteral("StatusItemToggle/") + id).second->property("checked").toBool());
+    choosePopup(view, QStringLiteral("StatusItemToggle/") + id);
     QTRY_VERIFY(manager.statusItemVisible(window, id));
     QTRY_VERIFY(f.part(window, id) && f.part(window, id)->isVisible());
-    QTRY_VERIFY(!dropRow(view, QStringLiteral("StatusItemsMenu")));
+    QTRY_VERIFY(!popup(view));
 
     // Its toolbar menu can hide the whole strip, and the ground menu lists it.
     askForMenu(view, middleOf(f.bar(window)));
-    choose(view, QStringLiteral("StripHideAction"));
+    choosePopup(view, QStringLiteral("StripHideAction"));
     QTRY_VERIFY(!manager.statusBarVisible(window));
     QTRY_VERIFY(!f.bar(window)->isVisible());
 
@@ -275,7 +270,7 @@ void StatusBarTest::anOpenMenuGoesWithTheManager()
     QVERIFY(view);
     QVERIFY(comesToRest(f.bar(window)));
     askForMenu(view, middleOf(f.bar(window)));
-    QTRY_VERIFY(dropRow(view, QStringLiteral("StatusItemsMenu")));
+    QTRY_VERIFY(popupRow(view, QStringLiteral("StatusItemsMenu")).second);
     const QPointer<QQuickWindow> shown(view);
     f.workspace.reset();
     f.manager.reset();
@@ -520,12 +515,12 @@ void StatusBarTest::emptyCommandItemsPreserveVisibilityPreferences()
 
     QVERIFY(comesToRest(f.bar(window)));
     askForMenu(view, middleOf(f.bar(window)));
-    choose(view, QStringLiteral("StatusItemsMenu"));
+    choosePopup(view, QStringLiteral("StatusItemsMenu"));
     QQuickItem* row = nullptr;
-    QTRY_VERIFY((row = dropRow(view, QStringLiteral("StatusItemToggle/running"))));
+    QTRY_VERIFY((row = popupRow(view, QStringLiteral("StatusItemToggle/running")).second));
     QCOMPARE(row->property("text").toString(), QStringLiteral("Status"));
-    closeDropMenus(view);
-    QTRY_VERIFY(!dropRow(view, QStringLiteral("StatusItemsMenu")));
+    closePopups(view);
+    QTRY_VERIFY(!popup(view));
 
     QVERIFY(manager.setStatusItemText(QStringLiteral("running"), QStringLiteral("Running")));
     QTRY_VERIFY(f.part(window, QStringLiteral("running")) && f.part(window, QStringLiteral("running"))->isVisible());
@@ -570,6 +565,49 @@ void StatusBarTest::focusedCommandItemShowsFocusRingWithoutHover()
         QVERIFY(node->opacity() > 0);
         if (node == item) break;
     }
+}
+
+// Many status items in a short window stay inside the window bounds and scroll
+// to keep the focused row visible.
+void StatusBarTest::detailClampsAndScrollsWhenManyItemsDoNotFit()
+{
+    Fixture f;
+    auto& manager = *f.manager;
+    const auto window = manager.createWindow();
+    manager.addTab(window, {QStringLiteral("First")});
+    QVERIFY(manager.commands().add({QStringLiteral("test.status"), QStringLiteral("Status"), {}, {}, {},
+        [](const CommandContext&) { return true; }}));
+    for (int i = 0; i < 18; ++i) {
+        QVERIFY(manager.registerStatusItem({
+            QStringLiteral("item.%1").arg(i),
+            QStringLiteral("Status item %1 with descriptive text").arg(i),
+            QStringLiteral("Additional detail line %1").arg(i),
+            i == 17 ? QStringLiteral("test.status") : QString()
+        }));
+    }
+    auto* view = f.show(window, {600, 260});
+    QVERIFY(view);
+    QTRY_VERIFY(f.part(window, QStringLiteral("item.0")) && f.part(window, QStringLiteral("item.0"))->isVisible());
+    QVERIFY(comesToRest(f.bar(window)));
+
+    click(view, f.part(window, QStringLiteral("item.0")));
+    QTRY_VERIFY(f.detail(window, QStringLiteral("item.0")));
+    auto* firstRow = f.detail(window, QStringLiteral("item.0"));
+    QQuickItem* scroller = nullptr;
+    for (auto* p = firstRow->parentItem(); p; p = p->parentItem())
+        if (p->inherits("QQuickFlickable")) { scroller = p; break; }
+    QVERIFY(scroller);
+    const QRectF scrollerRect = scroller->mapRectToScene({0, 0, scroller->width(), scroller->height()});
+    QVERIFY(QRectF(0, 0, view->width(), view->height()).contains(scrollerRect));
+    QVERIFY(scroller->property("contentHeight").toDouble() > scroller->height());
+
+    // Focusing the last command row scrolls it into the visible viewport.
+    auto* lastRow = f.detail(window, QStringLiteral("item.17"));
+    QVERIFY(lastRow);
+    lastRow->forceActiveFocus(Qt::TabFocusReason);
+    QTRY_VERIFY(scroller->property("contentY").toDouble() > 0);
+    const QRectF lastRect = lastRow->mapRectToScene({0, 0, lastRow->width(), lastRow->height()});
+    QVERIFY(scrollerRect.intersects(lastRect));
 }
 
 WINDOW_SYSTEM_TEST_MAIN(StatusBarTest, "status-bar", Gui)

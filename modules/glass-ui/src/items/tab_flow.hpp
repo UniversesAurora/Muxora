@@ -128,6 +128,8 @@ public:
     // Where a tab lies as soon as nothing moves any more; empty for one that is
     // not shown.
     Q_INVOKABLE QRectF placeOf(int tab) const;
+    // Scrolls the current tab into view if needed and returns its visible layout rectangle.
+    Q_INVOKABLE QRectF revealPlace(int tab);
     // By a wheel over `at`, or a touch pad that does not need any smoothing.
     // False if there is nothing to scroll there, and at the end of rows.
     Q_INVOKABLE bool scrollBy(double distance, QPointF at, bool smooth);

@@ -20,7 +20,7 @@ Item {
         function onFolderClicked(folder: int) { root.owner.ask(TabBarOwner.FoldFolder, folder) }
         function onNewInFolderWanted(folder: int) { root.owner.ask(TabBarOwner.NewInFolder, folder) }
         function onNamed(tab: int, name: string) { root.owner.name(tab, name) }
-        function onMenuWanted(tab: int, at: point) { root.askAt(TabBarOwner.Menu, tab, at) }
+        function onMenuWanted(tab: int, where: rect) { root.owner.ask(TabBarOwner.Menu, tab, where) }
         function onDetached(tab: int, at: point) { root.askAt(TabBarOwner.Detach, tab, at) }
         function onDropped(tab: int, before: int, pinned: bool, folder: int) { root.owner.drop(tab, before, pinned, folder) }
     }

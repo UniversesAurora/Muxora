@@ -45,7 +45,7 @@ TabShell {
         color: GlassTheme.ink(GlassTheme.dark ? 0.07 : 0.05)
         visible: opacity > 0
         opacity: folder.hovered || folder.held ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 150 } }
+        Behavior on opacity { enabled: !GlassTheme.reduceMotion; NumberAnimation { duration: 150 } }
     }
     Row {
         id: row
@@ -54,7 +54,7 @@ TabShell {
         height: parent.height
         spacing: (folder.column ? 9 : 5) * GlassTheme.unit
         opacity: folder.buried ? 0 : 1
-        Behavior on opacity { NumberAnimation { duration: 150 } }
+        Behavior on opacity { enabled: !GlassTheme.reduceMotion; NumberAnimation { duration: 150 } }
         Item {
             width: folder.markSize
             height: parent.height
@@ -133,7 +133,7 @@ TabShell {
         id: plus
         visible: folder.column && !folder.narrow && opacity > 0
         opacity: folder.hovered && !folder.naming ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 150 } }
+        Behavior on opacity { enabled: !GlassTheme.reduceMotion; NumberAnimation { duration: 150 } }
         x: folder.width - 26 * GlassTheme.unit - width
         anchors.verticalCenter: parent.verticalCenter
         size: 12 * GlassTheme.unit

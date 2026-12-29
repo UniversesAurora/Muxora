@@ -25,6 +25,7 @@ Ui.MenuItem {
     implicitWidth: !shown ? 0 : entry.literal ? Math.min(Math.max(naturalWidth, 220 * Ui.GlassTheme.unit), 420 * Ui.GlassTheme.unit) : other.item ? Math.max(naturalWidth, widthFor(other.item.titleWidth, other.item.keysWidth)) : naturalWidth
     implicitHeight: shown ? 24 * Ui.GlassTheme.unit : 0
     endRoom: actions.length * 24 * Ui.GlassTheme.unit
+    hasCustomToolTip: (entry?.tooltip ?? "") !== ""
     onTriggered: {
         if (subMenu) session.prepareSubmenu(subMenu) // An access key opens it without pointing at it.
         if (entry) entry.activate()

@@ -15,7 +15,7 @@ TextField {
     rightPadding: button.width + 9 * GlassTheme.unit
     function openList() {
         list.minimumWidth = width
-        list.popup(control, 0, height + 2 * GlassTheme.unit)
+        ContextMenu.openAtItem(list, control)
     }
     Keys.onPressed: event => {
         event.accepted = event.key === Qt.Key_Down && button.visible
@@ -50,7 +50,7 @@ TextField {
     Menu {
         id: list
         property real minimumWidth: 0
-        width: Math.max(implicitWidth, minimumWidth)
+        width: Math.min(Math.max(implicitWidth, minimumWidth), available.width)
         Instantiator {
             model: control.choices
             delegate: MenuItem {

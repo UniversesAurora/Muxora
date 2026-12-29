@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import QtQuick.Templates as T
+import GlassUi
 
 // Several lines of text, which scroll when there are more than fit.
 T.Control {
@@ -45,7 +46,7 @@ T.Control {
             selectionColor: activeFocus ? GlassTheme.selectedText : GlassTheme.inactiveSelection
             selectedTextColor: color
             cursorDelegate: Caret { editor: edit }
-            T.ContextMenu.menu: TextMenu { editor: edit }
+            ContextMenu.menu: TextMenu { editor: edit }
             Keys.onPressed: event => {
                 if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
                     const next = edit.nextItemInFocusChain(event.key === Qt.Key_Tab)

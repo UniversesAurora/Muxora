@@ -13,14 +13,14 @@ DropMenuItem {
     property int current: 0
     readonly property T.Action tileAction: actions[current] ?? null
     readonly property int index: {
-        for (let at = 0; at < (level?.count ?? 0); ++at)
-            if (level.itemAt(at) === control) return at
+        for (let at = 0; at < (menu?.count ?? 0); ++at)
+            if (menu.itemAt(at) === control) return at
         return -1
     }
     // They reach up to the edge of the menu, and lines part them from what
     // follows.
-    readonly property real above: index === 0 ? level.padding : 0
-    readonly property bool last: !(level?.itemAt(index + 1) instanceof DropTiles)
+    readonly property real above: index === 0 ? (menu?.padding ?? 0) : 0
+    readonly property bool last: !(menu?.itemAt(index + 1) instanceof DropTiles)
     readonly property real side: -3 * point // of the first, from the rows
     readonly property real tileWidth: (width - 2 * side) / Math.max(1, actions.length)
 
@@ -39,12 +39,21 @@ DropMenuItem {
 
     text: tileAction?.text ?? ""
     lit: tileAction?.enabled ? Qt.rect(side + current * tileWidth + 2 * point, 10 * point - above, tileWidth - 4 * point, 48 * point) : Qt.rect(0, 0, 0, 0)
-    implicitWidth: 0
+    implicitWidth: Math.ceil(actions.length * 64 * point)
     implicitHeight: 69 * point - above + (last ? 8 * point : 0)
     onTriggered: tileAction?.trigger()
     Keys.onLeftPressed: event => event.accepted = step(-1)
     Keys.onRightPressed: event => event.accepted = step(1)
 
+    background: RoundRect {
+        x: control.lit.x
+        y: control.lit.y
+        width: control.lit.width
+        height: control.lit.height
+        radius: 10 * control.point
+        visible: control.level === null && control.highlighted && control.lit.width > 0
+        color: GlassTheme.accent
+    }
     contentItem: Item {
         opacity: control.level?.rowsShown ?? 1
         Repeater {
@@ -53,7 +62,9 @@ DropMenuItem {
                 id: tile
                 required property T.Action modelData
                 required property int index
-                readonly property color ink: modelData.enabled ? GlassTheme.dark ? "white" : "black" : GlassTheme.ink(GlassTheme.dark ? 0.4 : 0.3)
+                readonly property bool selectedHere: control.level === null && control.highlighted && index === control.current && modelData.enabled
+                readonly property color ink: selectedHere ? GlassTheme.accentLabel
+                    : modelData.enabled ? GlassTheme.dark ? "white" : "black" : GlassTheme.ink(GlassTheme.dark ? 0.4 : 0.3)
                 x: control.side + index * control.tileWidth
                 y: -control.above
                 width: control.tileWidth
@@ -83,7 +94,7 @@ DropMenuItem {
             y: 68 * control.point - control.above
             width: parent.width - 2 * x
             height: 1
-            color: GlassTheme.ink(control.level?.list.lineOpacity ?? 0.08)
+            color: GlassTheme.ink(control.menu?.contentItem?.lineOpacity ?? 0.1)
         }
     }
 }

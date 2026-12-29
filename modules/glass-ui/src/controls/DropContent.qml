@@ -7,6 +7,8 @@ import GlassUi
 Item {
     id: root
     property bool open: false
+    // True when replacing a hidden glass control; false to fade out completely on close.
+    property bool replacesButton: false
     // Where it comes out of, and where it lies.
     property rect from
     property rect place
@@ -27,6 +29,7 @@ Item {
     MenuMorph {
         id: morph
         open: root.open
+        replacesButton: root.replacesButton
         still: GlassTheme.reduceMotion
         unit: GlassTheme.unit * 13 / 15
         corner: root.cornerRadius
@@ -36,6 +39,8 @@ Item {
 
     component Drops: GlassGroup {
         id: glass
+        property bool hasButton: root.replacesButton
+        property bool hasMenu: true
         readonly property real reach: 100 * GlassTheme.unit
         readonly property var all: [root.place, root.from].concat(root.besideShown ? [root.beside] : [])
         x: Math.min(...all.map(rect => rect.x)) - reach
@@ -58,7 +63,7 @@ Item {
         }
         Glass {
             group: glass
-            visible: root.open || morph.moving
+            visible: glass.hasMenu && (root.open || morph.moving)
             x: morph.menuRect.x - glass.x
             y: morph.menuRect.y - glass.y
             width: morph.menuRect.width
@@ -66,17 +71,30 @@ Item {
             radius: morph.menuRadius
             isMenu: true
         }
+        Glass {
+            group: glass
+            visible: glass.hasButton && (root.open || morph.moving)
+            x: morph.buttonRect.x - glass.x
+            y: morph.buttonRect.y - glass.y
+            width: morph.buttonRect.width
+            height: morph.buttonRect.height
+            radius: morph.buttonRadius
+        }
     }
     Drops {
         id: before
         visible: opacity > 0
         opacity: morph.buttonGlass
         shortSide: Math.max(1, Math.min(root.from.width, root.from.height))
+        hasButton: root.replacesButton
+        hasMenu: !morph.still
     }
     Drops {
         id: after
+        visible: opacity > 0 || root.besideShown
         opacity: morph.menuGlass
         shortSide: Math.max(1, Math.min(root.place.width, root.place.height))
+        hasButton: morph.moving && !morph.still && root.replacesButton
     }
 
     Item {
@@ -85,10 +103,20 @@ Item {
         y: root.place.y
         width: root.place.width
         height: root.place.height
-        opacity: morph.moving ? 1 : morph.menuShown
+        opacity: morph.moving ? 1 : (root.open ? morph.menuShown : 0)
+        // Limit hits to the currently visible rect while opening, and pass all input through once closing.
+        Item {
+            id: hitMask
+            x: morph.menuRect.x - holder.x
+            y: morph.menuRect.y - holder.y
+            width: morph.menuRect.width
+            height: morph.menuRect.height
+        }
+        containmentMask: !root.open ? MenuOpener.emptyMask() : morph.moving ? hitMask : null
         // What is meant for it does not go to what lies below.
         MouseArea {
             anchors.fill: parent
+            enabled: root.open
             acceptedButtons: Qt.AllButtons
             hoverEnabled: true
             onWheel: wheel => wheel.accepted = true
@@ -105,7 +133,7 @@ Item {
     LiveLayer {
         id: faceLayer
         readonly property real room: 8 * GlassTheme.unit // for its blur
-        sourceItem: morph.moving ? root.face : null
+        sourceItem: morph.moving && root.replacesButton ? root.face : null
         sourceRect: Qt.rect(-room, -room, (root.face?.width ?? 0) + 2 * room, (root.face?.height ?? 0) + 2 * room)
         mipmap: true
         visible: false
@@ -121,18 +149,18 @@ Item {
         property real menuScale: morph.menuScale
         property real menuShown: morph.menuShown
         property real menuBlur: morph.menuBlur
-        property Item symbol: root.face ? faceLayer : layer
+        property Item symbol: root.face && root.replacesButton ? faceLayer : layer
         property rect buttonRect: on(morph.buttonRect)
-        property size symbolSize: root.face ? Qt.size(faceLayer.sourceRect.width, faceLayer.sourceRect.height) : Qt.size(1, 1)
+        property size symbolSize: root.face && root.replacesButton ? Qt.size(faceLayer.sourceRect.width, faceLayer.sourceRect.height) : Qt.size(1, 1)
         property real buttonScale: morph.buttonScale
-        property real buttonShown: root.face ? morph.buttonShown : 0
+        property real buttonShown: root.face && root.replacesButton ? morph.buttonShown : 0
         property real buttonBlur: morph.buttonBlur
         property real lensScale: morph.lensScale
         property real lensHeight: morph.lensHeight
         property real lensAmount: morph.lensAmount
         property size extent: Qt.size(width, height)
         anchors.fill: field
-        visible: morph.moving
+        visible: morph.moving && (morph.menuGlass > 0 || morph.buttonGlass > 0)
         fragmentShader: "qrc:/glass-ui/shaders/drops.frag.qsb"
     }
 }

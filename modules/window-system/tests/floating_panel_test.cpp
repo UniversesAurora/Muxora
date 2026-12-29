@@ -190,7 +190,8 @@ private slots:
         const FloatingPanelOptions defaults;
         QVERIFY(defaults.dismissOnOutsidePress); QVERIFY(!defaults.modal);
         QPointer<QQuickItem> palette = f.palette({dismiss, modal}); QVERIFY(palette);
-        const auto bottom = target->mapToScene({20, target->height() - 20}).toPoint();
+        // Outside the 20 px side margin so the press stays clear of the palette list.
+        const auto bottom = target->mapToScene({5, target->height() - 20}).toPoint();
         QTest::mouseClick(f.view(), Qt::LeftButton, Qt::NoModifier, bottom);
         QCOMPARE(target->presses, modal ? 0 : 1);
         if (dismiss) { QTRY_VERIFY(!palette); return; }

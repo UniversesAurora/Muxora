@@ -87,22 +87,23 @@ class PopupMenu final : public QObject {
 public:
     explicit PopupMenu(QObject* parent = nullptr);
     ~PopupMenu() override;
-    bool open(QQuickItem* anchor, QPoint globalPosition, const QVector<MenuItemDescription>& items);
+    bool open(QQuickItem* anchor, QPointF globalPosition, const QVector<MenuItemDescription>& items);
     // Drops the menu from a trigger rectangle in global coordinates: left
     // edges below it, or right edges above it where
     // the trigger's screen has no room.
-    bool open(QQuickItem* anchor, const QRect& trigger, const QVector<MenuItemDescription>& items);
+    bool open(QQuickItem* anchor, const QRectF& trigger, const QVector<MenuItemDescription>& items);
     // Out of `button`: with what is on it, `face`, that turns into the menu, and
     // without it stays, and the menu comes out beside it.
     bool openFrom(QQuickItem* button, QQuickItem* face, const QVector<MenuItemDescription>& items);
     void selectFirst();
     void dismiss();
     bool isOpen() const;
+    [[nodiscard]] QRectF lastActivatedRect() const { return lastActivatedRect_; }
     // Whether titles underline their access keys: when the system asks for
     // it, or while the keyboard drives the menus.
     void setMnemonicsShown(bool shown);
     [[nodiscard]] bool mnemonicsShown() const { return mnemonicsShown_; }
-    void activate(const MenuItemDescription& item);
+    void activate(const MenuItemDescription& item, const MenuEntry* entry = nullptr);
     void activateAction(const MenuItemDescription& item, const QString& action);
     void setRefreshHandler(std::function<QVector<MenuItemDescription>()> handler);
     // Left or right in the first menu, where that leads out of it.
@@ -124,8 +125,6 @@ signals:
     void closed();
 protected:
     bool eventFilter(QObject* object, QEvent* event) override;
-private slots:
-    void placeDropDown();
 private:
     struct Row {
         QStringList key;
@@ -149,8 +148,7 @@ private:
     bool fromGlass_ = false;
     bool mnemonicsShown_ = keyboardCuesAlwaysShown();
     bool alternates_ = false;
-    QRect trigger_;
-    QPointer<QQuickItem> anchor_;
+    QRectF lastActivatedRect_;
     std::unique_ptr<QObject> menu_;
     QHash<QObject*, QPointer<QObject>> keyReceivers_;
     QVector<Row> rows_;

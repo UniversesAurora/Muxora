@@ -54,6 +54,7 @@ Popover {
             }
             MouseArea {
                 anchors.fill: parent
+                enabled: control.opened
                 preventStealing: true
                 onPositionChanged: mouse => take(mouse)
                 onPressed: mouse => take(mouse)
@@ -67,6 +68,7 @@ Popover {
         Slider {
             id: hue
             width: field.width
+            containmentMask: control.leaving ? MenuOpener.emptyMask() : null
             Accessible.name: qsTr("Hue")
             onMoved: control.pick()
             colors: Gradient {
@@ -83,6 +85,8 @@ Popover {
         TextField {
             id: number
             width: field.width
+            readOnly: control.leaving
+            containmentMask: control.leaving ? MenuOpener.emptyMask() : null
             Accessible.name: qsTr("Number of the color")
             validator: RegularExpressionValidator { regularExpression: /#[0-9a-fA-F]{6}/ }
             onEditingFinished: {

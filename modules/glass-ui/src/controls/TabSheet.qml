@@ -78,7 +78,8 @@ Glass {
     T.Pane {
         anchors.fill: parent
         wheelEnabled: true
-        T.ContextMenu.onRequested: at => bar.menuWanted(0, mapToItem(bar, at))
+        ContextMenu.onRequested: (globalPos, anchorRect, byKeyboard) =>
+            bar.menuWanted(0, byKeyboard ? anchorRect : Qt.rect(globalPos.x, globalPos.y, 0, 0))
     }
     // Not for a pointer that only passes: it has to be slow across the bar, and
     // right at the edge to stay longer.

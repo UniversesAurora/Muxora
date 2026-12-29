@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "popup_menu.hpp"
-#include "popup_menu_position.hpp"
 #include "platform/keyboard_cues.hpp"
 #include "qml_scene_component.hpp"
+#include <glass_ui/context_menu.hpp>
 #include <QtMath>
 #include <QGuiApplication>
 #include <QKeyEvent>
@@ -84,7 +84,7 @@ void MenuEntry::activate()
         chosen.id = chosen.commandId = description_.alternateId;
         chosen.action = description_.alternateAction;
     }
-    owner_.activate(chosen);
+    owner_.activate(chosen, this);
 }
 void MenuEntry::setAlternate(bool shown)
 {
@@ -295,39 +295,31 @@ bool PopupMenu::eventFilter(QObject* object, QEvent* event)
 
 void PopupMenu::selectFirst() { QMetaObject::invokeMethod(menu_.get(), "selectBoundary", Q_ARG(bool, false)); }
 
-bool PopupMenu::open(QQuickItem* anchor, QPoint globalPosition, const QVector<MenuItemDescription>& items)
+bool PopupMenu::open(QQuickItem* anchor, QPointF globalPosition, const QVector<MenuItemDescription>& items)
 {
     Q_ASSERT(!menu_);
     if (!anchor || !anchor->window() || !hasContent(items)) return false;
     menu_.reset(buildMenu(nullptr, this));
+    menu_->setProperty("anchorRect", QRectF());
+    menu_->setProperty("pointerAnchor", globalPosition);
+    menu_->setProperty("hasPointerAnchor", true);
     closeWithWindow(anchor);
     syncMenu(menu_.get(), rows_, items);
     const auto position = anchor->mapFromGlobal(globalPosition);
     return QMetaObject::invokeMethod(menu_.get(), "showAt", Q_ARG(QQuickItem*, anchor), Q_ARG(QPointF, position));
 }
 
-bool PopupMenu::open(QQuickItem* anchor, const QRect& trigger, const QVector<MenuItemDescription>& items)
+bool PopupMenu::open(QQuickItem* anchor, const QRectF& trigger, const QVector<MenuItemDescription>& items)
 {
-    if (!open(anchor, trigger.bottomLeft() + QPoint(0, 1), items)) return false;
-    trigger_ = trigger;
-    anchor_ = anchor;
-    // The rows settle the menu's size after it opens; Qt alone would shift
-    // the menu onto the screen and over the trigger.
-    connect(menu_.get(), SIGNAL(widthChanged()), this, SLOT(placeDropDown()));
-    connect(menu_.get(), SIGNAL(heightChanged()), this, SLOT(placeDropDown()));
-    placeDropDown();
-    return true;
-}
-
-void PopupMenu::placeDropDown()
-{
-    if (!menu_ || !anchor_ || !anchor_->window()) return;
-    const auto* screen = QGuiApplication::screenAt(trigger_.center());
-    if (!screen) screen = anchor_->window()->screen();
-    const QSize size(qCeil(menu_->property("width").toReal()), qCeil(menu_->property("height").toReal()));
-    const auto position = anchor_->mapFromGlobal(popupMenuPosition(trigger_, size, screen->availableGeometry()));
-    menu_->setProperty("x", position.x());
-    menu_->setProperty("y", position.y());
+    Q_ASSERT(!menu_);
+    if (!anchor || !anchor->window() || !hasContent(items)) return false;
+    menu_.reset(buildMenu(nullptr, this));
+    menu_->setProperty("anchorRect", trigger);
+    menu_->setProperty("hasPointerAnchor", false);
+    closeWithWindow(anchor);
+    syncMenu(menu_.get(), rows_, items);
+    const auto position = anchor->mapFromGlobal(trigger.bottomLeft());
+    return QMetaObject::invokeMethod(menu_.get(), "showAt", Q_ARG(QQuickItem*, anchor), Q_ARG(QPointF, position));
 }
 
 bool PopupMenu::openFrom(QQuickItem* button, QQuickItem* face, const QVector<MenuItemDescription>& items)
@@ -411,9 +403,22 @@ void PopupMenu::activateAction(const MenuItemDescription& item, const QString& a
     dismiss();
 }
 
-void PopupMenu::activate(const MenuItemDescription& item)
+void PopupMenu::activate(const MenuItemDescription& item, const MenuEntry* entry)
 {
     if (!item.action.visible || !item.action.enabled || item.kind == MenuItemDescription::Kind::Submenu) return;
+    lastActivatedRect_ = {};
+    if (entry) {
+        const auto find = [&](auto&& visit, const QVector<Row>& rows) -> QQuickItem* {
+            for (const auto& row : rows) {
+                if (row.entry == entry) return row.item;
+                if (row.entry && row.entry->tiles().contains(entry)) return row.item;
+                if (auto* found = visit(visit, row.children)) return found;
+            }
+            return nullptr;
+        };
+        if (auto* rowItem = find(find, rows_))
+            lastActivatedRect_ = glass_ui::visibleItemRect(rowItem);
+    }
     // Controls dismisses the menu in its trigger handler. Execute only after
     // that handler returns: a command may close the window and this session.
     QTimer::singleShot(0, this, [this, item] { emit triggered(item); });

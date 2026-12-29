@@ -38,11 +38,34 @@ void SubmenuMotion::setPlaces(const QRectF& menu, const QRectF& row)
     row_ = row;
 }
 
+void SubmenuMotion::setStill(bool still)
+{
+    if (still_ == still)
+        return;
+    still_ = still;
+    if (still_ && !settled_)
+        finishImmediate();
+}
+
+void SubmenuMotion::finishImmediate()
+{
+    const double end = open_ ? 1.0 : 0.0;
+    grown_ = {end, 0, end};
+    height_ = {end, 0, end};
+    shown_ = {end, 0, end};
+    lead_ = {};
+    settled_ = true;
+}
+
 void SubmenuMotion::setOpen(bool open)
 {
     if (open == open_)
         return;
     open_ = open;
+    if (still_) {
+        finishImmediate();
+        return;
+    }
     if (open && settled_)
         grown_ = height_ = shown_ = lead_ = {};
     settled_ = false;
@@ -55,6 +78,10 @@ void SubmenuMotion::advance(double seconds)
 {
     if (settled_)
         return;
+    if (still_) {
+        finishImmediate();
+        return;
+    }
     const Way& way = wayOf(over_, open_);
     grown_.advance(way.growing, seconds);
     height_.advance(besideOpening.growing, seconds);
