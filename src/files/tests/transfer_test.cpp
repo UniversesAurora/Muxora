@@ -4,6 +4,9 @@
 
 #include <QDir>
 #include <QDirIterator>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -882,6 +885,176 @@ private slots:
         QCOMPARE(writes.load(), 1); // Only the sameFile probe; the file itself was not re-copied.
         QVERIFY(names(u"from"_s).isEmpty());
         QCOMPARE(queue.status(id)->skipped, 0);
+    }
+
+    // Prevents deleting source files after restart when the target was replaced,
+    // removed, turned into a directory, source changed, or timestamps are missing.
+    void restoredMoveKeepsSourceWhenVerificationFails_data()
+    {
+        QTest::addColumn<QString>("scenario");
+        QTest::newRow("equal-length target replacement") << u"targetReplaced"_s;
+        QTest::newRow("target deleted") << u"targetDeleted"_s;
+        QTest::newRow("target became directory") << u"targetDirectory"_s;
+        QTest::newRow("source modified") << u"sourceModified"_s;
+        QTest::newRow("missing timestamp") << u"missingTime"_s;
+    }
+
+    void restoredMoveKeepsSourceWhenVerificationFails()
+    {
+        QFETCH(QString, scenario);
+        const QByteArray payload = "0123456789abcdef";
+        put(u"from/a"_s, payload);
+        QVERIFY(files_.setModified(path(u"from/a"_s), aLongTimeAgo, &error_));
+        QJsonArray saved;
+        {
+            struct FailTrash : LocalFiles {
+                bool trash(const FilePath&, FileError* error) override
+                {
+                    *error = {Kind::Lost, u"gone"_s};
+                    return false;
+                }
+            };
+            const auto source = std::make_shared<Place>(u"src"_s);
+            source->files = [files = std::make_shared<FailTrash>()](FileError*) { return files; };
+            TransferQueue queue;
+            queue.setThreads(1);
+            TransferQueue::Request move = request({u"from/a"_s});
+            move.source = source;
+            move.deleteSource = true;
+            const quint64 id = queue.add(move);
+            QTRY_COMPARE(state(queue, id), State::Failed);
+            queue.stop();
+            saved = queue.save();
+        }
+        if (scenario == u"targetReplaced") {
+            put(u"to/a"_s, "fedcba9876543210"); // Same length, different mtime.
+            QVERIFY(files_.setModified(path(u"to/a"_s), aLongTimeAgo + 60, &error_));
+        } else if (scenario == u"targetDeleted") {
+            QVERIFY(QFile::remove(directory_->filePath(u"to/a"_s)));
+        } else if (scenario == u"targetDirectory") {
+            QVERIFY(QFile::remove(directory_->filePath(u"to/a"_s)));
+            QVERIFY(QDir(directory_->path()).mkpath(u"to/a"_s));
+        } else if (scenario == u"sourceModified") {
+            put(u"from/a"_s, "xxxxxxxxxxxxxxxx");
+            QVERIFY(files_.setModified(path(u"from/a"_s), aLongTimeAgo + 60, &error_));
+        }
+
+        struct NoTimeFiles : LocalFiles {
+            bool hideTime = false;
+            std::optional<FileInfo> stat(const FilePath& p, bool follow, FileError* error) override
+            {
+                auto info = LocalFiles::stat(p, follow, error);
+                if (info && hideTime)
+                    info->modified.reset();
+                return info;
+            }
+            bool trash(const FilePath& p, FileError* error) override { return remove(p, false, error); }
+        };
+
+        TransferQueue queue;
+        queue.setThreads(1);
+        queue.restore(saved, [&](const QString& id) {
+            auto place = std::make_shared<Place>(id);
+            place->files = [&](FileError*) {
+                auto fs = std::make_shared<NoTimeFiles>();
+                fs->hideTime = (scenario == u"missingTime");
+                return fs;
+            };
+            return place;
+        });
+        const quint64 id = queue.list().first().id;
+        queue.resume(id);
+        QTRY_COMPARE(state(queue, id), State::Failed);
+        QVERIFY(QFileInfo::exists(directory_->filePath(u"from/a"_s)));
+        QVERIFY(!queue.failures(id).isEmpty());
+        QVERIFY(!queue.failures(id).first().text.isEmpty());
+    }
+
+    // Prevents corrupt or contradictory queue records (including deleteSource=false)
+    // from entering the source-deletion path after restore().
+    void restoredQueueRejectsContradictoryCopiedState_data()
+    {
+        QTest::addColumn<QString>("corruption");
+        QTest::newRow("deleteSource false") << u"noDelete"_s;
+        QTest::newRow("copied with unfinished part") << u"withPart"_s;
+        QTest::newRow("wrong field type for sourceSize") << u"badSizeType"_s;
+        QTest::newRow("missing targetSize") << u"missingTargetSize"_s;
+    }
+
+    void restoredQueueRejectsContradictoryCopiedState()
+    {
+        QFETCH(QString, corruption);
+        const QByteArray payload = "keep-source-safe";
+        put(u"from/a"_s, payload);
+        QVERIFY(files_.setModified(path(u"from/a"_s), aLongTimeAgo, &error_));
+        QJsonArray saved;
+        {
+            struct FailTrash : LocalFiles {
+                bool trash(const FilePath&, FileError* error) override
+                {
+                    *error = {Kind::Lost, u"gone"_s};
+                    return false;
+                }
+            };
+            const auto source = std::make_shared<Place>(u"src"_s);
+            source->files = [files = std::make_shared<FailTrash>()](FileError*) { return files; };
+            TransferQueue queue;
+            queue.setThreads(1);
+            TransferQueue::Request move = request({u"from/a"_s});
+            move.source = source;
+            move.deleteSource = true;
+            move.whenExists = WhenExists::Replace;
+            const quint64 id = queue.add(move);
+            QTRY_COMPARE(state(queue, id), State::Failed);
+            queue.stop();
+            saved = queue.save();
+        }
+        QJsonObject item = saved[0].toObject();
+        QJsonArray tasks = item[u"tasks"_s].toArray();
+        QJsonObject task = tasks[0].toObject();
+        if (corruption == u"noDelete") {
+            item[u"deleteSource"_s] = false;
+        } else if (corruption == u"withPart") {
+            task[u"part"_s] = path(u"to/a.filepart"_s).encoded();
+            task[u"partSize"_s] = 4;
+        } else if (corruption == u"badSizeType") {
+            task[u"sourceSize"_s] = u"not-a-number"_s;
+        } else if (corruption == u"missingTargetSize") {
+            task.remove(u"targetSize"_s);
+        }
+        tasks[0] = task;
+        item[u"tasks"_s] = tasks;
+        saved[0] = item;
+
+        // Replace target with different content so we also verify contradictory
+        // move records fall back to re-copying instead of blindly deleting source.
+        put(u"to/a"_s, "different");
+        std::atomic<int> writes = 0;
+        struct TrackingFiles : LocalFiles {
+            std::atomic<int>& writes;
+            explicit TrackingFiles(std::atomic<int>& w) : writes(w) {}
+            std::unique_ptr<FileWriter> write(const FilePath& file, Open open, quint64 from, FileError* error) override
+            {
+                ++writes;
+                return LocalFiles::write(file, open, from, error);
+            }
+            bool trash(const FilePath& p, FileError* error) override { return remove(p, false, error); }
+        };
+
+        TransferQueue queue;
+        queue.setThreads(1);
+        queue.restore(saved, [&](const QString& id) {
+            auto place = std::make_shared<Place>(id);
+            place->files = [&](FileError*) { return std::make_shared<TrackingFiles>(writes); };
+            return place;
+        });
+        const quint64 id = queue.list().first().id;
+        queue.resume(id);
+        QTRY_COMPARE(state(queue, id), State::Done);
+        QVERIFY(writes.load() >= 1); // Re-copied because corrupt copied flag was discarded.
+        QCOMPARE(get(u"to/a"_s), payload);
+        if (corruption == u"noDelete")
+            QCOMPARE(get(u"from/a"_s), payload); // Ordinary copy must NEVER delete source.
     }
 
     // Prevents skipped directory links inside a copied folder from being hidden in a plain count.

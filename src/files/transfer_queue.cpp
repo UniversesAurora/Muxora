@@ -6,6 +6,7 @@
 #include <QDateTime>
 #include <QJsonObject>
 #include <QUuid>
+#include <cmath>
 #include <map>
 
 using namespace Qt::StringLiterals;
@@ -295,7 +296,17 @@ private:
             if (result != FileCopy::Result::Done || !item.deleteSource)
                 return result;
             work.task.copied = true;
+            work.task.restoredCopied = false;
+            FileError statError;
+            if (const std::optional<FileInfo> written = target.stat(work.task.copy.to, false, &statError);
+                written && written->kind == FileInfo::Kind::File) {
+                work.task.copiedTarget = Task::CopiedTarget{written->size, written->modified};
+            } else {
+                work.task.copiedTarget.reset();
+            }
         }
+        if (!item.deleteSource)
+            return FileCopy::Result::Done;
         return removeOriginal(item, work.task, source, target, error) ? FileCopy::Result::Done : FileCopy::Result::Failed;
     }
 
@@ -325,22 +336,63 @@ private:
     // Only once the copy is there for certain, and nobody has changed the original meanwhile.
     static bool removeOriginal(const Item& item, Task& task, FileSystem& source, FileSystem& target, FileError* error)
     {
+        if (!item.deleteSource)
+            return true;
         const FileCopy& copy = task.copy;
-        const std::optional<FileInfo> written = target.stat(copy.to, true, error);
-        if (!written) {
-            task.copied = error->kind != FileError::Kind::NotFound;
+        if (!copy.sourceInfo) {
+            *error = {FileError::Kind::Other, QCoreApplication::translate("Muxora", "The copied file could not be verified; the original was kept.")};
             return false;
         }
-        if (written->size != copy.sourceInfo->size) {
-            task.copied = false;
+        const bool followLinks = !task.restoredCopied;
+        const std::optional<FileInfo> written = target.stat(copy.to, followLinks, error);
+        if (!written) {
+            if (error->kind == FileError::Kind::NotFound) {
+                if (task.restoredCopied) {
+                    *error = {FileError::Kind::Other, QCoreApplication::translate("Muxora", "The copied file is no longer there; the original was kept.")};
+                } else {
+                    task.copied = false;
+                    task.copiedTarget.reset();
+                }
+            }
+            return false;
+        }
+        if (written->kind != FileInfo::Kind::File) {
+            if (!task.restoredCopied) {
+                task.copied = false;
+                task.copiedTarget.reset();
+            }
+            *error = {FileError::Kind::Other, QCoreApplication::translate("Muxora", "The copied file is no longer a regular file; the original was kept.")};
+            return false;
+        }
+        const bool targetMatches = task.restoredCopied
+            ? (task.copiedTarget && written->size == task.copiedTarget->size
+               && written->modified && task.copiedTarget->modified
+               && *written->modified == *task.copiedTarget->modified)
+            : (written->size == copy.sourceInfo->size
+               && (!task.copiedTarget
+                   || (written->size == task.copiedTarget->size
+                       && (!task.copiedTarget->modified || written->modified == task.copiedTarget->modified))));
+        if (!targetMatches) {
+            if (!task.restoredCopied) {
+                task.copied = false;
+                task.copiedTarget.reset();
+            }
             *error = {FileError::Kind::Other, QCoreApplication::translate("Muxora", "The copied file does not match the original; the original was kept.")};
             return false;
         }
-        const std::optional<FileInfo> now = source.stat(copy.from, true, error);
+        const std::optional<FileInfo> now = source.stat(copy.from, followLinks, error);
         if (!now)
             return error->kind == FileError::Kind::NotFound;
-        if (now->size != copy.sourceInfo->size || now->modified != copy.sourceInfo->modified) {
-            task.copied = false;
+        const bool sourceMatches = now->kind == FileInfo::Kind::File
+            && now->size == copy.sourceInfo->size
+            && (task.restoredCopied
+                    ? (now->modified && copy.sourceInfo->modified && *now->modified == *copy.sourceInfo->modified)
+                    : (now->modified == copy.sourceInfo->modified));
+        if (!sourceMatches) {
+            if (!task.restoredCopied) {
+                task.copied = false;
+                task.copiedTarget.reset();
+            }
             *error = {FileError::Kind::Other, QCoreApplication::translate("Muxora", "The original changed before it could be deleted and was kept.")};
             return false;
         }
@@ -821,12 +873,17 @@ QJsonArray TransferQueue::save() const
                 saved[u"relative"_s] = FilePath{task.relative}.encoded();
             if (task.link)
                 saved[u"link"_s] = true;
-            if (task.copied) {
+            if (task.copied && item->deleteSource && task.kind == Task::Kind::File && !task.copy.part) {
                 saved[u"copied"_s] = true;
                 if (task.copy.sourceInfo) {
                     saved[u"sourceSize"_s] = qint64(task.copy.sourceInfo->size);
                     if (task.copy.sourceInfo->modified)
                         saved[u"sourceModified"_s] = *task.copy.sourceInfo->modified;
+                }
+                if (task.copiedTarget) {
+                    saved[u"targetSize"_s] = qint64(task.copiedTarget->size);
+                    if (task.copiedTarget->modified)
+                        saved[u"targetModified"_s] = *task.copiedTarget->modified;
                 }
                 if (task.copy.targetInfo)
                     saved[u"hadTarget"_s] = true;
@@ -894,27 +951,51 @@ void TransferQueue::restore(const QJsonArray& saved, const std::function<std::sh
         item->skippedLinkCount = value[u"skippedLinkCount"_s].toInteger();
         for (const QJsonValue& name : value[u"skippedLinks"_s].toArray())
             item->skippedLinks.append(name.toString());
+        const auto exactInt64 = [](const QJsonValue& candidate) -> std::optional<qint64> {
+            if (!candidate.isDouble())
+                return std::nullopt;
+            const double number = candidate.toDouble();
+            if (!std::isfinite(number) || std::trunc(number) != number)
+                return std::nullopt;
+            const qint64 integer = candidate.toInteger();
+            return double(integer) == number ? std::optional(integer) : std::nullopt;
+        };
         for (const QJsonValue& from : value[u"tasks"_s].toArray()) {
-            Task task{Task::Kind(from[u"kind"_s].toInt()),
-                      {FilePath::decoded(from[u"from"_s].toString()), FilePath::decoded(from[u"to"_s].toString()), WhenExists(from[u"whenExists"_s].toInt())},
-                      from[u"named"_s].toBool(), quint64(from[u"size"_s].toInteger())};
-            if (const QJsonValue rel = from[u"relative"_s]; !rel.isUndefined())
+            const QJsonObject obj = from.toObject();
+            Task task{Task::Kind(obj[u"kind"_s].toInt()),
+                      {FilePath::decoded(obj[u"from"_s].toString()), FilePath::decoded(obj[u"to"_s].toString()), WhenExists(obj[u"whenExists"_s].toInt())},
+                      obj[u"named"_s].toBool(), quint64(obj[u"size"_s].toInteger())};
+            if (const QJsonValue rel = obj[u"relative"_s]; !rel.isUndefined())
                 task.relative = FilePath::decoded(rel.toString()).bytes;
-            task.link = from[u"link"_s].toBool();
-            if (const QJsonValue part = from[u"part"_s]; !part.isUndefined()) {
-                task.copy.part = {FilePath::decoded(part.toString()), quint64(from[u"partSize"_s].toInteger()), quint64(from[u"sourceSize"_s].toInteger())};
-                if (const QJsonValue modified = from[u"sourceModified"_s]; !modified.isUndefined())
+            task.link = obj[u"link"_s].toBool();
+            const bool hasPart = obj.contains(u"part"_s);
+            if (hasPart) {
+                task.copy.part = {FilePath::decoded(obj[u"part"_s].toString()), quint64(obj[u"partSize"_s].toInteger()), quint64(obj[u"sourceSize"_s].toInteger())};
+                if (const QJsonValue modified = obj[u"sourceModified"_s]; !modified.isUndefined())
                     task.copy.part->sourceModified = modified.toInteger();
             }
-            if (from[u"copied"_s].toBool() && !from[u"sourceSize"_s].isUndefined()) {
-                task.copied = true;
-                FileInfo info;
-                info.size = quint64(from[u"sourceSize"_s].toInteger());
-                if (const QJsonValue modified = from[u"sourceModified"_s]; !modified.isUndefined())
-                    info.modified = modified.toInteger();
-                task.copy.sourceInfo = info;
-                if (from[u"hadTarget"_s].toBool())
-                    task.copy.targetInfo = FileInfo();
+            if (obj[u"copied"_s].isBool() && obj[u"copied"_s].toBool()) {
+                const auto sourceSize = exactInt64(obj[u"sourceSize"_s]);
+                const auto targetSize = exactInt64(obj[u"targetSize"_s]);
+                const auto sourceModified = obj.contains(u"sourceModified"_s) ? exactInt64(obj[u"sourceModified"_s]) : std::nullopt;
+                const auto targetModified = obj.contains(u"targetModified"_s) ? exactInt64(obj[u"targetModified"_s]) : std::nullopt;
+                const bool sourceModValid = !obj.contains(u"sourceModified"_s) || sourceModified.has_value();
+                const bool targetModValid = !obj.contains(u"targetModified"_s) || targetModified.has_value();
+                const bool hadTargetValid = !obj.contains(u"hadTarget"_s) || obj[u"hadTarget"_s].isBool();
+                if (item->deleteSource && task.kind == Task::Kind::File && !hasPart
+                    && sourceSize && *sourceSize >= 0 && targetSize && *targetSize >= 0
+                    && sourceModValid && targetModValid && hadTargetValid) {
+                    task.copied = true;
+                    task.restoredCopied = true;
+                    FileInfo info;
+                    info.kind = FileInfo::Kind::File;
+                    info.size = quint64(*sourceSize);
+                    info.modified = sourceModified;
+                    task.copy.sourceInfo = info;
+                    task.copiedTarget = Task::CopiedTarget{quint64(*targetSize), targetModified};
+                    if (obj[u"hadTarget"_s].toBool())
+                        task.copy.targetInfo = FileInfo();
+                }
             }
             item->tasks.push_back(std::move(task));
         }

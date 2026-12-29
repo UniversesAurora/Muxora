@@ -119,6 +119,12 @@ private:
         bool newDirectory = false;
         QByteArray relative; // Relative folder below the root, for masks.
         bool copied = false; // Only the original is still to be deleted.
+        bool restoredCopied = false; // `copied` came from restore(); require strict verification before deleting.
+        struct CopiedTarget {
+            quint64 size = 0;
+            std::optional<qint64> modified;
+        };
+        std::optional<CopiedTarget> copiedTarget;
         bool link = false; // Listed as a link inside a folder; directory links are skipped and reported.
     };
     struct Item;
