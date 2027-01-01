@@ -96,6 +96,7 @@ struct ReadResult {
     QList<StyledRow> styled;
     std::optional<terminal_core::CommandMark::LineRange> rows;    // Invariant row numbers [from, to].
     std::optional<terminal_core::CommandMark::LineRange> leftOut; // Invariant row numbers omitted.
+    std::optional<int> nextColumn; // In the last of the rows, when the characters end within it.
 };
 
 struct FindOptions {

@@ -146,7 +146,12 @@ void insertReadFacts(Terminal& terminal, const ReadResult& result, QJsonObject& 
     if (result.rows) {
         const qint64 top = rowNumberTop(terminal);
         facts.insert("rows"_L1, QJsonArray{result.rows->from, result.rows->to});
-        facts.insert("next"_L1, top + terminal.cursor().row);
+        if (result.nextColumn) {
+            facts.insert("next"_L1, result.rows->to);
+            facts.insert("next_column"_L1, *result.nextColumn);
+        } else { // The program may go on with the row of the cursor.
+            facts.insert("next"_L1, std::min(result.rows->to + 1, top + terminal.cursor().row));
+        }
     }
     if (result.leftOut) {
         facts.insert("left_out"_L1,
@@ -169,14 +174,6 @@ QString readScreen(Terminal& terminal, QJsonObject& facts)
     insertTerminalGeometry(terminal, facts);
     const LineRange screen = screenRowRange(terminal);
     return readRows(terminal, screen.from, screen.to, facts);
-}
-
-// Of the command that runs or the last one. None without the shell's integration.
-std::optional<QString> readOutput(Terminal& terminal, const ShellState& shell, QJsonObject& facts)
-{
-    const auto output = shell.running() ? terminal.outputSoFar() : shell.command.output;
-    const auto rows = output ? terminal.rowsNow(*output) : std::nullopt;
-    return rows ? std::optional(readRows(terminal, rows->from, rows->to, facts)) : std::nullopt;
 }
 
 QJsonObject factsOf(const Work& work, const ShellState& shell)
@@ -209,7 +206,7 @@ QMap<qint64, QString> rowsOf(Terminal& terminal)
     QMap<qint64, QString> rows;
     if (terminal.alternateScreen())
         return rows;
-    const QStringList texts = terminal.rowTexts(0, terminal.cursor().row);
+    const QStringList texts = terminal.rowTexts(0, screenRowRange(terminal).to);
     for (qsizetype row = 0; row < texts.size(); ++row)
         rows.insert(terminal.numberOfRow(row), texts[row]);
     return rows;
@@ -222,10 +219,10 @@ QString readChanged(Terminal& terminal, const QMap<qint64, QString>& before, QJs
     if (terminal.alternateScreen())
         return readScreen(terminal, facts);
     insertTerminalGeometry(terminal, facts);
-    const qint64 last = terminal.cursor().row;
+    const qint64 last = screenRowRange(terminal).to;
     const qint64 top = terminal.numberOfRow(0);
     qint64 first = 0;
-    while (first < last && before.value(top + first) == terminal.rowTexts(first, first).join(QString()))
+    while (first < std::min<qint64>(last, terminal.cursor().row) && before.value(top + first) == terminal.rowTexts(first, first).join(QString()))
         ++first;
     return readRows(terminal, first, last, facts);
 }
@@ -237,7 +234,13 @@ void tell(const Work& work, const TerminalWait::Result& result, const ShellState
         return work.answer.fail(u"The terminal was closed."_s);
     TerminalSession& session = work.pane->session();
     const ShellState shell = session.shell();
-    const bool ended = shell.ended > before.ended;
+    // The one that was waited for. The user may have run others since.
+    std::optional<FinishedCommand> command;
+    if (shell.ended > before.ended) {
+        const QList<FinishedCommand> commands = session.commands();
+        const auto it = std::ranges::find(commands, before.ended + 1, &FinishedCommand::number);
+        command = it != commands.cend() ? *it : commands.constLast();
+    }
     QJsonObject facts = factsOf(work, shell);
     switch (result.end) {
     case End::Text:
@@ -252,23 +255,22 @@ void tell(const Work& work, const TerminalWait::Result& result, const ShellState
     case End::Time: facts.insert("result"_L1, u"still running; terminal_wait waits on"_s); break;
     case End::Closed: break;
     }
-    if (ended)
-        addCommand(shell.command, facts);
+    if (command)
+        addCommand(*command, facts);
     const QString text = session.terminal()->access([&](Terminal& terminal) {
         insertTerminalGeometry(terminal, facts);
         if (terminal.alternateScreen()) {
             const LineRange screen = screenRowRange(terminal);
             return readRows(terminal, screen.from, screen.to, facts);
         }
-        if (shell.running() || ended) {
-            if (const auto output = readOutput(terminal, shell, facts))
-                return *output;
-            if (ended)
-                return QString(); // It has written nothing.
-        }
+        const auto output = command ? command->output : shell.running() ? terminal.outputSoFar() : std::nullopt;
+        if (const auto rows = output ? terminal.rowsNow(*output) : std::nullopt)
+            return readRows(terminal, rows->from, rows->to, facts);
+        if (command)
+            return QString(); // It has written nothing.
         const auto rows = work.firstRow ? terminal.rowsNow({*work.firstRow, *work.firstRow}) : std::nullopt;
         if (rows)
-            return readRows(terminal, rows->from, terminal.cursor().row, facts);
+            return readRows(terminal, rows->from, screenRowRange(terminal).to, facts);
         const LineRange screen = screenRowRange(terminal);
         return readRows(terminal, screen.from, screen.to, facts);
     });
@@ -306,7 +308,7 @@ void run(Work work, const AiCall& call)
         return work.answer.fail(noInputText);
     case CommandStart::Busy:
         return work.answer.fail(u"\"%1\" is running there. Wait for it with terminal_wait, answer it with terminal_input, or use another terminal."_s
-                                    .arg(before.command.command));
+                                    .arg(session.submittedCommand().value_or(before).command.command));
     case CommandStart::HalfTyped:
         return work.answer.fail(u"The user has begun to type something at this prompt, so nothing was typed. Use another terminal or ask them."_s);
     case CommandStart::SeveralLines:
@@ -369,7 +371,9 @@ void waitTerminals(const AiCall& call, AiAnswer& answer, const WindowManager& wi
             wanted.command = *submitted;
             beforeShells.append(*submitted);
         } else if (!expression && !explicitQuiet && shell.prompts > 0) {
-            return tell(Work{target.pane, target.id, windows, answer}, {End::Command}, {}); // It has ended already.
+            ShellState before = shell;
+            before.ended = std::max(0, shell.ended - 1);
+            return tell(Work{target.pane, target.id, windows, answer}, {End::Command}, before); // It has ended already.
         } else {
             if (!expression && !explicitQuiet)
                 wanted.quiet = quietWithoutShell;
@@ -492,21 +496,32 @@ struct StepRun {
     ShellState beforeShell;
     QMap<qint64, QString> beforeRows;
     QElapsedTimer elapsed;
+    int connection = 0; // What is meant for one program is not for the next.
     qsizetype index = 0;
 
     [[nodiscard]] qsizetype done() const { return index < steps.size() ? steps[index].step : steps.constLast().step + 1; }
 };
 
+QString priorText(const StepRun& state)
+{
+    return state.explicitSteps ? u" (%1 steps were done)"_s.arg(state.done()) : QString();
+}
+
+void addLastEnded(const StepRun& state, QJsonObject& facts)
+{
+    const TerminalSession& session = state.work.pane->session();
+    if (const auto commands = session.commands(); session.shell().ended > state.beforeShell.ended && !commands.isEmpty())
+        addCommand(commands.constLast(), facts);
+}
+
 void finishStopped(const StepRun& state, const QString& reason)
 {
     if (!state.work.pane)
-        return state.work.answer.fail(u"The terminal was closed."_s);
-    const ShellState now = state.work.pane->session().shell();
-    QJsonObject facts = factsOf(state.work, now);
+        return state.work.answer.fail(u"The terminal was closed."_s + priorText(state));
+    QJsonObject facts = factsOf(state.work, state.work.pane->session().shell());
     facts.insert("done"_L1, state.done());
     facts.insert("result"_L1, u"stopped after %1 steps: %2"_s.arg(state.done()).arg(reason));
-    if (now.ended > state.beforeShell.ended)
-        addCommand(now.command, facts);
+    addLastEnded(state, facts);
     const QString screen = state.work.pane->session().terminal()->access([&](Terminal& terminal) {
         return readScreen(terminal, facts);
     });
@@ -516,13 +531,11 @@ void finishStopped(const StepRun& state, const QString& reason)
 void finishInputDone(const StepRun& state)
 {
     if (!state.work.pane)
-        return state.work.answer.fail(u"The terminal was closed."_s);
-    const ShellState now = state.work.pane->session().shell();
-    QJsonObject facts = factsOf(state.work, now);
+        return state.work.answer.fail(u"The terminal was closed."_s + priorText(state));
+    QJsonObject facts = factsOf(state.work, state.work.pane->session().shell());
     if (state.explicitSteps)
         facts.insert("done"_L1, state.done());
-    if (now.ended > state.beforeShell.ended)
-        addCommand(now.command, facts);
+    addLastEnded(state, facts);
     const QString changed = state.work.pane->session().terminal()->access([&](Terminal& terminal) {
         return readChanged(terminal, state.beforeRows, facts);
     });
@@ -533,15 +546,15 @@ void runSteps(const std::shared_ptr<StepRun>& state)
 {
     while (state->index < state->steps.size()) {
         if (!state->work.pane)
-            return state->work.answer.fail(u"The terminal was closed."_s);
+            return finishStopped(*state, {});
+        if (state->work.pane->session().connection() != state->connection)
+            return finishStopped(*state, u"terminal disconnected"_s);
         const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(mostAiTime - state->elapsed.durationElapsed());
         if (remaining <= 0ms)
             return finishStopped(*state, u"time limit reached"_s);
 
         const InputStep& step = state->steps[state->index];
-        const QString prior = state->explicitSteps
-                                  ? u" (%1 steps were done)"_s.arg(state->done())
-                                  : QString();
+        const QString prior = priorText(*state);
 
         switch (step.kind) {
         case InputStep::Kind::Text:
@@ -580,8 +593,6 @@ void runSteps(const std::shared_ptr<StepRun>& state)
         case InputStep::Kind::Wait: {
             const auto limit = std::min(remaining, step.time);
             new TerminalWait(*state->work.pane, {.text = step.pattern, .disconnected = true, .time = limit}, [state](const TerminalWait::Result& result) {
-                if (!state->work.pane || result.end == End::Closed)
-                    return state->work.answer.fail(u"The terminal was closed."_s);
                 if (result.end == End::Text) {
                     ++state->index;
                     return runSteps(state);
@@ -594,8 +605,6 @@ void runSteps(const std::shared_ptr<StepRun>& state)
         }
         case InputStep::Kind::Quiet: {
             new TerminalWait(*state->work.pane, {.quiet = step.time, .quietBehindText = false, .disconnected = true, .time = remaining}, [state](const TerminalWait::Result& result) {
-                if (!state->work.pane || result.end == End::Closed)
-                    return state->work.answer.fail(u"The terminal was closed."_s);
                 if (result.end == End::Quiet) {
                     ++state->index;
                     return runSteps(state);
@@ -614,10 +623,7 @@ void runSteps(const std::shared_ptr<StepRun>& state)
         return finishInputDone(*state);
     const auto remaining = std::max<std::chrono::milliseconds>(
         1ms, std::chrono::duration_cast<std::chrono::milliseconds>(mostAiTime - state->elapsed.durationElapsed()));
-    new TerminalWait(*state->work.pane, {.quiet = quietAfterKeys, .time = std::min<std::chrono::milliseconds>(settleTime, remaining)}, [state](const TerminalWait::Result& result) {
-        if (!state->work.pane || result.end == End::Closed)
-            return state->work.answer.fail(u"The terminal was closed."_s);
-        finishInputDone(*state); }, &state->work.answer);
+    new TerminalWait(*state->work.pane, {.quiet = quietAfterKeys, .time = std::min<std::chrono::milliseconds>(settleTime, remaining)}, [state](const TerminalWait::Result&) { finishInputDone(*state); }, &state->work.answer);
 }
 
 void type(const Work& work, const AiCall& call)
@@ -634,6 +640,7 @@ void type(const Work& work, const AiCall& call)
         }
     }
 
+    startTerminal(*work.pane);
     TerminalSession& session = work.pane->session();
     auto state = std::make_shared<StepRun>(StepRun{
         .work = work,
@@ -642,6 +649,7 @@ void type(const Work& work, const AiCall& call)
         .beforeShell = session.shell(),
         .beforeRows = session.terminal()->access([](Terminal& terminal) { return rowsOf(terminal); }),
         .elapsed = {},
+        .connection = session.connection(),
     });
     state->elapsed.start();
     runSteps(state);
@@ -776,6 +784,12 @@ void readTerminal(const Work& work, const AiCall& call)
             slice.from = call.arguments["from"_L1].toInteger();
         if (hasRows)
             slice.rows = call.arguments["rows"_L1].toInteger();
+        if (const qint64 oldest = top + slice.baseFirst; slice.from && *slice.from >= 0 && *slice.from < oldest) {
+            if (effectiveWhat == "screen"_L1)
+                facts.insert("left_out"_L1, u"The screen begins with row %1. What \"history\" gives those before."_s.arg(oldest));
+            else if (effectiveWhat != "output"_L1)
+                facts.insert("gone"_L1, u"Rows before %1 are no longer in the history."_s.arg(oldest));
+        }
 
         if (hasFind) {
             const auto range = resolveRowRange(terminal, slice);

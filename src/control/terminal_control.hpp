@@ -36,7 +36,7 @@ MouseResult scrollTerminal(TerminalPane& pane, qint64 row, int column, int lines
 enum class CommandStart : quint8 {
     Begun,
     NotConnected,
-    Busy,         // Another command runs.
+    Busy,         // Another command runs, or is about to.
     HalfTyped,    // The user has begun to type one.
     SeveralLines, // The shell would run each by itself.
 };
@@ -60,7 +60,7 @@ public:
         // cursor behind some text, as at prompts and questions.
         std::optional<std::chrono::milliseconds> quiet = {};
         bool quietBehindText = true;
-        bool disconnected = false;
+        bool disconnected = false; // Or connected again.
         std::chrono::milliseconds time{};
     };
     enum class End : quint8 { Text, Command, Quiet, Disconnected, Closed, Time };

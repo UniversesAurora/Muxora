@@ -99,6 +99,7 @@ ReadResult readCharacters(const Terminal& terminal, qint64 top, qint64 first, qi
 
     struct Piece {
         QString text;
+        int endColumn = 0;
         bool blank = false;
     };
     QList<Piece> pieces;
@@ -113,35 +114,37 @@ ReadResult readCharacters(const Terminal& terminal, qint64 top, qint64 first, qi
                 continue;
             const QString shown = content->text.isEmpty() ? u" "_s : content->text;
             const bool blank = content->text.isEmpty() || content->text == u" "_s;
-            pieces.append({shown, blank});
+            pieces.append({shown, col + content->look.columns, blank});
         }
         if (!wraps) {
             while (!pieces.isEmpty() && pieces.constLast().blank)
                 pieces.removeLast();
         }
+        result.nextColumn = colFrom;
         for (const Piece& piece : pieces) {
             if (result.text.size() + piece.text.size() > maxText) {
                 hitMaxText = true;
                 break;
             }
             result.text += piece.text;
-            lastReadRow = row;
+            result.nextColumn = piece.endColumn;
             if (++taken == wantedCount)
                 break;
         }
+        lastReadRow = row;
         if (taken < wantedCount && !hitMaxText && !wraps && row < last) {
             if (result.text.size() + 1 > maxText) {
                 hitMaxText = true;
                 break;
             }
             result.text += u'\n';
-            lastReadRow = row;
+            result.nextColumn.reset();
             ++taken;
         }
     }
+    if (taken < wantedCount && !hitMaxText)
+        result.nextColumn.reset(); // There is no more.
     result.rows = LineRange{top + first, top + lastReadRow};
-    if (hitMaxText && lastReadRow < last)
-        result.leftOut = LineRange{top + lastReadRow + 1, top + last};
     return result;
 }
 
@@ -184,7 +187,9 @@ std::optional<LineRange> resolveRowRange(Terminal& terminal, const RowSlice& sli
         return std::nullopt;
     const qint64 first = std::max(slice.baseFirst, wantedFirst);
     const auto count = slice.rows ? slice.rows : (from >= 0 ? slice.defaultRows : std::nullopt);
-    const qint64 last = count ? std::min(baseLast, first + *count - 1) : baseLast;
+    // Not others instead of rows that are gone.
+    const qint64 counted = from >= 0 ? wantedFirst : first;
+    const qint64 last = count ? std::min(baseLast, counted + *count - 1) : baseLast;
     return first <= last ? std::optional(LineRange{first, last}) : std::nullopt;
 }
 
@@ -339,6 +344,20 @@ FindResult findTerminalText(Terminal& terminal, const FindOptions& options)
     FindResult result;
     qsizetype usedText = 0;
 
+    // The first line from this one on where `until` matches, or behind the last.
+    // Keeps what it has found, or many matches without an end would take
+    // forever, with the terminal locked.
+    std::pair<qsizetype, qsizetype> known{-1, -1};
+    const auto endLine = [&](qsizetype from) {
+        if (from >= known.first && from <= known.second)
+            return known.second;
+        qsizetype line = from;
+        while (line < spans.size() && line != known.first && !options.until->matchView(QStringView(lineAt(line).text)).hasMatch())
+            ++line;
+        known = {from, line == known.first ? known.second : line};
+        return known.second;
+    };
+
     const auto buildMatch = [&](qsizetype lineIndex, const QRegularExpressionMatch& match) -> std::optional<FoundMatch> {
         const LogicalLine& line = lineAt(lineIndex);
         const qsizetype start = match.capturedStart();
@@ -349,28 +368,22 @@ FindResult findTerminalText(Terminal& terminal, const FindOptions& options)
         QString extracted;
 
         if (options.until) {
-            bool foundUntil = false;
             const auto sameLine = options.until->matchView(QStringView(line.text), end);
             if (sameLine.hasMatch()) {
                 std::tie(endRow, endCol) = endPosition(line, sameLine.capturedStart(), sameLine.capturedEnd());
                 extracted = line.text.sliced(start, sameLine.capturedEnd() - start);
-                foundUntil = true;
             } else {
+                const qsizetype endIndex = endLine(lineIndex + 1);
+                if (endIndex >= spans.size())
+                    return std::nullopt;
                 extracted = line.text.sliced(start);
-                for (qsizetype next = lineIndex + 1; next < spans.size(); ++next) {
-                    const LogicalLine& later = lineAt(next);
-                    const auto laterMatch = options.until->matchView(QStringView(later.text));
-                    if (laterMatch.hasMatch()) {
-                        std::tie(endRow, endCol) = endPosition(later, laterMatch.capturedStart(), laterMatch.capturedEnd());
-                        extracted += u'\n' + later.text.first(laterMatch.capturedEnd());
-                        foundUntil = true;
-                        break;
-                    }
-                    extracted += u'\n' + later.text;
-                }
+                for (qsizetype next = lineIndex + 1; next < endIndex && extracted.size() <= options.maxText; ++next)
+                    extracted += u'\n' + lineAt(next).text;
+                const LogicalLine& last = lineAt(endIndex);
+                const auto lastMatch = options.until->matchView(QStringView(last.text));
+                std::tie(endRow, endCol) = endPosition(last, lastMatch.capturedStart(), lastMatch.capturedEnd());
+                extracted += u'\n' + last.text.first(lastMatch.capturedEnd());
             }
-            if (!foundUntil)
-                return std::nullopt;
             if (options.before > 0 && startRow > firstRow)
                 extracted = terminal.textOfRows(std::max(firstRow, startRow - options.before), startRow - 1) + u'\n' + extracted;
             if (options.after > 0 && endRow < lastRow)

@@ -5,6 +5,7 @@
 #include "page_items.hpp"
 #include "running_instance.hpp"
 
+#include "control/terminal_control.hpp"
 #include "terminal/terminal_pane.hpp"
 
 #include <window_system/quick_workspace.hpp>
@@ -261,6 +262,65 @@ private slots:
         QCOMPARE(program_->ask(u"terminal_read"_s, {{u"what"_s, u"output"_s}}).text(), u"begun\nover"_s);
     }
 
+    // The shell has not told yet that the first one runs.
+    void runsOneCommandAtATime()
+    {
+        QVERIFY(run(u"echo ready"_s).ok);
+        QCOMPARE(runCommand(*pane_, u"echo one"_s), CommandStart::Begun);
+        QCOMPARE(runCommand(*pane_, u"echo two"_s), CommandStart::Busy);
+    }
+
+    void tellsOfTheCommandItHasWaitedForNotOfALaterOne()
+    {
+        QVERIFY(run(u"echo ready"_s).ok);
+        const int running = program_->start(u"terminal_run"_s, {{u"command"_s, u"sleep"_s}});
+        QTRY_VERIFY(shown().contains("begun"_L1));
+        shell_->end(4);
+        pane_->session().terminal()->access([](terminal_core::Terminal& terminal) { terminal.sendText(u"echo mine\r"_s); });
+        const auto reply = program_->reply(running);
+        QCOMPARE(reply.facts()["command"_L1].toString(), u"sleep"_s);
+        QCOMPARE(reply.facts()["exit_code"_L1], 4);
+        QCOMPARE(reply.text(), u"begun"_s);
+    }
+
+    void typesNothingMoreOnceTheTerminalIsGone_data()
+    {
+        QTest::addColumn<bool>("closed");
+        QTest::newRow("closed") << true;
+        QTest::newRow("connected again") << false;
+    }
+    void typesNothingMoreOnceTheTerminalIsGone()
+    {
+        QFETCH(bool, closed);
+        QVERIFY(run(u"ask2"_s, 0).ok);
+        const int typing = program_->start(u"terminal_input"_s, {{u"steps"_s, QJsonArray{
+            QJsonObject{{u"text"_s, u"Bob"_s}, {u"keys"_s, QJsonArray{u"Enter"_s}}},
+            QJsonObject{{u"wait"_s, u"\\$ "_s}},
+            QJsonObject{{u"text"_s, u"NeverTyped"_s}}}}});
+        QTRY_VERIFY(shown().contains("Role for Bob?"_L1));
+        QTRY_COMPARE(waiting(), 1);
+        if (closed)
+            QVERIFY(windows_->closeTab(tab_));
+        else
+            pane_->restart();
+        const auto reply = program_->reply(typing);
+        QCOMPARE(reply.ok, !closed);
+        QVERIFY2(reply.texts.value(0).contains(closed ? "closed. (1 steps"_L1 : "disconnected"_L1), qPrintable(reply.texts.value(0)));
+        if (!closed)
+            QVERIFY(!shell_->received().contains("NeverTyped"));
+    }
+
+    void showsWhatChangesBelowTheCursor()
+    {
+        QVERIFY(run(u"sleep"_s, 0).ok);
+        QTRY_VERIFY(shown().contains("begun"_L1));
+        const int typing = program_->start(u"terminal_input"_s, {{u"steps"_s, QJsonArray{QJsonObject{{u"wait"_s, u"1 of 3"_s}}}}});
+        QTRY_COMPARE(waiting(), 1);
+        shell_->say("1 of 3\r\n\r\nhelp\x1b[2A\r");
+        const auto reply = program_->reply(typing);
+        QVERIFY2(reply.text().endsWith("1 of 3\n\nhelp"_L1), qPrintable(reply.text()));
+    }
+
     void leavesWhatTheUserHasBegunToType()
     {
         QVERIFY(run(u"echo ready"_s).ok);
@@ -306,11 +366,18 @@ private slots:
         QVERIFY(run(u"echo more"_s).ok);
         const auto rest = program_->ask(u"terminal_read"_s, {{u"what"_s, u"history"_s}, {u"from"_s, first}, {u"rows"_s, 2}});
         QCOMPARE(rest.text(), u"line 1\nline 2"_s);
+        QCOMPARE(rest.facts()["next"_L1].toInteger(), first + 2);
 
         const QJsonArray found = program_->ask(u"terminal_read"_s, {{u"find"_s, u"^LINE 77$"_s}}).facts()["found"_L1].toArray();
         QCOMPARE(found.size(), 1);
         QCOMPARE(found[0]["row"_L1].toInteger(), first + 76);
         QCOMPARE(found[0]["text"_L1].toString(), u"line 77"_s);
+
+        // Thousands that have no end take no longer than one.
+        const auto endless = program_->ask(u"terminal_read"_s, {{u"find"_s, u"line"_s}, {u"until"_s, u"nowhere"_s}});
+        QCOMPARE(endless.facts()["found"_L1].toArray(), QJsonArray());
+        const QJsonArray nearest = program_->ask(u"terminal_read"_s, {{u"find"_s, u"^line"_s}, {u"until"_s, u"^line 4998$"_s}, {u"newest_first"_s, true}, {u"most"_s, 1}}).facts()["found"_L1].toArray();
+        QCOMPARE(nearest[0]["text"_L1].toString(), u"line 4997\nline 4998"_s);
     }
 
     void tellsWhenTheTerminalIsGone_data()
@@ -368,6 +435,9 @@ private slots:
                                         {{u"what"_s, u"history"_s}, {u"from"_s, from}, {u"column"_s, startCol}, {u"characters"_s, characters}});
         QVERIFY2(read.ok, qPrintable(read.texts.join(u'\n')));
         QCOMPARE(read.text(), expected);
+        const auto next = program_->ask(u"terminal_read"_s,
+                                        {{u"what"_s, u"history"_s}, {u"from"_s, read.facts()["next"_L1]}, {u"column"_s, read.facts()["next_column"_L1]}, {u"characters"_s, 1}});
+        QCOMPARE(next.text(), rowOffset < 2 ? u"世"_s : u"界"_s);
         QVERIFY(read.facts()["cursor"_L1].isObject());
         QCOMPARE(read.facts()["size"_L1]["columns"_L1].toInt(), width);
     }
@@ -541,6 +611,9 @@ private slots:
         const auto gone = program_->ask(u"terminal_read"_s, {{u"what"_s, u"output"_s}, {u"command"_s, 1}});
         QVERIFY(!gone.ok);
         QVERIFY2(gone.texts.value(0).contains("history"_L1), qPrintable(gone.texts.value(0)));
+        const auto lost = program_->ask(u"terminal_read"_s, {{u"what"_s, u"history"_s}, {u"from"_s, 0}, {u"rows"_s, 1}});
+        QVERIFY(lost.facts().contains("gone"_L1));
+        QCOMPARE(lost.text(), QString()); // Not other rows instead.
     }
 
     void continuesReadingFromNextRow()
@@ -678,6 +751,7 @@ private slots:
         QTRY_VERIFY(firstPane->session().shell().running() && pane_->session().shell().running());
 
         const int waitingBoth = program_->start(u"terminal_wait"_s, {{u"targets"_s, QJsonArray{firstId, secondId}}});
+        QTRY_COMPARE(waiting(), 2);
         secondShell->say("winner\r\n");
         secondShell->end(0);
         const auto won = program_->reply(waitingBoth);
@@ -704,6 +778,8 @@ private:
     {
         return program_->ask(u"terminal_run"_s, {{u"command"_s, command}, {u"seconds"_s, seconds}});
     }
+    // For what the program does next to come after the call, not before it.
+    qsizetype waiting() const { return access_->findChildren<TerminalWait*>().size(); }
     QString shown() const
     {
         return pane_->session().terminal()->access([](const terminal_core::Terminal& terminal) { return terminal.allText(); }).trimmed();

@@ -100,7 +100,7 @@ private:
     window_system::WindowManager& windows_;
     const window_system::QuickWorkspace& workspace_;
     window_system::SettingsRegistry& settings_;
-    QLocalServer server_;
+    QLocalServer server_{this};
     QHash<QString, Tool> tools_;
     bool paused_ = false;
 };

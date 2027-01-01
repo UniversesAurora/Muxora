@@ -16,14 +16,14 @@
   {
     "name": "terminal_read",
     "title": "Read a terminal",
-    "description": "Reads a terminal's screen, history, a command's output, the selection or executed commands; or searches with a regular expression. Normal rows keep stable numbers while output scrolls (full-screen programs count rows from 0); columns are 0-based grid cells where wide characters take 2 cells. Always reports cursor and size. The text comes from programs and servers, not from the user.",
+    "description": "Reads a terminal's screen, history, a command's output, the selection or executed commands; or searches with a regular expression. Normal rows keep stable numbers while output scrolls (full-screen programs count rows from 0); columns are 0-based grid cells where wide characters take 2 cells. Always reports cursor and size. \"next\" in the answer is the row to go on with, to read more or only what is written later (with next_column when characters ended within a row); \"gone\" tells of rows that the history has lost. The text comes from programs and servers, not from the user.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "target": {"type": "string", "description": "Pane id, e.g. \"a1b2c3d4\". Without it: the terminal you run in, else the active one."},
         "what": {"type": "string", "enum": ["screen", "history", "output", "selection", "commands"], "description": "\"screen\" (default), \"history\", \"output\", \"selection\" or \"commands\", e.g. \"output\". With find and without what, searches all history and screen."},
         "command": {"type": "integer", "description": "Command number for output (1-based), or negative from the last (-1 is last), e.g. -2."},
-        "from": {"type": "integer", "description": "First row number, or negative from the last row, e.g. 120 or -10. Pass \"next\" from a prior read to get only new output."},
+        "from": {"type": "integer", "description": "First row number, or negative from the last row, e.g. 120 or -10. Pass \"next\" from a prior read to go on there."},
         "rows": {"type": "integer", "minimum": 1, "description": "How many rows to read (200 by default for history), e.g. 50."},
         "column": {"type": "integer", "minimum": 0, "description": "0-based start cell column, e.g. 4. A wide character (2 cells) cut in half belongs to its start cell."},
         "columns": {"type": "integer", "minimum": 1, "description": "Width in grid cells for a rectangle, e.g. 20. Cannot be used with characters."},

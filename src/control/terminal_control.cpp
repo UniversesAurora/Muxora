@@ -150,7 +150,7 @@ std::optional<QList<KeyInput>> keysFrom(const QStringList& texts)
 
 CommandStart runCommand(TerminalPane& pane, const QString& command)
 {
-    if (pane.session().acceptsInput() && pane.session().shell().running())
+    if (pane.session().acceptsInput() && (pane.session().shell().running() || pane.session().submittedCommand()))
         return CommandStart::Busy;
     CommandStart start = CommandStart::Begun;
     const bool typed = type(pane, [&](Terminal& terminal) {
@@ -183,6 +183,8 @@ TerminalWait::TerminalWait(TerminalPane& pane, const For& wanted, std::function<
     if (wanted.disconnected) {
         connect(&session, &TerminalSession::ended, this, [later] { later({End::Disconnected}); });
         connect(&session, &TerminalSession::retryScheduled, this, [later] { later({End::Disconnected}); });
+        if (session.running()) // To connect again ends it without a word.
+            connect(&session, &TerminalSession::started, this, [later] { later({End::Disconnected}); });
     }
     if (wanted.text) {
         watcher_ = session.awaitOutput(*wanted.text, [later](const terminal_core::UnreadMatch& match) {
