@@ -9,7 +9,7 @@
 #include <QTimer>
 
 #ifdef Q_OS_WIN
-#include "platform/windows/user_environment.hpp"
+#include "platform/windows/desktop_start.hpp"
 #endif
 
 using namespace Qt::StringLiterals;
@@ -101,10 +101,11 @@ void AppLink::start(const McpServer::Finish& finish)
     if (!explicitStateDirectory_.isEmpty())
         program.setArguments({u"--state-dir"_s, explicitStateDirectory_});
 #ifdef Q_OS_WIN
-    // Its terminals would get what the AI program sets for its own programs.
-    program.setProcessEnvironment(userEnvironment());
+    const bool started = startFromDesktop(program);
+#else
+    const bool started = program.startDetached();
 #endif
-    if (!program.startDetached())
+    if (!started)
         return finish(said(u"Muxora could not be started: %1"_s.arg(program.errorString()), true));
     auto* timer = new QTimer(this);
     connect(timer, &QTimer::timeout, this, [this, timer, finish, deadline = QDeadlineTimer(startTime)] {
