@@ -106,6 +106,8 @@
 | `modules/terminal-view/` | 终端显示，依赖 Qt Quick 和终端核心 |
 | `src/app/`、`src/workspace_host/` | 应用入口；内容接入 |
 | `src/terminal/` | 终端内容，以及终端另一头的连接要实现的接口 `TerminalTransport` |
+| `src/control/` | 从界面以外操作终端、会话和文件的功能，纯 C++ 类型。Lua 接口和 AI 工具都用它，各自只做参数和结果的转换，互不包含 |
+| `src/mcp/` | AI 程序启动的 `muxora-mcp`：MCP 协议、工具目录、和 Muxora 之间的管道 |
 | `src/completion/` | 终端里输入命令时的补全：按主机的历史记录、shell 历史解析、常用命令的子命令与参数规格、匹配和候选合并 |
 | `src/ssh/` | 和服务器的连接：读懂 OpenSSH 配置、登录、跳板、远端 Shell |
 | `src/devices/` | 不经过 SSH 的连接：Telnet、不经协议的 TCP 和串口 |

@@ -137,5 +137,12 @@
   {"file": "src/app/script_services/terminal_api.cpp", "text": "text, { regex, case, from }", "count": 1, "reason": "Names of Lua arguments."},
   {"file": "src/app/script_services/terminal_api.cpp", "text": "pattern, timeout_ms", "count": 1, "reason": "Names of Lua arguments."},
   {"file": "src/app/script_services/terminal_api.cpp", "text": "fn, { pattern }", "count": 1, "reason": "Names of Lua arguments."},
-  {"file": "src/terminal/connection_icons.cpp", "text": "*", "reason": "Names of systems; the names of other icons go through translate()."}
+  {"file": "src/terminal/connection_icons.cpp", "text": "*", "reason": "Names of systems; the names of other icons go through translate()."},
+  {"file": "src/mcp/app_link.cpp", "text": "*", "reason": "English for AI programs, which do not depend on the language of the interface."},
+  {"file": "src/mcp/main.cpp", "text": "*", "reason": "English for AI programs, which do not depend on the language of the interface."},
+  {"file": "src/mcp/mcp_server.cpp", "text": "*", "reason": "English for AI programs, which do not depend on the language of the interface."},
+  {"file": "src/mcp/tool_catalog.cpp", "text": "*", "reason": "English for AI programs, which do not depend on the language of the interface."},
+  {"file": "src/app/ai_access.cpp", "text": "*", "reason": "English for AI programs, which do not depend on the language of the interface."},
+  {"file": "src/app/ai_targets.cpp", "text": "*", "reason": "English for AI programs, which do not depend on the language of the interface."},
+  {"file": "src/app/ai_window_tools.cpp", "text": "*", "reason": "English for AI programs, which do not depend on the language of the interface."}
 ]

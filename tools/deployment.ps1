@@ -52,6 +52,10 @@ function Update-Deployment([string]$Source, [string]$Directory, [string]$OutputR
         }
         $taskRunning | Wait-Process -Timeout 10
     }
+    # AI programs keep theirs open and start it again when they need it.
+    $taskBridge = Join-Path $taskDirectory 'muxora-mcp.exe'
+    $taskRunning = @(Get-Process -Name muxora-mcp -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $taskBridge })
+    if ($taskRunning.Count) { $taskRunning | Stop-Process -Force -PassThru | Wait-Process -Timeout 10 }
     if (Test-Path -LiteralPath $taskList) {
         $taskOld = @(Get-Content -LiteralPath $taskList)
         foreach ($taskRelative in $taskOld) { Remove-OutputItem (Join-Path $taskDirectory $taskRelative) $taskDirectory }

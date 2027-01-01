@@ -34,6 +34,7 @@ Body: what changed for the user, why, and which checks actually ran.
 | `lua` | `modules/lua-runtime/`、`modules/window-system-lua/` 和 Lua 接口 |
 | `app` | `src/app/` 与 `src/workspace_host/` |
 | `terminal`、`ssh`、`sftp`、`sessions`、`x11`、`editor`、`theme` | 对应的业务模块；`terminal` 含 `modules/terminal-core/`、`modules/terminal-view/`、`src/terminal/`、`src/completion/` 和 `src/devices/` |
+| `control`、`mcp` | `src/control/`；`src/mcp/` 和 `src/app/ai_*`，即 AI 程序的接入 |
 | `build` | CMake、构建、打包与部署脚本 |
 | `test` | 测试基础设施、测试脚本与基准测试（某个模块自己的测试随该模块的前缀） |
 | `third-party` | `third_party/` 中的依赖 |

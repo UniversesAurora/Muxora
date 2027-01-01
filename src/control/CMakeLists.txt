@@ -1,0 +1,9 @@
+# What can be done with the program from outside its interface, in plain C++:
+# Lua and AI programs both use it and only translate what goes in and comes out.
+add_library(MuxoraControl STATIC terminal_info.cpp terminal_info.hpp)
+target_compile_features(MuxoraControl PUBLIC cxx_std_20)
+target_include_directories(MuxoraControl PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
+target_link_libraries(MuxoraControl PUBLIC MuxoraTerminal WindowSystem::Quick)
+if(MSVC)
+    target_compile_options(MuxoraControl PRIVATE /W4 /permissive- /utf-8)
+endif()

@@ -1,0 +1,34 @@
+find_package(Qt6 REQUIRED COMPONENTS Network)
+
+# What muxora-mcp and the application have to agree on, and the protocol.
+qt_add_library(MuxoraMcp STATIC app_link.cpp app_link.hpp mcp_server.cpp mcp_server.hpp tool_catalog.cpp tool_catalog.hpp)
+set_target_properties(MuxoraMcp PROPERTIES AUTOMOC ON)
+qt_add_resources(MuxoraMcp muxora_mcp_tools PREFIX "/muxora/mcp" FILES tools.json)
+target_compile_features(MuxoraMcp PUBLIC cxx_std_20)
+target_include_directories(MuxoraMcp PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
+target_link_libraries(MuxoraMcp PUBLIC Qt6::Network PRIVATE MuxoraCommon)
+if(WIN32)
+    target_sources(MuxoraMcp PRIVATE ../platform/windows/user_environment.cpp ../platform/windows/user_environment.hpp)
+    target_link_libraries(MuxoraMcp PRIVATE advapi32 userenv)
+endif()
+
+# AI programs start it and talk to it on standard input and output.
+qt_add_executable(muxora-mcp main.cpp)
+target_link_libraries(muxora-mcp PRIVATE MuxoraMcp MuxoraCommon)
+target_compile_definitions(muxora-mcp PRIVATE MUXORA_VERSION="${PROJECT_VERSION}")
+set_target_properties(muxora-mcp PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin") # Beside the application.
+
+if(MSVC)
+    target_compile_options(MuxoraMcp PRIVATE /W4 /permissive- /utf-8)
+    target_compile_options(muxora-mcp PRIVATE /W4 /permissive- /utf-8)
+endif()
+
+if(BUILD_TESTING)
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    qt_add_executable(muxora-mcp-server-test tests/mcp_server_test.cpp)
+    target_link_libraries(muxora-mcp-server-test PRIVATE MuxoraMcp Qt6::Test WindowSystemTestEnvironment)
+    set_target_properties(muxora-mcp-server-test PROPERTIES AUTOMOC ON)
+    target_compile_options(muxora-mcp-server-test PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+    add_test(NAME muxora.mcp-server COMMAND muxora-mcp-server-test -o ${CMAKE_CURRENT_BINARY_DIR}/mcp-server-results.txt,txt)
+    set_tests_properties(muxora.mcp-server PROPERTIES LABELS model)
+endif()

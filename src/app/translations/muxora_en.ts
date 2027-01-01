@@ -5467,6 +5467,30 @@ They are kept in %2</translation>
         <source>No folder is configured for user settings.</source>
         <translation>No folder is configured for user settings.</translation>
     </message>
+    <message>
+        <source>AI</source>
+        <translation>AI</translation>
+    </message>
+    <message>
+        <source>AI programs may</source>
+        <translation>AI programs may</translation>
+    </message>
+    <message>
+        <source>For AI programs on this computer that are connected with muxora-mcp, such as Claude Code or Codex. What they read goes to the AI service they use. With full control they can run any command in your terminals, also on servers, without asking.</source>
+        <translation>For AI programs on this computer that are connected with muxora-mcp, such as Claude Code or Codex. What they read goes to the AI service they use. With full control they can run any command in your terminals, also on servers, without asking.</translation>
+    </message>
+    <message>
+        <source>Do nothing</source>
+        <translation>Do nothing</translation>
+    </message>
+    <message>
+        <source>Only look</source>
+        <translation>Only look</translation>
+    </message>
+    <message>
+        <source>Control everything</source>
+        <translation>Control everything</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

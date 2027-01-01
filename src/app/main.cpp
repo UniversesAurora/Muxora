@@ -1,5 +1,8 @@
 #include "agent_control.hpp"
+#include "ai_access.hpp"
+#include "ai_window_tools.hpp"
 #include "app_commands.hpp"
+#include "common/state_paths.hpp"
 #include "common/user_directory.hpp"
 #include "compose_strip.hpp"
 #include "config_sync.hpp"
@@ -13,7 +16,6 @@
 #include "ssh_setup.hpp"
 #include "startup_options.hpp"
 #include "startup_requests.hpp"
-#include "state_paths.hpp"
 #include "common/system_notifications.hpp"
 #include "terminal_autocomplete.hpp"
 #include "terminal_find.hpp"
@@ -88,6 +90,7 @@ int main(int argc, char* argv[])
     muxora::TerminalHistories::declareSettings(windows.settings());
     muxora::SshSetup::declareSettings(windows.settings());
     muxora::FilesSetup::declareSettings(windows.settings());
+    muxora::AiAccess::declareSettings(windows.settings());
     preferences.keep(windows.settings());
     QObject::connect(&windows, &window_system::WindowManager::paneActivitySeen, &windows, muxora::removeSystemNotification);
     const auto notify = [&windows](const muxora::SystemNotification& notice) {
@@ -195,5 +198,7 @@ int main(int argc, char* argv[])
     }, Qt::SingleShotConnection); // Also emitted when the scripts are loaded again.
     scripting.start();
     layout.start();
+    muxora::AiAccess ai(windows.settings());
+    muxora::addWindowTools(ai, windows, workspace);
     return app.exec();
 }

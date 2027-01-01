@@ -27,7 +27,7 @@ QtObject {
         sidebar: "\uEC24", bookmark: "\uE0EA", eye: "\uE220", tunnel: "\uE39C", connect: "\uEB5A", transfers: "\uE098",
         window: "\uE5DA", detach: "\uE64C", drive: "\uE29E", computer: "\uE560", tabs: "\uE778", splitRight: "\uE870", splitDown: "\uE874",
         pin: "\uE3E2", unpin: "\uE3E4", star: "\uE46A", bell: "\uE0CE",
-        cloud: "\uE1AA", database: "\uE1DE", code: "\uE1BC", shield: "\uE40A", rocket: "\uE3FC", wrench: "\uE5D4", cpu: "\uE610", cube: "\uE1DA", git: "\uE278",
+        cloud: "\uE1AA", database: "\uE1DE", code: "\uE1BC", shield: "\uE40A", rocket: "\uE3FC", wrench: "\uE5D4", cpu: "\uE610", cube: "\uE1DA", git: "\uE278", sparkle: "\uE6A2",
         info: "\uE2CE", done: "\uE184", warning: "\uE4E0", error: "\uE4F8", question: "\uE3E8"
     })
     // Operating system logos addressed as "os/<id>". Codepoints come from

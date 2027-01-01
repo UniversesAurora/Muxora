@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "terminal_api.hpp"
 
+#include "control/terminal_info.hpp"
 #include "service_arguments.hpp"
 #include "terminal/terminal_pane.hpp"
 
@@ -81,29 +82,6 @@ std::optional<QVariantMap> options(const QVariant &value, const QStringList &kno
 }
 
 QVariantList values(const QStringList &texts) { return QVariantList(texts.cbegin(), texts.cend()); }
-
-QString typeOf(const TerminalSession &session, const TabOptions &terminal) {
-    if (const auto protocol = session.protocol()) {
-        switch (*protocol) {
-        case TerminalTransport::Protocol::Local: return u"local"_s;
-        case TerminalTransport::Protocol::Ssh: return u"ssh"_s;
-        case TerminalTransport::Protocol::Telnet: return u"telnet"_s;
-        case TerminalTransport::Protocol::Raw: return u"raw"_s;
-        case TerminalTransport::Protocol::Serial: return u"serial"_s;
-        }
-    }
-    // Devices are the target of a terminal like servers before they connect.
-    const QString target = terminal.state.value(u"target"_s).toString();
-    const qsizetype scheme = target.indexOf("://"_L1);
-    return scheme > 0 ? target.first(scheme) : terminal.contentType.section(u'.', -1);
-}
-
-QString statusOf(const TerminalSession &session) {
-    return session.retrying() ? u"retrying"_s
-        : session.running()   ? u"connected"_s
-        : session.waiting()   ? u"waiting"_s
-                              : u"disconnected"_s;
-}
 
 QVariantMap describe(const terminal_core::CellContent &content) {
     using terminal_core::Underline;
@@ -477,16 +455,16 @@ struct TerminalApi::Private {
                     if (!pane)
                         continue;
                     const TabOptions shown = manager.paneOptions(id);
-                    const auto size = pane->session().terminal()->access([](const Terminal &terminal) { return terminal.bufferSize(); });
+                    const TerminalInfo info = terminalInfo(*pane, shown);
                     terminals.append(QVariantMap{
                         {u"pane"_s, idText(id)},
                         {u"tab"_s, idText(tab)},
                         {u"window"_s, idText(window)},
                         {u"title"_s, shown.title},
-                        {u"type"_s, typeOf(pane->session(), shown)},
-                        {u"status"_s, statusOf(pane->session())},
-                        {u"cols"_s, size.columns},
-                        {u"rows"_s, size.rows},
+                        {u"type"_s, info.type},
+                        {u"status"_s, info.status},
+                        {u"cols"_s, info.columns},
+                        {u"rows"_s, info.rows},
                     });
                 }
         return success(terminals);

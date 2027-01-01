@@ -1,0 +1,46 @@
+[
+  {
+    "name": "app_start",
+    "title": "Start Muxora",
+    "description": "Opens Muxora on the user's screen when it is not running. Does nothing when it is.",
+    "inputSchema": {"type": "object", "additionalProperties": false},
+    "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}
+  },
+  {
+    "name": "state_read",
+    "title": "Read windows, tabs and terminals",
+    "description": "Everything that is open: windows, in them groups of tabs, in them panes, each with the id that other tools take as target. Terminals tell their type, connection, directory and size. \"active\" is what the user is looking at; \"here\" is the terminal you are running in, if any.",
+    "inputSchema": {"type": "object", "additionalProperties": false},
+    "annotations": {"readOnlyHint": true, "openWorldHint": false}
+  },
+  {
+    "name": "command_list",
+    "title": "Find commands of Muxora",
+    "description": "Finds commands: everything in the menus, toolbars and command palette of Muxora, such as splitting panes, moving tabs or changing the view. Gives their ids for command_run. Titles are in the language of the user's interface, ids in English, so search with English words that could be in an id, or with words of the user's language.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {"type": "string", "description": "Words that all have to be in the id, title or category. Without it only the categories are listed."},
+        "target": {"type": "string", "description": "Id of the window, group, tab or pane that the commands would be for. It decides which are available now. Without it: the terminal you are running in, else what the user is looking at."}
+      },
+      "additionalProperties": false
+    },
+    "annotations": {"readOnlyHint": true, "openWorldHint": false}
+  },
+  {
+    "name": "command_run",
+    "title": "Run a command of Muxora",
+    "description": "Runs a command found with command_list, as if the user had chosen it. One that needs an answer and did not get it as an argument asks the user on the screen.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "command": {"type": "string", "description": "Id from command_list, such as \"pane.split.right\"."},
+        "arguments": {"type": "object", "description": "Arguments of the command, as command_list describes them."},
+        "target": {"type": "string", "description": "Id of the window, group, tab or pane to run it for. Without it: the terminal you are running in, else what the user is looking at."}
+      },
+      "required": ["command"],
+      "additionalProperties": false
+    },
+    "annotations": {"readOnlyHint": false, "destructiveHint": true, "openWorldHint": true}
+  }
+]
