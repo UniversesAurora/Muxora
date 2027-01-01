@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: MIT
 #include "terminal_api.hpp"
 
+#include "control/terminal_control.hpp"
 #include "control/terminal_info.hpp"
 #include "service_arguments.hpp"
 #include "terminal/terminal_pane.hpp"
 
-#include <terminal_view/terminal_view.hpp>
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 #include <window_system_lua/script_host.hpp>
 
 #include <QCoreApplication>
 #include <QHash>
-#include <QKeySequence>
 #include <QPointer>
 #include <QQueue>
 #include <QThread>
@@ -118,35 +117,9 @@ QVariantMap describe(const terminal_core::CellContent &content) {
     return cell;
 }
 
-// Each text is a character that stands for itself, or keys as for shortcuts.
 std::optional<QList<KeyInput>> keysOf(const QVariant &value) {
     const QVariantList texts = isText(value) ? QVariantList{value} : value.toList();
-    QList<KeyInput> keys;
-    for (const QVariant &each : texts) {
-        const QString text = each.toString();
-        if (!isText(each) || text.isEmpty())
-            return std::nullopt;
-        if (text.size() == 1) {
-            const QChar character = text.front();
-            keys.append({.key = Qt::Key(character.toUpper().unicode()),
-                         .modifiers = character.isUpper() ? Qt::ShiftModifier : Qt::NoModifier,
-                         .text = text});
-            continue;
-        }
-        const QKeySequence sequence = window_system_lua::parseKeySequence(text);
-        if (sequence.isEmpty())
-            return std::nullopt;
-        for (int i = 0; i < sequence.count(); ++i) {
-            const Qt::Key key = sequence[i].key();
-            const Qt::KeyboardModifiers modifiers = sequence[i].keyboardModifiers();
-            const bool types = key < Qt::Key_Escape && !(modifiers & ~Qt::ShiftModifier);
-            const QChar character(types ? ushort(key) : ushort(0));
-            keys.append({.key = key,
-                         .modifiers = modifiers,
-                         .text = types ? QString(modifiers & Qt::ShiftModifier ? character : character.toLower()) : QString()});
-        }
-    }
-    return keys.isEmpty() ? std::nullopt : std::optional(keys);
+    return std::ranges::all_of(texts, isText) ? keysFrom(value.toStringList()) : std::nullopt;
 }
 
 QString activeCommandName(QStringView lineBeforeCursor) {
@@ -317,12 +290,6 @@ struct TerminalApi::Private {
     };
     using SubscriptionPointer = std::shared_ptr<Subscription>;
 
-    struct Wait {
-        QPointer<TerminalPane> terminal;
-        quint64 watcher = 0;
-        QTimer timer;
-    };
-
     struct CompletionQuery;
     using CompletionQueryPtr = std::shared_ptr<CompletionQuery>;
 
@@ -375,7 +342,7 @@ struct TerminalApi::Private {
     QPointer<lua_runtime::ScriptRuntime> runtime;
     CompletionSink completionSink;
     std::vector<SubscriptionPointer> subscriptions; // The one that waited longest for output first.
-    QHash<quint64, std::shared_ptr<Wait>> waits; // By job.
+    QHash<quint64, QPointer<TerminalWait>> waits; // By job.
     std::vector<CompletionProviderPtr> completionProviders;
     QHash<quint64, CompletionProviderPtr> completionJobProviders;
     QHash<quint64, std::pair<CompletionQueryPtr, size_t>> activeCompletionJobs;
@@ -423,26 +390,6 @@ struct TerminalApi::Private {
             }, Qt::QueuedConnection);
         });
         return ScriptResult::deferred();
-    }
-
-    // A terminal starts its program when it is first shown, and the script may
-    // not wait for that.
-    static void start(TerminalPane &pane) {
-        if (!pane.started())
-            pane.setSize(TerminalPane::unseenSize);
-    }
-
-    static ScriptResult write(TerminalPane &pane, const std::function<void(Terminal &)> &input) {
-        start(pane);
-        if (!pane.session().acceptsInput())
-            return success(false);
-        pane.view().stopMarking();
-        pane.session().terminal()->access([&](Terminal &terminal) {
-            terminal.scrollToBottom();
-            input(terminal);
-        });
-        pane.session().terminal()->notifyChanged();
-        return success(pane.session().acceptsInput());
     }
 
     ScriptResult list() const {
@@ -567,26 +514,20 @@ struct TerminalApi::Private {
     std::optional<ScriptResult> send(TerminalPane &pane, PaneId, const QVariantList &args) {
         if (!isText(args.value(0)))
             return std::nullopt;
-        return write(pane, [&](Terminal &terminal) { terminal.sendText(args[0].toString()); });
+        return success(typeText(pane, args[0].toString()));
     }
 
     std::optional<ScriptResult> sendKeys(TerminalPane &pane, PaneId, const QVariantList &args) {
         const auto keys = keysOf(args.value(0));
         if (!keys)
             return std::nullopt;
-        return write(pane, [&](Terminal &terminal) {
-            for (KeyInput key : *keys) {
-                terminal.sendKey(key);
-                key.action = KeyInput::Action::Release;
-                terminal.sendKey(key);
-            }
-        });
+        return success(typeKeys(pane, *keys));
     }
 
     std::optional<ScriptResult> paste(TerminalPane &pane, PaneId, const QVariantList &args) {
         if (!isText(args.value(0)))
             return std::nullopt;
-        return write(pane, [&](Terminal &terminal) { (void)terminal.paste(args[0].toString(), true); });
+        return success(pasteText(pane, args[0].toString()));
     }
 
     std::optional<ScriptResult> clear(TerminalPane &pane, PaneId, const QVariantList &) {
@@ -611,40 +552,20 @@ struct TerminalApi::Private {
         const QRegularExpression pattern(args[0].toString());
         if (auto wrong = invalid(pattern))
             return wrong;
-        start(pane);
+        startTerminal(pane);
         const quint64 job = runtime->currentHostJob();
-        const auto wait = std::make_shared<Wait>();
-        wait->terminal = &pane;
-        // It comes while the terminal is locked, maybe on another thread. None
-        // comes after stopWatching(), so this is still there.
-        const auto finish = [this, job](const ScriptResult &result) {
-            QMetaObject::invokeMethod(q, [this, job, result] { finishWait(job, result); }, Qt::QueuedConnection);
-        };
-        wait->watcher = pane.session().awaitOutput(pattern, [finish](const terminal_core::UnreadMatch &match) {
-            finish({true, {match.line, values(match.captured)}, {}});
-        });
-        wait->timer.callOnTimeout([finish, terminal = wait->terminal, watcher = wait->watcher] {
-            if (terminal)
-                terminal->session().stopWatching(watcher);
-            finish({true, {QVariant(), u"timeout"_s}, {}}); // After what may have come just now.
-        });
-        connect(&pane, &QObject::destroyed, &wait->timer, [finish] {
-            finish(failure(QCoreApplication::translate("Muxora", "The terminal was closed.")));
-        });
-        wait->timer.setSingleShot(true);
-        wait->timer.start(*time);
-        waits.insert(job, wait);
+        waits.insert(job, new TerminalWait(pane, {.text = pattern, .time = std::chrono::milliseconds(*time)},
+                                           [this, job](const TerminalWait::Result &result) {
+            waits.remove(job);
+            if (!runtime)
+                return;
+            runtime->reply(job, result.end == TerminalWait::End::Text
+                ? ScriptResult{true, {result.match.line, values(result.match.captured)}, {}}
+                : result.end == TerminalWait::End::Closed
+                ? failure(QCoreApplication::translate("Muxora", "The terminal was closed."))
+                : ScriptResult{true, {QVariant(), u"timeout"_s}, {}});
+        }, q));
         return ScriptResult::interactive(); // It has a time limit of its own.
-    }
-
-    void finishWait(quint64 job, const std::optional<ScriptResult> &result) {
-        const auto wait = waits.take(job);
-        if (!wait)
-            return;
-        if (wait->terminal)
-            wait->terminal->session().stopWatching(wait->watcher);
-        if (result && runtime)
-            runtime->reply(job, *result);
     }
 
     // Registers what connectTo() connects to the terminal.
@@ -730,7 +651,7 @@ struct TerminalApi::Private {
         const QRegularExpression pattern(how->value(u"pattern"_s).toString());
         if (auto wrong = invalid(pattern))
             return wrong;
-        start(pane);
+        startTerminal(pane);
         return subscribe(pane, id, args[0].toString(), [&](const SubscriptionPointer &subscription) {
             subscription->output = std::make_shared<Lines>();
             subscription->watcher = pane.session().watchLines(pattern, [this, output = subscription->output](const QString &line) {
@@ -1189,7 +1110,7 @@ void TerminalApi::setRuntime(lua_runtime::ScriptRuntime *runtime) {
     connect(runtime, &lua_runtime::ScriptRuntime::finished, this,
             [this](quint64 job, const ScriptResult &result) { d->finished(job, result); });
     connect(runtime, &lua_runtime::ScriptRuntime::hostCallCancelled, this,
-            [this](quint64 job) { d->finishWait(job, std::nullopt); });
+            [this](quint64 job) { delete d->waits.take(job); });
 }
 
 ScriptResult TerminalApi::invoke(const QString &method, QVariantList args, const QVariantMap &context) {
@@ -1254,9 +1175,8 @@ ScriptResult TerminalApi::invoke(const QString &method, QVariantList args, const
 }
 
 void TerminalApi::stop() {
-    const auto jobs = d->waits.keys();
-    for (const quint64 job : jobs)
-        d->finishWait(job, std::nullopt);
+    for (const auto &wait : std::exchange(d->waits, {}))
+        delete wait;
     for (const auto &subscription : std::vector(d->subscriptions)) {
         subscription->job = 0; // It ends with the script.
         d->cancel(subscription);

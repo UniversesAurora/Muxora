@@ -16,9 +16,6 @@ namespace window_system_lua {
 // LuaLS type declarations (---@meta) for the muxora global table.
 [[nodiscard]] QByteArray luaTypeDeclarations();
 
-// Parses a key sequence using the same portable syntax as muxora.keymap.
-[[nodiscard]] QKeySequence parseKeySequence(QString input);
-
 // Owns one script generation and its registrations. Lua is loaded when there
 // is something to run, and released when it has been idle for a while, holds no
 // suspended tasks or callbacks and has no configuration. Only stable IDs and value

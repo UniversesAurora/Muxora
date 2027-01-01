@@ -316,12 +316,18 @@ public:
     // are not there.
     [[nodiscard]] QStringList rowTexts(qint64 first, qint64 last, int column = 0,
                                        int columns = std::numeric_limits<int>::max()) const;
+    // The same rows as they would be copied: lines that only wrap at the edge are one.
+    [[nodiscard]] QString textOfRows(qint64 first, qint64 last) const;
     [[nodiscard]] std::optional<CellContent> cell(qint64 row, int column) const;
     // The oldest first, from a row on.
     [[nodiscard]] QList<FoundText> find(const SearchPattern& pattern, qint64 firstRow, qsizetype most) const;
     // Where the output of a command is now, in rows like above. Nothing once
     // some of it is gone, or while a program has the other screen.
     [[nodiscard]] std::optional<CommandMark::LineRange> rowsNow(const CommandMark::LineRange& output) const;
+    // The number that rowsNow() knows a row of the usual screen by.
+    [[nodiscard]] qint64 numberOfRow(qint64 row);
+    // What the command that runs has written until now, like CommandMark::output.
+    [[nodiscard]] std::optional<CommandMark::LineRange> outputSoFar();
 
     // For waiting until the program writes something: looks for the first line
     // with a match in what it has written since the last input, up to the

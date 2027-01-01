@@ -38,6 +38,16 @@ struct FinishedCommand {
     friend bool operator==(const FinishedCommand&, const FinishedCommand&) = default;
 };
 
+// What a shell with integration (OSC 133) has told in this connection.
+struct ShellState {
+    int prompts = 0; // None while it tells nothing.
+    int begun = 0;   // Commands.
+    int ended = 0;
+    FinishedCommand command; // That runs, or the last one.
+
+    [[nodiscard]] bool running() const { return begun > ended; }
+};
+
 // A terminal together with what is at its other end. It outlives connections:
 // when one ends, the terminal keeps its content and can be connected again.
 class TerminalSession final : public QObject {
@@ -129,6 +139,9 @@ public:
     // Writes a secret directly to the transport without broadcasting, local echo or logging.
     bool sendSecret(QByteArrayView bytes);
     [[nodiscard]] QString reportedDirectory() const;
+    [[nodiscard]] ShellState shell() const;
+    // Another number once there is more output.
+    [[nodiscard]] int outputCount() const { return outputCount_; }
 
     // Calls back with each line that the program finishes, and that matches if
     // there is a pattern. That is on whichever thread the output arrives, with
@@ -223,6 +236,7 @@ private:
     std::atomic<bool> broadcasting_ = false;
     std::atomic<bool> typedPrintable_ = false;
     std::atomic<bool> hasNewOutput_ = false;
+    std::atomic<int> outputCount_ = 0;
     bool showsEarlier_ = false;
     bool showsBytes_ = false;
     bool missed_ = false;
@@ -250,7 +264,7 @@ private:
     std::optional<QString> title_;
     QString reportedHost_;
     QString currentDirectory_;
-    std::optional<FinishedCommand> runningCommand_;
+    ShellState shell_;
     std::chrono::steady_clock::time_point commandStart_;
     TerminalActivity activity_;
     bool activityPosted_ = false;

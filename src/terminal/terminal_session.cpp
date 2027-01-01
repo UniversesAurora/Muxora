@@ -100,20 +100,22 @@ TerminalSession::TerminalSession(const terminal_core::Options& options, Connect 
             const std::lock_guard lock(postedMutex_);
             conn = connection_.load(std::memory_order_acquire);
             // A shell may show its next prompt without saying that the command ended.
-            if (mark.kind == Kind::CommandEnd || mark.kind == Kind::PromptStart)
-                finished = std::exchange(runningCommand_, std::nullopt);
-            if (finished) {
-                finished->exitCode = mark.exitCode;
-                finished->durationMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - commandStart_).count();
-                finished->output = mark.output;
+            if ((mark.kind == Kind::CommandEnd || mark.kind == Kind::PromptStart) && shell_.running()) {
+                shell_.ended = shell_.begun;
+                shell_.command.exitCode = mark.exitCode;
+                shell_.command.durationMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - commandStart_).count();
+                shell_.command.output = mark.output;
+                finished = shell_.command;
             }
+            shell_.prompts += mark.kind == Kind::PromptStart;
             if (mark.kind == Kind::PromptStart || mark.kind == Kind::InputStart)
                 typedPrintable_ = false;
             if (mark.kind == Kind::OutputStart) {
                 const bool echoOff = typedPrintable_.exchange(false) && mark.screenCommandEmpty;
                 const bool sensitive = echoOff || looksLikePasswordPrompt(mark.prompt);
                 redactActivity = sensitive;
-                runningCommand_ = FinishedCommand{
+                ++shell_.begun;
+                shell_.command = FinishedCommand{
                     .command = sensitive ? QString() : mark.commandLine,
                     .directory = currentDirectory_,
                     .broadcast = broadcasting_,
@@ -330,7 +332,7 @@ void TerminalSession::start(const Size& size)
         const std::lock_guard lock(postedMutex_);
         reportedHost_.clear();
         currentDirectory_.clear();
-        runningCommand_.reset();
+        shell_ = {};
     }
     terminal_->access([](Terminal& terminal) { terminal.clearCommandLine(); });
     size_ = size;
@@ -353,6 +355,7 @@ void TerminalSession::start(const Size& size)
         });
         terminal_->notifyChanged();
         hasNewOutput_ = true;
+        ++outputCount_;
     };
     callbacks.ended = [this, connection](const TransportEnd& end) {
         QMetaObject::invokeMethod(this, [this, connection, end] { finish(connection, end); }, Qt::QueuedConnection);
@@ -367,7 +370,7 @@ void TerminalSession::start(const Size& size)
             const std::lock_guard lock(postedMutex_);
             reportedHost_.clear();
             currentDirectory_.clear();
-            runningCommand_.reset();
+            shell_ = {};
         }
         // An empty screen, while what earlier programs wrote can be scrolled to.
         terminal_->write(over ? "\x1b[22J\x1b[H" : "\x1b[H\x1b[2J");
@@ -519,6 +522,12 @@ QString TerminalSession::reportedDirectory() const
     return currentDirectory_;
 }
 
+ShellState TerminalSession::shell() const
+{
+    const std::lock_guard lock(postedMutex_);
+    return shell_;
+}
+
 void TerminalSession::send(QByteArrayView bytes)
 {
     if (transferring_ != ActiveTransfer::None) {
@@ -579,6 +588,7 @@ void TerminalSession::take(QByteArrayView bytes)
     QByteArray buffer;
     terminal_->write(output_.shown(start ? bytes.first(start->before) : bytes, buffer));
     hasNewOutput_ = true;
+    ++outputCount_;
     if (!start)
         return;
     terminal_->write(statusLine(start->programSends
@@ -732,7 +742,7 @@ void TerminalSession::leave()
     typedPrintable_ = false;
     {
         const std::lock_guard lock(postedMutex_);
-        runningCommand_.reset();
+        shell_ = {};
     }
     std::unique_ptr<TerminalTransport> over; // The pane may stay for long, what it used need not.
     {

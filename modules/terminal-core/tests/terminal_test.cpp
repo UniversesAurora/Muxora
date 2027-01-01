@@ -193,6 +193,8 @@ private slots:
     void capturesExecutedCommandLine();
     void tellsWhereACommandWrote_data();
     void tellsWhereACommandWrote();
+    void readsRowsThatKeepTheirNumber();
+    void readsOutputWhileTheCommandRuns();
     void tracksCommandOutputAcrossScrollingAndEviction();
     void clearsAllButTheRowOfTheCursor();
     void readsUpToAMatch();
@@ -2158,6 +2160,31 @@ void TerminalTest::tellsWhereACommandWrote()
         QVERIFY(relative.has_value());
         QCOMPARE(terminal.rowTexts(relative->from, relative->to), lines);
     }
+}
+
+void TerminalTest::readsRowsThatKeepTheirNumber()
+{
+    Terminal terminal(screen(10, 4));
+    terminal.write("first\r\none two three\r\n");
+    const qint64 first = terminal.numberOfRow(0);
+    terminal.write(QByteArray("more\r\n").repeated(20));
+    QCOMPARE(terminal.numberOfRow(0), first + 20);
+    const auto rows = terminal.rowsNow({first, first + 2});
+    QVERIFY(rows.has_value());
+    QCOMPARE(terminal.textOfRows(rows->from, rows->to), u"first\none two three"_s); // The edge is no end of a line.
+}
+
+void TerminalTest::readsOutputWhileTheCommandRuns()
+{
+    Terminal terminal(screen(20, 4));
+    terminal.write("\x1b]133;A\x07$ \x1b]133;B\x07run");
+    QVERIFY(!terminal.outputSoFar());
+    terminal.write("\r\n\x1b]133;C\x07one\r\ntw");
+    const auto rows = terminal.rowsNow(terminal.outputSoFar().value());
+    QVERIFY(rows.has_value());
+    QCOMPARE(terminal.textOfRows(rows->from, rows->to), u"one\ntw"_s);
+    terminal.write("o\r\n\x1b]133;D;0\x07");
+    QVERIFY(!terminal.outputSoFar());
 }
 
 void TerminalTest::tracksCommandOutputAcrossScrollingAndEviction()

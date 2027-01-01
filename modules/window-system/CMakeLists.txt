@@ -72,6 +72,7 @@ add_library(WindowSystemCore STATIC
     src/custom_chrome.cpp
     src/commands/command_registry.cpp
     src/commands/context_keys.cpp
+    src/commands/key_sequence.cpp
     src/commands/when_expression.cpp
     src/commands/menu_definition.cpp
     src/commands/menu_description.cpp

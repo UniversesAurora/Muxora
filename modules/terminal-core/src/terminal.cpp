@@ -193,7 +193,8 @@ public:
     void holdFrame();
     void takeOver(QPointF position, int shift);
     QString hyperlinkAt(int column, int row) const;
-    std::optional<CommandMark::LineRange> finishOutput();
+    std::optional<CommandMark::LineRange> output();
+    qint64 countedTop(qint64 row);
     std::optional<qint64> firstCounted() const;
 
     Events events;
@@ -297,11 +298,10 @@ QString Terminal::Private::hyperlinkAt(int column, int row) const
 }
 
 // The rows of what the command has written.
-std::optional<CommandMark::LineRange> Terminal::Private::finishOutput()
+std::optional<CommandMark::LineRange> Terminal::Private::output()
 {
     GhosttyTerminal t = terminal.get();
     const auto start = placeOf(outputStart), end = cursorPlace(t);
-    outputStart.cell.reset();
     if (end <= start)
         return std::nullopt;
     auto [first, column] = start;
@@ -313,11 +313,18 @@ std::optional<CommandMark::LineRange> Terminal::Private::finishOutput()
     const qint64 last = end.first - (end.second == 0);
     if (last < first)
         return std::nullopt;
-    // When the last output is gone, so are all before it: any higher number will do.
-    const qint64 top = firstCounted().value_or(counted.number + 1);
-    track(counted.cell, t, pointAt(0, last));
-    counted.number = top + last;
+    const qint64 top = countedTop(last);
     return CommandMark::LineRange{top + first, top + last};
+}
+
+// The same as firstCounted(), and goes on counting from a row.
+qint64 Terminal::Private::countedTop(qint64 row)
+{
+    // When the last counted one is gone, so are all before it: any higher number will do.
+    const qint64 top = firstCounted().value_or(counted.number + 1);
+    track(counted.cell, terminal.get(), pointAt(0, row));
+    counted.number = top + row;
+    return top;
 }
 
 // The number of the oldest row there is.
@@ -428,7 +435,8 @@ void Terminal::Private::connectEvents()
                     keep(d->outputStart, terminal, cursorPlace(terminal));
                 } else if (primary && d->outputStart.cell
                            && (mark.kind == CommandMark::Kind::CommandEnd || mark.kind == CommandMark::Kind::PromptStart)) {
-                    mark.output = d->finishOutput();
+                    mark.output = d->output();
+                    d->outputStart.cell.reset();
                 }
                 d->promptInput.follow(*event);
                 if (d->events.commandMark)
@@ -784,6 +792,16 @@ QStringList Terminal::rowTexts(qint64 first, qint64 last, int column, int column
     return texts;
 }
 
+QString Terminal::textOfRows(qint64 first, qint64 last) const
+{
+    GhosttyTerminal t = d->terminal.get();
+    const qint64 history = historyRows(t);
+    first = std::max(first, -history);
+    last = std::min(last, qint64(d->size.rows) - 1);
+    return first > last ? QString()
+                        : textOf(t, {cellAt(t, 0, history + first), cellAt(t, d->size.columns - 1, history + last), false});
+}
+
 std::optional<CellContent> Terminal::cell(qint64 row, int column) const
 {
     GhosttyTerminal t = d->terminal.get();
@@ -865,6 +883,17 @@ std::optional<CommandMark::LineRange> Terminal::rowsNow(const CommandMark::LineR
         return std::nullopt;
     const qint64 screen = *top + historyRows(d->terminal.get());
     return CommandMark::LineRange{output.from - screen, output.to - screen};
+}
+
+qint64 Terminal::numberOfRow(qint64 row)
+{
+    const qint64 fromTop = historyRows(d->terminal.get()) + row;
+    return d->countedTop(fromTop) + fromTop;
+}
+
+std::optional<CommandMark::LineRange> Terminal::outputSoFar()
+{
+    return d->outputStart.cell && !alternateScreen() ? d->output() : std::nullopt;
 }
 
 std::optional<UnreadMatch> Terminal::readTo(const QList<QRegularExpression>& patterns, bool again)
