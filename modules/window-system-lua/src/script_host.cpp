@@ -67,6 +67,13 @@ function muxora.terminal.on_title(pane, fn) return subscribeTerminal('terminal.o
 function muxora.terminal.on_cwd(pane, fn) return subscribeTerminal('terminal.on_cwd', pane, fn) end
 function muxora.terminal.on_bell(pane, fn) return subscribeTerminal('terminal.on_bell', pane, fn) end
 function muxora.terminal.on_exit(pane, fn) return subscribeTerminal('terminal.on_exit', pane, fn) end
+function muxora.terminal.add_completion_provider(spec)
+  assert(type(spec)=='table' and type(spec.complete)=='function', registrationError)
+  local copy = {}
+  for k, v in pairs(spec) do if k ~= 'complete' then copy[k] = v end end
+  return registerCallback(function(ctx, req) return spec.complete(req, ctx) end,
+    function(id) return host('terminal.add_completion_provider', copy, id) end)
+end
 do
   local getinfo = debug.getinfo
   local function caller()
@@ -322,7 +329,7 @@ ScriptHost::ScriptHost(window_system::WindowManager *manager, QObject *parent)
             d->finishInitialization(reply.ok, reply.error);
             return;
         }
-        if (!reply.ok && !d->unloading && d->isReady)
+        if (!reply.ok && !reply.cancelled && !d->unloading && d->isReady)
             emit scriptError(reply.error);
     });
     if (manager) {

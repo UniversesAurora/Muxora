@@ -151,6 +151,9 @@ int main(int argc, char* argv[])
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [&] { if (!options.smoke) layout.save(); files.stop(); });
     muxora::AppScriptingSetup scripting(&windows, preferences, notify);
     scripting.setWorkspace(&workspace);
+    scripting.setCompletionSink([&autocomplete](muxora::CommandCompletion::QueryExternal query) {
+        autocomplete.setLuaCompletionQuery(std::move(query));
+    });
     QObject::connect(&translations, &window_system::TranslationManager::requestedLanguageChanged, &app,
         [&](window_system::UiLanguage language) {
             const auto previous = window_system::uiLanguageFromId(preferences.language());

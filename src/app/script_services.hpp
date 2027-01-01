@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "common/system_notifications.hpp"
+#include "completion/command_completion.hpp"
 #include <lua_runtime/script_runtime.hpp>
 #include <QObject>
+#include <functional>
 #include <memory>
 
 namespace window_system {
@@ -21,6 +23,7 @@ class AppScriptServices final : public QObject {
     void attach(lua_runtime::ScriptRuntime *runtime, QString userDirectory = {});
     lua_runtime::ScriptResult invoke(const QString& method, QVariantList args, const QVariantMap& context);
     void setWorkspace(window_system::QuickWorkspace *workspace);
+    void setCompletionSink(std::function<void(CommandCompletion::QueryExternal)> sink);
     void stop();
     void reset();
     [[nodiscard]] bool hasActiveOperations() const;

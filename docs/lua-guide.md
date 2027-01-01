@@ -98,7 +98,7 @@ muxora.keymap.set({ 'ctrl+alt+k ctrl+alt+j', 'ctrl+alt+f8' },
 | `toolbars` / `status` | 注册命令工具条和状态项，调整位置、宽度、空白、按钮、文本和显隐。 |
 | `layout` | `snapshot()` / `restore(snapshot)`，保持宿主内容工厂与布局校验。 |
 | `settings` / `theme` | 按设置 ID 读写与声明设置项；主题令牌和尺寸；语言请求重启生效。 |
-| `terminal` | 列出终端、读取屏幕／历史／单元格／选区与查找、发送文本／按键／粘贴／清屏／滚动、订阅输出与事件及 `expect` 等待。 |
+| `terminal` | 列出终端、读取屏幕／历史／单元格／选区与查找、发送文本／按键／粘贴／清屏／滚动、订阅输出与事件、`expect` 等待，以及注册终端命令补全来源。 |
 | `storage` / `clipboard` | 每个脚本独立的 JSON 键值持久化存储（`User/lua-storage/<相对路径>.json`）；读写系统剪贴板纯文本。 |
 | `files` / `http` | 监听本地文件或目录变化（`watch`／`unwatch`）；异步 HTTP／HTTPS 请求（`http.request`）。 |
 | `ui` / `app` | Windows 系统通知、设置／命令面板、正常退出、启动或等待外部程序（`launch`／`run`）、beep 和 Windows 本地 WAV。 |
@@ -361,7 +361,8 @@ local response = muxora.http.request({
 | `terminal.send(pane, text)` ／ `terminal.send_keys(pane, keys)` ／ `terminal.paste(pane, text)` | 直接发送文本；按终端当前键盘协议编码按键序列（按键写法同 `keymap.set`）；粘贴文本（自动遵守括号粘贴模式）。返回是否接收（未连接、重连中或传文件时返回 `false`）。 |
 | `terminal.clear(pane)` ／ `terminal.scroll(pane, lines)` | 清空回滚历史与屏幕，只留光标所在的行并移到第一行（全屏程序运行时不清）；按行数滚动视口（负数为向上翻看历史）。 |
 | `terminal.on_output(pane, fn, { pattern })` | 订阅新完成的行（给出正则 `pattern` 时在会话工作线程过滤），按 100 ms 合并回调 `{ pane, lines, text, dropped_batches }`，返回订阅 ID。 |
-| `terminal.on_command(pane, fn)` ／ `terminal.on_title` ／ `terminal.on_cwd` ／ `terminal.on_bell` ／ `terminal.on_exit` ／ `terminal.off(id)` | 订阅 Shell 集成（OSC 133）命令结束（`{ pane, command, exit_code, duration_ms, output }`）、标题、工作目录、响铃、进程退出或终端关闭；`off` 取消订阅。`exit_code` 只在 Shell 报告了时才有；`output`（`{ from, to }`，可直接给 `terminal.text`）只在有输出、且回调开始时还能读到时才有，清屏、改变列数、被历史淘汰或全屏程序占着屏幕时没有；终端被关闭时 `on_exit` 的 `closed` 为 `true`。 |
+| `terminal.on_command(pane, fn)` ／ `terminal.on_title` ／ `terminal.on_cwd` ／ `terminal.on_bell` ／ `terminal.on_exit` ／ `terminal.off(id)` | 订阅 Shell 集成（OSC 133）命令结束（`{ pane, command, exit_code, duration_ms, output }`）、标题、工作目录、响铃、进程退出或终端关闭；`off` 取消订阅或补全提供者。`exit_code` 只在 Shell 报告了时才有；`output`（`{ from, to }`，可直接给 `terminal.text`）只在有输出、且回调开始时还能读到时才有，清屏、改变列数、被历史淘汰或全屏程序占着屏幕时没有；终端被关闭时 `on_exit` 的 `closed` 为 `true`。 |
+| `terminal.add_completion_provider(spec)` | 注册自定义终端命令补全提供者，返回提供者 ID（可用 `terminal.off(id)` 取消）。`spec` 含必填回调 `complete(req, ctx)`（`req` 为 `{ line, cursor, cwd, host, pane }`）及可选 `commands`（命令名或列表）、`pattern`（匹配光标前命令行的正则）和 `timeout_ms`（`10..5000` 毫秒，默认 `500`）；返回字符串或 `{ text, insert, description, kind, replace_start }` 列表。`cursor` 和 `replace_start` 均为 0 基 UTF-8 字节偏移（与 Lua `#req.line` 一致，且必须落在 UTF-8 字符边界上）。超时取消该任务并丢弃迟到结果，报错或超时不阻塞输入；脚本停止、重载或卸载时自动清除。 |
 | `terminal.expect(pane, pattern, timeout_ms)` | 等待输出匹配正则或超时（`1..30000` 毫秒，默认 `10000`）；从最近一次输入之后的输出找起，没写完的行也算，行尾空格不算。命中时返回匹配行与列表（第一项是整个匹配，后面是捕获组），超时返回 `nil, 'timeout'`。 |
 
 ```lua
@@ -405,7 +406,7 @@ end
 | 单任务日志／单条日志 | 128 条／16 KiB |
 | 等待宿主显示的日志 | 256 条 |
 
-界面贡献另有限制：每代脚本最多 256 个命令、512 个快捷键目标、32 条工具条、64 个状态项、128 个事件订阅、128 个计时器和 256 个终端订阅。事件积压最多 128 项、256 MiB；超过上限会报告并停用该订阅。应用服务上限：每个脚本的持久化存储 `storage` 最多 10 MiB；剪贴板文本遵循单个传输字符串 64 MiB 上限；文件监听最多同时 64 个；`http.request` 最多同时 16 个请求、请求体与响应体各最多 16 MiB、默认超时 30 秒；`app.run` 最多同时 8 个进程、标准输出与标准错误合计最多 16 MiB、默认超时 30 秒。停止脚本、重载或卸载会撤销文件监听并终止进行中的网络请求和 `app.run` 子进程。窗口内容仍由窗口模块维护，不通过复制完整内容保存订阅状态。
+界面贡献另有限制：每代脚本最多 256 个命令、512 个快捷键目标、32 条工具条、64 个状态项、128 个事件订阅、128 个计时器、256 个终端订阅和 64 个终端补全提供者。事件积压最多 128 项、256 MiB；超过上限会报告并停用该订阅。应用服务上限：每个脚本的持久化存储 `storage` 最多 10 MiB；剪贴板文本遵循单个传输字符串 64 MiB 上限；文件监听最多同时 64 个；`http.request` 最多同时 16 个请求、请求体与响应体各最多 16 MiB、默认超时 30 秒；`app.run` 最多同时 8 个进程、标准输出与标准错误合计最多 16 MiB、默认超时 30 秒。停止脚本、重载或卸载会撤销文件监听并终止进行中的网络请求和 `app.run` 子进程。窗口内容仍由窗口模块维护，不通过复制完整内容保存订阅状态。
 
 `runtime.stats()` 提供 Lua 当前／峰值字节、待处理任务和各类注册资源计数。这些数字不包含 Qt 界面、应用缓存或外部程序占用，不能代表整个进程的内存。
 

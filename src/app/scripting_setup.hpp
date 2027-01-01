@@ -2,9 +2,11 @@
 #pragma once
 #include "common/system_notifications.hpp"
 #include "common/watched_files.hpp"
+#include "completion/command_completion.hpp"
 #include <window_system/command_registry.hpp>
 #include <QObject>
 #include <QPointer>
+#include <functional>
 
 class QTimer;
 namespace window_system {
@@ -25,6 +27,7 @@ class AppScriptingSetup final : public QObject {
                       ShowNotification notify = {}, QObject *parent = nullptr);
     ~AppScriptingSetup() override;
     void setWorkspace(window_system::QuickWorkspace *workspace);
+    void setCompletionSink(std::function<void(CommandCompletion::QueryExternal)> sink);
     // Call after application commands and the initial/restored workspace exist.
     void start();
     bool reload();

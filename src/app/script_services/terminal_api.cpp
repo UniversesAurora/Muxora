@@ -14,10 +14,12 @@
 #include <QKeySequence>
 #include <QPointer>
 #include <QQueue>
+#include <QThread>
 #include <QThreadPool>
 #include <QTimer>
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <limits>
 #include <mutex>
 #include <utility>
@@ -41,6 +43,11 @@ constexpr int maximumHeldLines = 4096; // Of a terminal while its batch waits.
 constexpr int maximumHeldEvents = 64;
 constexpr int defaultWaitMs = 10'000;
 constexpr int maximumWaitMs = 30'000;
+constexpr int defaultCompletionTimeoutMs = 500;
+constexpr int minimumCompletionTimeoutMs = 10;
+constexpr int maximumCompletionTimeoutMs = 5'000;
+constexpr int maximumCompletionCommands = 64;
+constexpr int maximumLuaCandidates = 500;
 
 ScriptResult failure(QString message) { return {false, {}, std::move(message)}; }
 ScriptResult success(QVariant value = true) { return {true, {std::move(value)}, {}}; }
@@ -164,6 +171,148 @@ std::optional<QList<KeyInput>> keysOf(const QVariant &value) {
     return keys.isEmpty() ? std::nullopt : std::optional(keys);
 }
 
+QString activeCommandName(QStringView lineBeforeCursor) {
+    bool inSingle = false;
+    bool inDouble = false;
+    qsizetype cmdStart = 0;
+    for (qsizetype i = 0; i < lineBeforeCursor.size(); ++i) {
+        const QChar ch = lineBeforeCursor[i];
+        if (inSingle) {
+            if (ch == u'\'')
+                inSingle = false;
+            continue;
+        }
+        if (inDouble) {
+            if (ch == u'\\' && i + 1 < lineBeforeCursor.size()) {
+                ++i;
+                continue;
+            }
+            if (ch == u'"')
+                inDouble = false;
+            continue;
+        }
+        if (ch == u'\\' && i + 1 < lineBeforeCursor.size()) {
+            ++i;
+            continue;
+        }
+        if (ch == u'\'')
+            inSingle = true;
+        else if (ch == u'"')
+            inDouble = true;
+        else if (ch == u'|' || ch == u';' || ch == u'&' || ch == u'\n')
+            cmdStart = i + 1;
+    }
+    qsizetype pos = cmdStart;
+    while (pos < lineBeforeCursor.size()) {
+        while (pos < lineBeforeCursor.size() && lineBeforeCursor[pos].isSpace())
+            ++pos;
+        if (pos >= lineBeforeCursor.size())
+            return {};
+        qsizetype end = pos;
+        while (end < lineBeforeCursor.size() && !lineBeforeCursor[end].isSpace())
+            ++end;
+        const QStringView word = lineBeforeCursor.sliced(pos, end - pos);
+        const qsizetype eq = word.indexOf(u'=');
+        if (eq > 0 && !word.front().isDigit()
+            && std::ranges::all_of(word.first(eq), [](QChar c) { return c.isLetterOrNumber() || c == u'_'; })) {
+            pos = end;
+            continue;
+        }
+        QString token = word.toString();
+        if (token.size() >= 2
+            && ((token.front() == u'\'' && token.back() == u'\'')
+                || (token.front() == u'"' && token.back() == u'"'))) {
+            token = token.sliced(1, token.size() - 2);
+        }
+        const qsizetype slash = std::max(token.lastIndexOf(u'/'), token.lastIndexOf(u'\\'));
+        return slash >= 0 ? token.sliced(slash + 1) : token;
+    }
+    return {};
+}
+
+CommandCompletion::Candidate::Kind parseCandidateKind(const QString &kind) {
+    using Kind = CommandCompletion::Candidate::Kind;
+    if (kind == u"history")
+        return Kind::History;
+    if (kind == u"directory" || kind == u"folder")
+        return Kind::Directory;
+    if (kind == u"file")
+        return Kind::File;
+    if (kind == u"command" || kind == u"subcommand")
+        return Kind::Subcommand;
+    if (kind == u"option" || kind == u"flag")
+        return Kind::Option;
+    return Kind::Value;
+}
+
+qsizetype utf16ToUtf8Offset(QStringView text, qsizetype utf16Offset) {
+    return text.first(std::clamp<qsizetype>(utf16Offset, 0, text.size())).toUtf8().size();
+}
+
+// Converts a 0-based UTF-8 byte offset (matching Lua string lengths) back to a
+// QString UTF-16 code unit offset, rejecting offsets that split a UTF-8 sequence.
+std::optional<qsizetype> utf8ToUtf16Offset(const QByteArray &utf8, qsizetype byteOffset) {
+    if (byteOffset < 0 || byteOffset > utf8.size())
+        return std::nullopt;
+    if (byteOffset < utf8.size() && (quint8(utf8.at(byteOffset)) & 0xC0u) == 0x80u)
+        return std::nullopt;
+    return QString::fromUtf8(QByteArrayView(utf8).first(byteOffset)).size();
+}
+
+QList<CommandCompletion::ExternalCandidate> parseLuaCandidates(const QVariant &value,
+                                                               const QByteArray &lineUtf8,
+                                                               qsizetype cursorUtf8) {
+    if (value.isNull()
+        || (value.metaType().id() != QMetaType::QVariantList && value.metaType().id() != QMetaType::QStringList)) {
+        return {};
+    }
+    const QVariantList list = value.toList();
+    QList<CommandCompletion::ExternalCandidate> out;
+    out.reserve(std::min<qsizetype>(list.size(), maximumLuaCandidates));
+    for (const QVariant &entry : list) {
+        if (out.size() >= maximumLuaCandidates)
+            break;
+        if (isText(entry)) {
+            const QString text = entry.toString();
+            if (!text.isEmpty())
+                out.append({.kind = CommandCompletion::Candidate::Kind::Value, .text = text});
+            continue;
+        }
+        if (entry.metaType().id() != QMetaType::QVariantMap)
+            continue;
+        const QVariantMap map = entry.toMap();
+        const QVariant textVar = map.value(u"text"_s);
+        if (!isText(textVar))
+            continue;
+        const QString text = textVar.toString();
+        if (text.isEmpty())
+            continue;
+        CommandCompletion::ExternalCandidate candidate;
+        candidate.text = text;
+        if (const QVariant ins = map.value(u"insert"_s); isText(ins))
+            candidate.insertText = ins.toString();
+        else if (const QVariant insText = map.value(u"insert_text"_s); isText(insText))
+            candidate.insertText = insText.toString();
+        if (const QVariant desc = map.value(u"description"_s); isText(desc))
+            candidate.detail = desc.toString();
+        else if (const QVariant detail = map.value(u"detail"_s); isText(detail))
+            candidate.detail = detail.toString();
+        if (const QVariant kindVar = map.value(u"kind"_s); isText(kindVar))
+            candidate.kind = parseCandidateKind(kindVar.toString());
+        if (const QVariant rs = map.value(u"replace_start"_s); !rs.isNull()) {
+            const auto parsed = integer(rs);
+            if (!parsed || *parsed < 0 || *parsed > cursorUtf8)
+                continue;
+            const auto utf16 = utf8ToUtf16Offset(lineUtf8, qsizetype(*parsed));
+            if (!utf16)
+                continue;
+            candidate.replaceStart = *utf16;
+        }
+        out.append(std::move(candidate));
+    }
+    return out;
+}
+
 } // namespace
 
 struct TerminalApi::Private {
@@ -196,6 +345,40 @@ struct TerminalApi::Private {
         QTimer timer;
     };
 
+    struct CompletionQuery;
+    using CompletionQueryPtr = std::shared_ptr<CompletionQuery>;
+
+    struct CompletionProvider {
+        QString id;
+        QString callback;
+        QSet<QString> commands;
+        QRegularExpression pattern;
+        int timeoutMs = defaultCompletionTimeoutMs;
+        int inFlight = 0;
+        bool removed = false;
+        std::deque<std::pair<std::weak_ptr<CompletionQuery>, size_t>> waiting;
+    };
+    using CompletionProviderPtr = std::shared_ptr<CompletionProvider>;
+
+    struct CompletionQuery {
+        struct Slot {
+            CompletionProviderPtr provider;
+            quint64 job = 0;
+            QList<CommandCompletion::ExternalCandidate> candidates;
+            bool started = false;
+            bool done = false;
+            std::unique_ptr<QTimer> timer;
+        };
+        QVariantMap reqMap;
+        QVariantMap ctx;
+        QByteArray lineUtf8;
+        qsizetype cursorUtf8 = 0;
+        std::optional<std::stop_callback<std::function<void()>>> onStop;
+        std::function<void(QList<CommandCompletion::ExternalCandidate>, bool done)> deliver;
+        std::vector<Slot> slots_;
+        bool finished = false;
+    };
+
     // Returns none when the arguments are wrong. They come without the pane.
     using Method = std::optional<ScriptResult> (Private::*)(TerminalPane &, PaneId, const QVariantList &);
     struct Description {
@@ -212,8 +395,13 @@ struct TerminalApi::Private {
     WindowManager &manager;
     QPointer<QuickWorkspace> workspace;
     QPointer<lua_runtime::ScriptRuntime> runtime;
+    CompletionSink completionSink;
     std::vector<SubscriptionPointer> subscriptions; // The one that waited longest for output first.
     QHash<quint64, std::shared_ptr<Wait>> waits; // By job.
+    std::vector<CompletionProviderPtr> completionProviders;
+    QHash<quint64, CompletionProviderPtr> completionJobProviders;
+    QHash<quint64, std::pair<CompletionQueryPtr, size_t>> activeCompletionJobs;
+    std::vector<CompletionQueryPtr> activeCompletionQueries;
     QTimer batches;
     quint64 lastId = 0;
     QThreadPool readers; // The last here: it waits for its threads, which use the rest.
@@ -651,7 +839,292 @@ struct TerminalApi::Private {
         return subscription.job != 0;
     }
 
+    ScriptResult addCompletionProvider(const QVariantList &args) {
+        const auto spec = options(args.value(0), {u"commands"_s, u"pattern"_s, u"timeout_ms"_s});
+        if (!spec || !isText(args.value(1)))
+            return failure(QCoreApplication::translate(
+                "Muxora", "terminal.add_completion_provider expects { complete, commands?, pattern?, timeout_ms? }."));
+        if (completionProviders.size() >= maximumCompletionProviders) {
+            return failure(QCoreApplication::translate(
+                "Muxora", "Scripts can register at most %1 terminal completion providers.").arg(maximumCompletionProviders));
+        }
+
+        QSet<QString> commands;
+        if (const QVariant cmdVar = spec->value(u"commands"_s); !cmdVar.isNull()) {
+            if (isText(cmdVar)) {
+                const QString name = cmdVar.toString().trimmed();
+                if (name.isEmpty())
+                    return failure(QCoreApplication::translate("Muxora", "Completion command names must be non-empty strings."));
+                commands.insert(name);
+            } else if (cmdVar.metaType().id() == QMetaType::QVariantList || cmdVar.metaType().id() == QMetaType::QStringList) {
+                const QVariantList list = cmdVar.toList();
+                if (list.size() > maximumCompletionCommands)
+                    return failure(QCoreApplication::translate("Muxora", "Too many command names in completion provider."));
+                for (const QVariant &item : list) {
+                    if (!isText(item) || item.toString().trimmed().isEmpty())
+                        return failure(QCoreApplication::translate("Muxora", "Completion command names must be non-empty strings."));
+                    commands.insert(item.toString().trimmed());
+                }
+            } else {
+                return failure(QCoreApplication::translate("Muxora", "Completion commands must be a string or string list."));
+            }
+        }
+
+        QRegularExpression pattern;
+        if (const QVariant patVar = spec->value(u"pattern"_s); !patVar.isNull()) {
+            if (!isText(patVar))
+                return failure(QCoreApplication::translate("Muxora", "Completion pattern must be a string."));
+            pattern = QRegularExpression(patVar.toString());
+            if (auto wrong = invalid(pattern))
+                return *wrong;
+        }
+
+        int timeoutMs = defaultCompletionTimeoutMs;
+        if (const QVariant toVar = spec->value(u"timeout_ms"_s); !toVar.isNull()) {
+            const auto parsed = integer(toVar);
+            if (!parsed || *parsed < minimumCompletionTimeoutMs || *parsed > maximumCompletionTimeoutMs) {
+                return failure(QCoreApplication::translate("Muxora", "Completion timeout_ms must be between %1 and %2.")
+                                   .arg(minimumCompletionTimeoutMs)
+                                   .arg(maximumCompletionTimeoutMs));
+            }
+            timeoutMs = int(*parsed);
+        }
+
+        const auto provider = std::make_shared<CompletionProvider>();
+        provider->id = u"completion.%1"_s.arg(++lastId);
+        provider->callback = args[1].toString();
+        provider->commands = std::move(commands);
+        provider->pattern = std::move(pattern);
+        provider->timeoutMs = timeoutMs;
+        completionProviders.push_back(provider);
+        syncCompletionSink();
+        return success(provider->id);
+    }
+
+    void syncCompletionSink() {
+        if (!completionSink)
+            return;
+        if (completionProviders.empty()) {
+            completionSink({});
+            return;
+        }
+        const QPointer<TerminalApi> self(q);
+        completionSink([self](const CommandCompletion::ExternalRequest &request,
+                              const std::stop_token &stop,
+                              std::function<void(QList<CommandCompletion::ExternalCandidate>, bool done)> deliver) -> bool {
+            return self && self->d->queryCompletion(request, stop, std::move(deliver));
+        });
+    }
+
+    bool startCompletionSlot(const CompletionQueryPtr &query, size_t index) {
+        if (query->finished || index >= query->slots_.size())
+            return false;
+        auto &slot = query->slots_[index];
+        if (slot.done || slot.started)
+            return false;
+        const CompletionProviderPtr &provider = slot.provider;
+        if (!provider || provider->removed || !runtime
+            || runtime->pendingJobs() >= runtime->limits().maximumPendingJobs / 2) {
+            slot.timer.reset();
+            slot.done = true;
+            return false;
+        }
+        const quint64 job = runtime->invoke(provider->callback, query->ctx, query->reqMap, provider->timeoutMs);
+        if (job == 0) {
+            slot.timer.reset();
+            slot.done = true;
+            return false;
+        }
+        slot.started = true;
+        slot.job = job;
+        ++provider->inFlight;
+        completionJobProviders.insert(job, provider);
+        activeCompletionJobs.insert(job, {query, index});
+        return true;
+    }
+
+    void dispatchWaiting(const CompletionProviderPtr &provider) {
+        if (provider->removed || provider->inFlight > 0)
+            return;
+        while (!provider->waiting.empty()) {
+            auto [weakQuery, slotIndex] = std::move(provider->waiting.front());
+            provider->waiting.pop_front();
+            const auto query = weakQuery.lock();
+            if (!query || query->finished || slotIndex >= query->slots_.size())
+                continue;
+            auto &slot = query->slots_[slotIndex];
+            if (slot.done || slot.started)
+                continue;
+            if (startCompletionSlot(query, slotIndex))
+                return;
+            deliverCompletionProgress(query);
+        }
+    }
+
+    bool queryCompletion(const CommandCompletion::ExternalRequest &request,
+                         const std::stop_token &stop,
+                         std::function<void(QList<CommandCompletion::ExternalCandidate>, bool done)> deliver) {
+        if (completionProviders.empty() || !runtime || stop.stop_requested())
+            return false;
+
+        const QStringView beforeCursor = QStringView(request.line).first(std::min(request.cursor, request.line.size()));
+        const QString cmdName = activeCommandName(beforeCursor);
+        std::vector<CompletionProviderPtr> matched;
+        for (const CompletionProviderPtr &provider : completionProviders) {
+            if (provider->removed)
+                continue;
+            if (!provider->commands.isEmpty() && !provider->commands.contains(cmdName))
+                continue;
+            if (!provider->pattern.pattern().isEmpty() && !provider->pattern.matchView(beforeCursor).hasMatch())
+                continue;
+            matched.push_back(provider);
+        }
+        if (matched.empty())
+            return false;
+
+        const auto query = std::make_shared<CompletionQuery>();
+        query->lineUtf8 = request.line.toUtf8();
+        query->cursorUtf8 = utf16ToUtf8Offset(request.line, request.cursor);
+        query->deliver = std::move(deliver);
+        query->reqMap = QVariantMap{
+            {u"line"_s, request.line},
+            {u"cursor"_s, int(query->cursorUtf8)},
+            {u"cwd"_s, request.directory},
+            {u"host"_s, request.host},
+            {u"pane"_s, request.paneId},
+        };
+        query->ctx = contextOf(PaneId(request.paneId));
+        query->slots_.resize(matched.size());
+
+        bool anyPending = false;
+        for (size_t i = 0; i < matched.size(); ++i) {
+            const CompletionProviderPtr &provider = matched[i];
+            auto &slot = query->slots_[i];
+            slot.provider = provider;
+            auto timer = std::make_unique<QTimer>();
+            timer->setSingleShot(true);
+            timer->setInterval(provider->timeoutMs);
+            connect(timer.get(), &QTimer::timeout, q, [this, query, i] { timeoutCompletionSlot(query, i); });
+            slot.timer = std::move(timer);
+            if (provider->inFlight > 0) {
+                provider->waiting.emplace_back(query, i);
+                slot.timer->start();
+                anyPending = true;
+            } else if (startCompletionSlot(query, i)) {
+                slot.timer->start();
+                anyPending = true;
+            }
+        }
+        if (!anyPending)
+            return false;
+
+        activeCompletionQueries.push_back(query);
+        const QPointer<TerminalApi> self(q);
+        query->onStop.emplace(stop, [self, weakQuery = std::weak_ptr<CompletionQuery>(query)] {
+            const auto cancelNow = [self, weakQuery] {
+                if (self)
+                    if (const auto active = weakQuery.lock())
+                        self->d->cancelCompletionQuery(active);
+            };
+            if (QThread::isMainThread())
+                cancelNow();
+            else
+                QMetaObject::invokeMethod(qApp, cancelNow, Qt::QueuedConnection);
+        });
+        return true;
+    }
+
+    void timeoutCompletionSlot(const CompletionQueryPtr &query, size_t index) {
+        if (query->finished || index >= query->slots_.size())
+            return;
+        auto &slot = query->slots_[index];
+        if (slot.done)
+            return;
+        if (const quint64 job = std::exchange(slot.job, 0); job != 0) {
+            activeCompletionJobs.remove(job);
+            if (runtime)
+                runtime->cancelJob(job);
+        }
+        slot.timer.reset();
+        slot.done = true;
+        deliverCompletionProgress(query);
+    }
+
+    void deliverCompletionProgress(const CompletionQueryPtr &query) {
+        if (query->finished)
+            return;
+        bool allDone = true;
+        QList<CommandCompletion::ExternalCandidate> merged;
+        for (const auto &slot : query->slots_) {
+            if (!slot.done) {
+                allDone = false;
+                continue;
+            }
+            for (const auto &item : slot.candidates) {
+                if (merged.size() >= maximumLuaCandidates)
+                    break;
+                merged.append(item);
+            }
+        }
+        if (allDone) {
+            query->finished = true;
+            query->onStop.reset();
+            for (auto &slot : query->slots_)
+                slot.timer.reset();
+            std::erase(activeCompletionQueries, query);
+            if (const auto deliver = std::exchange(query->deliver, {}))
+                deliver(std::move(merged), true);
+        } else if (query->deliver) {
+            query->deliver(std::move(merged), false);
+        }
+    }
+
+    void cancelCompletionQuery(const CompletionQueryPtr &query) {
+        if (query->finished)
+            return;
+        query->finished = true;
+        query->onStop.reset();
+        query->deliver = {};
+        for (auto &slot : query->slots_) {
+            if (const quint64 job = std::exchange(slot.job, 0); job != 0) {
+                activeCompletionJobs.remove(job);
+                if (runtime)
+                    runtime->cancelJob(job);
+            }
+            slot.timer.reset();
+            slot.done = true;
+        }
+        std::erase(activeCompletionQueries, query);
+    }
+
+    void finishCompletionJob(quint64 job, const ScriptResult &result) {
+        const auto provider = completionJobProviders.take(job);
+        if (provider) {
+            provider->inFlight = std::max(0, provider->inFlight - 1);
+            if (provider->removed && provider->inFlight == 0 && runtime)
+                runtime->releaseCallback(provider->callback);
+        }
+        const auto active = activeCompletionJobs.take(job);
+        if (active.first && !active.first->finished && active.second < active.first->slots_.size()) {
+            auto &slot = active.first->slots_[active.second];
+            if (!slot.done) {
+                slot.job = 0;
+                slot.timer.reset();
+                slot.done = true;
+                if (result.ok && !result.values.isEmpty())
+                    slot.candidates = parseLuaCandidates(result.values.first(), active.first->lineUtf8, active.first->cursorUtf8);
+                deliverCompletionProgress(active.first);
+            }
+        }
+        if (provider && !provider->removed && provider->inFlight == 0)
+            dispatchWaiting(provider);
+    }
+
     void finished(quint64 job, const ScriptResult &result) {
+        if (completionJobProviders.contains(job) || activeCompletionJobs.contains(job)) {
+            finishCompletionJob(job, result);
+            return;
+        }
         const auto found = std::ranges::find(subscriptions, job, &Subscription::job);
         if (found == subscriptions.end())
             return;
@@ -691,6 +1164,23 @@ struct TerminalApi::Private {
     }
 
     bool off(const QString &id) {
+        const auto providerIt = std::ranges::find(completionProviders, id, &CompletionProvider::id);
+        if (providerIt != completionProviders.end()) {
+            const CompletionProviderPtr provider = *providerIt;
+            completionProviders.erase(providerIt);
+            provider->removed = true;
+            provider->waiting.clear();
+            for (auto it = completionJobProviders.cbegin(); it != completionJobProviders.cend(); ++it) {
+                if (it.value() == provider && runtime)
+                    runtime->cancelJob(it.key());
+            }
+            if (provider->inFlight == 0 && runtime)
+                runtime->releaseCallback(provider->callback);
+            for (const CompletionQueryPtr &query : std::vector(activeCompletionQueries))
+                cancelCompletionQuery(query);
+            syncCompletionSink();
+            return true;
+        }
         const auto found = std::ranges::find(subscriptions, id, &Subscription::id);
         if (found == subscriptions.end() || (*found)->retired)
             return false;
@@ -705,6 +1195,11 @@ TerminalApi::TerminalApi(WindowManager &manager, QObject *parent)
 TerminalApi::~TerminalApi() { stop(); }
 
 void TerminalApi::setWorkspace(QuickWorkspace *workspace) { d->workspace = workspace; }
+
+void TerminalApi::setCompletionSink(CompletionSink sink) {
+    d->completionSink = std::move(sink);
+    d->syncCompletionSink();
+}
 
 void TerminalApi::setRuntime(lua_runtime::ScriptRuntime *runtime) {
     stop();
@@ -749,6 +1244,8 @@ ScriptResult TerminalApi::invoke(const QString &method, QVariantList args, const
         return d->list();
     if (name == u"off")
         return success(d->off(args.value(0).toString()));
+    if (name == u"add_completion_provider")
+        return d->addCompletionProvider(args);
     if (name == u"current") {
         const auto current = d->currentPane(context);
         if (!current)
@@ -786,8 +1283,23 @@ void TerminalApi::stop() {
         subscription->job = 0; // It ends with the script.
         d->cancel(subscription);
     }
+    for (const auto &query : std::vector(d->activeCompletionQueries))
+        d->cancelCompletionQuery(query);
+    d->activeCompletionJobs.clear();
+    d->completionJobProviders.clear();
+    const bool hadProviders = !d->completionProviders.empty();
+    for (const auto &provider : std::exchange(d->completionProviders, {})) {
+        provider->removed = true;
+        provider->waiting.clear();
+        if (d->runtime)
+            d->runtime->releaseCallback(provider->callback);
+    }
+    if (hadProviders)
+        d->syncCompletionSink();
 }
 
-int TerminalApi::activeCount() const { return int(d->subscriptions.size() + d->waits.size()); }
+int TerminalApi::activeCount() const {
+    return int(d->subscriptions.size() + d->waits.size() + d->completionProviders.size());
+}
 
 } // namespace muxora

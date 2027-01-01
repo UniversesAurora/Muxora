@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "scripting_setup.hpp"
+#include "terminal_autocomplete.hpp"
 #include "user_preferences.hpp"
 
 #include "terminal/terminal_pane.hpp"
@@ -9,12 +10,17 @@
 #endif
 
 #include <lua_runtime/script_runtime.hpp>
+#include <terminal_view/terminal_view.hpp>
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 #include <window_system_lua/script_host.hpp>
 
+#include <QDir>
+#include <QFile>
 #include <QHash>
+#include <QJsonArray>
 #include <QQuickItem>
+#include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -94,6 +100,19 @@ private:
 QString uuidText(const QUuid &id)
 {
     return id.toString(QUuid::WithoutBraces);
+}
+
+QQuickItem *findItemNamed(QQuickItem *parent, QStringView name)
+{
+    if (!parent)
+        return nullptr;
+    if (parent->objectName() == name)
+        return parent;
+    for (QQuickItem *child : parent->childItems()) {
+        if (auto *found = findItemNamed(child, name))
+            return found;
+    }
+    return nullptr;
 }
 
 } // namespace
@@ -779,6 +798,337 @@ private slots:
         endpoints_.value(pane)->feedOutput("\x1b]133;A\x07$ \x1b]133;B\x07one\r\n\x1b]133;C\x07" "1\r\n2\r\n\x1b]133;D;0\x07"
                                            + QByteArray("more\r\n").repeated(60));
         QTRY_COMPARE(evalLua(u"return outputs[1]"_s).values, QVariantList{u"1,2"_s});
+    }
+
+    void completionProviderSuggestsFiltersAcceptsAndCleansUp()
+    {
+        TerminalAutocomplete::declareSettings(manager_->settings());
+        TerminalAutocomplete autocomplete(*manager_, *workspace_, QuickWorkspace::engine(),
+                                          tempDir_->filePath(u"history"_s));
+        autocomplete.registerProvider(u"terminal.local"_s, [](TerminalPane *, PaneId) {
+            return TerminalAutocomplete::PaneBinding{
+                .host = u"local:test"_s,
+                .makeSession = []() -> CommandCompletion::Session {
+                    return {.host = [] { return u"local:test"_s; }};
+                },
+            };
+        });
+        bool sinkActive = false;
+        scripting_->setCompletionSink([&](CommandCompletion::QueryExternal query) {
+            sinkActive = bool(query);
+            autocomplete.setLuaCompletionQuery(std::move(query));
+        });
+        const auto detachSink = qScopeGuard([this] { scripting_->setCompletionSink({}); });
+        QVERIFY(!sinkActive); // Zero overhead while no script registers a provider.
+
+        QString err;
+        QVERIFY2(manager_->settings().setValue(u"terminal.autocomplete.enabled"_s, true, &err), qPrintable(err));
+        QVERIFY2(manager_->settings().setValue(u"terminal.autocomplete.sources"_s, QJsonArray{u"lua"_s}, &err), qPrintable(err));
+
+        const PaneId paneId = openFakeTerminal();
+        auto endpoint = endpoints_.value(paneId);
+        autocomplete.syncPane(endpoint->pane, paneId);
+        QTRY_VERIFY(endpoint->pane->window() && endpoint->pane->view().hasActiveFocus());
+
+        const auto reg = evalLua(uR"lua(
+            _G.lastReq = nil
+            local id1 = muxora.terminal.add_completion_provider({
+              commands = { 'deploy' },
+              complete = function(req)
+                _G.lastReq = req
+                return {
+                  { text = 'production', insert = 'production --confirm', description = 'prod cluster', kind = 'subcommand' },
+                  'preview-2',
+                }
+              end,
+            })
+            local id2 = muxora.terminal.add_completion_provider({
+              pattern = '^k8s\\s+ctx\\s+',
+              complete = function(req)
+                return { { text = 'eu-west', description = 'region', replace_start = #req.line - 2 } }
+              end,
+            })
+            return { id1 = id1, id2 = id2 }
+        )lua"_s);
+        QVERIFY2(reg.ok, qPrintable(reg.error));
+        QVERIFY(sinkActive);
+        const QString id1 = reg.values.value(0).toMap().value(u"id1"_s).toString();
+        const QString id2 = reg.values.value(0).toMap().value(u"id2"_s).toString();
+        QVERIFY(!id1.isEmpty() && !id2.isEmpty());
+
+        endpoint->feedOutput("\r\n\x1b]7;file://box/srv/app\x07\x1b]133;A\x07$ \x1b]133;B\x07" "deploy pr");
+        QTest::keyClick(endpoint->pane->window(), Qt::Key_Space, Qt::ControlModifier);
+
+        QQuickItem *popup = nullptr;
+        QTRY_VERIFY((popup = findItemNamed(endpoint->pane, u"TerminalAutocompletePopup"_s)) && popup->isVisible());
+        const QVariantList rows = popup->property("rows").toList();
+        QCOMPARE(rows.size(), 2);
+        QCOMPARE(rows.at(0).toMap().value(u"text"_s).toString(), u"production"_s);
+        QCOMPARE(rows.at(0).toMap().value(u"detail"_s).toString(), u"prod cluster"_s);
+        QCOMPARE(rows.at(0).toMap().value(u"symbol"_s).toString(), u"terminal"_s);
+        QCOMPARE(rows.at(1).toMap().value(u"text"_s).toString(), u"preview-2"_s);
+
+        const auto seenReq = evalLua(u"return _G.lastReq"_s);
+        QVERIFY2(seenReq.ok, qPrintable(seenReq.error));
+        const QVariantMap reqMap = seenReq.values.value(0).toMap();
+        QCOMPARE(reqMap.value(u"line"_s).toString(), u"deploy pr"_s);
+        QCOMPARE(reqMap.value(u"cursor"_s).toInt(), 9);
+        QCOMPARE(reqMap.value(u"cwd"_s).toString(), u"/srv/app"_s);
+        QCOMPARE(reqMap.value(u"host"_s).toString(), u"local:test"_s);
+        QCOMPARE(reqMap.value(u"pane"_s).toString(), uuidText(paneId));
+
+        // Accept top item (`production`) via Tab and verify custom `insert` text is written.
+        endpoint->takeSent();
+        QTest::keyClick(endpoint->pane->window(), Qt::Key_Tab);
+        QTRY_VERIFY(!findItemNamed(endpoint->pane, u"TerminalAutocompletePopup"_s));
+        QCOMPARE(endpoint->takeSent(), "oduction --confirm"_ba);
+
+        // Pattern-matched provider works on `k8s ctx eu` and respects `replace_start`.
+        endpoint->feedOutput("\r\n\x1b]133;A\x07$ \x1b]133;B\x07k8s ctx eu");
+        QTest::keyClick(endpoint->pane->window(), Qt::Key_Space, Qt::ControlModifier);
+        QTRY_VERIFY((popup = findItemNamed(endpoint->pane, u"TerminalAutocompletePopup"_s)) && popup->isVisible());
+        QCOMPARE(popup->property("rows").toList().first().toMap().value(u"text"_s).toString(), u"eu-west"_s);
+        QTest::keyClick(endpoint->pane->window(), Qt::Key_Escape);
+        QTRY_VERIFY(!findItemNamed(endpoint->pane, u"TerminalAutocompletePopup"_s));
+
+        // Removing providers via terminal.off(id) releases callbacks and restores zero overhead.
+        const auto offReply = evalLua(QStringLiteral("return muxora.terminal.off(%1), muxora.terminal.off(%2), muxora.terminal.off(%1)")
+                                          .arg(luaQuote(id1), luaQuote(id2)));
+        QVERIFY2(offReply.ok, qPrintable(offReply.error));
+        QCOMPARE(offReply.values, (QVariantList{true, true, false}));
+        QVERIFY(!sinkActive);
+        QCOMPARE(scripting_->host()->runtime()->retainedCallbacks(), 0);
+
+        // Providers registered in init.lua vanish cleanly on unload/reload.
+        const QString initPath = scripting_->configurationFilePath();
+        QVERIFY(QDir().mkpath(QFileInfo(initPath).absolutePath()));
+        {
+            QFile initFile(initPath);
+            QVERIFY(initFile.open(QIODevice::WriteOnly));
+            initFile.write("muxora.terminal.add_completion_provider({ commands = 'deploy', complete = function() return {'from-init'} end })\n");
+        }
+        QSignalSpy reloaded(scripting_.get(), &AppScriptingSetup::initialized);
+        QVERIFY(scripting_->reload());
+        QTRY_COMPARE(reloaded.size(), 1);
+        QVERIFY(sinkActive);
+
+        QVERIFY(QFile::remove(initPath));
+        reloaded.clear();
+        QVERIFY(scripting_->reload());
+        QTRY_COMPARE(reloaded.size(), 1);
+        QVERIFY(!sinkActive);
+        QCOMPARE(scripting_->host()->runtime()->retainedCallbacks(), 0);
+    }
+
+    void slowAndErroringCompletionProvidersNeverBlockInput()
+    {
+        TerminalAutocomplete::declareSettings(manager_->settings());
+        TerminalAutocomplete autocomplete(*manager_, *workspace_, QuickWorkspace::engine(),
+                                          tempDir_->filePath(u"history"_s));
+        autocomplete.registerProvider(u"terminal.local"_s, [](TerminalPane *, PaneId) {
+            return TerminalAutocomplete::PaneBinding{
+                .host = u"local:test"_s,
+                .makeSession = []() -> CommandCompletion::Session {
+                    return {.host = [] { return u"local:test"_s; }};
+                },
+            };
+        });
+        scripting_->setCompletionSink([&](CommandCompletion::QueryExternal query) {
+            autocomplete.setLuaCompletionQuery(std::move(query));
+        });
+        const auto detachSink = qScopeGuard([this] { scripting_->setCompletionSink({}); });
+
+        QString err;
+        QVERIFY2(manager_->settings().setValue(u"terminal.autocomplete.enabled"_s, true, &err), qPrintable(err));
+        QVERIFY2(manager_->settings().setValue(u"terminal.autocomplete.sources"_s, QJsonArray{u"lua"_s}, &err), qPrintable(err));
+
+        const PaneId paneId = openFakeTerminal();
+        auto endpoint = endpoints_.value(paneId);
+        autocomplete.syncPane(endpoint->pane, paneId);
+        QTRY_VERIFY(endpoint->pane->window() && endpoint->pane->view().hasActiveFocus());
+
+        // Invalid specs fail cleanly without leaking callbacks.
+        const auto badSpecs = evalLua(uR"lua(
+            local ok1 = pcall(muxora.terminal.add_completion_provider, {})
+            local ok2 = pcall(muxora.terminal.add_completion_provider, { complete = function() return {} end, timeout_ms = 1 })
+            local ok3 = pcall(muxora.terminal.add_completion_provider, { complete = function() return {} end, pattern = '[unclosed' })
+            local ok4 = pcall(muxora.terminal.add_completion_provider, { complete = function() return {} end, bogus = true })
+            return not ok1 and not ok2 and not ok3 and not ok4
+        )lua"_s);
+        QVERIFY2(badSpecs.ok, qPrintable(badSpecs.error));
+        QCOMPARE(badSpecs.values.value(0).toBool(), true);
+        QCOMPARE(scripting_->host()->runtime()->retainedCallbacks(), 0);
+
+        QSignalSpy diagSpy(scripting_.get(), &AppScriptingSetup::diagnostic);
+        const auto reg = evalLua(uR"lua(
+            _G.lateReturned = false
+            muxora.terminal.add_completion_provider({
+              commands = { 'deploy' },
+              timeout_ms = 400,
+              complete = function(req)
+                muxora.terminal.expect(req.pane, '^late-unlock$', 5000)
+                _G.lateReturned = true
+                return { 'late-ghost' }
+              end,
+            })
+            muxora.terminal.add_completion_provider({
+              commands = { 'deploy' },
+              complete = function()
+                error('provider boom')
+              end,
+            })
+            muxora.terminal.add_completion_provider({
+              commands = { 'deploy' },
+              complete = function()
+                return { { text = 'fast-choice', description = 'quick' } }
+              end,
+            })
+            return true
+        )lua"_s);
+        QVERIFY2(reg.ok, qPrintable(reg.error));
+
+        // Fast provider surfaces immediately while the slow provider is still suspended.
+        endpoint->feedOutput("\r\n\x1b]133;A\x07$ \x1b]133;B\x07" "deploy ");
+        QTest::keyClick(endpoint->pane->window(), Qt::Key_Space, Qt::ControlModifier);
+        QQuickItem *popup = nullptr;
+        QTRY_VERIFY((popup = findItemNamed(endpoint->pane, u"TerminalAutocompletePopup"_s)) && popup->isVisible());
+        const QVariantList rows = popup->property("rows").toList();
+        QCOMPARE(rows.size(), 1);
+        QCOMPARE(rows.first().toMap().value(u"text"_s).toString(), u"fast-choice"_s);
+        QCOMPARE(scripting_->host()->runtime()->suspendedJobs(), 1);
+        QTRY_VERIFY(diagSpy.count() >= 1);
+
+        // Once the slow provider hits its timeout, its Lua job is actually cancelled.
+        QTRY_COMPARE(scripting_->host()->runtime()->suspendedJobs(), 0);
+        endpoint->feedOutput("late-unlock\r\n");
+        QCOMPARE(evalLua(u"return _G.lateReturned"_s).values.value(0).toBool(), false);
+        QTRY_VERIFY(!findItemNamed(endpoint->pane, u"TerminalAutocompletePopup"_s));
+
+        // A CPU-bound infinite loop provider is aborted by the Lua hook at timeout_ms
+        // without blocking subsequent scripts or terminal input.
+        const auto loopReg = evalLua(uR"lua(
+            return muxora.terminal.add_completion_provider({
+              commands = { 'spin' },
+              timeout_ms = 60,
+              complete = function()
+                while true do end
+              end,
+            })
+        )lua"_s);
+        QVERIFY2(loopReg.ok, qPrintable(loopReg.error));
+        const QString spinId = loopReg.values.value(0).toString();
+        const int diagBeforeSpin = diagSpy.count();
+        endpoint->feedOutput("\r\n\x1b]133;A\x07$ \x1b]133;B\x07" "spin ");
+        QTest::keyClick(endpoint->pane->window(), Qt::Key_Space, Qt::ControlModifier);
+        const auto afterSpin = evalLua(u"return 42"_s);
+        QVERIFY2(afterSpin.ok, qPrintable(afterSpin.error));
+        QCOMPARE(afterSpin.values.value(0).toInt(), 42);
+        QCOMPARE(diagSpy.count(), diagBeforeSpin); // Per-job timeout must not spam status errors.
+
+        // Unregistering a running provider via terminal.off cancels it and releases its callback.
+        endpoint->feedOutput("\r\n\x1b]133;A\x07$ \x1b]133;B\x07" "spin x");
+        QTest::keyClick(endpoint->pane->window(), Qt::Key_Space, Qt::ControlModifier);
+        const auto offSpin = evalLua(QStringLiteral("return muxora.terminal.off(%1)").arg(luaQuote(spinId)));
+        QVERIFY2(offSpin.ok, qPrintable(offSpin.error));
+        QCOMPARE(offSpin.values.value(0).toBool(), true);
+
+        // Typing into the terminal works immediately without waiting on scripts.
+        endpoint->takeSent();
+        QTest::keyClick(endpoint->pane->window(), Qt::Key_A);
+        QCOMPARE(endpoint->takeSent(), "a"_ba);
+
+        // Stopping scripts removes all completion providers.
+        QVERIFY(manager_->execute(u"lua.stop"_s, {}, window_));
+        QTRY_COMPARE(scripting_->host()->runtime()->retainedCallbacks(), 0);
+    }
+
+    void rapidQueryUpdatesDoNotDropFinalLuaCompletionAndUseUtf8Offsets()
+    {
+        TerminalAutocomplete::declareSettings(manager_->settings());
+        TerminalAutocomplete autocomplete(*manager_, *workspace_, QuickWorkspace::engine(),
+                                          tempDir_->filePath(u"history"_s));
+        autocomplete.registerProvider(u"terminal.local"_s, [](TerminalPane *, PaneId) {
+            return TerminalAutocomplete::PaneBinding{
+                .host = u"local:test"_s,
+                .makeSession = []() -> CommandCompletion::Session {
+                    return {.host = [] { return u"local:test"_s; }};
+                },
+            };
+        });
+        scripting_->setCompletionSink([&](CommandCompletion::QueryExternal query) {
+            autocomplete.setLuaCompletionQuery(std::move(query));
+        });
+        const auto detachSink = qScopeGuard([this] { scripting_->setCompletionSink({}); });
+
+        QString err;
+        QVERIFY2(manager_->settings().setValue(u"terminal.autocomplete.enabled"_s, true, &err), qPrintable(err));
+        QVERIFY2(manager_->settings().setValue(u"terminal.autocomplete.sources"_s, QJsonArray{u"lua"_s}, &err), qPrintable(err));
+
+        const PaneId paneId = openFakeTerminal();
+        auto endpoint = endpoints_.value(paneId);
+        autocomplete.syncPane(endpoint->pane, paneId);
+        QTRY_VERIFY(endpoint->pane->window() && endpoint->pane->view().hasActiveFocus());
+
+        // 1. Rapid update while a provider is still busy cancels the old query and runs the final query.
+        const auto regRapid = evalLua(uR"lua(
+            return muxora.terminal.add_completion_provider({
+              commands = { 'rapid' },
+              timeout_ms = 1000,
+              complete = function(req)
+                if req.line == 'rapid p' then
+                  muxora.terminal.expect(req.pane, '^never-arrives$', 5000)
+                  return { 'stale-p' }
+                end
+                return { 'prod-final' }
+              end,
+            })
+        )lua"_s);
+        QVERIFY2(regRapid.ok, qPrintable(regRapid.error));
+
+        endpoint->feedOutput("\r\n\x1b]133;A\x07$ \x1b]133;B\x07" "rapid p");
+        QTest::keyClick(endpoint->pane->window(), Qt::Key_Space, Qt::ControlModifier);
+        QTRY_COMPARE(scripting_->host()->runtime()->suspendedJobs(), 1);
+
+        // Advance the line to `rapid pr` while the provider is still busy on `rapid p`.
+        endpoint->feedOutput("r");
+        QTest::keyClick(endpoint->pane->window(), Qt::Key_Space, Qt::ControlModifier);
+        QQuickItem *popup = nullptr;
+        QTRY_VERIFY((popup = findItemNamed(endpoint->pane, u"TerminalAutocompletePopup"_s)) && popup->isVisible());
+        QCOMPARE(popup->property("rows").toList().first().toMap().value(u"text"_s).toString(), u"prod-final"_s);
+        QTest::keyClick(endpoint->pane->window(), Qt::Key_Escape);
+        QTRY_VERIFY(!findItemNamed(endpoint->pane, u"TerminalAutocompletePopup"_s));
+
+        // 2. Non-ASCII CJK + emoji lines use 0-based UTF-8 byte offsets matching #req.line,
+        //    and reject mid-codepoint replace_start offsets.
+        const auto regUtf8 = evalLua(uR"lua(
+            _G.utf8Cursor = nil
+            return muxora.terminal.add_completion_provider({
+              commands = { 'echo' },
+              complete = function(req)
+                _G.utf8Cursor = req.cursor
+                local tail = '🚀ab'
+                return {
+                  { text = 'bad-mid-char', replace_start = #req.line - #tail + 1 },
+                  { text = '🚀abc', replace_start = #req.line - #tail },
+                }
+              end,
+            })
+        )lua"_s);
+        QVERIFY2(regUtf8.ok, qPrintable(regUtf8.error));
+
+        const QString nonAsciiLine = u"echo 你好 🚀ab"_s;
+        endpoint->feedOutput("\r\n\x1b]133;A\x07$ \x1b]133;B\x07" + nonAsciiLine.toUtf8());
+        QTest::keyClick(endpoint->pane->window(), Qt::Key_Space, Qt::ControlModifier);
+        QTRY_VERIFY((popup = findItemNamed(endpoint->pane, u"TerminalAutocompletePopup"_s)) && popup->isVisible());
+        const QVariantList utf8Rows = popup->property("rows").toList();
+        QCOMPARE(utf8Rows.size(), 1);
+        QCOMPARE(utf8Rows.first().toMap().value(u"text"_s).toString(), u"🚀abc"_s);
+        QCOMPARE(evalLua(u"return _G.utf8Cursor"_s).values.value(0).toInt(), int(nonAsciiLine.toUtf8().size()));
+
+        endpoint->takeSent();
+        QTest::keyClick(endpoint->pane->window(), Qt::Key_Tab);
+        QTRY_VERIFY(!findItemNamed(endpoint->pane, u"TerminalAutocompletePopup"_s));
+        QCOMPARE(endpoint->takeSent(), "c"_ba);
     }
 
 private:

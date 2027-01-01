@@ -509,12 +509,15 @@ constexpr LuaApiParameter terminalCallbackParams[] = {
     {"fn", "fun(event: table, context: table)", false, "Callback invoked when the terminal event occurs."},
 };
 constexpr LuaApiParameter terminalOffParams[] = {
-    {"subscription_id", "string", false, "Subscription ID returned by terminal.on_*()."},
+    {"subscription_id", "string", false, "Subscription or completion provider ID returned by terminal.on_*() or terminal.add_completion_provider()."},
 };
 constexpr LuaApiParameter terminalExpectParams[] = {
     {"pane", "string", true, "Terminal pane ID, or nil for the current pane."},
     {"pattern", "string", false, "Regular expression to wait for in terminal output."},
     {"timeout_ms", "integer", true, "Timeout in milliseconds (1..30000, default 10000)."},
+};
+constexpr LuaApiParameter terminalAddCompletionProviderParams[] = {
+    {"spec", "table", false, "Completion provider descriptor { complete, commands?, pattern?, timeout_ms? }. In complete(req, ctx), req.cursor and candidate.replace_start are 0-based UTF-8 byte offsets matching #req.line."},
 };
 
 constexpr LuaApiFunction catalog[] = {
@@ -1020,11 +1023,14 @@ constexpr LuaApiFunction catalog[] = {
      "Subscribe to terminal session exit or close events and return the subscription ID.",
      "", false},
     {"terminal", "off", terminalOffParams, "boolean",
-     "Cancel a terminal subscription and release its callback.",
+     "Cancel a terminal subscription or completion provider and release its callback.",
      "", true},
     {"terminal", "expect", terminalExpectParams, "string|nil, string[]|string",
      "Wait until terminal output matches pattern or timeout_ms elapses; returns the line and { match, captures... }, or nil and 'timeout'.",
      "", true},
+    {"terminal", "add_completion_provider", terminalAddCompletionProviderParams, "string",
+     "Register a terminal command autocomplete provider and return its provider ID.",
+     "", false},
 };
 
 } // namespace

@@ -155,6 +155,10 @@ void AppScriptingSetup::setWorkspace(window_system::QuickWorkspace *workspace) {
     services_->setWorkspace(workspace);
 }
 
+void AppScriptingSetup::setCompletionSink(std::function<void(CommandCompletion::QueryExternal)> sink) {
+    services_->setCompletionSink(std::move(sink));
+}
+
 void AppScriptingSetup::start() {
     if (started_)
         return;

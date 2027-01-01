@@ -117,6 +117,10 @@ void AppScriptServices::stop() {
 
 void AppScriptServices::setWorkspace(window_system::QuickWorkspace *workspace) { d->terminal->setWorkspace(workspace); }
 
+void AppScriptServices::setCompletionSink(std::function<void(CommandCompletion::QueryExternal)> sink) {
+    d->terminal->setCompletionSink(std::move(sink));
+}
+
 void AppScriptServices::reset() {
     ++*d->generation;
     d->pending.clear();
