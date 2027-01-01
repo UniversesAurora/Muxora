@@ -43,6 +43,7 @@ quint64 WindowManager::openDialog(WindowId window, DialogRequest request)
         if (self) self->d->openDialogs.remove(id);
         if (finished) finished();
     };
+    emit userAsked(request.title);
     presenter->open(id, window, std::move(request), std::move(finished));
     return id;
 }

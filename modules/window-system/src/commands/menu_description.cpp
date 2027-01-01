@@ -93,6 +93,12 @@ std::optional<CommandActionDescription> describeCommandAction(
     return result;
 }
 
+std::optional<bool> WindowManager::commandChecked(const QString& commandId, const CommandContext& context)
+{
+    const auto description = describeCommandAction(this, commandId, context);
+    return description ? description->checked : std::nullopt;
+}
+
 namespace {
 
 using Node = MenuItemDescription;

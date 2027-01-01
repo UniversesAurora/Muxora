@@ -1103,6 +1103,7 @@ bool QuickWorkspace::pick(WindowId window, PickRequest request)
         return rows;
     };
     setup.accepted = std::move(request.picked);
+    emit d->manager.userAsked(setup.title);
     d->showPanel(window, {}, std::move(setup));
     return true;
 }

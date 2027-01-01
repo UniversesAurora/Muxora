@@ -372,6 +372,8 @@ public:
     SettingsRegistry& settings();
     bool execute(const QString& commandId, const QVariantMap& args = {}, WindowId window = {});
     bool executeInContext(const QString& commandId, const CommandContext& context);
+    // Of a command that switches something on and off: whether it is on. Menus show a check mark for it.
+    [[nodiscard]] std::optional<bool> commandChecked(const QString& commandId, const CommandContext& context);
     void showCommandPalette(WindowId window = {}, const FloatingPanelOptions& options = {});
     void showWindowSelector(WindowId window = {}, const FloatingPanelOptions& options = {});
     void showSettings(WindowId window = {});
@@ -420,6 +422,9 @@ signals:
     void commandsChanged();
     void layoutChanged();
     void commandFailed(const QString& message);
+    // A dialog, a menu of choices or a list to pick from opens, with this
+    // title, and what it is for goes on once the user has answered.
+    void userAsked(const QString& title);
     // The first keys of a shortcut were pressed, but not all of them.
     void shortcutAbandoned();
     void allWindowsClosed();

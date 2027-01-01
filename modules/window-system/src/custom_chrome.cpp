@@ -139,8 +139,10 @@ ToolbarEditor *WindowManager::toolbarEditor(WindowId window) const {
 }
 
 void WindowManager::offerChoices(const CommandContext &context, const QString &command, const CommandChoices &choices) {
-    if (d->model.window(context.window) && !choices.isEmpty())
-        emit choicesOffered(context, command, choices);
+    if (!d->model.window(context.window) || choices.isEmpty())
+        return;
+    emit userAsked(commands().find(command)->title);
+    emit choicesOffered(context, command, choices);
 }
 
 std::optional<ToolbarState> WindowManager::toolbarState(WindowId window, const QString &id) const {
