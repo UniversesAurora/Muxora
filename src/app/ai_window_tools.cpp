@@ -7,6 +7,8 @@
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <algorithm>
 
 using namespace Qt::StringLiterals;
@@ -39,8 +41,34 @@ QJsonObject describe(PaneId id, const WindowManager& windows, const QuickWorkspa
         pane.insert("rows"_L1, info.rows);
         if (!info.directory.isEmpty())
             pane.insert("directory"_L1, info.directory);
+        if (const ShellState shell = terminal->session().shell(); shell.running())
+            pane.insert("running"_L1, shell.command.sensitive || shell.command.command.isEmpty() ? QJsonValue(true) : shell.command.command);
     }
     return pane;
+}
+
+// How JSON calls it.
+QString typeOf(const CommandArgument& argument)
+{
+    switch (argument.type) {
+    case CommandArgument::Type::Integer: return u"integer"_s;
+    case CommandArgument::Type::Number: return u"number"_s;
+    case CommandArgument::Type::Boolean: return u"boolean"_s;
+    case CommandArgument::Type::List: return u"array"_s;
+    case CommandArgument::Type::Text:
+    case CommandArgument::Type::Id: break;
+    }
+    return u"string"_s;
+}
+
+QJsonObject describe(const CommandArgument& argument)
+{
+    QJsonObject shown{{u"name"_s, argument.name}, {u"type"_s, typeOf(argument)}, {u"description"_s, argument.description}};
+    if (!argument.values.isEmpty())
+        shown.insert("values"_L1, QJsonArray::fromStringList(argument.values));
+    if (argument.required)
+        shown.insert("required"_L1, true);
+    return shown;
 }
 
 QJsonObject readState(const WindowManager& windows, const QuickWorkspace& workspace)
@@ -68,14 +96,18 @@ QJsonObject readState(const WindowManager& windows, const QuickWorkspace& worksp
                 }
                 QJsonObject tab{{u"id"_s, shortId(tabId)}, {u"title"_s, record.title}, {u"panes"_s, panes}};
                 mark(tab, tabId == group.activeTab);
-                const auto folder = std::ranges::find(group.folders, record.folder, &TabFolderRecord::id);
-                if (folder != group.folders.end())
-                    tab.insert("folder"_L1, folder->name);
+                if (!record.folder.isNull())
+                    tab.insert("folder"_L1, shortId(record.folder));
                 tabs.append(tab);
             }
             QJsonObject shown{{u"id"_s, shortId(groupId)}, {u"place"_s, placeOf(group)}, {u"tabs"_s, tabs}};
             if (!group.name.isEmpty())
                 shown.insert("name"_L1, group.name);
+            QJsonArray folders;
+            for (const TabFolderRecord& folder : group.folders)
+                folders.append(QJsonObject{{u"id"_s, shortId(folder.id)}, {u"name"_s, folder.name}});
+            if (!folders.isEmpty())
+                shown.insert("folders"_L1, folders);
             mark(shown, groupId == window.activeGroup);
             groups.append(shown);
         }
@@ -114,6 +146,11 @@ QJsonObject listCommands(const AiCall& call, WindowManager& windows)
                           {u"available"_s, !command.enabled || command.enabled(target)}};
         if (!command.shortcut.isEmpty())
             shown.insert("keys"_L1, command.shortcut.toString(QKeySequence::PortableText));
+        QJsonArray arguments;
+        for (const CommandArgument& argument : command.arguments)
+            arguments.append(describe(argument));
+        if (!arguments.isEmpty())
+            shown.insert("arguments"_L1, arguments);
         found.append(shown);
     }
     QJsonObject result{{u"commands"_s, found}};
@@ -130,6 +167,17 @@ QJsonObject runCommand(const AiCall& call, WindowManager& windows)
         throw AiError{u"There is no command \"%1\". command_list finds them."_s.arg(id)};
     CommandContext target = targetOf(call, windows);
     target.args = call.arguments["arguments"_L1].toObject().toVariantMap();
+    for (auto [name, value] : target.args.asKeyValueRange()) {
+        const auto argument = std::ranges::find(command->arguments, name, &CommandArgument::name);
+        if (argument == command->arguments.end())
+            throw AiError{u"\"%1\" has no argument \"%2\"."_s.arg(id, name)};
+        if (argument->type == CommandArgument::Type::Id && value.metaType().id() == QMetaType::QString)
+            value = fullId(value.toString(), windows);
+    }
+    if (const CommandArgument* unfit = command->unfitArgument(target.args)) {
+        throw AiError{u"The argument \"%1\" is missing or not what it has to be: %2"_s
+                          .arg(unfit->name, QString::fromUtf8(QJsonDocument(describe(*unfit)).toJson(QJsonDocument::Compact)))};
+    }
     if (command->enabled && !command->enabled(target))
         throw AiError{u"\"%1\" is not available for this target now, or not with these arguments."_s.arg(id)};
     if (!windows.executeInContext(id, target))

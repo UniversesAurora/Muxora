@@ -9,7 +9,7 @@
   {
     "name": "state_read",
     "title": "Read windows, tabs and terminals",
-    "description": "Everything that is open: windows, in them groups of tabs, in them panes, each with the id that other tools take as target. Terminals tell their type, connection, directory and size. \"active\" is what the user is looking at; \"here\" is the terminal you are running in, if any.",
+    "description": "Everything that is open: windows, in them groups of tabs, in them panes, each with the id that other tools and the arguments of commands take. Terminals tell their type, connection, directory, size and the command that is running, where the shell reports it. \"active\" is what the user is looking at; \"here\" is the terminal you are running in, if any.",
     "inputSchema": {"type": "object", "additionalProperties": false},
     "annotations": {"readOnlyHint": true, "openWorldHint": false}
   },
@@ -79,7 +79,7 @@
   {
     "name": "command_list",
     "title": "Find commands of Muxora",
-    "description": "Finds commands: everything in the menus, toolbars and command palette of Muxora, such as splitting panes, moving tabs or changing the view. Gives their ids for command_run. Titles are in the language of the user's interface, ids in English, so search with English words that could be in an id, or with words of the user's language.",
+    "description": "Finds commands: everything in the menus, toolbars and command palette of Muxora, such as splitting panes, moving tabs or changing the view. Gives their ids and arguments for command_run. Titles are in the language of the user's interface, ids in English, so search with English words that could be in an id, or with words of the user's language.",
     "inputSchema": {
       "type": "object",
       "properties": {

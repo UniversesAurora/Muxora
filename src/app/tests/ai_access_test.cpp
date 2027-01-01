@@ -125,6 +125,22 @@ private slots:
         QCOMPARE(windows_->model().panes(second).size(), 1);
     }
 
+    // With ids as state_read gives them.
+    void givesCommandsTheirArguments()
+    {
+        allow(u"full"_s);
+        const TabId second = windows_->addTab(window_, {.title = u"two"_s, .contentType = u"note"_s});
+        AiProgram program(directory_->path());
+        const QJsonArray tabs = activeOf(activeOf(program.read(u"state_read"_s)["windows"_L1])["groups"_L1])["tabs"_L1].toArray();
+        const QJsonValue found = program.read(u"command_list"_s, {{u"query"_s, u"pane.moveToTab"_s}})["commands"_L1][0];
+        QCOMPARE(found["id"_L1].toString(), u"pane.moveToTab"_s);
+        const QJsonArray arguments = found["arguments"_L1].toArray();
+        QVERIFY(std::ranges::any_of(arguments, [](const QJsonValue& one) { return one["name"_L1] == "targetTab"_L1 && one["type"_L1] == "string"_L1; }));
+        QVERIFY(program.call(u"command_run"_s, {{u"command"_s, found["id"_L1]}, {u"target"_s, tabs[0]["id"_L1]},
+                                                {u"arguments"_s, QJsonObject{{u"targetTab"_s, tabs[1]["id"_L1]}, {u"placement"_s, 2}}}}).second);
+        QCOMPARE(windows_->model().panes(second).size(), 2);
+    }
+
     // The terminal it runs in, not the one the user has gone to since.
     void meansItsOwnPlaceByDefault()
     {
@@ -143,6 +159,13 @@ private slots:
         QTest::newRow("unknown command") << QJsonObject{{u"command"_s, u"no.such"_s}} << u"no.such"_s;
         QTest::newRow("gone") << QJsonObject{{u"command"_s, u"pane.split.right"_s}, {u"target"_s, u"ffffffffff"_s}} << u"ffffffffff"_s;
         QTest::newRow("wrong argument") << QJsonObject{{u"command"_s, u"pane.split.right"_s}, {u"where"_s, u"a"_s}} << u"where"_s;
+        const auto place = [](const QJsonObject& arguments) {
+            return QJsonObject{{u"command"_s, u"presentation.setCentralPlacement"_s}, {u"arguments"_s, arguments}};
+        };
+        QTest::newRow("argument the command does not have") << place({{u"position"_s, u"top"_s}, {u"side"_s, 1}}) << u"side"_s;
+        QTest::newRow("argument of another type") << place({{u"position"_s, 1}}) << u"position"_s;
+        QTest::newRow("value that is not offered") << place({{u"position"_s, u"middle"_s}}) << u"bottom"_s;
+        QTest::newRow("argument left out") << place({}) << u"position"_s;
     }
     void explainsWhatCannotBeDone()
     {

@@ -14,6 +14,10 @@ namespace muxora {
 // them much and say no more.
 [[nodiscard]] QString shortId(const QUuid& id);
 
+// The whole of one that shortId() gave, for commands. Anything else as it is,
+// such as the name of a toolbar. Throws AiError when it could be several.
+[[nodiscard]] QString fullId(const QString& id, const window_system::WindowManager& windows);
+
 // What the argument "target" of a call names. Without one: the terminal the AI
 // program runs in, else what the user is looking at. Throws AiError when there
 // is no such thing.
