@@ -2225,6 +2225,10 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Unsupported setting type: %1</translation>
     </message>
     <message>
+        <source>Only the user can change this setting, on the settings page.</source>
+        <translation>Only the user can change this setting, on the settings page.</translation>
+    </message>
+    <message>
         <source>Unknown setting</source>
         <translation>Unknown setting</translation>
     </message>
@@ -2233,16 +2237,8 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Invalid setting value</translation>
     </message>
     <message>
-        <source>Invalid interface font or zoom setting.</source>
-        <translation>Invalid interface font or zoom setting.</translation>
-    </message>
-    <message>
         <source>Invalid or duplicate setting ID</source>
         <translation>Invalid or duplicate setting ID</translation>
-    </message>
-    <message>
-        <source>Unsupported language</source>
-        <translation>Unsupported language</translation>
     </message>
     <message>
         <source>Unknown tab appearance field</source>

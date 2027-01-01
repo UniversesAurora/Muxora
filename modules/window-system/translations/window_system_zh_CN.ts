@@ -2220,6 +2220,10 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>不支持的设置类型：%1</translation>
     </message>
     <message>
+        <source>Only the user can change this setting, on the settings page.</source>
+        <translation>这项设置只能由用户在设置页里修改。</translation>
+    </message>
+    <message>
         <source>Unknown setting</source>
         <translation>未知的设置项</translation>
     </message>
@@ -2228,16 +2232,8 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>设置的值无效</translation>
     </message>
     <message>
-        <source>Invalid interface font or zoom setting.</source>
-        <translation>界面字体或缩放设置无效。</translation>
-    </message>
-    <message>
         <source>Invalid or duplicate setting ID</source>
         <translation>设置 ID 无效或已被使用</translation>
-    </message>
-    <message>
-        <source>Unsupported language</source>
-        <translation>不支持此语言</translation>
     </message>
     <message>
         <source>Unknown tab appearance field</source>

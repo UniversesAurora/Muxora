@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include <QCoreApplication>
 #include "script_host_p.hpp"
-#include <window_system/interface_appearance.hpp>
-#include <window_system/localization.hpp>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -65,68 +63,25 @@ SettingDefinition readDefinition(const QVariantMap &spec) {
 } // namespace
 
 void ScriptHost::Private::installSettingsApi() {
-    // The language and the interface font have owners of their own.
-    const auto all = [this] {
-        QVariantMap values;
-        for (const auto &setting : manager->settings().definitions())
-            values.insert(setting.id, manager->settings().value(setting.id).toVariant());
-        if (const auto *language = TranslationManager::applicationInstance())
-            values.insert("workbench.language", uiLanguageId(language->requestedLanguage()));
-        if (const auto *look = InterfaceAppearanceController::applicationInstance()) {
-            const auto now = look->appearance();
-            values.insert({{"workbench.fontFamily", now.fontFamily}, {"workbench.fontSize", now.fontSize}, {"window.zoomLevel", now.zoomLevel}});
-        }
-        return values;
-    };
-    handlers["settings.get"] = [all](const Args &a, const Context &) {
-        const auto values = all();
+    handlers["settings.get"] = [this](const Args &a, const Context &) {
+        const auto values = manager->settingValues();
         const auto id = text(a, 0);
         if (id.isNull())
-            return result(values);
+            return result(values.toVariantMap());
         if (!values.contains(id))
             refuse(QCoreApplication::translate("WindowSystem", "Unknown setting"));
-        return result(values.value(id));
+        return result(values.value(id).toVariant());
     };
     handlers["settings.update"] = [this](const Args &a, const Context &) {
-        QPointer<TranslationManager> language = TranslationManager::applicationInstance();
-        QPointer<InterfaceAppearanceController> look = InterfaceAppearanceController::applicationInstance();
-        std::optional<UiLanguage> newLanguage;
-        const auto before = look ? look->appearance() : InterfaceAppearance();
-        auto appearance = before;
         QJsonObject values;
         const auto given = object(a, 0);
         for (auto it = given.cbegin(); it != given.cend(); ++it) {
-            const auto &id = it.key();
-            if (language && id == QLatin1String("workbench.language")) {
-                newLanguage = uiLanguageFromId(text({*it}, 0));
-                if (uiLanguageId(*newLanguage) != it->toString())
-                    refuse(QCoreApplication::translate("WindowSystem", "Unsupported language"));
-            } else if (look && id == QLatin1String("workbench.fontFamily")) {
-                appearance.fontFamily = text({*it}, 0);
-            } else if (look && id == QLatin1String("workbench.fontSize")) {
-                appearance.fontSize = number(*it, 0, InterfaceAppearance::minimumFontSize, InterfaceAppearance::maximumFontSize);
-            } else if (look && id == QLatin1String("window.zoomLevel")) {
-                appearance.zoomLevel = real(*it);
-            } else {
-                const auto *setting = manager->settings().find(id);
-                if (!setting)
-                    refuse(QCoreApplication::translate("WindowSystem", "Unknown setting"));
-                const auto value = jsonFor(*setting, *it);
-                QString error;
-                if (!manager->settings().accepts(id, value, &error))
-                    refuse(error.isEmpty() ? QCoreApplication::translate("WindowSystem", "Invalid setting value") : error);
-                values.insert(id, value);
-            }
+            const auto *setting = manager->settings().find(it.key());
+            values.insert(it.key(), setting ? jsonFor(*setting, *it) : QJsonValue::fromVariant(*it));
         }
-        if (!validInterfaceAppearance(appearance))
-            refuse(QCoreApplication::translate("WindowSystem", "Invalid interface font or zoom setting."));
-        // Whoever hears of a change may end the script.
-        const QPointer<ScriptHost> owner(q);
-        manager->settings().setValues(values);
-        if (owner && look && appearance != before)
-            look->setAppearance(appearance);
-        if (owner && language && newLanguage)
-            language->setRequestedLanguage(*newLanguage);
+        QString error;
+        if (!manager->changeSettings(values, &error))
+            refuse(error);
         return result(true);
     };
     handlers["settings.register"] = [this](const Args &a, const Context &) {

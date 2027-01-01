@@ -370,6 +370,11 @@ public:
     CommandRegistry& commands();
     // What the host lets the user set. Its settings are on the settings page.
     SettingsRegistry& settings();
+    // For scripts and other programs: all settings by ID, also the language,
+    // font and zoom of the interface, which have owners of their own. Null
+    // goes back to the default. All changes are made, or none with the reason.
+    [[nodiscard]] QJsonObject settingValues();
+    [[nodiscard]] bool changeSettings(const QJsonObject& changes, QString* error);
     bool execute(const QString& commandId, const QVariantMap& args = {}, WindowId window = {});
     bool executeInContext(const QString& commandId, const CommandContext& context);
     // Of a command that switches something on and off: whether it is on. Menus show a check mark for it.

@@ -80,6 +80,7 @@ add_library(WindowSystemCore STATIC
     src/commands/panel_rows.cpp
     src/commands/dialogs.cpp
     src/settings/settings_registry.cpp
+    src/settings/setting_access.cpp
     src/settings/setting_description.cpp
     src/settings/setting_view_description.cpp
     src/settings/setting_tab_description.cpp
