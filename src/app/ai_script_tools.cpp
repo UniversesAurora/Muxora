@@ -5,18 +5,16 @@
 
 #include <window_system_lua/script_host.hpp>
 
+#include <QCoreApplication>
 #include <QJsonDocument>
 #include <QTimer>
 
-using namespace std::chrono_literals;
 using namespace Qt::StringLiterals;
 using lua_runtime::ScriptResult;
 using lua_runtime::ScriptRuntime;
 
 namespace muxora {
 namespace {
-
-constexpr auto mostTime = 50s; // Codex gives up on a tool after 60 seconds.
 
 // The functions of the API with these words, as declarations of LuaLS. Without
 // words the lines of all.
@@ -34,7 +32,7 @@ QString help(const QString& query)
         return functions.join(u'\n');
     }
     const auto found = bestMatches(functions, words, [](const QString& function) { return function; });
-    return found.items.isEmpty() ? u"No function has these words."_s : found.items.join(u"\n\n"_s).left(mostAiText);
+    return found.items.isEmpty() ? u"No function has these words. All there are:\n"_s + help({}) : found.items.join(u"\n\n"_s).left(mostAiText);
 }
 
 void tell(AiAnswer& answer, const ScriptResult& result, const QStringList& printed)
@@ -67,7 +65,7 @@ void run(const AiCall& call, AiAnswer& answer, const window_system::WindowManage
         if (ended == job)
             tell(answer, result, *printed);
     });
-    QTimer::singleShot(mostTime, &answer, [&answer] {
+    QTimer::singleShot(mostAiTime, &answer, [&answer] {
         answer.fail(u"The script still runs, and its result will be lost. The command lua.stop stops it. It may wait for an answer of the user."_s);
     });
 }
@@ -76,7 +74,7 @@ void run(const AiCall& call, AiAnswer& answer, const window_system::WindowManage
 
 void addScriptTools(AiAccess& access, const window_system::WindowManager& windows, window_system_lua::ScriptHost& scripts)
 {
-    access.addTool(u"lua_run"_s, [&](const AiCall& call, AiAnswer& answer) { run(call, answer, windows, scripts); });
+    access.addTool(u"lua_run"_s, QCoreApplication::translate("Muxora", "Run a Lua script"), [&](const AiCall& call, AiAnswer& answer) { run(call, answer, windows, scripts); });
 }
 
 } // namespace muxora

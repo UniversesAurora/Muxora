@@ -4,6 +4,7 @@
 
 #include <window_system/window_manager.hpp>
 
+#include <QCoreApplication>
 #include <QMap>
 
 using namespace Qt::StringLiterals;
@@ -101,7 +102,7 @@ QJsonObject writeSettings(const AiCall& call, WindowManager& windows)
 void addSettingTools(AiAccess& access, WindowManager& windows)
 {
     access.addTool(u"setting_read"_s, [&windows](const AiCall& call, AiAnswer& answer) { answer.give(readSettings(call, windows)); });
-    access.addTool(u"setting_write"_s, [&windows](const AiCall& call, AiAnswer& answer) { answer.give(writeSettings(call, windows)); });
+    access.addTool(u"setting_write"_s, QCoreApplication::translate("Muxora", "Change settings"), [&windows](const AiCall& call, AiAnswer& answer) { answer.give(writeSettings(call, windows)); });
 }
 
 } // namespace muxora

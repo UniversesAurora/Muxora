@@ -201,7 +201,7 @@ int main(int argc, char* argv[])
     }, Qt::SingleShotConnection); // Also emitted when the scripts are loaded again.
     scripting.start();
     layout.start();
-    muxora::AiAccess ai(windows.settings());
+    muxora::AiAccess ai(windows, workspace);
     muxora::addWindowTools(ai, windows, workspace);
     muxora::addTerminalTools(ai, windows, workspace);
     muxora::addSettingTools(ai, windows);

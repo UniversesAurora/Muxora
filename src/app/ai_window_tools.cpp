@@ -8,6 +8,7 @@
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 
+#include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QMap>
@@ -237,7 +238,7 @@ void addWindowTools(AiAccess& access, WindowManager& windows, const QuickWorkspa
         answer.give(state);
     });
     access.addTool(u"command_list"_s, [&windows](const AiCall& call, AiAnswer& answer) { answer.give(listCommands(call, windows)); });
-    access.addTool(u"command_run"_s, [&windows](const AiCall& call, AiAnswer& answer) { answer.give(runCommand(call, windows)); });
+    access.addTool(u"command_run"_s, QCoreApplication::translate("Muxora", "Run a command of Muxora"), [&windows](const AiCall& call, AiAnswer& answer) { answer.give(runCommand(call, windows)); });
     access.addTool(u"screenshot"_s, [&windows, &workspace](const AiCall& call, AiAnswer& answer) { answer.give(takePicture(call, windows, workspace)); });
 }
 

@@ -18,6 +18,15 @@ inline QQuickItem* itemNamed(QQuickItem* parent, const QString& name)
     return nullptr;
 }
 
+inline QQuickWindow* dialogNamed(const QString& name)
+{
+    for (auto* window : QGuiApplication::topLevelWindows()) {
+        if (window->isVisible() && window->objectName() == name)
+            return qobject_cast<QQuickWindow*>(window);
+    }
+    return nullptr;
+}
+
 // The window in which the list to choose from, `name`, takes the keys.
 inline QQuickWindow* picker(const QString& name)
 {

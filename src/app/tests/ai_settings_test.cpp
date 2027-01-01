@@ -33,7 +33,7 @@ private slots:
         scripts_ = std::make_unique<window_system_lua::ScriptHost>(windows_.get());
         AiAccess::declareSettings(windows_->settings());
         QVERIFY(windows_->settings().setValue(u"ai.access"_s, u"full"_s));
-        access_ = std::make_unique<AiAccess>(windows_->settings());
+        access_ = std::make_unique<AiAccess>(*windows_, *workspace_);
         addWindowTools(*access_, *windows_, *workspace_);
         addSettingTools(*access_, *windows_);
         addScriptTools(*access_, *windows_, *scripts_);

@@ -7,13 +7,16 @@
 #include <QJsonObject>
 #include <QLocalServer>
 #include <QObject>
+#include <chrono>
 #include <functional>
 
 class QImage;
 class QLocalSocket;
 
 namespace window_system {
+class QuickWorkspace;
 class SettingsRegistry;
+class WindowManager;
 }
 
 namespace muxora {
@@ -31,6 +34,9 @@ struct AiCall {
 struct AiError {
     QString text;
 };
+
+// The longest that a tool may take: Codex gives up on one after 60 seconds.
+constexpr std::chrono::seconds mostAiTime(50);
 
 // The most text to answer with: Claude Code takes 25,000 tokens from a tool,
 // and a Chinese character can be one.
@@ -67,19 +73,32 @@ class AiAccess final : public QObject {
 public:
     static void declareSettings(window_system::SettingsRegistry& settings);
 
-    explicit AiAccess(window_system::SettingsRegistry& settings, QObject* parent = nullptr);
+    AiAccess(window_system::WindowManager& windows, const window_system::QuickWorkspace& workspace, QObject* parent = nullptr);
 
-    void addTool(const QString& name, AiTool tool);
+    // One that only reads. Any other says what it does, for asking the user.
+    void addTool(const QString& name, AiTool tool) { addTool(name, {}, std::move(tool)); }
+    void addTool(const QString& name, const QString& action, AiTool tool);
 
 private:
+    struct Tool {
+        QString action;
+        AiTool run;
+    };
+
     void apply();
+    void pause(bool paused);
+    void run(const AiTool& tool, const AiCall& call, AiAnswer& answer);
+    void ask(QLocalSocket* socket, const QString& name, const AiCall& call, AiAnswer& answer);
     void accept();
     void receive(QLocalSocket* socket);
     void call(QLocalSocket* socket, const QJsonObject& message);
 
+    window_system::WindowManager& windows_;
+    const window_system::QuickWorkspace& workspace_;
     window_system::SettingsRegistry& settings_;
     QLocalServer server_;
-    QHash<QString, AiTool> tools_;
+    QHash<QString, Tool> tools_;
+    bool paused_ = false;
 };
 
 } // namespace muxora

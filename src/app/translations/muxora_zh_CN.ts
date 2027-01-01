@@ -5575,8 +5575,76 @@ They are kept in %2</source>
         <translation>只能看</translation>
     </message>
     <message>
+        <source>Control, asking first</source>
+        <translation>控制，每次先问我</translation>
+    </message>
+    <message>
         <source>Control everything</source>
         <translation>控制一切</translation>
+    </message>
+    <message>
+        <source>Click to let AI programs go on</source>
+        <translation>单击让 AI 程序继续</translation>
+    </message>
+    <message>
+        <source>Pause AI programs, or let them go on</source>
+        <translation>暂停 AI 程序，或让它们继续</translation>
+    </message>
+    <message>
+        <source>AI paused</source>
+        <translation>AI 已暂停</translation>
+    </message>
+    <message>
+        <source>Let “%1” do this?</source>
+        <translation>允许“%1”这样做吗？</translation>
+    </message>
+    <message>
+        <source>It wants to</source>
+        <translation>要做的事</translation>
+    </message>
+    <message>
+        <source>Where</source>
+        <translation>在哪里</translation>
+    </message>
+    <message>
+        <source>What you always allow is allowed until it disconnects.</source>
+        <translation>一直允许的，到它断开为止。</translation>
+    </message>
+    <message>
+        <source>Allow once</source>
+        <translation>允许这一次</translation>
+    </message>
+    <message>
+        <source>Always in this terminal</source>
+        <translation>在这个终端里一直允许</translation>
+    </message>
+    <message>
+        <source>Always allow this</source>
+        <translation>这类操作一直允许</translation>
+    </message>
+    <message>
+        <source>Don&apos;t allow</source>
+        <translation>不允许</translation>
+    </message>
+    <message>
+        <source>Run a Lua script</source>
+        <translation>运行 Lua 脚本</translation>
+    </message>
+    <message>
+        <source>Change settings</source>
+        <translation>修改设置</translation>
+    </message>
+    <message>
+        <source>Run a command in a terminal</source>
+        <translation>在终端里执行命令</translation>
+    </message>
+    <message>
+        <source>Type in a terminal</source>
+        <translation>在终端里输入</translation>
+    </message>
+    <message>
+        <source>Run a command of Muxora</source>
+        <translation>执行 Muxora 的命令</translation>
     </message>
 </context>
 <context>

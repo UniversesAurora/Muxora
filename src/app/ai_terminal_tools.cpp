@@ -8,6 +8,7 @@
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 
+#include <QCoreApplication>
 #include <QMap>
 
 using namespace std::chrono_literals;
@@ -24,9 +25,8 @@ using End = TerminalWait::End;
 constexpr qint64 mostRows = 2'000;
 constexpr qsizetype mostFound = 100;
 constexpr int usualHistoryRows = 200;
-// What is waited for before the AI gets to see what there is. Codex gives up
-// on a tool after 60 seconds.
-constexpr int usualSeconds = 30, mostSeconds = 50;
+// What is waited for before the AI gets to see what there is.
+constexpr int usualSeconds = 30;
 constexpr auto readyTime = 10s;
 constexpr auto settleTime = 3s;
 // Without output for so long, it probably waits for somebody. Commands that
@@ -191,7 +191,7 @@ void tell(const Work& work, const TerminalWait::Result& result, const ShellState
 
 std::chrono::seconds timeOf(const AiCall& call)
 {
-    return std::chrono::seconds(std::clamp(call.arguments["seconds"_L1].toInt(usualSeconds), 1, mostSeconds));
+    return std::chrono::seconds(std::clamp(call.arguments["seconds"_L1].toInt(usualSeconds), 1, int(mostAiTime.count())));
 }
 
 // Until its shell shows a prompt. Without integration: until it looks like that.
@@ -331,16 +331,16 @@ void readTerminal(const Work& work, const AiCall& call)
 
 void addTerminalTools(AiAccess& access, WindowManager& windows, const QuickWorkspace& workspace)
 {
-    const auto add = [&](const QString& name, auto work) {
-        access.addTool(name, [&windows, &workspace, work](const AiCall& call, AiAnswer& answer) {
+    const auto add = [&](const QString& name, const QString& action, auto work) {
+        access.addTool(name, action, [&windows, &workspace, work](const AiCall& call, AiAnswer& answer) {
             const Target target = terminalOf(call, windows, workspace);
             work(Work{target.pane, target.id, windows, answer}, call);
         });
     };
-    add(u"terminal_read"_s, readTerminal);
-    add(u"terminal_wait"_s, wait);
-    add(u"terminal_run"_s, [](const Work& work, const AiCall& call) { whenReady(work, [work, call] { run(work, call); }); });
-    add(u"terminal_input"_s, type);
+    add(u"terminal_read"_s, {}, readTerminal);
+    add(u"terminal_wait"_s, {}, wait);
+    add(u"terminal_run"_s, QCoreApplication::translate("Muxora", "Run a command in a terminal"), [](const Work& work, const AiCall& call) { whenReady(work, [work, call] { run(work, call); }); });
+    add(u"terminal_input"_s, QCoreApplication::translate("Muxora", "Type in a terminal"), type);
 }
 
 } // namespace muxora

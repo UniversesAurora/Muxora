@@ -1,6 +1,7 @@
 #include "ai_access.hpp"
 #include "ai_program.hpp"
 #include "ai_terminal_tools.hpp"
+#include "page_items.hpp"
 #include "running_instance.hpp"
 
 #include "terminal/terminal_pane.hpp"
@@ -120,7 +121,7 @@ private slots:
                 }));
         });
         AiAccess::declareSettings(windows_->settings());
-        access_ = std::make_unique<AiAccess>(windows_->settings());
+        access_ = std::make_unique<AiAccess>(*windows_, *workspace_);
         addTerminalTools(*access_, *windows_, *workspace_);
         QVERIFY(windows_->settings().setValue(u"ai.access"_s, u"full"_s));
         const WindowId window = windows_->createWindow(WindowKind::Workbench, {u"Workbench"_s, QSize(900, 600)});
@@ -135,6 +136,25 @@ private slots:
         workspace_.reset();
         windows_.reset();
         instance_.reset();
+    }
+
+    // Once allowed in a terminal, typing there is allowed too, but nothing in another.
+    void asksOncePerTerminal()
+    {
+        QVERIFY(windows_->settings().setValue(u"ai.access"_s, u"ask"_s));
+        const int first = program_->start(u"terminal_run"_s, {{u"command"_s, u"echo one"_s}});
+        QQuickWindow* dialog = nullptr;
+        QTRY_VERIFY((dialog = dialogNamed(u"AiRequest"_s)));
+        QVERIFY(itemNamed(dialog->contentItem(), u"arguments"_s)->property("text").toString().contains("echo one"_L1));
+        clickItem(itemNamed(dialog->contentItem(), u"DialogDiscard"_s));
+        QCOMPARE(program_->reply(first).text(), u"one"_s);
+        QVERIFY(program_->ask(u"terminal_input"_s, {{u"text"_s, u"x"_s}}).ok);
+
+        const TerminalPane* before = pane_;
+        windows_->addTab(windows_->context().window, {.title = u"other"_s, .contentType = u"terminal.ssh"_s});
+        QTRY_VERIFY(pane_ != before);
+        program_->start(u"terminal_run"_s, {{u"command"_s, u"echo two"_s}});
+        QTRY_VERIFY(dialogNamed(u"AiRequest"_s));
     }
 
     void runsACommand()

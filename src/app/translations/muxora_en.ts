@@ -5592,8 +5592,76 @@ They are kept in %2</translation>
         <translation>Only look</translation>
     </message>
     <message>
+        <source>Control, asking first</source>
+        <translation>Control, asking first</translation>
+    </message>
+    <message>
         <source>Control everything</source>
         <translation>Control everything</translation>
+    </message>
+    <message>
+        <source>Click to let AI programs go on</source>
+        <translation>Click to let AI programs go on</translation>
+    </message>
+    <message>
+        <source>Pause AI programs, or let them go on</source>
+        <translation>Pause AI programs, or let them go on</translation>
+    </message>
+    <message>
+        <source>AI paused</source>
+        <translation>AI paused</translation>
+    </message>
+    <message>
+        <source>Let “%1” do this?</source>
+        <translation>Let “%1” do this?</translation>
+    </message>
+    <message>
+        <source>It wants to</source>
+        <translation>It wants to</translation>
+    </message>
+    <message>
+        <source>Where</source>
+        <translation>Where</translation>
+    </message>
+    <message>
+        <source>What you always allow is allowed until it disconnects.</source>
+        <translation>What you always allow is allowed until it disconnects.</translation>
+    </message>
+    <message>
+        <source>Allow once</source>
+        <translation>Allow once</translation>
+    </message>
+    <message>
+        <source>Always in this terminal</source>
+        <translation>Always in this terminal</translation>
+    </message>
+    <message>
+        <source>Always allow this</source>
+        <translation>Always allow this</translation>
+    </message>
+    <message>
+        <source>Don&apos;t allow</source>
+        <translation>Don&apos;t allow</translation>
+    </message>
+    <message>
+        <source>Run a Lua script</source>
+        <translation>Run a Lua script</translation>
+    </message>
+    <message>
+        <source>Change settings</source>
+        <translation>Change settings</translation>
+    </message>
+    <message>
+        <source>Run a command in a terminal</source>
+        <translation>Run a command in a terminal</translation>
+    </message>
+    <message>
+        <source>Type in a terminal</source>
+        <translation>Type in a terminal</translation>
+    </message>
+    <message>
+        <source>Run a command of Muxora</source>
+        <translation>Run a command of Muxora</translation>
     </message>
 </context>
 <context>

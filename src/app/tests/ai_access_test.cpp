@@ -1,6 +1,7 @@
 #include "ai_access.hpp"
 #include "ai_program.hpp"
 #include "ai_window_tools.hpp"
+#include "page_items.hpp"
 #include "running_instance.hpp"
 
 #include "workspace_host/quick_placeholder.hpp"
@@ -43,7 +44,7 @@ private slots:
         workspace_ = std::make_unique<QuickWorkspace>(*windows_);
         workspace_->setContentFactory(quickPlaceholderFactory(*windows_, QuickWorkspace::engine()));
         AiAccess::declareSettings(windows_->settings());
-        access_ = std::make_unique<AiAccess>(windows_->settings());
+        access_ = std::make_unique<AiAccess>(*windows_, *workspace_);
         addWindowTools(*access_, *windows_, *workspace_);
         window_ = windows_->createWindow(WindowKind::Workbench, {u"Workbench"_s, QSize(900, 600)});
         tab_ = windows_->addTab(window_, {.title = u"一"_s, .contentType = u"note"_s});
@@ -206,6 +207,71 @@ private slots:
         const auto [text, ok] = program.call(u"command_run"_s, arguments);
         QVERIFY(!ok);
         QVERIFY2(text.contains(named), qPrintable(text));
+    }
+
+    void asksBeforeItActs()
+    {
+        allow(u"ask"_s);
+        AiProgram program(directory_->path());
+        QVERIFY(program.call(u"state_read"_s).second); // To look is allowed.
+        const auto rename = [&](const QString& name) {
+            return program.start(u"command_run"_s, {{u"command"_s, u"group.rename"_s}, {u"arguments"_s, QJsonObject{{u"name"_s, name}}}});
+        };
+        const auto name = [&] { return windows_->model().group(windows_->context().group)->name; };
+
+        const int refused = rename(u"no"_s);
+        QQuickWindow* dialog = nullptr;
+        QTRY_VERIFY((dialog = dialogNamed(u"AiRequest"_s)));
+        // What the user types somewhere else just then is no answer.
+        QVERIFY(QTest::qWaitForWindowActive(dialog));
+        QTest::keyClick(dialog, Qt::Key_Return);
+        QVERIFY(!program.hasReply(refused));
+        clickItem(itemNamed(dialog->contentItem(), u"DialogCancel"_s));
+        const auto reply = program.reply(refused);
+        QVERIFY(!reply.ok && reply.texts.first().contains("does not allow"_L1));
+        QCOMPARE(name(), QString());
+
+        const int once = rename(u"once"_s);
+        QTRY_VERIFY((dialog = dialogNamed(u"AiRequest"_s)));
+        clickItem(itemNamed(dialog->contentItem(), u"DialogAccept"_s));
+        QVERIFY(program.reply(once).ok);
+        QCOMPARE(name(), u"once"_s);
+
+        const int always = rename(u"always"_s);
+        QTRY_VERIFY((dialog = dialogNamed(u"AiRequest"_s)));
+        clickItem(itemNamed(dialog->contentItem(), u"DialogDiscard"_s));
+        QVERIFY(program.reply(always).ok);
+        QVERIFY(program.reply(rename(u"again"_s)).ok);
+        QCOMPARE(name(), u"again"_s);
+    }
+
+    void asksNoLongerWhenNobodyWaits()
+    {
+        allow(u"ask"_s);
+        {
+            AiProgram program(directory_->path());
+            program.start(u"command_run"_s, {{u"command"_s, u"group.rename"_s}, {u"arguments"_s, QJsonObject{{u"name"_s, u"late"_s}}}});
+            QTRY_VERIFY(dialogNamed(u"AiRequest"_s));
+        }
+        QTRY_VERIFY(!dialogNamed(u"AiRequest"_s));
+    }
+
+    void stopsWhenTheUserPauses()
+    {
+        allow(u"ask"_s);
+        AiProgram program(directory_->path());
+        const QJsonObject rename{{u"command"_s, u"group.rename"_s}, {u"arguments"_s, QJsonObject{{u"name"_s, u"new"_s}}}};
+        const int waiting = program.start(u"command_run"_s, rename);
+        QTRY_VERIFY(dialogNamed(u"AiRequest"_s));
+        QVERIFY(windows_->execute(u"ai.pause"_s));
+        QVERIFY(program.reply(waiting).texts.first().contains("paused"_L1));
+        QTRY_VERIFY(!dialogNamed(u"AiRequest"_s));
+
+        allow(u"full"_s);
+        QVERIFY(program.call(u"command_run"_s, rename).first.contains("paused"_L1));
+        QVERIFY(program.call(u"state_read"_s).second);
+        QVERIFY(windows_->execute(u"ai.pause"_s));
+        QVERIFY(program.call(u"command_run"_s, rename).second);
     }
 
     void servesSeveralAtOnce()
