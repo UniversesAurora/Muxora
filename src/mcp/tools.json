@@ -367,7 +367,7 @@
       "properties": {
         "code": {"type": "string", "description": "The script, such as \"return muxora.windows.list()\"."},
         "help": {"type": "string", "description": "Runs nothing and gives the functions of the API with these words and their parameters. Empty: the names of all."},
-        "target": {"type": "string", "description": "Id of the window, group, tab or pane that is the current one for the script. Without it: the terminal you are running in, else what the user is looking at."}
+        "target": {"type": "string", "description": "Id of a window, or of something in it. muxora.context() and terminal.current() give what is active in that window. Without it: the window of the terminal you are running in, else the active one. Functions take the whole ids that terminal.list() and the like give."}
       },
       "additionalProperties": false
     },

@@ -168,6 +168,36 @@ QJsonObject listCommands(const AiCall& call, WindowManager& windows)
     return result;
 }
 
+QVariantMap withFullIds(const Command& command, QVariantMap args, WindowManager& windows);
+
+QVariant withFullIds(const QVariant& value, WindowManager& windows)
+{
+    if (value.metaType().id() == QMetaType::QString)
+        return fullId(value.toString(), windows);
+    if (value.metaType().id() == QMetaType::QVariantList) {
+        QVariantList list = value.toList();
+        for (QVariant& item : list)
+            item = withFullIds(item, windows);
+        return list;
+    }
+    QVariantMap step = value.toMap(); // Of a sequence of commands.
+    const Command* command = windows.commands().find(step.value(u"command"_s).toString());
+    if (!command || !step.contains(u"args"_s))
+        return value;
+    step[u"args"_s] = withFullIds(*command, step[u"args"_s].toMap(), windows);
+    return step;
+}
+
+// Commands take whole ids, AI programs have short ones.
+QVariantMap withFullIds(const Command& command, QVariantMap args, WindowManager& windows)
+{
+    for (const CommandArgument& argument : command.arguments) {
+        if ((argument.type == CommandArgument::Type::Id || argument.type == CommandArgument::Type::List) && args.contains(argument.name))
+            args[argument.name] = withFullIds(args[argument.name], windows);
+    }
+    return args;
+}
+
 QJsonObject runCommand(const AiCall& call, WindowManager& windows)
 {
     const QString id = call.arguments["command"_L1].toString();
@@ -175,13 +205,10 @@ QJsonObject runCommand(const AiCall& call, WindowManager& windows)
     if (!command)
         throw AiError{u"There is no command \"%1\". command_list finds them."_s.arg(id)};
     CommandContext target = targetOf(call, windows);
-    target.args = call.arguments["arguments"_L1].toObject().toVariantMap();
-    for (auto [name, value] : target.args.asKeyValueRange()) {
-        const auto argument = std::ranges::find(command->arguments, name, &CommandArgument::name);
-        if (argument == command->arguments.end())
+    target.args = withFullIds(*command, call.arguments["arguments"_L1].toObject().toVariantMap(), windows);
+    for (const QString& name : target.args.keys()) {
+        if (std::ranges::find(command->arguments, name, &CommandArgument::name) == command->arguments.end())
             throw AiError{u"\"%1\" has no argument \"%2\"."_s.arg(id, name)};
-        if (argument->type == CommandArgument::Type::Id && value.metaType().id() == QMetaType::QString)
-            value = fullId(value.toString(), windows);
     }
     if (const CommandArgument* unfit = command->unfitArgument(target.args)) {
         throw AiError{u"The argument \"%1\" is missing or not what it has to be: %2"_s

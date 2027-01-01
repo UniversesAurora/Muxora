@@ -1,5 +1,6 @@
 #include "ai_access.hpp"
 #include "ai_program.hpp"
+#include "ai_targets.hpp"
 #include "ai_window_tools.hpp"
 #include "page_items.hpp"
 #include "running_instance.hpp"
@@ -170,6 +171,14 @@ private slots:
         QVERIFY(program.call(u"command_run"_s, {{u"command"_s, found["id"_L1]}, {u"target"_s, tabs[0]["id"_L1]},
                                                 {u"arguments"_s, QJsonObject{{u"targetTab"_s, tabs[1]["id"_L1]}, {u"placement"_s, 2}}}}).second);
         QCOMPARE(windows_->model().panes(second).size(), 2);
+
+        // Also in a list, and in the steps of several commands.
+        const TabId third = windows_->addTab(window_, {.title = u"three"_s, .contentType = u"note"_s});
+        const QJsonObject folder{{u"tabs"_s, QJsonArray{tabs[1]["id"_L1], shortId(third)}}, {u"name"_s, u"both"_s}};
+        QVERIFY(program.call(u"command_run"_s, {{u"command"_s, u"runCommands"_s}, {u"arguments"_s, QJsonObject{
+            {u"commands"_s, QJsonArray{QJsonObject{{u"command"_s, u"tabFolder.new"_s}, {u"args"_s, folder}}}}}}}).second);
+        QVERIFY(!windows_->model().tab(second)->folder.isNull());
+        QCOMPARE(windows_->model().tab(second)->folder, windows_->model().tab(third)->folder);
     }
 
     // The terminal it runs in, not the one the user has gone to since.
