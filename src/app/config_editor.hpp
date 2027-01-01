@@ -1,5 +1,6 @@
 #pragma once
 
+#include "control/session_control.hpp"
 #include "sessions/app_session_store.hpp"
 #include "sessions/ssh_config/ssh_config_writer.hpp"
 
@@ -42,11 +43,8 @@ public:
     void remove(const QString& host);
     void undo(); // What was written last, also by ConfigSync.
 
-    enum class Outcome : quint8 { Written, AskingUser, Failed };
-    struct SaveResult {
-        Outcome outcome = Outcome::Failed;
-        QString error = {};
-    };
+    using Outcome = HostEditResult::Outcome;
+    using SaveResult = HostEditResult;
     // Empty `existingHost` adds a new host; otherwise writes only what changed.
     SaveResult saveHost(const QString& existingHost, const AppSessionStore::Session& session);
     SaveResult removeHost(const QString& host);

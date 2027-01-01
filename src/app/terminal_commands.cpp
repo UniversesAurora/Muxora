@@ -1,5 +1,6 @@
 #include "terminal_commands.hpp"
 
+#include "control/session_control.hpp"
 #include "file_chooser.hpp"
 #include "terminal/terminal_pane.hpp"
 #include "terminal/text_conversion.hpp"
@@ -280,15 +281,12 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
             return true;
         },
         {.path = {u"terminal"_s}, .order = 10, .contextOrder = 32});
-    const auto activeSession = [](const TerminalPane* pane) {
-        return pane->session().running() || pane->session().retrying() || pane->session().waiting();
-    };
-    const auto isConnectedRemote = [this, activeSession](const CommandContext& context) {
+    const auto isConnectedRemote = [this](const CommandContext& context) {
         const TerminalPane* pane = terminalAt(context);
-        return pane && windows_.paneOptions(context.pane).contentType == u"terminal.ssh" && activeSession(pane);
+        return pane && windows_.paneOptions(context.pane).contentType == u"terminal.ssh" && isRemoteSessionActive(*pane);
     };
-    const auto hangUp = [activeSession](TerminalPane* pane, const QString& type) {
-        const bool connected = type == u"terminal.ssh" && activeSession(pane);
+    const auto hangUp = [](TerminalPane* pane, const QString& type) {
+        const bool connected = pane && type == u"terminal.ssh" && isRemoteSessionActive(*pane);
         if (connected)
             pane->session().hangUp();
         return connected;
@@ -303,13 +301,13 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
                   .contextMenus = {{ContextMenuTarget::Pane, {}, u"terminal.ssh"_s, 34}}});
     commands.add({.id = u"terminal.disconnectAll"_s, .title = QCoreApplication::translate("Muxora", "Disconnect all"),
                   .category = u"terminal"_s,
-                  .enabled = [this, activeSession](const CommandContext&) {
+                  .enabled = [this](const CommandContext&) {
                       const LayoutModel& model = windows_.model();
                       for (const TabId tab : model.tabs().keys()) {
                           for (const PaneId pane : model.panes(tab)) {
                               if (windows_.paneOptions(pane).contentType != u"terminal.ssh")
                                   continue;
-                              if (const auto* terminal = muxora::terminalAt(workspace_, pane); terminal && activeSession(terminal))
+                              if (const auto* terminal = muxora::terminalAt(workspace_, pane); terminal && isRemoteSessionActive(*terminal))
                                   return true;
                           }
                       }

@@ -328,17 +328,13 @@ void ConfigEditor::declareSettings(SettingsRegistry& settings)
 
 bool ConfigEditor::allowed(const SettingsRegistry& settings)
 {
-    return settings.value(allowEditing).toBool();
+    return allowEditingSshConfig(settings);
 }
 
 ssh::WriteOptions ConfigEditor::options(const SettingsRegistry& settings, const QString& backupDirectory)
 {
-    QStringList files;
-    for (const QJsonValue pattern : settings.value(protectedFiles).toArray()) {
-        const QString text = pattern.toString();
-        files << (text.startsWith("~/"_L1) || text.startsWith("~\\"_L1) ? QDir::homePath() + text.mid(1) : text);
-    }
-    return {backupDirectory, settings.value(backupCount).toInt(), QDateTime::currentDateTimeUtc(), files};
+    return {backupDirectory, settings.value(backupCount).toInt(), QDateTime::currentDateTimeUtc(),
+            protectedSshConfigFiles(settings)};
 }
 
 struct ConfigEditor::SshGProcess {

@@ -179,3 +179,20 @@ QList<Entry> commonEntries()
 }
 
 } // namespace muxora::connection_icons
+
+namespace muxora {
+
+const QStringList& connectionIconIds()
+{
+    static const QStringList ids = [] {
+        QStringList list{QString()};
+        for (const connection_icons::Entry& entry : connection_icons::osEntries())
+            list.append(entry.id);
+        for (const connection_icons::Entry& entry : connection_icons::commonEntries())
+            list.append(entry.id);
+        return list;
+    }();
+    return ids;
+}
+
+} // namespace muxora

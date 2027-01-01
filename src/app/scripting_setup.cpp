@@ -35,7 +35,9 @@ AppScriptingSetup::AppScriptingSetup(window_system::WindowManager *manager, User
                    : lua_runtime::ScriptResult{false, {}, QCoreApplication::translate("Muxora", "Application services were closed")};
     });
     connect(services_, &AppScriptServices::eventPublished, host_,
-            [this](const QString &name, const QVariant &payload) { host_->publishEvent(name, payload); });
+            [this](const QString &name, const QVariant &payload, const QVariantMap &context) {
+                host_->publishEvent(name, payload, context);
+            });
     connect(services_, &AppScriptServices::scriptError, this, &AppScriptingSetup::report);
     connect(host_, &window_system_lua::ScriptHost::scriptError, this, &AppScriptingSetup::report);
     connect(host_, &window_system_lua::ScriptHost::logMessage, this,
@@ -161,6 +163,8 @@ void AppScriptingSetup::setWorkspace(window_system::QuickWorkspace *workspace) {
 void AppScriptingSetup::setCompletionSink(std::function<void(CommandCompletion::QueryExternal)> sink) {
     services_->setCompletionSink(std::move(sink));
 }
+
+SessionsApi *AppScriptingSetup::sessions() const { return services_->sessions(); }
 
 void AppScriptingSetup::start() {
     if (started_)

@@ -520,6 +520,33 @@ constexpr LuaApiParameter terminalAddCompletionProviderParams[] = {
     {"spec", "table", false, "Completion provider descriptor { complete, commands?, pattern?, timeout_ms? }. In complete(req, ctx), req.cursor and candidate.replace_start are 0-based UTF-8 byte offsets matching #req.line."},
 };
 
+constexpr LuaApiParameter sessionsReferenceParams[] = {
+    {"reference", "string", false, "Session or OpenSSH host reference from sessions.list()."},
+};
+constexpr LuaApiParameter sessionsNewParams[] = {
+    {"session", "table", false, "Session fields matching session_save (name, kind, host, port, user, folder, options, settings and others)."},
+};
+constexpr LuaApiParameter sessionsUpdateParams[] = {
+    {"reference", "string", false, "Session or OpenSSH host reference to update."},
+    {"fields", "table", false, "Fields to change; omitted fields stay as they are."},
+};
+constexpr LuaApiParameter sessionsConnectParams[] = {
+    {"reference", "string", false, "Session or OpenSSH host reference, saved name, alias, or server/device address."},
+    {"options", "table", true, "Optional { place, window, group, tab, pane, directory, timeout_ms } placement and wait options."},
+};
+constexpr LuaApiParameter sessionsPaneParams[] = {
+    {"pane", "string", true, "Remote session pane ID, or nil for the current pane."},
+};
+constexpr LuaApiParameter sessionsReconnectParams[] = {
+    {"pane", "string", true, "Remote session pane ID, or nil for the current pane."},
+    {"options", "table", true, "Optional { timeout_ms } wait options."},
+};
+
+constexpr LuaApiParameter localTerminalsOpenParams[] = {
+    {"profile", "string", true, "Local terminal profile ID or name, or nil for the default profile."},
+    {"options", "table", true, "Optional { place, window, group, tab, pane, directory, timeout_ms } placement and wait options."},
+};
+
 constexpr LuaApiFunction catalog[] = {
     {"", "context", {}, "table",
      "Return the active window, group, tab, pane IDs and arguments for the source window.",
@@ -1031,6 +1058,38 @@ constexpr LuaApiFunction catalog[] = {
     {"terminal", "add_completion_provider", terminalAddCompletionProviderParams, "string",
      "Register a terminal command autocomplete provider and return its provider ID.",
      "", false},
+
+    {"sessions", "list", {}, "table[]",
+     "List all saved sessions and OpenSSH configuration hosts.",
+     "", true},
+    {"sessions", "get", sessionsReferenceParams, "table",
+     "Return all fields and per-session settings of a saved session or OpenSSH host.",
+     "", true},
+    {"sessions", "new", sessionsNewParams, "string, boolean",
+     "Create a saved session or OpenSSH host and return its reference and whether it was saved immediately.",
+     "", true},
+    {"sessions", "update", sessionsUpdateParams, "boolean",
+     "Update only the given fields of a saved session or OpenSSH host.",
+     "", true},
+    {"sessions", "delete", sessionsReferenceParams, "boolean",
+     "Delete a saved session or OpenSSH host.",
+     "", true},
+    {"sessions", "connect", sessionsConnectParams, "table",
+     "Open a session or server address, wait for connection, login prompt or failure, and return { pane, tab, window, status, directory?, error? }.",
+     "", true},
+    {"sessions", "disconnect", sessionsPaneParams, "boolean",
+     "Disconnect an active remote session pane.",
+     "", true},
+    {"sessions", "reconnect", sessionsReconnectParams, "table",
+     "Reconnect a remote session pane, wait for connection, login prompt or failure, and return { pane, tab, window, status, directory?, error? }.",
+     "", true},
+
+    {"local_terminals", "list", {}, "table[]",
+     "List all local terminal profiles with their id, name, command, default flag and optional startingDirectory, icon, color and settings.",
+     "", true},
+    {"local_terminals", "open", localTerminalsOpenParams, "table",
+     "Open a local terminal using the specified or default profile and return { pane, tab, window, status, directory?, error? }.",
+     "", true},
 };
 
 } // namespace

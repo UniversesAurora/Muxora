@@ -425,10 +425,16 @@ void TerminalSession::restart(const Size& size)
 
 void TerminalSession::hangUp()
 {
-    if (retrying_)
-        giveUp();
-    else if (running_ || waiting_)
-        finish(++connection_, {std::nullopt, QCoreApplication::translate("Muxora", "Disconnected.")});
+    if (retrying_) {
+        retryTimer_.stop();
+        TransportEnd end = lastEnd_;
+        end.network = TransportEnd::Network::Works;
+        end.hungUp = true;
+        finish(++connection_, end);
+    } else if (running_ || waiting_) {
+        finish(++connection_, {std::nullopt, QCoreApplication::translate("Muxora", "Disconnected."),
+                               TransportEnd::Network::Works, true});
+    }
 }
 
 void TerminalSession::showEarlier(const QByteArray& content, const QString& remark)

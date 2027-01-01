@@ -19,6 +19,7 @@ class ScriptHost;
 namespace muxora {
 class UserPreferences;
 class AppScriptServices;
+class SessionsApi;
 
 class AppScriptingSetup final : public QObject {
     Q_OBJECT
@@ -28,6 +29,7 @@ class AppScriptingSetup final : public QObject {
     ~AppScriptingSetup() override;
     void setWorkspace(window_system::QuickWorkspace *workspace);
     void setCompletionSink(std::function<void(CommandCompletion::QueryExternal)> sink);
+    [[nodiscard]] SessionsApi *sessions() const;
     // Call after application commands and the initial/restored workspace exist.
     void start();
     bool reload();

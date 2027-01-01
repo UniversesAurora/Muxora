@@ -38,3 +38,11 @@ struct Entry {
 [[nodiscard]] QList<Entry> commonEntries();
 
 } // namespace muxora::connection_icons
+
+namespace muxora {
+
+// What the "icon" argument of commands, scripts and AI tools may be: what the
+// picker offers, without local pictures of the user.
+[[nodiscard]] const QStringList& connectionIconIds();
+
+} // namespace muxora

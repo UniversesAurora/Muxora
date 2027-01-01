@@ -54,6 +54,7 @@ set(muxora_script_service_sources
     script_services/http_service.cpp script_services/http_service.hpp
     script_services/process_service.cpp script_services/process_service.hpp
     script_services/service_arguments.hpp
+    script_services/sessions_api.cpp script_services/sessions_api.hpp
     script_services/storage_service.cpp script_services/storage_service.hpp
     script_services/terminal_api.cpp script_services/terminal_api.hpp)
 
@@ -332,6 +333,25 @@ if(BUILD_TESTING)
     add_test(NAME muxora.terminal-api COMMAND muxora-terminal-api-test
         -o ${CMAKE_CURRENT_BINARY_DIR}/terminal-api-results.txt,txt)
     set_tests_properties(muxora.terminal-api PROPERTIES LABELS widget
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=null")
+
+    qt_add_executable(muxora-lua-sessions-test tests/lua_sessions_test.cpp tests/page_items.hpp
+        ../ssh/tests/ssh_test_server.cpp ../ssh/tests/ssh_test_server.hpp
+        scripting_setup.cpp scripting_setup.hpp ${muxora_script_service_sources} user_preferences.cpp)
+    muxora_use_utf8_process_manifest(muxora-lua-sessions-test)
+    target_compile_definitions(muxora-lua-sessions-test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+    target_link_libraries(muxora-lua-sessions-test PRIVATE WindowSystemLua::Host MuxoraWorkspaceContent Jsonc ssh ws2_32 Qt6::GuiPrivate Qt6::Network Qt6::Test Qt6::QuickTest WindowSystemTestEnvironment)
+    if(WIN32)
+        target_link_libraries(muxora-lua-sessions-test PRIVATE winmm)
+    endif()
+    muxora_deploy_terminal(muxora-lua-sessions-test)
+    muxora_deploy_ssh(muxora-lua-sessions-test)
+    target_compile_features(muxora-lua-sessions-test PRIVATE cxx_std_20)
+    target_include_directories(muxora-lua-sessions-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/..)
+    set_target_properties(muxora-lua-sessions-test PROPERTIES AUTOMOC ON)
+    add_test(NAME muxora.lua-sessions COMMAND muxora-lua-sessions-test
+        -o ${CMAKE_CURRENT_BINARY_DIR}/lua-sessions-results.txt,txt)
+    set_tests_properties(muxora.lua-sessions PROPERTIES LABELS widget
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=null")
 
     # From the request of an AI program to what the user sees.

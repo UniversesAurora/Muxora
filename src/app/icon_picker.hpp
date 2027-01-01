@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include "terminal/connection_icons.hpp"
+
 #include <window_system/quick_workspace.hpp>
 
 #include <QString>
-#include <QStringList>
 #include <functional>
 
 class QObject;
 
 namespace muxora {
-
-// What the "icon" argument of commands may be: what the picker offers, but no
-// pictures of the user.
-[[nodiscard]] const QStringList& connectionIconIds();
 
 // Lets the user pick an icon for a terminal profile or session: automatic
 // (empty string), any bundled OS logo ("os/..."), a common built-in symbol,

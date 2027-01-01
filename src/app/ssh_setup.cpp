@@ -963,7 +963,7 @@ std::pair<bool, int> SshSetup::retries() const
 
 QString SshSetup::serverOf(const TabOptions& terminal)
 {
-    return terminal.contentType == terminalType ? terminal.state.value(targetKey).toString() : QString();
+    return remoteSessionReference(terminal);
 }
 
 bool SshSetup::credentialMatchesHost(const QString& secretName, const QString& hostKey, int port)

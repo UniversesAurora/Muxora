@@ -98,6 +98,7 @@ muxora.keymap.set({ 'ctrl+alt+k ctrl+alt+j', 'ctrl+alt+f8' },
 | `toolbars` / `status` | 注册命令工具条和状态项，调整位置、宽度、空白、按钮、文本和显隐。 |
 | `layout` | `snapshot()` / `restore(snapshot)`，保持宿主内容工厂与布局校验。 |
 | `settings` / `theme` | 按设置 ID 读写与声明设置项；主题令牌和尺寸；语言请求重启生效。 |
+| `sessions` / `local_terminals` | 列出、查询、新建、部分修改、删除会话与 OpenSSH 主机（受 `ssh.config.allowEditing` 约束），连接、断开、重连并经 `events.on` 发布 `session.connected`、`session.disconnected`、`session.login_required`、`session.failed`；列出本地终端配置并按配置打开终端。 |
 | `terminal` | 列出终端、读取屏幕／历史／单元格／选区与查找、发送文本／按键／粘贴／清屏／滚动、订阅输出与事件、`expect` 等待，以及注册终端命令补全来源。 |
 | `storage` / `clipboard` | 每个脚本独立的 JSON 键值持久化存储（`User/lua-storage/<相对路径>.json`）；读写系统剪贴板纯文本。 |
 | `files` / `http` | 监听本地文件或目录变化（`watch`／`unwatch`）；异步 HTTP／HTTPS 请求（`http.request`）。 |
@@ -382,7 +383,7 @@ end
 
 ## 组件扩展与重载
 
-脚本命令使用 `user.*` ID。动态命令可以贡献主菜单路径和按内容类型过滤的右键菜单；自定义工具条引用命令 ID。未来 SSH／SFTP 等 C++ 组件可以通过公开命令、工具条／状态项 API 与 `ScriptHost::registerService` 注册自己的方法，例如由脚本调用 `muxora.call('ssh.connect', options)`；本例名称不代表当前已有 SSH 实现。
+脚本命令使用 `user.*` ID。动态命令可以贡献主菜单路径和按内容类型过滤的右键菜单；自定义工具条引用命令 ID。C++ 组件也可以通过公开命令、工具条／状态项 API 与 `ScriptHost::registerService` 注册自己的方法，例如由脚本调用 `muxora.call('component.action', options)`。
 
 脚本重载会回收旧函数、计时器、订阅和不再声明的界面贡献。相同 ID 的工具条更新定义，保留各窗口及窗口形态的排列；状态项保留显隐。用户快捷键覆盖在新默认值注册后重施，重载中间状态不会写回用户文件。
 

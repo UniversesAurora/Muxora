@@ -21,6 +21,7 @@ struct TransportEnd {
     // What failed, when trying again may help: the connection that was there
     // broke, or there was no way to get one.
     enum class Network { Works, Lost, Unreachable } network = Network::Works;
+    bool hungUp = false; // Disconnected at the user's or script's request.
 
     [[nodiscard]] bool failed() const { return !error.isEmpty() || exitCode.value_or(0) != 0; }
     [[nodiscard]] QString text() const

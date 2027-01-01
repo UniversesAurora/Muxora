@@ -1013,15 +1013,9 @@ void TerminalSetup::openPendingDefaults()
 
 bool TerminalSetup::open(WindowId window, const QString& wanted, const QString& directory)
 {
-    const TerminalProfile* profile = wanted.isEmpty() ? profiles_.preferred() : profiles_.find(wanted);
-    if (!profile) {
-        const auto named = std::ranges::find_if(profiles_.profiles(), [&](const TerminalProfile& each) {
-            return each.name.compare(wanted, Qt::CaseInsensitive) == 0;
-        });
-        if (named == profiles_.profiles().end())
-            return false;
-        profile = &*named;
-    }
+    const TerminalProfile* profile = findLocalProfile(profiles_, wanted);
+    if (!profile)
+        return false;
     CommandContext context = windows_.context(window);
     context.args.insert(directoryKey, directory);
     return open(context, profile->id);

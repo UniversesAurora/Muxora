@@ -5,6 +5,7 @@
 #include "script_services/files_service.hpp"
 #include "script_services/http_service.hpp"
 #include "script_services/process_service.hpp"
+#include "script_services/sessions_api.hpp"
 #include "script_services/storage_service.hpp"
 #include "script_services/terminal_api.hpp"
 #include <window_system/window_manager.hpp>
@@ -75,6 +76,7 @@ struct AppScriptServices::Private {
     QThread *thread = nullptr;
     DetachedLauncher *launcher = nullptr;
     std::unique_ptr<TerminalApi> terminal;
+    std::unique_ptr<SessionsApi> sessions;
 };
 
 AppScriptServices::AppScriptServices(window_system::WindowManager *manager, ShowNotification notify, QObject *parent)
@@ -85,6 +87,8 @@ AppScriptServices::AppScriptServices(window_system::WindowManager *manager, Show
     connect(&d->files, &FilesService::scriptError, this, &AppScriptServices::scriptError);
     d->terminal = std::make_unique<TerminalApi>(*manager);
     connect(d->terminal.get(), &TerminalApi::scriptError, this, &AppScriptServices::scriptError);
+    d->sessions = std::make_unique<SessionsApi>(*manager);
+    connect(d->sessions.get(), &SessionsApi::eventPublished, this, &AppScriptServices::eventPublished);
 }
 
 AppScriptServices::~AppScriptServices() {
@@ -105,6 +109,7 @@ void AppScriptServices::attach(lua_runtime::ScriptRuntime *runtime, QString user
     d->http.setRuntime(runtime);
     d->processes.setRuntime(runtime);
     d->terminal->setRuntime(runtime);
+    d->sessions->setRuntime(runtime);
 }
 
 void AppScriptServices::stop() {
@@ -113,13 +118,19 @@ void AppScriptServices::stop() {
     d->http.stop();
     d->processes.stop();
     d->terminal->stop();
+    d->sessions->stop();
 }
 
-void AppScriptServices::setWorkspace(window_system::QuickWorkspace *workspace) { d->terminal->setWorkspace(workspace); }
+void AppScriptServices::setWorkspace(window_system::QuickWorkspace *workspace) {
+    d->terminal->setWorkspace(workspace);
+    d->sessions->setWorkspace(workspace);
+}
 
 void AppScriptServices::setCompletionSink(std::function<void(CommandCompletion::QueryExternal)> sink) {
     d->terminal->setCompletionSink(std::move(sink));
 }
+
+SessionsApi *AppScriptServices::sessions() const { return d->sessions.get(); }
 
 void AppScriptServices::reset() {
     ++*d->generation;
@@ -129,13 +140,14 @@ void AppScriptServices::reset() {
     d->http.reset();
     d->processes.stop();
     d->terminal->stop();
+    d->sessions->reset();
 #ifdef Q_OS_WIN
     PlaySoundW(nullptr, nullptr, 0);
 #endif
 }
 bool AppScriptServices::hasActiveOperations() const {
     return d->files.activeCount() > 0 || d->http.pendingCount() > 0 || d->processes.runningCount() > 0 ||
-           d->terminal->activeCount() > 0;
+           d->terminal->activeCount() > 0 || d->sessions->activeCount() > 0;
 }
 int AppScriptServices::pendingLaunchCount() const { return d->pending.size(); }
 int AppScriptServices::activeWatchCount() const { return d->files.activeCount(); }
@@ -147,6 +159,8 @@ lua_runtime::ScriptResult AppScriptServices::invoke(const QString& method, QVari
         return failure(QCoreApplication::translate("Muxora", "Script services have been closed."));
     if (method.startsWith(QStringLiteral("terminal.")))
         return d->terminal->invoke(method, std::move(args), context);
+    if (method.startsWith(QStringLiteral("sessions.")) || method.startsWith(QStringLiteral("local_terminals.")))
+        return d->sessions->invoke(method, std::move(args), context);
     if (method == QStringLiteral("app.exit")) {
         const auto window = QUuid(context.value(QStringLiteral("window")).toString());
         // The ordinary application command owns saving and close permission.

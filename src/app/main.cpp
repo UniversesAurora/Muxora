@@ -17,6 +17,7 @@
 #include "layout_store.hpp"
 #include "platform/windows/system_probe.hpp"
 #include "running_instance.hpp"
+#include "script_services/sessions_api.hpp"
 #include "scripting_setup.hpp"
 #include "session_restore.hpp"
 #include "ssh_setup.hpp"
@@ -161,6 +162,17 @@ int main(int argc, char* argv[])
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [&] { if (!options.smoke) layout.save(); files.stop(); });
     muxora::AppScriptingSetup scripting(&windows, preferences, notify);
     scripting.setWorkspace(&workspace);
+    scripting.sessions()->setSources({
+        .catalog = &ssh.catalog(),
+        .profiles = &terminals.profiles(),
+        .saveHost = [&ssh](const QString& existing, const muxora::AppSessionStore::Session& session) {
+            return ssh.configEditor().saveHost(existing, session);
+        },
+        .removeHost = [&ssh](const QString& host) { return ssh.configEditor().removeHost(host); },
+        .rememberServer = [&ssh](const QString& reference) { ssh.remember(reference); },
+    });
+    QObject::connect(&terminals, &muxora::TerminalSetup::terminalCreated, scripting.sessions(), &muxora::SessionsApi::terminalCreated);
+    QObject::connect(&ssh, &muxora::SshSetup::loginWaits, scripting.sessions(), &muxora::SessionsApi::loginWaits);
     scripting.setCompletionSink([&autocomplete](muxora::CommandCompletion::QueryExternal query) {
         autocomplete.setLuaCompletionQuery(std::move(query));
     });

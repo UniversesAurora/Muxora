@@ -13,6 +13,8 @@ class WindowManager;
 }
 namespace muxora {
 
+class SessionsApi;
+
 // Application effects stay outside the reusable Lua/window modules. External
 // applications are detached; Muxora never terminates them during reload/exit.
 class AppScriptServices final : public QObject {
@@ -24,6 +26,7 @@ class AppScriptServices final : public QObject {
     lua_runtime::ScriptResult invoke(const QString& method, QVariantList args, const QVariantMap& context);
     void setWorkspace(window_system::QuickWorkspace *workspace);
     void setCompletionSink(std::function<void(CommandCompletion::QueryExternal)> sink);
+    [[nodiscard]] SessionsApi *sessions() const;
     void stop();
     void reset();
     [[nodiscard]] bool hasActiveOperations() const;
@@ -33,7 +36,7 @@ class AppScriptServices final : public QObject {
     [[nodiscard]] int runningProcessCount() const;
   signals:
     void launchCompleted(QString request, qint64 pid, QString error);
-    void eventPublished(QString name, QVariant payload);
+    void eventPublished(QString name, QVariant payload, QVariantMap context = {});
     void scriptError(QString message);
     void launchRequested(quint64 request, quint64 generation, QString program, QStringList arguments,
                          QString directory);
