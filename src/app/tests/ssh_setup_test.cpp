@@ -28,6 +28,7 @@
 #include <QKeyEvent>
 #include <QMimeData>
 #include <QNetworkProxy>
+#include <QPointingDevice>
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTcpServer>
@@ -55,13 +56,17 @@ private slots:
         workspace_ = std::make_unique<QuickWorkspace>(*manager_);
         TerminalSetup::declareSettings(manager_->settings());
         SshSetup::declareSettings(manager_->settings());
-        auto* terminals = terminals_ = new TerminalSetup(*manager_, *workspace_, {}, {});
+        auto* terminals = terminals_ = new TerminalSetup(*manager_, *workspace_, {}, directory_->filePath(u"user"_s));
         SessionRestore::declareSettings(manager_->settings());
         StartupRequests::declareSettings(manager_->settings());
         sessions_ = std::make_unique<SessionRestore>(*manager_, *workspace_);
         connect(terminals, &TerminalSetup::terminalCreated, sessions_.get(), &SessionRestore::follow);
         ssh_ = new SshSetup(*manager_, *workspace_, *terminals, QuickWorkspace::engine(), directory_->filePath(u"user"_s), directory_->filePath(u"state"_s), directory_->path());
-        workspace_->setContentFactory([this](const TabOptions& tab, PaneId pane) { return ssh_->create(tab, pane); });
+        workspace_->setContentFactory([this](const TabOptions& tab, PaneId pane) {
+            if (QQuickItem* local = terminals_->create(tab, pane))
+                return local;
+            return ssh_->create(tab, pane);
+        });
         window_ = manager_->createWindow(WindowKind::Workbench, {u"Test"_s, QSize(900, 600)});
         list_ = manager_->addTab(window_, {u"Sessions"_s, u"sessions"_s, {}});
         QTRY_VERIFY(content(list_));
@@ -227,6 +232,10 @@ private slots:
         QTest::keyClick(workspace_->window(window_), Qt::Key_Return);
         const PaneId pane = manager_->context().pane;
         QCOMPARE(SshSetup::serverOf(manager_->paneOptions(pane)), SessionCatalog::hostReference(u"box"_s));
+        // It asks sooner or later, and brings its tab to the front for that.
+        QTRY_VERIFY(dialog(u"SshQuestionDialog"_s));
+        QTest::keyClick(dialog(u"SshQuestionDialog"_s), Qt::Key_Escape);
+        QTRY_VERIFY(!dialog(u"SshQuestionDialog"_s));
         QString error;
         Tunnel tunnel{.name = u"T"_s, .server = SessionCatalog::hostReference(u"me@box"_s), .forward = {.port = 1}};
         QVERIFY2(ssh_->tunnels().store().save(tunnel, &error), qPrintable(error));
@@ -2166,6 +2175,697 @@ private slots:
         if (commandsBehavior == int(SshTestServer::Commands::Run))
             QCOMPARE(text(tab).contains(u"MUXORA_ENVIRONMENT"_s), expectExec);
         QVERIFY(manager_->closeTab(tab));
+    }
+
+    // Prevents session sorting (name / recent) and favorites-first ordering from
+    // falling out of sync with recent usage or failing to persist across tabs.
+    void sortsSessionsByNameAndRecentWithFavoritesFirst()
+    {
+        QTcpServer silent;
+        QVERIFY(silent.listen(QHostAddress::LocalHost));
+        const QByteArray port = QByteArray::number(silent.serverPort());
+        configure("Host zeta\nHost alpha\nHost beta\nHost *\n  HostName 127.0.0.1\n  Port " + port + "\n");
+        QTRY_COMPARE(ssh_->catalog().hosts().names(), (QStringList{u"zeta"_s, u"alpha"_s, u"beta"_s}));
+
+        QString error;
+        AppSessionStore& store = ssh_->catalog().sessions();
+        const QString zId = store.add(u"Zulu"_s, SshTarget{.host = u"127.0.0.1"_s, .port = silent.serverPort()}, &error);
+        const QString mId = store.add(u"Mid"_s, SshTarget{.host = u"127.0.0.1"_s, .port = silent.serverPort()}, &error);
+        const QString aId = store.add(u"Alpha"_s, SshTarget{.host = u"127.0.0.1"_s, .port = silent.serverPort()}, &error);
+        QVERIFY2(!zId.isEmpty() && !mId.isEmpty() && !aId.isEmpty(), qPrintable(error));
+        QVERIFY2(store.setTree({{.id = zId}, {.id = mId}, {.id = aId}}, &error), qPrintable(error));
+
+        auto* page = qobject_cast<SessionsPage*>(content(list_)->property("sessions").value<QObject*>());
+        QVERIFY(page);
+        const auto namesIn = [&] {
+            QStringList list;
+            for (int i = 0; i < page->rowCount(); ++i) {
+                if (page->data(page->index(i), Qt::UserRole).toString() != u"group"_s)
+                    list << page->data(page->index(i), Qt::UserRole + 1).toString();
+            }
+            return list;
+        };
+        const auto rowOf = [&](const QString& name) {
+            for (int i = 0; i < page->rowCount(); ++i) {
+                if (page->data(page->index(i), Qt::UserRole + 1).toString() == name)
+                    return i;
+            }
+            return -1;
+        };
+        QTRY_COMPARE(namesIn(), (QStringList{u"Zulu"_s, u"Mid"_s, u"Alpha"_s, u"zeta"_s, u"alpha"_s, u"beta"_s}));
+
+        // Favorite Zulu and beta; both move to the front of their groups even in default order.
+        page->setCurrent(rowOf(u"Alpha"_s));
+        QVERIFY(manager_->execute(u"sessions.favorite"_s));
+        page->setCurrent(rowOf(u"beta"_s));
+        QVERIFY(manager_->execute(u"sessions.favorite"_s));
+        QTRY_COMPARE(namesIn(), (QStringList{u"Alpha"_s, u"Zulu"_s, u"Mid"_s, u"beta"_s, u"zeta"_s, u"alpha"_s}));
+
+        // Sort by name through the toolbar menu: favorites stay first, remaining items sort alphabetically.
+        auto* view = workspace_->window(window_);
+        QVERIFY(view && QTest::qWaitForWindowActive(view) && QQuickTest::qWaitForPolish(view));
+        click(list_, u"SessionsSort"_s);
+        auto* sortMenu = itemNamed(content(list_), u"SessionsSort"_s)->findChild<QObject*>(u"SessionsSortMenu"_s);
+        QVERIFY(sortMenu);
+        QTRY_VERIFY(sortMenu->property("opened").toBool());
+        auto* nameItem = itemNamed(sortMenu->property("contentItem").value<QQuickItem*>(), u"SessionsSort/name"_s);
+        QTRY_VERIFY(nameItem && nameItem->window() && QQuickTest::qWaitForPolish(nameItem->window()));
+        QTest::mouseClick(nameItem->window(), Qt::LeftButton, Qt::NoModifier,
+                          nameItem->mapToScene(nameItem->boundingRect().center()).toPoint());
+        QTRY_COMPARE(namesIn(), (QStringList{u"Alpha"_s, u"Mid"_s, u"Zulu"_s, u"beta"_s, u"alpha"_s, u"zeta"_s}));
+
+        // Open Zulu and zeta (after Mid and alpha alphabetically), then sort by recently used.
+        QVERIFY(ssh_->open(SessionCatalog::reference(zId)));
+        QVERIFY(ssh_->open(SessionCatalog::hostReference(u"zeta"_s)));
+        QVERIFY(manager_->activateTab(list_));
+        QVERIFY(manager_->execute(u"sessions.sort"_s, {{u"order"_s, u"recent"_s}}));
+        QTRY_COMPARE(namesIn(), (QStringList{u"Alpha"_s, u"Zulu"_s, u"Mid"_s, u"beta"_s, u"zeta"_s, u"alpha"_s}));
+
+        // Reconstructing SshSetup from the same state directory proves runtime.json persistence.
+        {
+            WindowManager reopenedManager;
+            QuickWorkspace reopenedWorkspace(reopenedManager);
+            TerminalSetup::declareSettings(reopenedManager.settings());
+            SshSetup::declareSettings(reopenedManager.settings());
+            auto* reopenedTerminals = new TerminalSetup(reopenedManager, reopenedWorkspace, {}, directory_->filePath(u"user"_s));
+            auto* reopenedSsh = new SshSetup(reopenedManager, reopenedWorkspace, *reopenedTerminals, QuickWorkspace::engine(),
+                                             directory_->filePath(u"user"_s), directory_->filePath(u"state"_s), directory_->path());
+            reopenedWorkspace.setContentFactory([reopenedTerminals, reopenedSsh](const TabOptions& tab, PaneId pane) {
+                if (QQuickItem* local = reopenedTerminals->create(tab, pane))
+                    return local;
+                return reopenedSsh->create(tab, pane);
+            });
+            const WindowId reopenedWin = reopenedManager.createWindow(WindowKind::Workbench, {u"Reopened"_s, QSize(700, 500)});
+            const TabId reopenedTab = reopenedManager.addTab(reopenedWin, {u"Sessions"_s, u"sessions"_s, {}});
+            QQuickItem* reopenedContent = nullptr;
+            QTRY_VERIFY((reopenedContent = reopenedWorkspace.content(reopenedManager.model().panes(reopenedTab).first())));
+            auto* reopenedPage = qobject_cast<SessionsPage*>(reopenedContent->property("sessions").value<QObject*>());
+            QVERIFY(reopenedPage);
+            QCOMPARE(reopenedPage->sortOrder(), u"recent"_s);
+        }
+
+        // Clearing recent servers via ssh.recentServers = 0 refreshes an already-open recent-sorted list
+        // back to alphabetical tie-breaking (Mid before Zulu, alpha before zeta).
+        QVERIFY(manager_->settings().setValue(u"ssh.recentServers"_s, 0));
+        QTRY_COMPARE(namesIn(), (QStringList{u"Alpha"_s, u"Mid"_s, u"Zulu"_s, u"beta"_s, u"alpha"_s, u"zeta"_s}));
+    }
+
+    // Prevents dragging a session onto a folder or back to root from failing,
+    // committing after Escape, or breaking while sorted by name.
+    void dragsSessionIntoFolderAndCancelsOnEscape()
+    {
+        QString error;
+        AppSessionStore& store = ssh_->catalog().sessions();
+        const QString webId = store.add(u"Web"_s, SshTarget{.host = u"web.example"_s}, &error);
+        const QString dbId = store.add(u"Db"_s, SshTarget{.host = u"db.example"_s}, &error);
+        QVERIFY2(!webId.isEmpty() && !dbId.isEmpty(), qPrintable(error));
+        QVERIFY2(store.setTree({{.name = u"Work"_s}, {.id = webId}, {.id = dbId}}, &error), qPrintable(error));
+
+        auto* view = workspace_->window(window_);
+        QVERIFY(view && QTest::qWaitForWindowActive(view));
+        auto* listView = content(list_)->findChild<QQuickItem*>(u"SessionsList"_s);
+        QVERIFY(listView);
+        QQuickItem* webRow = nullptr;
+        QQuickItem* workRow = nullptr;
+        QTRY_VERIFY((webRow = itemNamed(content(list_), u"Session-Web"_s))
+                    && (workRow = itemNamed(content(list_), u"Session-Work"_s)));
+        QVERIFY(QQuickTest::qWaitForPolish(view));
+
+        const auto centerOf = [](QQuickItem* item) { return item->mapToScene(item->boundingRect().center()).toPoint(); };
+        const QPoint fromWeb = centerOf(webRow);
+        const QPoint overWork = centerOf(workRow);
+        QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, fromWeb);
+        QTest::mouseMove(view, (fromWeb + overWork) / 2);
+        QTest::mouseMove(view, overWork);
+        QTRY_VERIFY(listView->property("dragIndex").toInt() >= 0 && listView->property("dropIndex").toInt() >= 0);
+        QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, overWork);
+        QTRY_COMPARE(session_tree::names(store.tree(), session_tree::find(store.tree(), webId).first(1)), QStringList{u"Work"_s});
+
+        // Escape mid-drag cancels moving Db into Work (verify drag is actually active first).
+        QQuickItem* dbRow = nullptr;
+        QTRY_VERIFY((dbRow = itemNamed(content(list_), u"Session-Db"_s))
+                    && (workRow = itemNamed(content(list_), u"Session-Work"_s)));
+        QVERIFY(QQuickTest::qWaitForPolish(view));
+        const QPoint fromDb = centerOf(dbRow);
+        const QPoint overWorkAgain = centerOf(workRow);
+        QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, fromDb);
+        QTest::mouseMove(view, (fromDb + overWorkAgain) / 2);
+        QTest::mouseMove(view, overWorkAgain);
+        QTRY_VERIFY(listView->property("dragIndex").toInt() >= 0 && listView->property("dropIndex").toInt() >= 0);
+        QTest::keyClick(view, Qt::Key_Escape);
+        QTRY_COMPARE(listView->property("dragIndex").toInt(), -1);
+        QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, overWorkAgain);
+        QCOMPARE(session_tree::find(store.tree(), dbId).size(), 1);
+
+        // Dragging Web onto the Muxora group header moves it back out to the root.
+        QQuickItem* groupRow = nullptr;
+        QTRY_VERIFY((webRow = itemNamed(content(list_), u"Session-Web"_s))
+                    && (groupRow = itemNamed(content(list_), u"Session-Sessions of Muxora"_s)));
+        QVERIFY(QQuickTest::qWaitForPolish(view));
+        const QPoint fromNested = centerOf(webRow);
+        const QPoint overRoot = centerOf(groupRow);
+        QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, fromNested);
+        QTest::mouseMove(view, (fromNested + overRoot) / 2);
+        QTest::mouseMove(view, overRoot);
+        QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, overRoot);
+        QTRY_COMPARE(session_tree::find(store.tree(), webId).size(), 1);
+
+        // Dragging Db into Work also succeeds while sorted by name.
+        QVERIFY(manager_->execute(u"sessions.sort"_s, {{u"order"_s, u"name"_s}}));
+        QTRY_VERIFY((dbRow = itemNamed(content(list_), u"Session-Db"_s))
+                    && (workRow = itemNamed(content(list_), u"Session-Work"_s)));
+        QVERIFY(QQuickTest::qWaitForPolish(view));
+        const QPoint fromSortedDb = centerOf(dbRow);
+        const QPoint overSortedWork = centerOf(workRow);
+        QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, fromSortedDb);
+        QTest::mouseMove(view, (fromSortedDb + overSortedWork) / 2);
+        QTest::mouseMove(view, overSortedWork);
+        QTRY_VERIFY(listView->property("dragIndex").toInt() >= 0 && listView->property("dropIndex").toInt() >= 0);
+        QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, overSortedWork);
+        QTRY_COMPARE(session_tree::names(store.tree(), session_tree::find(store.tree(), dbId).first(1)), QStringList{u"Work"_s});
+    }
+
+    // Prevents same-name sibling folders from sharing collapse/selection state,
+    // dragging a collapsed folder from losing selection or re-expanding, or
+    // grab cancellation / touch drag from committing a move.
+    void handlesSameNameFoldersCollapsedDragAndGrabCancel()
+    {
+        QString error;
+        AppSessionStore& store = ssh_->catalog().sessions();
+        const QString firstId = store.add(u"First"_s, SshTarget{.host = u"first.example"_s}, &error);
+        const QString secondId = store.add(u"Second"_s, SshTarget{.host = u"second.example"_s}, &error);
+        QVERIFY2(!firstId.isEmpty() && !secondId.isEmpty(), qPrintable(error));
+        QVERIFY2(store.setTree({{.name = u"Work"_s, .children = {{.id = firstId}}},
+                                {.name = u"Work"_s, .children = {{.id = secondId}}},
+                                {.name = u"Archive"_s}},
+                               &error),
+                 qPrintable(error));
+
+        auto* page = qobject_cast<SessionsPage*>(content(list_)->property("sessions").value<QObject*>());
+        auto* listView = content(list_)->findChild<QQuickItem*>(u"SessionsList"_s);
+        auto* view = workspace_->window(window_);
+        QVERIFY(page && listView && view && QTest::qWaitForWindowActive(view));
+
+        const auto rowOf = [&](const QString& name, int occurrence = 0) {
+            int seen = 0;
+            for (int i = 0; i < page->rowCount(); ++i) {
+                if (page->data(page->index(i), Qt::UserRole + 1).toString() == name) {
+                    if (seen++ == occurrence)
+                        return i;
+                }
+            }
+            return -1;
+        };
+        const auto itemAt = [&](int row) -> QQuickItem* {
+            QQuickItem* item = nullptr;
+            QMetaObject::invokeMethod(listView, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, item), Q_ARG(int, row));
+            return item;
+        };
+        const auto centerOf = [](QQuickItem* item) { return item->mapToScene(item->boundingRect().center()).toPoint(); };
+
+        QTRY_VERIFY(rowOf(u"Work"_s, 0) >= 0 && rowOf(u"Work"_s, 1) >= 0 && rowOf(u"Archive"_s) >= 0);
+
+        // Collapsing the first Work leaves the second Work expanded.
+        page->setCurrent(rowOf(u"Work"_s, 0));
+        page->activate();
+        QTRY_COMPARE(rowOf(u"First"_s), -1);
+        QVERIFY(rowOf(u"Second"_s) >= 0);
+
+        // Selecting the second Work and coloring / refreshing keeps selection on the second Work.
+        const int secondWork = rowOf(u"Work"_s, 1);
+        page->setCurrent(secondWork);
+        QVERIFY(manager_->execute(u"sessions.color"_s, {{u"color"_s, u"red"_s}}));
+        QTRY_COMPARE(store.tree().at(1).color, u"red"_s);
+        QCOMPARE(store.tree().at(0).color, QString());
+        QCOMPARE(page->current(), rowOf(u"Work"_s, 1));
+
+        // Collapse the second Work, then drag it into Archive: it stays collapsed and selected.
+        page->activate();
+        QTRY_COMPARE(rowOf(u"Second"_s), -1);
+        QVERIFY(QQuickTest::qWaitForPolish(view));
+        QQuickItem* secondWorkItem = itemAt(rowOf(u"Work"_s, 1));
+        QQuickItem* archiveItem = itemAt(rowOf(u"Archive"_s));
+        QVERIFY(secondWorkItem && archiveItem);
+        const QPoint fromSecondWork = centerOf(secondWorkItem);
+        const QPoint overArchive = centerOf(archiveItem);
+        QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, fromSecondWork);
+        QTest::mouseMove(view, (fromSecondWork + overArchive) / 2);
+        QTest::mouseMove(view, overArchive);
+        QTRY_VERIFY(listView->property("dragIndex").toInt() >= 0 && listView->property("dropIndex").toInt() >= 0);
+        QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, overArchive);
+
+        QTRY_COMPARE(session_tree::names(store.tree(), session_tree::find(store.tree(), secondId).first(2)),
+                     (QStringList{u"Archive"_s, u"Work"_s}));
+        QCOMPARE(rowOf(u"Second"_s), -1); // Collapsed state preserved after drag.
+        const int movedWorkRow = rowOf(u"Work"_s, 1);
+        QVERIFY(movedWorkRow >= 0);
+        QCOMPARE(page->current(), movedWorkRow);
+        QCOMPARE(page->data(page->index(movedWorkRow), Qt::UserRole + 3).toInt(), 1); // Depth inside Archive.
+        QCOMPARE(page->data(page->index(movedWorkRow), Qt::UserRole + 4).toBool(), false); // Still closed.
+
+        // Losing grab/activation mid-drag cancels without committing a drop.
+        QVERIFY(QQuickTest::qWaitForPolish(view));
+        QQuickItem* movedWorkItem = itemAt(movedWorkRow);
+        QQuickItem* groupItem = itemNamed(content(list_), u"Session-Sessions of Muxora"_s);
+        QVERIFY(movedWorkItem && groupItem);
+        const QPoint fromMoved = centerOf(movedWorkItem);
+        const QPoint overRoot = centerOf(groupItem);
+        QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, fromMoved);
+        QTest::mouseMove(view, (fromMoved + overRoot) / 2);
+        QTest::mouseMove(view, overRoot);
+        QTRY_VERIFY(listView->property("dragIndex").toInt() >= 0 && listView->property("dropIndex").toInt() >= 0);
+        QVERIFY(manager_->execute(u"ssh.connect"_s));
+        QTRY_VERIFY(picker(u"ConnectPicker"_s));
+        QTRY_COMPARE(listView->property("dragIndex").toInt(), -1);
+        QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, overRoot);
+        QTest::keyClick(picker(u"ConnectPicker"_s), Qt::Key_Escape);
+        QTRY_VERIFY(!picker(u"ConnectPicker"_s));
+        QCOMPARE(session_tree::names(store.tree(), session_tree::find(store.tree(), secondId).first(2)),
+                 (QStringList{u"Archive"_s, u"Work"_s}));
+
+        // Touch drag on the list must not start a session drag.
+        QVERIFY(QTest::qWaitForWindowActive(view) && QQuickTest::qWaitForPolish(view));
+        auto* touch = QTest::createTouchDevice();
+        QTest::touchEvent(view, touch).press(0, fromMoved);
+        QTest::touchEvent(view, touch).move(0, (fromMoved + overRoot) / 2);
+        QTest::touchEvent(view, touch).move(0, overRoot);
+        QCOMPARE(listView->property("dragIndex").toInt(), -1);
+        QTest::touchEvent(view, touch).release(0, overRoot);
+        QCOMPARE(session_tree::names(store.tree(), session_tree::find(store.tree(), secondId).first(2)),
+                 (QStringList{u"Archive"_s, u"Work"_s}));
+    }
+
+    // Prevents special SSH config aliases (leading '-', ':', '@') from crashing
+    // list refresh, Quick Connect, or Copy, or writing overrides onto another host.
+    void specialSshAliasesWorkSafelyFromSessionsList()
+    {
+        configure("Host -weird\n  HostName 10.9.8.7\n"
+                  "Host box\n  HostName 127.0.0.1\n"
+                  "Host box:2222\n  HostName 10.0.0.2\n");
+        QTRY_COMPARE(ssh_->catalog().hosts().names(), (QStringList{u"-weird"_s, u"box"_s, u"box:2222"_s}));
+
+        auto* page = qobject_cast<SessionsPage*>(content(list_)->property("sessions").value<QObject*>());
+        QVERIFY(page);
+        const auto rowOf = [&](const QString& name) {
+            for (int i = 0; i < page->rowCount(); ++i) {
+                if (page->data(page->index(i), Qt::UserRole + 1).toString() == name)
+                    return i;
+            }
+            return -1;
+        };
+        QTRY_VERIFY(rowOf(u"-weird"_s) >= 0 && rowOf(u"box"_s) >= 0 && rowOf(u"box:2222"_s) >= 0);
+
+        // Quick Connect opens cleanly when -weird is in the catalog.
+        QVERIFY(manager_->execute(u"ssh.connect"_s));
+        QTRY_VERIFY(picker(u"ConnectPicker"_s));
+        QTest::keyClick(picker(u"ConnectPicker"_s), Qt::Key_Escape);
+        QTRY_VERIFY(!picker(u"ConnectPicker"_s));
+
+        // Details, Copy (reports status without crashing), and Settings work on -weird.
+        page->setCurrent(rowOf(u"-weird"_s));
+        QVERIFY(manager_->execute(u"sessions.hostDetails"_s));
+        QQuickWindow* details = nullptr;
+        QTRY_VERIFY((details = dialog(u"HostDetailsDialog"_s)));
+        QCOMPARE(itemNamed(details->contentItem(), u"alias"_s)->property("text").toString(), u"-weird"_s);
+        QTest::keyClick(details, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog(u"HostDetailsDialog"_s));
+
+        QVERIFY(manager_->execute(u"sessions.copy"_s));
+        QVERIFY(!dialog(u"SessionDialog"_s));
+        const auto* win = workspace_->window(window_);
+        QTRY_VERIFY(itemNamed(win->contentItem(), u"StatusPart/message"_s)->property("text").toString().contains(u"-weird"_s));
+
+        QVERIFY(manager_->execute(u"sessions.settings"_s));
+        const TabId weirdSettings = manager_->context().tab;
+        QQuickItem* settingsView = nullptr;
+        QTRY_VERIFY((settingsView = content(weirdSettings)) && settingsView->objectName() == u"ContentSettingsPage"_s);
+        QQuickItem* titleControl = nullptr;
+        QTRY_VERIFY((titleControl = itemNamed(settingsView, u"SettingControl/terminal.tabTitle"_s)));
+        clickItem(titleControl);
+        QTRY_VERIFY(titleControl->hasActiveFocus());
+        QTest::keyClick(workspace_->window(window_), Qt::Key_A, Qt::ControlModifier);
+        type(workspace_->window(window_), u"Weird ${profile}"_s);
+        QTest::keyClick(workspace_->window(window_), Qt::Key_Return);
+        QTRY_COMPARE(ssh_->catalog().hostSettings(u"-weird"_s).value(u"terminal.tabTitle"_s).toString(), u"Weird ${profile}"_s);
+        QVERIFY(manager_->closeTab(weirdSettings));
+
+        // Favoriting and coloring box:2222 updates only box:2222 and leaves box untouched.
+        QVERIFY(manager_->activateTab(list_));
+        page->setCurrent(rowOf(u"box:2222"_s));
+        QVERIFY(manager_->execute(u"sessions.favorite"_s));
+        QVERIFY(manager_->execute(u"sessions.color"_s, {{u"color"_s, u"red"_s}}));
+        QTRY_VERIFY(ssh_->catalog().hostFavorite(u"box:2222"_s));
+        QCOMPARE(ssh_->catalog().hostColor(u"box:2222"_s), u"red"_s);
+        QVERIFY(!ssh_->catalog().hostFavorite(u"box"_s));
+        QCOMPARE(ssh_->catalog().hostColor(u"box"_s), QString());
+    }
+
+    // Prevents session, folder, and host tag colors from failing to show on
+    // rows, inherit from a folder, or color opened terminal tabs.
+    void tagColorsShowInListAndApplyToOpenedTabs()
+    {
+        QTcpServer silent;
+        QVERIFY(silent.listen(QHostAddress::LocalHost));
+        configure("Host box\n  HostName 127.0.0.1\n  Port " + QByteArray::number(silent.serverPort()) + "\n");
+        QTRY_VERIFY(ssh_->catalog().hosts().names().contains(u"box"_s));
+
+        QString error;
+        AppSessionStore& store = ssh_->catalog().sessions();
+        const QString nestedId = store.add(u"Nested"_s, SshTarget{.host = u"127.0.0.1"_s, .port = silent.serverPort()}, &error);
+        const QString ownId = store.add(u"Own"_s, SshTarget{.host = u"127.0.0.1"_s, .port = silent.serverPort()}, &error);
+        QVERIFY2(!nestedId.isEmpty() && !ownId.isEmpty(), qPrintable(error));
+        QVERIFY2(store.setTree({{.name = u"Prod"_s, .children = {{.id = nestedId}, {.id = ownId}}}}, &error), qPrintable(error));
+
+        auto* page = qobject_cast<SessionsPage*>(content(list_)->property("sessions").value<QObject*>());
+        QVERIFY(page);
+        const auto rowOf = [&](const QString& name) {
+            for (int i = 0; i < page->rowCount(); ++i) {
+                if (page->data(page->index(i), Qt::UserRole + 1).toString() == name)
+                    return i;
+            }
+            return -1;
+        };
+        QTRY_VERIFY(rowOf(u"Prod"_s) >= 0 && rowOf(u"Nested"_s) >= 0 && rowOf(u"Own"_s) >= 0);
+
+        // Set folder Prod to red via picker, session Own to blue via argument, and host box to green.
+        page->setCurrent(rowOf(u"Prod"_s));
+        QVERIFY(manager_->execute(u"sessions.color"_s));
+        QQuickWindow* colors = nullptr;
+        QTRY_VERIFY((colors = picker(u"ColorPicker"_s)));
+        type(colors, u"Red"_s);
+        QTest::keyClick(colors, Qt::Key_Return);
+        QTRY_VERIFY(!picker(u"ColorPicker"_s));
+        QTRY_VERIFY(itemNamed(content(list_), u"SessionColor-Prod"_s)->isVisible());
+
+        page->setCurrent(rowOf(u"Own"_s));
+        QVERIFY(manager_->execute(u"sessions.color"_s, {{u"color"_s, u"blue"_s}}));
+        QTRY_VERIFY(itemNamed(content(list_), u"SessionColor-Own"_s)->isVisible());
+        QVERIFY(!itemNamed(content(list_), u"SessionColor-Nested"_s)->isVisible());
+
+        page->setCurrent(rowOf(u"box"_s));
+        QVERIFY(manager_->execute(u"sessions.color"_s, {{u"color"_s, u"green"_s}}));
+        QTRY_VERIFY(itemNamed(content(list_), u"SessionColor-box"_s)->isVisible());
+
+        // Unknown color ID is rejected.
+        QVERIFY(!manager_->execute(u"sessions.color"_s, {{u"color"_s, u"no-such-color"_s}}));
+
+        // Opening Nested inherits folder Prod's red; Own uses blue; box uses green.
+        QVERIFY(ssh_->open(SessionCatalog::reference(nestedId)));
+        QCOMPARE(manager_->model().tab(manager_->context().tab)->colorId, u"red"_s);
+        QVERIFY(ssh_->open(SessionCatalog::reference(ownId)));
+        QCOMPARE(manager_->model().tab(manager_->context().tab)->colorId, u"blue"_s);
+        QVERIFY(ssh_->open(SessionCatalog::hostReference(u"box"_s)));
+        QCOMPARE(manager_->model().tab(manager_->context().tab)->colorId, u"green"_s);
+
+        // Clearing host box's color hides its dot and opens tabs with default color.
+        QVERIFY(manager_->activateTab(list_));
+        page->setCurrent(rowOf(u"box"_s));
+        QVERIFY(manager_->execute(u"sessions.color"_s, {{u"color"_s, QString()}}));
+        QTRY_VERIFY(!itemNamed(content(list_), u"SessionColor-box"_s)->isVisible());
+        QVERIFY(ssh_->open(SessionCatalog::hostReference(u"box"_s)));
+        QCOMPARE(manager_->model().tab(manager_->context().tab)->colorId, QString());
+
+        // Custom color preset with id "default" selects that color instead of clearing.
+        QJsonArray customColors = manager_->settings().value(u"tabs.colors"_s).toArray();
+        QVERIFY(!customColors.isEmpty());
+        QJsonObject defaultPreset = customColors.first().toObject();
+        defaultPreset.insert(u"id"_s, u"default"_s);
+        defaultPreset.insert(u"name"_s, u"Slate"_s);
+        customColors.prepend(defaultPreset);
+        QVERIFY(manager_->settings().setValue(u"tabs.colors"_s, customColors));
+        QVERIFY(manager_->activateTab(list_));
+        page->setCurrent(rowOf(u"box"_s));
+        QVERIFY(manager_->execute(u"sessions.color"_s));
+        QTRY_VERIFY((colors = picker(u"ColorPicker"_s)));
+        type(colors, u"Slate"_s);
+        QTest::keyClick(colors, Qt::Key_Return);
+        QTRY_VERIFY(!picker(u"ColorPicker"_s));
+        QTRY_COMPARE(ssh_->catalog().hostColor(u"box"_s), u"default"_s);
+        QTRY_VERIFY(itemNamed(content(list_), u"SessionColor-box"_s)->isVisible());
+        QVERIFY(ssh_->open(SessionCatalog::hostReference(u"box"_s)));
+        QCOMPARE(manager_->model().tab(manager_->context().tab)->colorId, u"default"_s);
+    }
+
+    // Prevents per-content settings editing from breaking across app sessions,
+    // read-only SSH config hosts, and local terminal profiles, or failing on
+    // manual default-restore, context-menu reset, protocol change, hidden local
+    // live updates, or external file conflict.
+    void editsPerContentSettingsForSessionHostAndLocalInSharedPage()
+    {
+        QTcpServer silent;
+        QVERIFY(silent.listen(QHostAddress::LocalHost));
+        configure("Host box\n  HostName 127.0.0.1\n  Port " + QByteArray::number(silent.serverPort()) + "\n");
+        QTRY_VERIFY(ssh_->catalog().hosts().names().contains(u"box"_s));
+        QVERIFY(!manager_->settings().value(u"ssh.config.allowEditing"_s).toBool());
+
+        QString error;
+        const QString sessionId = ssh_->catalog().sessions().add(u"Web"_s, SshTarget{.host = u"127.0.0.1"_s, .port = silent.serverPort()}, &error);
+        QVERIFY2(!sessionId.isEmpty(), qPrintable(error));
+        terminals_->profiles().setExtraDetected({{u"cmd"_s, u"Command Prompt"_s, u"cmd.exe"_s}});
+
+        auto* page = qobject_cast<SessionsPage*>(content(list_)->property("sessions").value<QObject*>());
+        QVERIFY(page);
+        const auto rowOf = [&](const QString& name) {
+            for (int i = 0; i < page->rowCount(); ++i) {
+                if (page->data(page->index(i), Qt::UserRole + 1).toString() == name)
+                    return i;
+            }
+            return -1;
+        };
+        QTRY_VERIFY(rowOf(u"Web"_s) >= 0 && rowOf(u"box"_s) >= 0 && rowOf(u"Command Prompt"_s) >= 0);
+
+        // Open a terminal for session Web first to verify live application of settings.
+        QVERIFY(ssh_->open(SessionCatalog::reference(sessionId)));
+        const TabId webTerminalTab = manager_->context().tab;
+        QTRY_VERIFY(terminal(webTerminalTab));
+
+        const QString globalTitle = manager_->settings().value(u"terminal.tabTitle"_s).toString();
+        const auto editTabTitleAndReset = [&](const QString& rowName, const QString& newTitle,
+                                              const std::function<QJsonObject()>& readStored,
+                                              bool expectSshPage, TabId* outTab = nullptr) {
+            QVERIFY(manager_->activateTab(list_));
+            page->setCurrent(rowOf(rowName));
+            QVERIFY(manager_->execute(u"sessions.settings"_s));
+            const TabId settingsTab = manager_->context().tab;
+            if (outTab)
+                *outTab = settingsTab;
+            QVERIFY(settingsTab != list_);
+            QQuickItem* settingsView = nullptr;
+            QTRY_VERIFY((settingsView = content(settingsTab)) && settingsView->width() > 0 && settingsView->height() > 0);
+            QCOMPARE(settingsView->objectName(), u"ContentSettingsPage"_s);
+            QVERIFY(QQuickTest::qWaitForPolish(workspace_->window(window_)));
+            QTRY_VERIFY(itemNamed(settingsView, u"SettingsPage/terminal"_s));
+            QCOMPARE(itemNamed(settingsView, u"SettingsPage/ssh"_s) != nullptr, expectSshPage);
+
+            // Re-running sessions.settings focuses the same tab instead of duplicating it.
+            const int tabsBefore = manager_->model().tabs().size();
+            QVERIFY(manager_->activateTab(list_));
+            page->setCurrent(rowOf(rowName));
+            QVERIFY(manager_->execute(u"sessions.settings"_s));
+            QCOMPARE(manager_->context().tab, settingsTab);
+            QCOMPARE(manager_->model().tabs().size(), tabsBefore);
+
+            QObject* settingsModel = settingsView->property("page").value<QObject*>();
+            QVERIFY(settingsModel);
+            QQuickItem* titleControl = nullptr;
+            QTRY_VERIFY((titleControl = itemNamed(settingsView, u"SettingControl/terminal.tabTitle"_s)));
+            QQuickWindow* view = workspace_->window(window_);
+            const auto setTitleField = [&](const QString& text) {
+                clickItem(titleControl);
+                QTRY_VERIFY(titleControl->hasActiveFocus());
+                QTest::keyClick(view, Qt::Key_A, Qt::ControlModifier);
+                type(view, text);
+                QTest::keyClick(view, Qt::Key_Return);
+            };
+            int settingIndex = -1;
+            const QVariantList sections = settingsModel->property("sections").toList();
+            for (const QVariant& secVar : sections) {
+                for (const QVariant& itemVar : secVar.toMap().value(u"settings"_s).toList()) {
+                    const QVariantMap item = itemVar.toMap();
+                    if (item.value(u"id"_s).toString() == u"terminal.tabTitle"_s)
+                        settingIndex = item.value(u"setting"_s).toInt();
+                }
+            }
+            QVERIFY(settingIndex >= 0);
+
+            // 1. Set override, then manually type the global value back -> override disappears.
+            setTitleField(newTitle);
+            QTRY_COMPARE(readStored().value(u"terminal.tabTitle"_s).toString(), newTitle);
+            bool isDefault = true;
+            QVERIFY(QMetaObject::invokeMethod(settingsModel, "isDefault", Q_RETURN_ARG(bool, isDefault), Q_ARG(int, settingIndex)));
+            QVERIFY(!isDefault);
+            if (rowName == u"Web"_s)
+                QTRY_COMPARE(manager_->model().tab(webTerminalTab)->title, u"Custom Web"_s);
+
+            setTitleField(globalTitle);
+            QTRY_VERIFY(!readStored().contains(u"terminal.tabTitle"_s));
+            QTRY_VERIFY(QMetaObject::invokeMethod(settingsModel, "isDefault", Q_RETURN_ARG(bool, isDefault), Q_ARG(int, settingIndex)) && isDefault);
+
+            // 2. Set override again, then reset via the real SettingMenu ("Reset to Default").
+            setTitleField(newTitle);
+            QTRY_COMPARE(readStored().value(u"terminal.tabTitle"_s).toString(), newTitle);
+            auto* rowItem = itemNamed(settingsView, u"SettingRow/terminal.tabTitle"_s);
+            auto* menu = settingsView->findChild<QObject*>(u"SettingMenu"_s);
+            QVERIFY(rowItem && menu);
+            QVERIFY(QQuickTest::qWaitForPolish(view));
+            const QPoint at = rowItem->mapToScene(QPointF(30, rowItem->height() / 2)).toPoint();
+            QTest::mouseClick(view, Qt::RightButton, Qt::NoModifier, at);
+            QTRY_VERIFY(menu->property("opened").toBool());
+            QQuickItem* resetEntry = nullptr;
+            QVERIFY(QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem*, resetEntry), Q_ARG(int, 0)) && resetEntry);
+            QVERIFY(resetEntry->isEnabled());
+            QTRY_VERIFY(resetEntry->window() && QQuickTest::qWaitForPolish(resetEntry->window()));
+            QTest::mouseClick(resetEntry->window(), Qt::LeftButton, Qt::NoModifier,
+                              resetEntry->mapToScene(resetEntry->boundingRect().center()).toPoint());
+            QTRY_VERIFY(!menu->property("visible").toBool());
+            view->requestActivate();
+            QTRY_VERIFY(!readStored().contains(u"terminal.tabTitle"_s));
+            QTRY_VERIFY(QMetaObject::invokeMethod(settingsModel, "isDefault", Q_RETURN_ARG(bool, isDefault), Q_ARG(int, settingIndex)) && isDefault);
+            if (rowName == u"Web"_s)
+                QTRY_COMPARE(manager_->model().tab(webTerminalTab)->title, u"Web"_s);
+        };
+
+        TabId webSettingsTab;
+        editTabTitleAndReset(u"Web"_s, u"Custom ${profile}"_s,
+                             [&] { return ssh_->catalog().sessions().sessions().value(sessionId).settings; }, true, &webSettingsTab);
+        QVERIFY(!webSettingsTab.isNull());
+        // Works on SSH config host even while ssh.config.allowEditing is false.
+        editTabTitleAndReset(u"box"_s, u"Box ${profile}"_s,
+                             [&] { return ssh_->catalog().hostSettings(u"box"_s); }, true);
+        // Works on local terminal profile and omits SSH-only settings.
+        editTabTitleAndReset(u"Command Prompt"_s, u"Local ${profile}"_s,
+                             [&] { return terminals_->profiles().find(u"cmd"_s)->settings; }, false);
+
+        // Switching session Web's protocol while its settings tab is open updates visible categories.
+        QVERIFY(manager_->activateTab(webSettingsTab));
+        QQuickItem* webSettingsView = nullptr;
+        QTRY_VERIFY((webSettingsView = content(webSettingsTab)) && webSettingsView->window() && webSettingsView->width() > 0);
+        QVERIFY(itemNamed(webSettingsView, u"SettingsPage/ssh"_s));
+        {
+            AppSessionStore& store = ssh_->catalog().sessions();
+            const auto before = store.sessions().value(sessionId);
+            QVERIFY2(store.update(before, before.name, SerialTarget{.port = u"COM9"_s}, &error), qPrintable(error));
+            QTRY_VERIFY(!itemNamed(webSettingsView, u"SettingsPage/ssh"_s));
+            const auto asSerial = store.sessions().value(sessionId);
+            QVERIFY2(store.update(asSerial, asSerial.name, SshTarget{.host = u"127.0.0.1"_s, .port = silent.serverPort()}, &error),
+                     qPrintable(error));
+            QTRY_VERIFY(itemNamed(webSettingsView, u"SettingsPage/ssh"_s));
+        }
+
+        // External file modification before saving a setting in the page rejects overwrite and reports status.
+        {
+            QQuickItem* titleControl = nullptr;
+            QTRY_VERIFY((titleControl = itemNamed(webSettingsView, u"SettingControl/terminal.tabTitle"_s)) && titleControl->window());
+            QQuickWindow* view = workspace_->window(window_);
+            clickItem(titleControl);
+            QTRY_VERIFY(titleControl->hasActiveFocus());
+            QTest::keyClick(view, Qt::Key_A, Qt::ControlModifier);
+            type(view, u"Conflict ${profile}"_s);
+            QFile sessionFile(directory_->filePath(u"user/sessions/items/%1.json"_s.arg(sessionId)));
+            const QByteArray externalBytes = R"({"name":"WebExternal","host":"127.0.0.1"})";
+            QVERIFY(sessionFile.open(QIODevice::WriteOnly));
+            QCOMPARE(sessionFile.write(externalBytes), externalBytes.size());
+            sessionFile.close();
+            QTest::keyClick(view, Qt::Key_Return);
+            QTRY_VERIFY(!itemNamed(view->contentItem(), u"StatusPart/message"_s)->property("text").toString().isEmpty());
+            QVERIFY(sessionFile.open(QIODevice::ReadOnly));
+            QCOMPARE(sessionFile.readAll(), externalBytes);
+        }
+
+        // Editing a hidden local profile from its open terminal tab updates the live tab title.
+        QVERIFY(manager_->activateTab(list_));
+        page->setCurrent(rowOf(u"Command Prompt"_s));
+        QVERIFY(manager_->execute(u"sessions.openLocal"_s));
+        const TabId cmdTab = manager_->context().tab;
+        QTRY_VERIFY(terminal(cmdTab));
+        QVERIFY(manager_->activateTab(list_));
+        page->setCurrent(rowOf(u"Command Prompt"_s));
+        QVERIFY(manager_->execute(u"sessions.hideLocal"_s));
+        QTRY_COMPARE(rowOf(u"Command Prompt"_s), -1);
+
+        QVERIFY(manager_->activateTab(cmdTab));
+        QVERIFY(manager_->execute(u"terminal.profileSettings"_s));
+        const TabId hiddenSettingsTab = manager_->context().tab;
+        QQuickItem* hiddenSettingsView = nullptr;
+        QTRY_VERIFY((hiddenSettingsView = content(hiddenSettingsTab)) && hiddenSettingsView->window()
+                    && hiddenSettingsView->width() > 0 && hiddenSettingsView->objectName() == u"ContentSettingsPage"_s);
+        QQuickItem* hiddenTitle = nullptr;
+        QTRY_VERIFY((hiddenTitle = itemNamed(hiddenSettingsView, u"SettingControl/terminal.tabTitle"_s)) && hiddenTitle->window());
+        clickItem(hiddenTitle);
+        QTRY_VERIFY(hiddenTitle->hasActiveFocus());
+        QTest::keyClick(workspace_->window(window_), Qt::Key_A, Qt::ControlModifier);
+        type(workspace_->window(window_), u"Hidden ${profile}"_s);
+        QTest::keyClick(workspace_->window(window_), Qt::Key_Return);
+        QTRY_COMPARE(manager_->model().tab(cmdTab)->title, u"Hidden Command Prompt"_s);
+        QVERIFY(manager_->closeTab(cmdTab));
+    }
+
+    // Prevents the Local group in SessionsPage from missing profiles, failing to
+    // color opened local tabs, or failing to set default and hide profiles.
+    void localGroupListsColorsDefaultsAndHidesProfiles()
+    {
+        terminals_->profiles().setExtraDetected({
+            {u"cmd"_s, u"Command Prompt"_s, u"cmd.exe"_s},
+            {u"pwsh"_s, u"PowerShell"_s, u"pwsh.exe"_s},
+        });
+        auto* page = qobject_cast<SessionsPage*>(content(list_)->property("sessions").value<QObject*>());
+        QVERIFY(page);
+        const auto rowOf = [&](const QString& name) {
+            for (int i = 0; i < page->rowCount(); ++i) {
+                if (page->data(page->index(i), Qt::UserRole + 1).toString() == name)
+                    return i;
+            }
+            return -1;
+        };
+        QTRY_VERIFY(rowOf(u"Local"_s) >= 0 && rowOf(u"Command Prompt"_s) >= 0 && rowOf(u"PowerShell"_s) >= 0);
+
+        // Tag color applies to the list dot and to an opened local terminal tab.
+        page->setCurrent(rowOf(u"Command Prompt"_s));
+        QVERIFY(manager_->execute(u"sessions.color"_s, {{u"color"_s, u"purple"_s}}));
+        QTRY_VERIFY(itemNamed(content(list_), u"SessionColor-Command Prompt"_s)->isVisible());
+        QVERIFY(manager_->execute(u"sessions.openLocal"_s));
+        const TabId cmdTab = manager_->context().tab;
+        QVERIFY(cmdTab != list_);
+        QCOMPARE(manager_->model().tab(cmdTab)->colorId, u"purple"_s);
+        QVERIFY(manager_->closeTab(cmdTab));
+
+        // Set PowerShell as default profile.
+        QVERIFY(manager_->activateTab(list_));
+        page->setCurrent(rowOf(u"PowerShell"_s));
+        QVERIFY(manager_->execute(u"sessions.setDefaultLocal"_s));
+        QCOMPARE(manager_->settings().value(u"terminal.defaultProfile"_s).toString(), u"pwsh"_s);
+        QVERIFY(!manager_->execute(u"sessions.setDefaultLocal"_s));
+
+        // Hiding Command Prompt removes it from the list via overrides.
+        page->setCurrent(rowOf(u"Command Prompt"_s));
+        QVERIFY(manager_->execute(u"sessions.hideLocal"_s));
+        QTRY_COMPARE(rowOf(u"Command Prompt"_s), -1);
+        QVERIFY(rowOf(u"PowerShell"_s) >= 0);
+    }
+
+    // Prevents SSH host Details from being gated behind ssh.config.allowEditing.
+    void opensHostDetailsWhenEditingIsDisabled()
+    {
+        QVERIFY(!manager_->settings().value(u"ssh.config.allowEditing"_s).toBool());
+        auto* page = qobject_cast<SessionsPage*>(content(list_)->property("sessions").value<QObject*>());
+        QVERIFY(page);
+        int boxRow = -1;
+        QTRY_VERIFY([&] {
+            for (int i = 0; i < page->rowCount(); ++i) {
+                if (page->data(page->index(i), Qt::UserRole + 1).toString() == u"box"_s) {
+                    boxRow = i;
+                    return true;
+                }
+            }
+            return false;
+        }());
+        page->setCurrent(boxRow);
+        QVERIFY(manager_->execute(u"sessions.hostDetails"_s));
+        QQuickWindow* details = nullptr;
+        QTRY_VERIFY((details = dialog(u"HostDetailsDialog"_s)));
+        QCOMPARE(itemNamed(details->contentItem(), u"alias"_s)->property("text").toString(), u"box"_s);
+        QTest::keyClick(details, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog(u"HostDetailsDialog"_s));
     }
 
 private:

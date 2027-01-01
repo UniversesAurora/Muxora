@@ -84,6 +84,7 @@ QVector<SettingDefinition::Choice> schemeChoices(const QList<ColorScheme>& own)
 
 const auto contentType = u"terminal.local"_s;
 const auto profileKey = u"profile"_s;
+const auto targetKey = u"target"_s;
 constexpr int maxScrollbackLines = 100000;
 
 qsizetype historyBytesFor(int lines)
@@ -446,6 +447,7 @@ TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, 
                  detectVisualStudio ? QStringList{u"vs-"_s} : QStringList()})
 {
     windows_.setContentSymbol(contentType, u"terminal"_s);
+    windows_.setContentSymbol(contentSettingsType, u"settings"_s);
     FileIconProvider::addTo(QuickWorkspace::engine());
     connect(&windows_.settings(), &SettingsRegistry::changed, this, &TerminalSetup::useSettings);
     terminal_core::setImageDecoder(terminal_view::decodeImage);
@@ -632,8 +634,90 @@ void TerminalSetup::useSettings(const QStringList& changed)
         emit viewSettingsChanged();
 }
 
+QString TerminalSetup::settingsTabTitle(const QString& name)
+{
+    return QCoreApplication::translate("Muxora", "Settings — %1").arg(name);
+}
+
+bool TerminalSetup::openContentSettingsTab(WindowManager& windows, WindowId window, GroupId group,
+                                           const QString& title, const QString& target)
+{
+    const LayoutModel& model = windows.model();
+    for (const TabId& tab : model.tabs().keys()) {
+        for (const PaneId& pane : model.panes(tab)) {
+            const TabOptions options = windows.paneOptions(pane);
+            if (options.contentType == contentSettingsType && options.state.value(targetKey).toString() == target)
+                return windows.goToPane(pane);
+        }
+    }
+    return !windows.addTab(window, {title, contentSettingsType, {{targetKey, target}}}, group).isNull();
+}
+
+bool TerminalSetup::openProfileSettings(WindowId window, const QString& id, GroupId group)
+{
+    const TerminalProfile* profile = profiles_.find(id);
+    if (!profile)
+        return false;
+    return openContentSettingsTab(windows_, window, group, settingsTabTitle(profile->name), localSettingsPrefix + id);
+}
+
+void TerminalSetup::duplicateProfile(const QString& id)
+{
+    if (const TerminalProfile* profile = profiles_.find(id))
+        addProfile(*profile);
+}
+
+void TerminalSetup::chooseProfileIcon(WindowId window, const QString& id)
+{
+    if (const TerminalProfile* profile = profiles_.find(id))
+        chooseProfileIcon(window, *profile);
+}
+
+void TerminalSetup::openProfileFolder(WindowId window, const QString& id)
+{
+    const TerminalProfile* profile = profiles_.find(id);
+    if (!profile)
+        return;
+    const QString folder = profile->directory.isEmpty() ? QDir::homePath() : profile->directory;
+    const DWORD attributes = attributesOf(folder);
+    if ((attributes & FILE_ATTRIBUTE_DIRECTORY) && !(attributes & FILE_ATTRIBUTE_REPARSE_POINT))
+        QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
+    else
+        windows_.setStatus(window, QCoreApplication::translate("Muxora", "This folder does not exist: %1").arg(QDir::toNativeSeparators(folder)));
+}
+
 QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
 {
+    if (options.contentType == contentSettingsType) {
+        const QString target = options.state.value(targetKey).toString();
+        if (!target.startsWith(localSettingsPrefix))
+            return nullptr;
+        const QString id = target.mid(localSettingsPrefix.size());
+        ContentSettingsOptions settings;
+        settings.read = [this, id] {
+            const TerminalProfile* profile = profiles_.find(id);
+            return profile ? profile->settings : QJsonObject{};
+        };
+        settings.write = [this, id, pane](const QString& key, const QJsonValue& value) {
+            QString error;
+            if (profiles_.setSetting(id, key, value, &error))
+                return true;
+            windows_.setStatus(windowOf(pane), error);
+            return false;
+        };
+        settings.includes = [](const SettingDefinition& definition) {
+            return definition.category != "ssh"_L1 && !definition.category.startsWith("ssh/"_L1)
+                && definition.category != "terminal/remote"_L1 && definition.id != "terminal.type"_L1;
+        };
+        settings.exists = [this, id] { return profiles_.find(id) != nullptr; };
+        const ContentSettingsPage page = workspace_.createContentSettingsPage(pane, std::move(settings));
+        connect(&profiles_, &ProfileCatalog::changed, page.item, [this, pane, id, refresh = page.refresh] {
+            refresh();
+            if (const TerminalProfile* profile = profiles_.find(id))
+                windows_.setPaneTitle(pane, settingsTabTitle(profile->name));
+        });
+        return page.item;
+    }
     if (options.contentType != contentType)
         return nullptr;
     const QString id = options.state.value(profileKey).toString();
@@ -884,7 +968,12 @@ bool TerminalSetup::open(const CommandContext& context, const QString& id)
     QVariantMap state{{profileKey, id}};
     if (const QString directory = context.args.value(directoryKey).toString(); !directory.isEmpty())
         state.insert(directoryKey, directory);
-    return profile && !windows_.addTab(context.window, {profile->name, contentType, state}, context.group).isNull();
+    const TabId tab = profile ? windows_.addTab(context.window, {profile->name, contentType, state}, context.group) : TabId{};
+    if (tab.isNull())
+        return false;
+    if (!profile->color.isEmpty() && windows_.tabColorPreset(profile->color))
+        windows_.setTabColor(tab, profile->color);
+    return true;
 }
 
 bool TerminalSetup::isPendingProfile(const QString& profile) const
@@ -1080,6 +1169,14 @@ void TerminalSetup::registerCommands()
                       return true;
                   },
                   .contextMenus = {{ContextMenuTarget::Tab, {}, contentType, 5}}});
+    commands.add({.id = u"terminal.profileSettings"_s,
+                  .title = QCoreApplication::translate("Muxora", "Settings…"),
+                  .category = u"terminal"_s,
+                  .enabled = [profileAt](const CommandContext& context) { return profileAt(context) != nullptr; },
+                  .execute = [this, profileAt](const CommandContext& context) {
+                      return openProfileSettings(context.window, profileAt(context)->id, context.group);
+                  },
+                  .contextMenus = {{ContextMenuTarget::Tab, {}, contentType, 6}}});
     windows_.addCommandsToSkipContent({u"terminal.new"_s});
 }
 

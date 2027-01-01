@@ -298,6 +298,123 @@ private slots:
         QVERIFY(!readText(u"terminals/mine.json"_s).contains("\"icon\""));
     }
 
+    // Prevents per-profile single-setting edits, tag colors, and hiding from
+    // overwriting concurrent external edits, losing comments inside "settings",
+    // or writing to external sources.
+    void savesAndClearsSettingsColorAndHidden()
+    {
+        write(u"wt.json"_s, windowsTerminal("wt"));
+        write(u"terminals/mine.json"_s,
+              "{\n  // Keep own comment.\n  'commandLine': 'mine.exe',\n  'settings': {\n    // Own inner.\n    'keep': 1\n  }\n}\n");
+        write(u"terminal-profile-overrides.json"_s,
+              "{\n  // Keep override comment.\n  'cmd': {\n    'name': 'Command',\n    'settings': {\n      // Override inner.\n      'keep': 2\n    }\n  }\n}\n");
+        const QByteArray wtBefore = [&] {
+            QFile file(path(u"wt.json"_s));
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        }();
+        const auto readText = [this](const QString& name) {
+            QFile file(path(name));
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+
+        ProfileCatalog catalog({{shell, other}, {path(u"wt.json"_s)}, directory_->path(), {}});
+
+        // Simulate external edits to other keys before the watcher refreshes.
+        write(u"terminals/mine.json"_s,
+              "{\n  // Keep own comment.\n  'commandLine': 'mine.exe',\n  'settings': {\n    // Own inner.\n    'keep': 1,\n    'external': 9\n  }\n}\n");
+        write(u"terminal-profile-overrides.json"_s,
+              "{\n  // Keep override comment.\n  'cmd': {\n    'name': 'Command',\n    'settings': {\n      // Override inner.\n      'keep': 2,\n      'external': 8\n    }\n  }\n}\n");
+
+        QString error;
+        QVERIFY2(catalog.setSetting(u"own:mine"_s, u"terminal.fontSize"_s, 16.0, &error), qPrintable(error));
+        QVERIFY2(catalog.setSetting(u"cmd"_s, u"terminal.closeOnExit"_s, u"never"_s, &error), qPrintable(error));
+        QVERIFY2(catalog.setSetting(u"windows-terminal:{1}"_s, u"terminal.bell"_s, u"sound"_s, &error), qPrintable(error));
+        QVERIFY2(catalog.setColor(u"own:mine"_s, u"blue"_s, &error), qPrintable(error));
+        QVERIFY2(catalog.setColor(u"cmd"_s, u"red"_s, &error), qPrintable(error));
+
+        QCOMPARE(catalog.find(u"own:mine"_s)->settings,
+                 (QJsonObject{{u"keep"_s, 1}, {u"external"_s, 9}, {u"terminal.fontSize"_s, 16.0}}));
+        QCOMPARE(catalog.find(u"cmd"_s)->settings,
+                 (QJsonObject{{u"keep"_s, 2}, {u"external"_s, 8}, {u"terminal.closeOnExit"_s, u"never"_s}}));
+        QCOMPARE(catalog.find(u"windows-terminal:{1}"_s)->settings.value(u"terminal.bell"_s).toString(), u"sound"_s);
+        QCOMPARE(catalog.find(u"own:mine"_s)->color, u"blue"_s);
+        QCOMPARE(catalog.find(u"cmd"_s)->color, u"red"_s);
+        QVERIFY(readText(u"terminals/mine.json"_s).contains("// Keep own comment."));
+        QVERIFY(readText(u"terminals/mine.json"_s).contains("// Own inner."));
+        QVERIFY(readText(u"terminal-profile-overrides.json"_s).contains("// Keep override comment."));
+        QVERIFY(readText(u"terminal-profile-overrides.json"_s).contains("// Override inner."));
+        QCOMPARE(readText(u"wt.json"_s), wtBefore);
+
+        // Clearing edited keys removes only those keys and keeps inner comments and external keys.
+        QVERIFY2(catalog.setSetting(u"own:mine"_s, u"terminal.fontSize"_s, QJsonValue::Undefined, &error), qPrintable(error));
+        QVERIFY2(catalog.setSetting(u"cmd"_s, u"terminal.closeOnExit"_s, QJsonValue::Undefined, &error), qPrintable(error));
+        QVERIFY2(catalog.setColor(u"cmd"_s, {}, &error), qPrintable(error));
+        QCOMPARE(catalog.find(u"own:mine"_s)->settings, (QJsonObject{{u"keep"_s, 1}, {u"external"_s, 9}}));
+        QCOMPARE(catalog.find(u"cmd"_s)->settings, (QJsonObject{{u"keep"_s, 2}, {u"external"_s, 8}}));
+        QVERIFY(readText(u"terminals/mine.json"_s).contains("// Own inner."));
+        QVERIFY(readText(u"terminal-profile-overrides.json"_s).contains("// Override inner."));
+        QCOMPARE(catalog.find(u"cmd"_s)->color, QString());
+
+        // Hiding removes a profile from visible profiles without touching Windows Terminal.
+        QVERIFY2(catalog.setHidden(u"windows-terminal:{1}"_s, true, &error), qPrintable(error));
+        QVERIFY(!ids(catalog).contains(u"windows-terminal:{1}"_s));
+        QVERIFY(catalog.find(u"windows-terminal:{1}"_s) != nullptr);
+        QCOMPARE(readText(u"wt.json"_s), wtBefore);
+    }
+
+    // Prevents editing a single setting on an own profile from migrating or
+    // deleting unrelated override settings in terminal-profile-overrides.json.
+    void ownProfileEditsRespectOverridesWithoutMigratingUnrelatedKeys()
+    {
+        write(u"terminals/mine.json"_s, "{'commandLine': 'mine.exe', 'settings': {'ownOnly': 1}}\n");
+        write(u"terminal-profile-overrides.json"_s,
+              "{'own:mine': {'settings': {'overrideKey': 'old', 'otherOverride': 7}}}\n");
+        const auto readText = [this](const QString& name) {
+            QFile file(path(name));
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+
+        ProfileCatalog catalog({{shell}, {}, directory_->path(), {}});
+        QString error;
+
+        // Editing an own-file key leaves overrides untouched.
+        QVERIFY2(catalog.setSetting(u"own:mine"_s, u"ownOnly"_s, 2, &error), qPrintable(error));
+        QCOMPARE(catalog.find(u"own:mine"_s)->settings,
+                 (QJsonObject{{u"ownOnly"_s, 2}, {u"overrideKey"_s, u"old"_s}, {u"otherOverride"_s, 7}}));
+        QVERIFY(!readText(u"terminals/mine.json"_s).contains("otherOverride"));
+        QVERIFY(readText(u"terminal-profile-overrides.json"_s).contains("otherOverride"));
+
+        // Editing an override key updates it in overrides without migrating otherOverride into mine.json.
+        QVERIFY2(catalog.setSetting(u"own:mine"_s, u"overrideKey"_s, u"new"_s, &error), qPrintable(error));
+        QCOMPARE(catalog.find(u"own:mine"_s)->settings,
+                 (QJsonObject{{u"ownOnly"_s, 2}, {u"overrideKey"_s, u"new"_s}, {u"otherOverride"_s, 7}}));
+        QVERIFY(!readText(u"terminals/mine.json"_s).contains("overrideKey"));
+        QVERIFY(!readText(u"terminals/mine.json"_s).contains("otherOverride"));
+        QVERIFY(readText(u"terminal-profile-overrides.json"_s).contains("\"overrideKey\": \"new\""));
+        QVERIFY(readText(u"terminal-profile-overrides.json"_s).contains("otherOverride"));
+
+        // Clearing an override key removes only that key and keeps otherOverride and ownOnly intact.
+        QVERIFY2(catalog.setSetting(u"own:mine"_s, u"overrideKey"_s, QJsonValue::Undefined, &error), qPrintable(error));
+        QCOMPARE(catalog.find(u"own:mine"_s)->settings, (QJsonObject{{u"ownOnly"_s, 2}, {u"otherOverride"_s, 7}}));
+        QVERIFY(!readText(u"terminal-profile-overrides.json"_s).contains("overrideKey"));
+        QVERIFY(readText(u"terminal-profile-overrides.json"_s).contains("otherOverride"));
+    }
+
+    // Prevents settings edits on a hidden profile from failing to emit changed()
+    // for already-open terminals using that profile.
+    void changingSettingsOfHiddenProfileEmitsChanged()
+    {
+        ProfileCatalog catalog({{shell, other}, {}, directory_->path(), {}});
+        QString error;
+        QVERIFY2(catalog.setHidden(u"cmd"_s, true, &error), qPrintable(error));
+        QVERIFY(!ids(catalog).contains(u"cmd"_s));
+
+        QSignalSpy changed(&catalog, &ProfileCatalog::changed);
+        QVERIFY2(catalog.setSetting(u"cmd"_s, u"terminal.tabTitle"_s, u"Hidden ${profile}"_s, &error), qPrintable(error));
+        QVERIFY(changed.count() >= 1);
+        QCOMPARE(catalog.find(u"cmd"_s)->settings.value(u"terminal.tabTitle"_s).toString(), u"Hidden ${profile}"_s);
+    }
+
 private:
     QString path(const QString& name) const { return directory_->filePath(name); }
     // Quotes are ' in the text, which moc can read, and " in the file.

@@ -20,6 +20,7 @@ public:
         SessionTarget target;
         QJsonObject settings; // Those that its terminals have for themselves, by ID.
         QString icon = {}; // What the user chose; empty for automatic.
+        QString color = {}; // Effective tag color ID (own or ancestor folder's); empty for none.
     };
 
     // `sshDirectory` is that of the OpenSSH configuration; empty for the user's.
@@ -31,6 +32,7 @@ public:
     // others to use, while the user wants that. Its hosts are not in hosts().
     [[nodiscard]] QString configFile() const { return sshDirectory_ + u"/config"; }
     [[nodiscard]] QString managedConfigFile() const { return sshDirectory_ + u"/muxora/config"; }
+    [[nodiscard]] bool usesSystemConfig() const { return ownSshDirectory_.isEmpty(); }
     [[nodiscard]] const SshHosts& hosts() const { return hosts_; }
     // Why something may be missing, for the user to read.
     [[nodiscard]] QStringList problems() const;
@@ -47,11 +49,22 @@ public:
     // To be told before the hosts are read again: what Muxora keeps for one
     // goes along to its new name.
     bool renameHost(const QString& from, const QString& to, QString* error) { return hostSettings_.rename(from, to, error); }
+    [[nodiscard]] QJsonObject hostSettings(const QString& host) const { return hostSettings_.of(host); }
     [[nodiscard]] QString hostIcon(const QString& host) const { return hostSettings_.icon(host); }
+    [[nodiscard]] QString hostColor(const QString& host) const { return hostSettings_.color(host); }
+    [[nodiscard]] bool hostFavorite(const QString& host) const { return hostSettings_.favorite(host); }
     // Only sessions and hosts keep one, not an address.
     [[nodiscard]] static bool keepsIcon(const QString& reference);
+    // The alias, if the reference is to exactly one of the SSH configuration.
+    [[nodiscard]] QString configuredHost(const QString& reference) const;
+    // Effective tag color ID (including ancestor folder color for app sessions).
+    [[nodiscard]] QString effectiveColor(const QString& reference) const;
     // Empty for the usual one.
     bool setIcon(const QString& reference, const QString& icon, QString* error);
+    bool setColor(const QString& reference, const QString& color, QString* error);
+    // Undefined removes the override for `id`.
+    bool setSetting(const QString& reference, const QString& id, const QJsonValue& value, QString* error);
+    bool setFavorite(const QString& reference, bool favorite, QString* error);
     // Of what the user typed, the name of a session or an address. Empty when
     // it is neither.
     [[nodiscard]] QString referenceTo(const QString& text) const;
@@ -64,6 +77,8 @@ signals:
     void changed();
 
 private:
+    [[nodiscard]] QString hostKeyFor(const QString& reference) const;
+
     QString userDirectory_;
     QString sshDirectory_; // Of the OpenSSH configuration.
     QString ownSshDirectory_; // Empty for that of the user, which goes with that of the system.

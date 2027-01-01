@@ -21,8 +21,12 @@ using Path = QList<int>; // Positions from the root on. Empty: the root itself.
 // As the last one of a folder.
 void append(QList<Node>& tree, const Path& folder, const Node& node);
 void rename(QList<Node>& tree, const Path& folder, const QString& name);
-// Nothing happens when a folder would end up in itself.
-void move(QList<Node>& tree, const Path& from, const Path& folder);
+void setColor(QList<Node>& tree, const Path& folder, const QString& color);
+// `ownColor` if set, otherwise the nearest ancestor folder's color.
+[[nodiscard]] QString effectiveColor(const QList<Node>& tree, const Path& path, const QString& ownColor);
+// Nothing happens when a folder would end up in itself; returns the moved
+// node's new path, or empty when nothing moved.
+Path move(QList<Node>& tree, const Path& from, const Path& folder);
 // What was in it takes its place.
 void dissolve(QList<Node>& tree, const Path& folder);
 

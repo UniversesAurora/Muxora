@@ -31,22 +31,24 @@ RecentServers::RecentServers(QString file)
 {
 }
 
-void RecentServers::add(const QString& reference)
+bool RecentServers::add(const QString& reference)
 {
     if (!references_.isEmpty() && references_.first() == reference)
-        return;
+        return false;
     references_.removeOne(reference);
     references_.prepend(reference);
     references_.resize(std::min(references_.size(), most));
     save();
+    return true;
 }
 
-void RecentServers::clear()
+bool RecentServers::clear()
 {
     if (references_.isEmpty())
-        return;
+        return false;
     references_.clear();
     save();
+    return true;
 }
 
 void RecentServers::save() const

@@ -57,6 +57,7 @@ public:
     // `directory`: where its shell starts, when it is known.
     bool open(const QString& reference, const QString& directory = {});
     bool openIn(window_system::WindowId window, const QString& reference, const QString& directory = {});
+    bool openSettings(window_system::WindowId window, const QString& reference, window_system::GroupId group = {});
     // Only those that are reached with SSH.
     [[nodiscard]] bool hasFiles(const QString& reference) const;
     // The files of the server; null when there are none by this reference.
@@ -88,6 +89,8 @@ signals:
     // somebody else has logged in.
     void loginWaits(window_system::PaneId pane);
     void systemChanged(const QString& reference);
+    void recentChanged();
+    void sessionsSortOrderChanged(const QString& order);
 
 private:
     struct Question {
@@ -101,6 +104,7 @@ private:
     };
     // Those used last that are still there.
     [[nodiscard]] QStringList recentServers() const;
+    void setSessionsSortOrder(const QString& order);
     void offerRecent();
     [[nodiscard]] QString symbolOf(const QString& reference, const SessionCatalog::Server& server) const;
     void remember(const QString& reference); // Among the recent ones, if the user wants that.
@@ -144,6 +148,7 @@ private:
     SessionCatalog catalog_;
     ConfigEditor configEditor_;
     RecentServers recent_;
+    QString sessionsSortOrder_;
     RemoteSystems systems_;
     QStringList recentCommands_;
     LoginSecrets secrets_;

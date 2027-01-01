@@ -65,15 +65,15 @@
 | 快捷键 | `keybindings.json` | 用户偏好，规则列表单独成文件 |
 | Lua 类型声明 | `User/types/muxora.d.lua` | 有 `init.lua` 时由程序按接口目录生成并随版本更新，外部编辑器打开 `User/` 就有补全 |
 | Lua 脚本持久化键值存储 | `User/lua-storage/<相对路径>.json` | 按脚本相对 `User` 的路径分开保存 JSON 对象（单脚本上限 10 MiB），重载或卸载脚本后仍保留 |
-| 自建 SSH 会话、文件夹、顺序和最近删除 | [`sessions/`](#应用自建会话) | 单个文件损坏时，其余会话仍可使用 |
-| 本地终端配置，以及检测到的配置和 SSH config 主机的附加设置与自选图标 | `User/terminals/<名字>.json`、`User/terminal-profile-overrides.json`、`User/ssh-alias-overrides.json` | 用户自建的写在自身文件，外部来源不写回原文件、附加设置和 `icon` 存在对应覆盖文件 |
+| 自建 SSH 会话、文件夹、顺序、收藏、标签颜色和最近删除 | [`sessions/`](#应用自建会话) | 单个文件损坏时，其余会话仍可使用 |
+| 本地终端配置，以及检测到的配置和 SSH config 主机的附加设置、自选图标、标签颜色与收藏 | `User/terminals/<名字>.json`、`User/terminal-profile-overrides.json`、`User/ssh-alias-overrides.json` | 用户自建的写在自身文件，外部来源不写回原文件；附加 `settings`、`icon`、`color` 与 `favorite` 存在对应覆盖文件 |
 | [隧道](v0-design.md#67-隧道) | `tunnels/`，每条一个 JSONC 文件；代理的密码在系统凭据库 | 同上 |
 | SSH 私钥 | `~/.ssh` 或 `User/keys/`（系统账户加密），由 `ssh.keys.storage` 决定 | 机密，按 [SSH 私钥存放设计](ssh-key-storage-design.md) |
 | 每把私钥最近一次被外部程序使用的时间和程序 | `User/key-uses.json`，只由代理写 | 丢了不影响使用；代理和主程序不写同一个文件 |
 | 文件页上次用的视图、各列的显隐／顺序／宽度／排序、最近用过的选择掩码 | `runtime.json` 的 `files` | 丢了不影响使用；每个文件页自己的视图、排序、两栏分割比例、目录树的开关和宽度随窗格保存 |
 | 查找文件、目录比较、私钥、隧道页的表格列顺序／宽度／显隐与排序 | `runtime.json` 的 `tables` | 丢了不影响使用，同类页面共用一份并按页面分别保存 |
 | 快捷键页的表格列顺序／宽度／显隐与排序 | `window-layout.json` 的 `shortcutsTable` | 属于窗口系统自带页面状态，关闭再打开和重启后保留；损坏时仅丢弃表格状态，不影响布局恢复 |
-| 最近用过的服务器 | `runtime.json` | 丢了不影响使用；设置里写的是菜单里列几个 |
+| 最近用过的服务器和会话列表排序方式 | `runtime.json` | 丢了不影响使用；设置里写的是菜单里列几个，会话排序存在 `sessions.sortOrder`（`manual`／`name`／`recent`） |
 | 每个服务器[运行什么系统](v0-design.md#69-识别服务器系统) | `remote-systems.json` | 丢了下次连接会再认；删除会话或主机时一并删除 |
 | 执行过的终端命令（补全历史） | `command-history/`，每台主机一个文件 | 丢了不影响使用；按主机分文件，用时才读 |
 | 没传完的文件：会话、路径、进度、掩码、单次限速、传后删源与待清源目录 | `transfers.json` | 丢了只是要重新传 |
@@ -95,11 +95,13 @@
   "jumps": ["dev@bastion.example.com"],
   "options": {"IdentityFile": ["~/.ssh/build"], "ForwardAgent": ["yes"]},
   "settings": {"terminal.fontSize": 16},
-  "icon": "os/ubuntu"
+  "icon": "os/ubuntu",
+  "color": "blue",
+  "favorite": true
 }
 ```
 
-`name` 和 `host` 必填。用 `user`、`port` 单独指定用户和端口，两者可省略，空用户和端口 0 表示采用 SSH 配置或默认值。省略 `jumps` 会沿用 SSH 配置，显式填写 `[]` 会直接连接。`proxy` 是连第一台服务器用的代理，写成 `socks5://用户@地址:端口`，也可以是 `socks4` 或 `http`；有用户时连接前问密码。省略时按 SSH 配置里的 `ProxyCommand`。`options` 是其他 OpenSSH 选项，每个关键字对应一组值，写法和配置文件里一样，优先于 SSH 配置；能写哪些见 [可编辑的参数](ssh-config-sync-design.md#34-可编辑的参数)。`settings` 是这个会话的终端[单独的设置](local-terminal-design.md#单独的设置)。`icon` 是用户为这个会话选择的图标（内置符号名、`os/<系统 ID>` 或本机图片路径），省略时按协议或已识别的服务器系统自动显示。会话文件没有保存密码或口令的字段，主机、跳板和代理地址也不能带密码。保存时局部修改已知字段，保留其余字段和注释。
+`name` 和 `host` 必填。用 `user`、`port` 单独指定用户和端口，两者可省略，空用户和端口 0 表示采用 SSH 配置或默认值。省略 `jumps` 会沿用 SSH 配置，显式填写 `[]` 会直接连接。`proxy` 是连第一台服务器用的代理，写成 `socks5://用户@地址:端口`，也可以是 `socks4` 或 `http`；有用户时连接前问密码。省略时按 SSH 配置里的 `ProxyCommand`。`options` 是其他 OpenSSH 选项，每个关键字对应一组值，写法和配置文件里一样，优先于 SSH 配置；能写哪些见 [可编辑的参数](ssh-config-sync-design.md#34-可编辑的参数)。`settings` 是这个会话的终端[单独的设置](local-terminal-design.md#单独的设置)。`icon` 是用户为这个会话选择的图标（内置符号名、`os/<系统 ID>` 或本机图片路径），省略时按协议或已识别的服务器系统自动显示。`color` 是标签颜色 ID（取自标签配色表 `tabs.colors`），省略时沿用所属文件夹的颜色或主题默认色；`favorite` 为 `true` 时在会话列表中优先排在前面。会话文件没有保存密码或口令的字段，主机、跳板和代理地址也不能带密码。保存时局部修改已知字段，保留其余字段和注释。
 
 不用 SSH 的会话写明 `kind`，没有上面那些只给 SSH 用的字段，也不参与 [SSH 配置同步](ssh-config-sync-design.md#4-同步应用会话syncappsessions)：
 
@@ -117,7 +119,7 @@
 
 Telnet 省略 `port` 时为 23；`raw` 没有默认端口，`port` 必填；串口除 `port` 外都可以省略，默认就是上面这些。
 
-`sessions/catalog.json` 的根是数组。每项是一个会话 ID，或一个用 `name` 和 `items` 表示的文件夹。下例把一个会话放进文件夹，另一个留在根目录。
+`sessions/catalog.json` 的根是数组。每项是一个会话 ID，或一个用 `name`、`items`（以及可选的 `color`）表示的文件夹。下例把一个会话放进文件夹，另一个留在根目录。
 
 ```json
 [

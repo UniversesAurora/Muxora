@@ -13,8 +13,8 @@ public:
 
     // The latest first.
     [[nodiscard]] const QStringList& references() const { return references_; }
-    void add(const QString& reference);
-    void clear();
+    bool add(const QString& reference);
+    bool clear();
 
 private:
     void save() const;

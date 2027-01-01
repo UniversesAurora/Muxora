@@ -1,6 +1,7 @@
 #include "session_catalog.hpp"
 
 #include "session_options.hpp"
+#include "session_tree.hpp"
 #include "ssh/ssh_config.hpp"
 
 #include <QCoreApplication>
@@ -71,6 +72,8 @@ bool SessionCatalog::isSshReference(const QString& text)
 
 QString SessionCatalog::withHost(const QString& reference, const QString& from, const QString& to)
 {
+    if (reference == hostPrefix + from)
+        return hostPrefix + to;
     auto target = reference.startsWith(hostPrefix) ? SshTarget::parse(reference.mid(hostPrefix.size())) : std::nullopt;
     if (!target || target->host != from)
         return reference;
@@ -96,19 +99,103 @@ bool SessionCatalog::keepsIcon(const QString& reference)
     return reference.startsWith(prefix) || reference.startsWith(hostPrefix);
 }
 
+QString SessionCatalog::configuredHost(const QString& reference) const
+{
+    const QString alias = reference.startsWith(hostPrefix) ? reference.mid(hostPrefix.size()) : QString();
+    return hosts_.names().contains(alias) ? alias : QString();
+}
+
+QString SessionCatalog::hostKeyFor(const QString& reference) const
+{
+    if (!reference.startsWith(hostPrefix))
+        return {};
+    // Exact aliases from the SSH config index take precedence so names like
+    // "box:2222", "user@box" or "-weird" keep their own overrides key.
+    if (const QString alias = configuredHost(reference); !alias.isEmpty())
+        return alias;
+    const auto target = SshTarget::parse(reference.mid(hostPrefix.size()));
+    return target ? target->host : QString();
+}
+
+QString SessionCatalog::effectiveColor(const QString& reference) const
+{
+    if (const QString id = sessionId(reference); !id.isEmpty()) {
+        const auto session = sessions_.sessions().constFind(id);
+        if (session == sessions_.sessions().constEnd())
+            return {};
+        if (!session->color.isEmpty())
+            return session->color;
+        return session_tree::effectiveColor(sessions_.tree(), session_tree::find(sessions_.tree(), id), {});
+    }
+    if (const QString host = hostKeyFor(reference); !host.isEmpty())
+        return hostSettings_.color(host);
+    return {};
+}
+
 bool SessionCatalog::setIcon(const QString& reference, const QString& icon, QString* error)
 {
     Q_ASSERT(keepsIcon(reference));
     const QString id = sessionId(reference);
     if (id.isEmpty()) {
-        const auto target = SshTarget::parse(reference.mid(hostPrefix.size()));
-        return target && hostSettings_.setIcon(target->host, icon, error);
+        const QString host = hostKeyFor(reference);
+        return !host.isEmpty() && hostSettings_.setIcon(host, icon, error);
     }
     const auto session = sessions_.sessions().constFind(id);
     if (session == sessions_.sessions().constEnd())
         return true; // Deleted meanwhile.
     AppSessionStore::Session after = *session;
     after.icon = icon;
+    return sessions_.update(*session, after, error);
+}
+
+bool SessionCatalog::setColor(const QString& reference, const QString& color, QString* error)
+{
+    Q_ASSERT(keepsIcon(reference));
+    const QString id = sessionId(reference);
+    if (id.isEmpty()) {
+        const QString host = hostKeyFor(reference);
+        return !host.isEmpty() && hostSettings_.setColor(host, color, error);
+    }
+    const auto session = sessions_.sessions().constFind(id);
+    if (session == sessions_.sessions().constEnd())
+        return true; // Deleted meanwhile.
+    AppSessionStore::Session after = *session;
+    after.color = color;
+    return sessions_.update(*session, after, error);
+}
+
+bool SessionCatalog::setSetting(const QString& reference, const QString& id, const QJsonValue& value, QString* error)
+{
+    Q_ASSERT(keepsIcon(reference));
+    const QString ownId = sessionId(reference);
+    if (ownId.isEmpty()) {
+        const QString host = hostKeyFor(reference);
+        return !host.isEmpty() && hostSettings_.setSetting(host, id, value, error);
+    }
+    const auto session = sessions_.sessions().constFind(ownId);
+    if (session == sessions_.sessions().constEnd())
+        return true; // Deleted meanwhile.
+    AppSessionStore::Session after = *session;
+    if (value.isUndefined())
+        after.settings.remove(id);
+    else
+        after.settings.insert(id, value);
+    return sessions_.update(*session, after, error);
+}
+
+bool SessionCatalog::setFavorite(const QString& reference, bool favorite, QString* error)
+{
+    Q_ASSERT(keepsIcon(reference));
+    const QString id = sessionId(reference);
+    if (id.isEmpty()) {
+        const QString host = hostKeyFor(reference);
+        return !host.isEmpty() && hostSettings_.setFavorite(host, favorite, error);
+    }
+    const auto session = sessions_.sessions().constFind(id);
+    if (session == sessions_.sessions().constEnd())
+        return true; // Deleted meanwhile.
+    AppSessionStore::Session after = *session;
+    after.favorite = favorite;
     return sessions_.update(*session, after, error);
 }
 
@@ -119,18 +206,23 @@ std::optional<SessionCatalog::Server> SessionCatalog::find(const QString& refere
         const auto session = sessions_.sessions().constFind(id);
         if (session == sessions_.sessions().constEnd())
             return {};
-        server = {session->name, session->target, session->settings, session->icon};
+        server = {session->name, session->target, session->settings, session->icon, session->color};
         if (auto* ssh = std::get_if<SshTarget>(&server.target))
             ssh->options = session_options::lines(session->options);
     } else if (const auto device = session_target::parse(reference); device && !std::holds_alternative<SshTarget>(*device)) {
         server = {session_target::text(*device), *device, {}};
     } else {
         const bool isHost = reference.startsWith(hostPrefix);
-        const auto target = SshTarget::parse(isHost ? reference.mid(hostPrefix.size()) : reference);
-        // It may be in a file that cannot be read now.
-        if (!target || (isHost && !hosts_.names().contains(target->host) && hosts_.unreadable().isEmpty()))
+        const QString raw = isHost ? reference.mid(hostPrefix.size()) : reference;
+        const bool exactAlias = isHost && hosts_.names().contains(raw);
+        const auto target = SshTarget::parse(raw);
+        // An exact alias such as "box:2222" or "-weird" must not silently connect
+        // as another parsed host/port.
+        if (!target || (exactAlias && (target->host != raw || !target->user.isEmpty() || target->port != 0))
+            || (isHost && !exactAlias && !hosts_.names().contains(target->host) && hosts_.unreadable().isEmpty()))
             return {};
-        server = {target->text(), *target, hostSettings_.of(target->host), hostSettings_.icon(target->host)};
+        const QString hostKey = exactAlias ? raw : target->host;
+        server = {target->text(), *target, hostSettings_.of(hostKey), hostSettings_.icon(hostKey), hostSettings_.color(hostKey)};
     }
     if (auto* ssh = std::get_if<SshTarget>(&server.target)) {
         ssh->directory = ownSshDirectory_;

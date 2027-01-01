@@ -63,6 +63,43 @@ bool OverridesFile::set(const QString& id, const QString& field, const QJsonValu
     return true;
 }
 
+bool OverridesFile::setSetting(const QString& id, const QString& key, const QJsonValue& value, QString* error)
+{
+    QJsonObject entry = of(id);
+    QJsonObject settings = entry["settings"_L1].toObject();
+    if (value.isUndefined())
+        settings.remove(key);
+    else
+        settings[key] = value;
+    if (settings.isEmpty())
+        entry.remove("settings"_L1);
+    else
+        entry["settings"_L1] = settings;
+    if (entry == of(id))
+        return true;
+    const QString before = text_.trimmed().isEmpty() ? u"{}\n"_s : text_;
+    const bool hasObject = all_[id].isObject();
+    const bool hasSettingsObject = hasObject && all_[id].toObject()["settings"_L1].isObject();
+    const auto text = entry.isEmpty()    ? jsonc::remove(before, {id})
+        : !hasObject                     ? jsonc::setValue(before, {id}, entry)
+        : settings.isEmpty()             ? jsonc::remove(before, {id, u"settings"_s})
+        : !hasSettingsObject             ? jsonc::setValue(before, {id, u"settings"_s}, settings)
+        : value.isUndefined()            ? jsonc::remove(before, {id, u"settings"_s, key})
+                                         : jsonc::setValue(before, {id, u"settings"_s, key}, value);
+    if (!text) {
+        *error = QCoreApplication::translate("Muxora", "The file is not a JSON object.");
+        return false;
+    }
+    if (!JsonFile::write(path_, text->toUtf8(), error))
+        return false;
+    text_ = *text;
+    if (entry.isEmpty())
+        all_.remove(id);
+    else
+        all_[id] = entry;
+    return true;
+}
+
 bool OverridesFile::rename(const QString& from, const QString& to, QString* error)
 {
     if (!all_.contains(from))

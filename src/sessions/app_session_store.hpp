@@ -33,6 +33,8 @@ public:
         QJsonObject syncSnapshot = {};
         QJsonObject syncConflict = {};
         QString icon = {}; // What the user chose: built-in name, "os/...", or local picture path.
+        QString color = {}; // ID from tabs.colors; empty for none.
+        bool favorite = false;
 
         bool operator==(const Session&) const = default;
     };
@@ -40,11 +42,12 @@ public:
     struct Node {
         QString id;
         QString name;
+        QString color = {}; // Folder tag color ID from tabs.colors; empty for none.
         QList<Node> children;
 
         bool operator==(const Node& other) const
         {
-            return id == other.id && name == other.name && children == other.children;
+            return id == other.id && name == other.name && color == other.color && children == other.children;
         }
     };
     struct Deleted {

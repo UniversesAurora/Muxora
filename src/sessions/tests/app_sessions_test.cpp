@@ -179,6 +179,79 @@ private slots:
         QVERIFY(!now.contains("\"icon\""));
     }
 
+    void savesAndClearsFavoriteWhileKeepingComments()
+    {
+        QVERIFY(write(u"items/a.json"_s, "{\n  // Mine.\n  \"name\": \"A\",\n  \"host\": \"a.example\"\n}\n"));
+        QTRY_VERIFY(store_->sessions()[u"a"_s].bytes.contains("Mine."));
+        auto after = store_->sessions()[u"a"_s];
+        after.favorite = true;
+        QVERIFY2(store_->update(store_->sessions()[u"a"_s], after, &error_), qPrintable(error_));
+        QVERIFY(store_->sessions()[u"a"_s].favorite);
+        QVERIFY(AppSessionStore(directory_->path()).sessions()[u"a"_s].favorite);
+        QVERIFY(read(u"items/a.json"_s).contains("// Mine."));
+
+        auto cleared = store_->sessions()[u"a"_s];
+        cleared.favorite = false;
+        QVERIFY2(store_->update(store_->sessions()[u"a"_s], cleared, &error_), qPrintable(error_));
+        QVERIFY(!store_->sessions()[u"a"_s].favorite);
+        const QByteArray now = read(u"items/a.json"_s);
+        QVERIFY(now.contains("// Mine."));
+        QVERIFY(!now.contains("\"favorite\""));
+    }
+
+    void savesAndClearsColorOnSessionsAndFolders()
+    {
+        QVERIFY(write(u"items/a.json"_s, "{\n  // Mine.\n  \"name\": \"A\",\n  \"host\": \"a.example\"\n}\n"));
+        QTRY_VERIFY(store_->sessions()[u"a"_s].bytes.contains("Mine."));
+        auto after = store_->sessions()[u"a"_s];
+        after.color = u"blue"_s;
+        QVERIFY2(store_->update(store_->sessions()[u"a"_s], after, &error_), qPrintable(error_));
+        QCOMPARE(store_->sessions()[u"a"_s].color, u"blue"_s);
+        QCOMPARE(AppSessionStore(directory_->path()).sessions()[u"a"_s].color, u"blue"_s);
+        QVERIFY(read(u"items/a.json"_s).contains("// Mine."));
+
+        const QList<Node> tree{{.name = u"Work"_s, .color = u"red"_s, .children = {{.id = u"b"_s}}}, {.id = u"a"_s}};
+        QVERIFY2(store_->setTree(tree, &error_), qPrintable(error_));
+        QCOMPARE(AppSessionStore(directory_->path()).tree().first().color, u"red"_s);
+
+        // Clearing a folder's color removes the "color" key from catalog.json.
+        const QList<Node> clearedTree{{.name = u"Work"_s, .children = {{.id = u"b"_s}}}, {.id = u"a"_s}};
+        QVERIFY2(store_->setTree(clearedTree, &error_), qPrintable(error_));
+        QCOMPARE(AppSessionStore(directory_->path()).tree().first().color, QString());
+        QVERIFY(!read(u"catalog.json"_s).contains("\"color\""));
+
+        auto cleared = store_->sessions()[u"a"_s];
+        cleared.color.clear();
+        QVERIFY2(store_->update(store_->sessions()[u"a"_s], cleared, &error_), qPrintable(error_));
+        QCOMPARE(store_->sessions()[u"a"_s].color, QString());
+        QVERIFY(!read(u"items/a.json"_s).contains("\"color\""));
+    }
+
+    // Prevents changing or clearing one key inside session.settings from stripping JSONC comments inside "settings".
+    void updatesAndClearsOneSettingWhileKeepingInnerComments()
+    {
+        QVERIFY(write(u"items/a.json"_s,
+                      "{\n  // Outer comment.\n  \"name\": \"A\",\n  \"host\": \"a.example\",\n"
+                      "  \"settings\": {\n    // Inner comment.\n    \"keep\": 1,\n    \"terminal.fontSize\": 14\n  }\n}\n"));
+        QTRY_COMPARE(store_->sessions()[u"a"_s].settings.value(u"terminal.fontSize"_s).toInt(), 14);
+
+        auto edited = store_->sessions()[u"a"_s];
+        edited.settings.insert(u"terminal.fontSize"_s, 16);
+        QVERIFY2(store_->update(store_->sessions()[u"a"_s], edited, &error_), qPrintable(error_));
+        QByteArray now = read(u"items/a.json"_s);
+        QVERIFY2(now.contains("// Outer comment.") && now.contains("// Inner comment.") && now.contains("\"keep\": 1"), now);
+        QCOMPARE(AppSessionStore(directory_->path()).sessions()[u"a"_s].settings,
+                 (QJsonObject{{u"keep"_s, 1}, {u"terminal.fontSize"_s, 16}}));
+
+        auto cleared = store_->sessions()[u"a"_s];
+        cleared.settings.remove(u"terminal.fontSize"_s);
+        QVERIFY2(store_->update(store_->sessions()[u"a"_s], cleared, &error_), qPrintable(error_));
+        now = read(u"items/a.json"_s);
+        QVERIFY2(now.contains("// Outer comment.") && now.contains("// Inner comment.") && now.contains("\"keep\": 1"), now);
+        QVERIFY2(!now.contains("terminal.fontSize"), now);
+        QCOMPARE(AppSessionStore(directory_->path()).sessions()[u"a"_s].settings, (QJsonObject{{u"keep"_s, 1}}));
+    }
+
 private:
     QString path(const QString& name) const { return directory_->filePath(u"sessions/"_s + name); }
     bool write(const QString& name, const QByteArray& bytes) const

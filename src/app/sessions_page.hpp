@@ -1,5 +1,6 @@
 #pragma once
 
+#include "sessions/recent_servers.hpp"
 #include "sessions/session_catalog.hpp"
 #include "sessions/session_import.hpp"
 #include "sessions/session_tree.hpp"
@@ -9,11 +10,13 @@
 #include <window_system/window_manager.hpp>
 
 #include <QVariantMap>
+#include <optional>
 #include <thread>
 
 namespace muxora {
 
 class ConfigEditor;
+class TerminalSetup;
 
 // The sessions as the page in the workspace shows them, line by line, and
 // what the user can do with the one that is selected.
@@ -21,15 +24,19 @@ class SessionsPage final : public glass_ui::ListModel {
     Q_OBJECT
     Q_PROPERTY(int current READ current WRITE setCurrent NOTIFY currentChanged)
     Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY filterChanged)
+    Q_PROPERTY(QString sortOrder READ sortOrder WRITE setSortOrder NOTIFY sortOrderChanged)
     Q_PROPERTY(QString problem READ problem NOTIFY problemChanged)
 
 public:
-    enum class Kind { Group, Folder, Session, Host };
+    enum class Kind { Group, Folder, Session, Host, Local };
     using Open = std::function<void(const QString& reference, bool window)>;
     using SystemOf = std::function<QString(const QString& reference)>; // Empty when it is not known.
+    using OpenSettings = std::function<void(const QString& reference)>;
+    using SortChanged = std::function<void(const QString& order)>;
 
     SessionsPage(window_system::WindowManager& windows, window_system::QuickWorkspace& workspace, SessionCatalog& catalog,
-                 ConfigEditor& hosts, Open open, SystemOf systemOf, QObject* parent = nullptr);
+                 ConfigEditor& hosts, TerminalSetup& terminals, const RecentServers& recent, Open open, SystemOf systemOf,
+                 OpenSettings openSettings, QString sortOrder = {}, SortChanged onSortChanged = {}, QObject* parent = nullptr);
 
     // Also to be called when the system of a server is another one.
     void read();
@@ -54,18 +61,34 @@ public:
     void setCurrent(int row);
     [[nodiscard]] QString filter() const { return filter_; }
     void setFilter(const QString& filter);
+    [[nodiscard]] QString sortOrder() const { return sortOrder_; }
+    void setSortOrder(const QString& order);
+    [[nodiscard]] static QString normalizedSortOrder(const QString& order);
     [[nodiscard]] QString problem() const { return catalog_.problems().join(u'\n'); }
 
     // Of the current line. Opens a session or host, and opens or closes a folder.
     Q_INVOKABLE void activate();
     Q_INVOKABLE void connectQuickly();
+    Q_INVOKABLE bool canDrag(int row) const;
+    Q_INVOKABLE bool canDrop(int fromRow, int targetRow) const;
+    Q_INVOKABLE void dropRow(int fromRow, int targetRow);
     void openAll(); // In a folder.
     void openInWindow();
     Q_INVOKABLE void create();
     Q_INVOKABLE void runNewSession();
+    void hostDetails();
+    void openHostInEditor();
     void edit();
+    void openSettings();
+    void toggleFavorite();
+    void chooseSort();
+    void chooseColor();
+    bool applyColor(const QString& colorId);
     void chooseIcon();
     void copy();
+    void setDefaultLocal();
+    void openLocalFolder();
+    void hideLocal();
     void addFolder();
     void rename();
     void renameHost();
@@ -76,6 +99,7 @@ public:
 signals:
     void currentChanged();
     void filterChanged();
+    void sortOrderChanged();
     void problemChanged();
 
 private:
@@ -87,16 +111,30 @@ private:
         QString symbol;
         session_tree::Path path; // Of a session or folder.
         QString key; // Tells it from others while names stay.
+        QString colorId;
+        QColor color = Qt::transparent;
         bool open = true;
         bool readOnly = false;
+        bool favorite = false;
     };
 
-    void addRows(QList<Row>& rows, const QList<session_tree::Node>& nodes, const session_tree::Path& path);
+    [[nodiscard]] QColor resolveColor(const QString& colorId) const;
+    [[nodiscard]] static QString folderKey(const QList<session_tree::Node>& tree, const session_tree::Path& path);
+    void remapClosedFolders(const QList<session_tree::Node>& before, const QList<session_tree::Node>& after,
+                            const std::function<std::optional<session_tree::Path>(const session_tree::Path&)>& mapPath);
+    bool applyColorTo(const Row& target, const QList<session_tree::Node>& treeBefore, const QString& colorId);
+
+    void addRows(QList<Row>& rows, const QList<session_tree::Node>& nodes, const session_tree::Path& path,
+                 const QHash<QString, int>& recentRanks);
+    [[nodiscard]] int recentRank(const session_tree::Node& node, const QHash<QString, int>& recentRanks) const;
+    [[nodiscard]] std::optional<session_tree::Path> dropDestination(int fromRow, int targetRow) const;
     [[nodiscard]] const Row* row() const { return current_ < 0 ? nullptr : &rows_[current_]; }
     [[nodiscard]] bool is(std::initializer_list<Kind> kinds) const;
     [[nodiscard]] session_tree::Path folder() const; // The one that the current line is in or is.
     // Not when `tree` is not what is there any more.
-    void change(QList<session_tree::Node> tree, const std::function<void(QList<session_tree::Node>&)>& change);
+    // Copies, as both are read again on the way.
+    void moveRow(QList<session_tree::Node> before, Row moved, const session_tree::Path& destination);
+    bool change(QList<session_tree::Node> tree, const std::function<void(QList<session_tree::Node>&)>& change);
     void nameFolder(const QString& title, const QString& name, const std::function<void(const QString&)>& named);
     void chooseImport();
     void importFrom(const QString& program);
@@ -107,12 +145,18 @@ private:
     window_system::QuickWorkspace& workspace_;
     SessionCatalog& catalog_;
     ConfigEditor& hosts_; // Changes those of the OpenSSH configuration.
+    TerminalSetup& terminals_;
+    const RecentServers& recent_;
     Open open_;
     SystemOf systemOf_;
+    OpenSettings openSettings_;
+    SortChanged onSortChanged_;
     QList<Row> rows_;
     int current_ = -1;
     QString filter_;
+    QString sortOrder_;
     QSet<QString> closed_; // Keys of folders.
+    std::optional<std::pair<Kind, QString>> pendingSelection_;
     std::jthread copying_;
 };
 

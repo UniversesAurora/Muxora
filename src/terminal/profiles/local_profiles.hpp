@@ -27,6 +27,7 @@ struct TerminalProfile {
     QJsonObject settings = {}; // Those that it has for itself, by ID.
     QString icon = {};         // What the user chose: built-in name, "os/...", or local picture path.
     QString defaultIcon = {};  // Automatic icon from detection: "program/..." or "os/...".
+    QString color = {};        // Tag color ID; empty for none.
 
     [[nodiscard]] QString effectiveIcon() const { return !icon.isEmpty() ? icon : defaultIcon; }
 

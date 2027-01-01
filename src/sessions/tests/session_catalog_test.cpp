@@ -196,17 +196,68 @@ private slots:
         QCOMPARE(session_tree::find(tree, u"b"_s), (Path{1, 0, 0}));
 
         const auto before = tree;
-        session_tree::move(tree, {1}, {1, 0}); // Into itself.
+        QCOMPARE(session_tree::move(tree, {1}, {1, 0}), Path{}); // Into itself.
         QCOMPARE(tree, before);
-        session_tree::move(tree, {0}, {1, 0});
+        QCOMPARE(session_tree::move(tree, {0}, {1, 0}), (Path{0, 0, 1}));
         QCOMPARE(tree, (QList<Node>{folder(u"one"_s, {folder(u"two"_s, {b, a})})}));
-        session_tree::move(tree, {0, 0}, {});
+        QCOMPARE(session_tree::move(tree, {0, 0}, {}), (Path{1}));
         QCOMPARE(tree, (QList<Node>{folder(u"one"_s, {}), folder(u"two"_s, {b, a})}));
         session_tree::rename(tree, {0}, u"three"_s);
         session_tree::append(tree, {0}, folder(u"new"_s, {}));
         QCOMPARE(tree, (QList<Node>{folder(u"three"_s, {folder(u"new"_s, {})}), folder(u"two"_s, {b, a})}));
         session_tree::dissolve(tree, {1});
         QCOMPARE(tree, (QList<Node>{folder(u"three"_s, {folder(u"new"_s, {})}), b, a}));
+    }
+
+    // Prevents special SSH config aliases (containing ':', '@', or leading '-')
+    // from writing overrides onto another host or silently parsing as another host.
+    void specialHostAliasesKeepOwnOverridesAndDoNotCollide()
+    {
+        QVERIFY(configure("Host -weird\nHost box\nHost box:2222\nHost ops@box\n"));
+        QTRY_COMPARE(catalog_->hosts().names(), (QStringList{u"-weird"_s, u"box"_s, u"box:2222"_s, u"ops@box"_s}));
+
+        const QString colonRef = SessionCatalog::hostReference(u"box:2222"_s);
+        const QString atRef = SessionCatalog::hostReference(u"ops@box"_s);
+        const QString dashRef = SessionCatalog::hostReference(u"-weird"_s);
+
+        QVERIFY2(catalog_->setFavorite(colonRef, true, &error_), qPrintable(error_));
+        QVERIFY2(catalog_->setColor(colonRef, u"red"_s, &error_), qPrintable(error_));
+        QVERIFY2(catalog_->setIcon(colonRef, u"rocket"_s, &error_), qPrintable(error_));
+        QVERIFY2(catalog_->setSetting(colonRef, u"terminal.fontSize"_s, 17.0, &error_), qPrintable(error_));
+        QVERIFY2(catalog_->setFavorite(atRef, true, &error_), qPrintable(error_));
+        QVERIFY2(catalog_->setColor(dashRef, u"blue"_s, &error_), qPrintable(error_));
+
+        QVERIFY(catalog_->hostFavorite(u"box:2222"_s));
+        QCOMPARE(catalog_->hostColor(u"box:2222"_s), u"red"_s);
+        QCOMPARE(catalog_->hostIcon(u"box:2222"_s), u"rocket"_s);
+        QCOMPARE(catalog_->hostSettings(u"box:2222"_s).value(u"terminal.fontSize"_s).toDouble(), 17.0);
+        QVERIFY(catalog_->hostFavorite(u"ops@box"_s));
+        QCOMPARE(catalog_->hostColor(u"-weird"_s), u"blue"_s);
+
+        // Plain "box" must remain untouched.
+        QVERIFY(!catalog_->hostFavorite(u"box"_s));
+        QCOMPARE(catalog_->hostColor(u"box"_s), QString());
+        QCOMPARE(catalog_->hostIcon(u"box"_s), QString());
+        QVERIFY(catalog_->hostSettings(u"box"_s).isEmpty());
+
+        // Unconnectable / non-target exact aliases must not silently parse as host "box".
+        QVERIFY(!catalog_->find(colonRef).has_value());
+        QVERIFY(!catalog_->find(dashRef).has_value());
+        QVERIFY(catalog_->find(SessionCatalog::hostReference(u"box"_s)).has_value());
+    }
+
+    // Prevents effectiveColor() from dropping folder inheritance or failing to prefer a session's own color.
+    void effectiveColorPrefersOwnAndFallsBackToAncestorFolder()
+    {
+        QVERIFY2(catalog_->sessions().insert({{.id = u"inherited"_s, .name = u"Inh"_s, .target = SshTarget{.host = u"a.example"_s}},
+                                              {.id = u"own"_s, .name = u"Own"_s, .target = SshTarget{.host = u"b.example"_s}, .color = u"blue"_s}},
+                                             &error_),
+                 qPrintable(error_));
+        QVERIFY2(catalog_->sessions().setTree({{.name = u"Prod"_s, .color = u"red"_s, .children = {{.id = u"inherited"_s}, {.id = u"own"_s}}}},
+                                              &error_),
+                 qPrintable(error_));
+        QCOMPARE(catalog_->effectiveColor(SessionCatalog::reference(u"inherited"_s)), u"red"_s);
+        QCOMPARE(catalog_->effectiveColor(SessionCatalog::reference(u"own"_s)), u"blue"_s);
     }
 
     void keepsIconsOfSessionsAndHosts()

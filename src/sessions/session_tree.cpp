@@ -76,12 +76,38 @@ void rename(QList<Node>& tree, const Path& folder, const QString& name)
     children(tree, parent(folder))[folder.last()].name = name;
 }
 
-void move(QList<Node>& tree, const Path& from, const Path& folder)
+void setColor(QList<Node>& tree, const Path& folder, const QString& color)
+{
+    children(tree, parent(folder))[folder.last()].color = color;
+}
+
+QString effectiveColor(const QList<Node>& tree, const Path& path, const QString& ownColor)
+{
+    if (!ownColor.isEmpty())
+        return ownColor;
+    for (qsizetype depth = path.size() - 1; depth >= 1; --depth) {
+        if (const Node* folder = at(tree, path.first(depth)); folder && !folder->color.isEmpty())
+            return folder->color;
+    }
+    return {};
+}
+
+Path move(QList<Node>& tree, const Path& from, const Path& folder)
 {
     if (folder.first(std::min(folder.size(), from.size())) == from)
-        return;
+        return {};
     append(tree, folder, Node(*at(tree, from))); // Behind the others, so `from` stays right.
-    children(tree, parent(from)).removeAt(from.last());
+    const int insertedIndex = int(children(tree, folder).size()) - 1;
+    const Path fromParent = parent(from);
+    children(tree, fromParent).removeAt(from.last());
+    Path destination = folder;
+    if (destination.size() >= fromParent.size() + 1
+        && destination.first(fromParent.size()) == fromParent
+        && destination[fromParent.size()] > from.last()) {
+        --destination[fromParent.size()];
+    }
+    const int finalIndex = folder == fromParent ? insertedIndex - 1 : insertedIndex;
+    return destination + Path{finalIndex};
 }
 
 void dissolve(QList<Node>& tree, const Path& folder)

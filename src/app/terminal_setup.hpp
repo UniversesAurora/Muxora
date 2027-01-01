@@ -47,6 +47,17 @@ public:
     };
     // Where the shell is, in the state of a pane.
     static inline const QString directoryKey = QStringLiteral("directory");
+    // Shared per-content settings tab type and prefix for local profile targets.
+    static inline const QString contentSettingsType = QStringLiteral("settings.content");
+    static inline const QString localSettingsPrefix = QStringLiteral("local:");
+    [[nodiscard]] static QString settingsTabTitle(const QString& name);
+    static bool openContentSettingsTab(window_system::WindowManager& windows, window_system::WindowId window,
+                                       window_system::GroupId group, const QString& title, const QString& target);
+    [[nodiscard]] ProfileCatalog& profiles() { return profiles_; }
+    bool openProfileSettings(window_system::WindowId window, const QString& id, window_system::GroupId group = {});
+    void duplicateProfile(const QString& id);
+    void chooseProfileIcon(window_system::WindowId window, const QString& id);
+    void openProfileFolder(window_system::WindowId window, const QString& id);
     // A terminal that pastes, copies and closes like all others. `describe`
     // is asked again with each viewSettingsChanged().
     [[nodiscard]] TerminalPane* createPane(terminal_core::Options options, TerminalSession::Connect connectTo,

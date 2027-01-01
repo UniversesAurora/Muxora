@@ -58,6 +58,10 @@ public:
     // Saves the user's chosen icon (empty for automatic): in the profile's own
     // file for own profiles, or in terminal-profile-overrides.json for others.
     bool setIcon(const QString& id, const QString& icon, QString* error);
+    bool setColor(const QString& id, const QString& color, QString* error);
+    // Undefined removes the override for `key`.
+    bool setSetting(const QString& id, const QString& key, const QJsonValue& value, QString* error);
+    bool setHidden(const QString& id, bool hidden, QString* error);
 
 signals:
     void changed();
@@ -65,6 +69,7 @@ signals:
     void extraDetectionFinished();
 
 private:
+    bool setField(const QString& id, const QString& field, const QJsonValue& value, QString* error);
     void read();
     [[nodiscard]] QString ownDirectory() const;
     void forgetOverrides();

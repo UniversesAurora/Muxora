@@ -6,6 +6,7 @@
 #include "sessions/session_options.hpp"
 #include "ssh/ssh_config.hpp"
 #include "terminal/connection_icons.hpp"
+#include "terminal_setup.hpp"
 
 #include <window_system/settings_registry.hpp>
 
@@ -13,6 +14,9 @@
 #include <QDir>
 #include <QLocale>
 #include <QPointer>
+#include <algorithm>
+#include <limits>
+#include <numeric>
 
 using namespace Qt::StringLiterals;
 
@@ -24,16 +28,43 @@ using Session = AppSessionStore::Session;
 namespace {
 
 const auto nameField = u"name"_s;
+const auto muxoraGroupKey = u"group:muxora"_s;
+const auto sshGroupKey = u"group:ssh"_s;
+const auto localGroupKey = u"group:local"_s;
+const auto sortManual = u"manual"_s;
+const auto sortName = u"name"_s;
+const auto sortRecent = u"recent"_s;
+constexpr int neverUsed = std::numeric_limits<int>::max();
 
 } // namespace
 
-SessionsPage::SessionsPage(WindowManager& windows, QuickWorkspace& workspace, SessionCatalog& catalog, ConfigEditor& hosts, Open open, SystemOf systemOf, QObject* parent)
-    : ListModel(parent), windows_(windows), workspace_(workspace), catalog_(catalog), hosts_(hosts), open_(std::move(open)), systemOf_(std::move(systemOf))
+QString SessionsPage::normalizedSortOrder(const QString& order)
+{
+    return order == sortName || order == sortRecent ? order : sortManual;
+}
+
+SessionsPage::SessionsPage(WindowManager& windows, QuickWorkspace& workspace, SessionCatalog& catalog, ConfigEditor& hosts,
+                           TerminalSetup& terminals, const RecentServers& recent, Open open, SystemOf systemOf,
+                           OpenSettings openSettings, QString sortOrder, SortChanged onSortChanged, QObject* parent)
+    : ListModel(parent)
+    , windows_(windows)
+    , workspace_(workspace)
+    , catalog_(catalog)
+    , hosts_(hosts)
+    , terminals_(terminals)
+    , recent_(recent)
+    , open_(std::move(open))
+    , systemOf_(std::move(systemOf))
+    , openSettings_(std::move(openSettings))
+    , onSortChanged_(std::move(onSortChanged))
+    , sortOrder_(normalizedSortOrder(sortOrder))
 {
     connect(&catalog_, &SessionCatalog::changed, this, &SessionsPage::read);
     connect(&catalog_, &SessionCatalog::changed, this, &SessionsPage::problemChanged);
+    connect(&terminals_.profiles(), &ProfileCatalog::changed, this, &SessionsPage::read);
     connect(&windows_.settings(), &SettingsRegistry::changed, this, [this](const QStringList& ids) {
-        if (ids.contains(u"ssh.config.allowEditing"_s) || ids.contains(u"ssh.config.protectedFiles"_s))
+        if (ids.contains(u"ssh.config.allowEditing"_s) || ids.contains(u"ssh.config.protectedFiles"_s)
+            || ids.contains(u"tabs.colors"_s) || ids.contains(u"terminal.defaultProfile"_s))
             read();
     });
     read();
@@ -41,33 +72,89 @@ SessionsPage::SessionsPage(WindowManager& windows, QuickWorkspace& workspace, Se
 
 void SessionsPage::read()
 {
-    const QString kept = row() ? row()->key : QString();
+    const std::optional<std::pair<Kind, QString>> kept = pendingSelection_
+        ? std::exchange(pendingSelection_, {})
+        : (row() ? std::optional(std::pair(row()->kind, row()->key)) : std::nullopt);
+    QHash<QString, int> recentRanks;
+    if (sortOrder_ == sortRecent) {
+        const QStringList& recentList = recent_.references();
+        recentRanks.reserve(recentList.size());
+        for (int i = 0; i < recentList.size(); ++i)
+            recentRanks.insert(recentList[i], i);
+    }
+
     QList<Row> rows;
-    const auto group = [&rows](const QString& name, const auto& add) {
+    const auto group = [&rows](const QString& key, const QString& name, const auto& add) {
         const auto header = rows.size();
-        rows.append({.kind = Kind::Group, .name = name, .key = name});
+        rows.append({.kind = Kind::Group, .name = name, .key = key});
         add();
         if (rows.size() == header + 1)
             rows.removeLast();
     };
-    group(QCoreApplication::translate("Muxora", "Sessions of Muxora"), [&] { addRows(rows, catalog_.sessions().tree(), {}); });
+    group(muxoraGroupKey, QCoreApplication::translate("Muxora", "Sessions of Muxora"),
+          [&] { addRows(rows, catalog_.sessions().tree(), {}, recentRanks); });
     const QHash<QString, QString> readOnlyHosts = ConfigEditor::allowed(windows_.settings()) ? hosts_.protectedHosts() : QHash<QString, QString>{};
-    group(u"SSH config"_s, [&] {
+    group(sshGroupKey, u"SSH config"_s, [&] {
+        struct HostItem {
+            QString host;
+            QString reference;
+            bool favorite;
+            int rank;
+        };
+        QList<HostItem> items;
         for (const QString& host : catalog_.hosts().names()) {
-            if (host.contains(filter_, Qt::CaseInsensitive)) {
-                const QString reference = SessionCatalog::hostReference(host);
-                const bool readOnly = readOnlyHosts.contains(host);
-                rows.append({.kind = Kind::Host, .name = host, .reference = reference,
-                             .address = readOnly ? QCoreApplication::translate("Muxora", "Read-only") : QString(),
-                             .symbol = symbol(SshTarget(), catalog_.hostIcon(host), systemOf_(reference)), .key = host, .readOnly = readOnly});
-            }
+            if (!host.contains(filter_, Qt::CaseInsensitive))
+                continue;
+            const QString reference = SessionCatalog::hostReference(host);
+            items.append({host, reference, catalog_.hostFavorite(host), recentRanks.value(reference, neverUsed)});
+        }
+        std::ranges::stable_sort(items, [this](const HostItem& a, const HostItem& b) {
+            if (a.favorite != b.favorite)
+                return a.favorite;
+            if (sortOrder_ == sortName)
+                return QString::localeAwareCompare(a.host, b.host) < 0;
+            if (sortOrder_ == sortRecent)
+                return a.rank != b.rank ? a.rank < b.rank : QString::localeAwareCompare(a.host, b.host) < 0;
+            return false;
+        });
+        for (const HostItem& item : items) {
+            const bool readOnly = readOnlyHosts.contains(item.host);
+            const QString colorId = catalog_.hostColor(item.host);
+            rows.append({.kind = Kind::Host, .name = item.host, .reference = item.reference,
+                         .address = readOnly ? QCoreApplication::translate("Muxora", "Read-only") : QString(),
+                         .symbol = symbol(SshTarget(), catalog_.hostIcon(item.host), systemOf_(item.reference)),
+                         .key = item.host, .colorId = colorId, .color = resolveColor(colorId),
+                         .readOnly = readOnly, .favorite = item.favorite});
+        }
+    });
+    group(localGroupKey, QCoreApplication::translate("Muxora", "Local"), [&] {
+        QList<TerminalProfile> profiles;
+        for (const TerminalProfile& profile : terminals_.profiles().profiles()) {
+            if (profile.name.contains(filter_, Qt::CaseInsensitive) || profile.commandLine.contains(filter_, Qt::CaseInsensitive))
+                profiles.append(profile);
+        }
+        if (sortOrder_ == sortName) {
+            std::ranges::stable_sort(profiles, [](const TerminalProfile& a, const TerminalProfile& b) {
+                return QString::localeAwareCompare(a.name, b.name) < 0;
+            });
+        }
+        const TerminalProfile* preferred = terminals_.profiles().preferred();
+        const QString defaultId = preferred ? preferred->id : QString();
+        for (const TerminalProfile& profile : profiles) {
+            rows.append({.kind = Kind::Local, .name = profile.name, .reference = profile.id,
+                         .address = profile.id == defaultId ? QCoreApplication::translate("Muxora", "Default") : QString(),
+                         .symbol = connection_icons::resolveSymbol(profile.effectiveIcon(), u"terminal"_s),
+                         .key = TerminalSetup::localSettingsPrefix + profile.id,
+                         .colorId = profile.color, .color = resolveColor(profile.color)});
         }
     });
     current_ = -1;
     update(rows_, rows, [](const Row& a, const Row& b) { return a.kind == b.kind && a.key == b.key; }); // The view chooses a line of its own.
-    const auto connectable = [](const Row& row) { return row.kind == Kind::Session || row.kind == Kind::Host; };
-    const auto found = std::ranges::find(rows_, kept, &Row::key);
-    if (!kept.isEmpty() && found != rows_.end() && (filter_.isEmpty() || connectable(*found))) {
+    const auto connectable = [](const Row& row) { return row.kind == Kind::Session || row.kind == Kind::Host || row.kind == Kind::Local; };
+    const auto found = kept
+        ? std::ranges::find_if(rows_, [&](const Row& r) { return r.kind == kept->first && r.key == kept->second; })
+        : rows_.end();
+    if (found != rows_.end() && (filter_.isEmpty() || connectable(*found))) {
         current_ = int(found - rows_.begin());
     } else if (!filter_.isEmpty()) {
         const auto first = std::ranges::find_if(rows_, connectable);
@@ -76,27 +163,107 @@ void SessionsPage::read()
     emit currentChanged();
 }
 
-void SessionsPage::addRows(QList<Row>& rows, const QList<session_tree::Node>& nodes, const session_tree::Path& path)
+QString SessionsPage::folderKey(const QList<session_tree::Node>& tree, const session_tree::Path& path)
 {
-    for (int i = 0; i < nodes.size(); ++i) {
+    QStringList parts;
+    parts.reserve(path.size());
+    const QList<session_tree::Node>* siblings = &tree;
+    for (const int position : path) {
+        const session_tree::Node& node = siblings->at(position);
+        int sameNameBefore = 0;
+        for (int i = 0; i < position; ++i) {
+            if (siblings->at(i).id.isEmpty() && siblings->at(i).name == node.name)
+                ++sameNameBefore;
+        }
+        parts << node.name + u'\x1f' + QString::number(sameNameBefore);
+        siblings = &node.children;
+    }
+    return u"folder:"_s + parts.join(u'\n');
+}
+
+void SessionsPage::remapClosedFolders(const QList<session_tree::Node>& before, const QList<session_tree::Node>& after,
+                                      const std::function<std::optional<session_tree::Path>(const session_tree::Path&)>& mapPath)
+{
+    if (closed_.isEmpty())
+        return;
+    QSet<QString> next;
+    for (const session_tree::Path& path : session_tree::folders(before)) {
+        if (path.isEmpty() || !closed_.contains(folderKey(before, path)))
+            continue;
+        if (const auto mapped = mapPath(path); mapped && !mapped->isEmpty() && session_tree::at(after, *mapped))
+            next.insert(folderKey(after, *mapped));
+    }
+    closed_ = std::move(next);
+}
+
+int SessionsPage::recentRank(const session_tree::Node& node, const QHash<QString, int>& recentRanks) const
+{
+    if (!node.id.isEmpty())
+        return recentRanks.value(SessionCatalog::reference(node.id), neverUsed);
+    int best = neverUsed;
+    for (const auto& child : node.children)
+        best = std::min(best, recentRank(child, recentRanks));
+    return best;
+}
+
+void SessionsPage::addRows(QList<Row>& rows, const QList<session_tree::Node>& nodes, const session_tree::Path& path,
+                           const QHash<QString, int>& recentRanks)
+{
+    const auto& sessions = catalog_.sessions().sessions();
+    QList<int> order(nodes.size());
+    std::iota(order.begin(), order.end(), 0);
+    struct SortKey {
+        bool favorite = false;
+        int rank = neverUsed;
+        QString name;
+    };
+    QList<SortKey> keys;
+    keys.reserve(nodes.size());
+    for (const auto& node : nodes) {
+        if (node.id.isEmpty()) {
+            keys.append({false, sortOrder_ == sortRecent ? recentRank(node, recentRanks) : neverUsed, node.name});
+        } else {
+            const Session& session = sessions[node.id];
+            keys.append({session.favorite,
+                         sortOrder_ == sortRecent ? recentRanks.value(SessionCatalog::reference(session.id), neverUsed) : neverUsed,
+                         session.name});
+        }
+    }
+    std::ranges::stable_sort(order, [this, &keys](int a, int b) {
+        const SortKey& ka = keys[a];
+        const SortKey& kb = keys[b];
+        if (ka.favorite != kb.favorite)
+            return ka.favorite;
+        if (sortOrder_ == sortName)
+            return QString::localeAwareCompare(ka.name, kb.name) < 0;
+        if (sortOrder_ == sortRecent)
+            return ka.rank != kb.rank ? ka.rank < kb.rank : QString::localeAwareCompare(ka.name, kb.name) < 0;
+        return false;
+    });
+
+    for (const int i : order) {
         const session_tree::Path here = path + session_tree::Path{i};
         if (nodes[i].id.isEmpty()) {
-            const QString key = u"folder:"_s + session_tree::names(catalog_.sessions().tree(), here).join(u'\n');
+            const QString key = folderKey(catalog_.sessions().tree(), here);
             const bool open = !filter_.isEmpty() || !closed_.contains(key);
             const auto before = rows.size();
-            rows.append({.kind = Kind::Folder, .name = nodes[i].name, .symbol = u"folder"_s, .path = here, .key = key, .open = open});
+            const QString& colorId = nodes[i].color;
+            rows.append({.kind = Kind::Folder, .name = nodes[i].name, .symbol = u"folder"_s, .path = here, .key = key,
+                         .colorId = colorId, .color = resolveColor(colorId), .open = open});
             if (open)
-                addRows(rows, nodes[i].children, here);
+                addRows(rows, nodes[i].children, here, recentRanks);
             if (!filter_.isEmpty() && rows.size() == before + 1) // Nothing in it was found.
                 rows.removeLast();
             continue;
         }
-        const Session session = catalog_.sessions().sessions()[nodes[i].id];
+        const Session& session = sessions[nodes[i].id];
         const QString address = session_target::text(session.target);
         const QString reference = SessionCatalog::reference(session.id);
         if (session.name.contains(filter_, Qt::CaseInsensitive) || address.contains(filter_, Qt::CaseInsensitive))
             rows.append({.kind = Kind::Session, .name = session.name, .reference = reference, .address = address,
-                         .symbol = symbol(session.target, session.icon, systemOf_(reference)), .path = here, .key = reference});
+                         .symbol = symbol(session.target, session.icon, systemOf_(reference)),
+                         .path = here, .key = reference, .colorId = session.color, .color = resolveColor(session.color),
+                         .favorite = session.favorite});
     }
 }
 
@@ -105,10 +272,19 @@ int SessionsPage::rowCount(const QModelIndex& parent) const
     return parent.isValid() ? 0 : int(rows_.size());
 }
 
+QColor SessionsPage::resolveColor(const QString& colorId) const
+{
+    if (colorId.isEmpty())
+        return Qt::transparent;
+    const auto preset = windows_.tabColorPreset(colorId);
+    return preset ? preset->groupActive.line : QColor(Qt::transparent);
+}
+
 QHash<int, QByteArray> SessionsPage::roleNames() const
 {
     return {{Qt::UserRole, "kind"}, {Qt::UserRole + 1, "name"}, {Qt::UserRole + 2, "address"},
-            {Qt::UserRole + 3, "depth"}, {Qt::UserRole + 4, "open"}, {Qt::UserRole + 5, "symbol"}};
+            {Qt::UserRole + 3, "depth"}, {Qt::UserRole + 4, "open"}, {Qt::UserRole + 5, "symbol"},
+            {Qt::UserRole + 6, "favorite"}, {Qt::UserRole + 7, "color"}};
 }
 
 QVariant SessionsPage::data(const QModelIndex& index, int role) const
@@ -117,12 +293,14 @@ QVariant SessionsPage::data(const QModelIndex& index, int role) const
         return {};
     const Row& row = rows_[index.row()];
     switch (role - Qt::UserRole) {
-    case 0: return QStringList{u"group"_s, u"folder"_s, u"session"_s, u"host"_s}[int(row.kind)];
+    case 0: return QStringList{u"group"_s, u"folder"_s, u"session"_s, u"host"_s, u"local"_s}[int(row.kind)];
     case 1: return row.name;
     case 2: return row.address;
     case 3: return std::max(0, int(row.path.size()) - 1);
     case 4: return row.open;
     case 5: return row.symbol;
+    case 6: return row.favorite;
+    case 7: return row.color;
     }
     return {};
 }
@@ -155,6 +333,85 @@ void SessionsPage::setFilter(const QString& filter)
     emit filterChanged();
 }
 
+void SessionsPage::setSortOrder(const QString& order)
+{
+    const QString normalized = normalizedSortOrder(order);
+    if (std::exchange(sortOrder_, normalized) == normalized)
+        return;
+    if (onSortChanged_)
+        onSortChanged_(sortOrder_);
+    read();
+    emit sortOrderChanged();
+}
+
+bool SessionsPage::canDrag(int index) const
+{
+    if (index < 0 || index >= rows_.size())
+        return false;
+    const Kind kind = rows_[index].kind;
+    return kind == Kind::Session || kind == Kind::Folder;
+}
+
+std::optional<session_tree::Path> SessionsPage::dropDestination(int fromRow, int targetRow) const
+{
+    if (!canDrag(fromRow) || targetRow < 0 || targetRow >= rows_.size() || fromRow == targetRow)
+        return {};
+    const Row& from = rows_[fromRow];
+    const Row& target = rows_[targetRow];
+    session_tree::Path destination;
+    if (target.kind == Kind::Folder)
+        destination = target.path;
+    else if (target.kind == Kind::Session)
+        destination = target.path.first(target.path.size() - 1);
+    else if (target.kind == Kind::Group && target.key == muxoraGroupKey)
+        destination = {};
+    else
+        return {};
+    if (from.kind == Kind::Folder && destination.size() >= from.path.size()
+        && destination.first(from.path.size()) == from.path)
+        return {};
+    if (from.path.first(from.path.size() - 1) == destination)
+        return {};
+    return destination;
+}
+
+bool SessionsPage::canDrop(int fromRow, int targetRow) const
+{
+    return dropDestination(fromRow, targetRow).has_value();
+}
+
+void SessionsPage::dropRow(int fromRow, int targetRow)
+{
+    if (const auto destination = dropDestination(fromRow, targetRow))
+        moveRow(catalog_.sessions().tree(), rows_[fromRow], *destination);
+}
+
+void SessionsPage::moveRow(const QList<session_tree::Node> before, const Row moved, const session_tree::Path& destination)
+{
+    QList<session_tree::Node> after = before;
+    const session_tree::Path movedTo = session_tree::move(after, moved.path, destination);
+    if (movedTo.isEmpty())
+        return;
+    const QSet<QString> closedBefore = closed_;
+    const session_tree::Path fromParent = moved.path.first(moved.path.size() - 1);
+    remapClosedFolders(before, after, [&](const session_tree::Path& oldPath) -> std::optional<session_tree::Path> {
+        if (oldPath.size() >= moved.path.size() && oldPath.first(moved.path.size()) == moved.path)
+            return movedTo + oldPath.sliced(moved.path.size());
+        session_tree::Path adjusted = oldPath;
+        if (adjusted.size() > fromParent.size()
+            && adjusted.first(fromParent.size()) == fromParent
+            && adjusted[fromParent.size()] > moved.path.last()) {
+            --adjusted[fromParent.size()];
+        }
+        return adjusted;
+    });
+    pendingSelection_ = {moved.kind, moved.kind == Kind::Folder ? folderKey(after, movedTo) : moved.key};
+    if (!change(before, [&](auto& tree) { session_tree::move(tree, moved.path, destination); })) {
+        closed_ = closedBefore;
+        pendingSelection_.reset();
+    }
+}
+
 bool SessionsPage::is(std::initializer_list<Kind> kinds) const
 {
     return row() && std::ranges::find(kinds, row()->kind) != kinds.end();
@@ -171,6 +428,8 @@ void SessionsPage::activate()
 {
     if (is({Kind::Session, Kind::Host})) {
         open_(row()->reference, false);
+    } else if (is({Kind::Local})) {
+        terminals_.open(windows_.context().window, row()->reference, {});
     } else if (is({Kind::Folder})) {
         if (!filter_.isEmpty())
             return; // Folders stay open while searching; leave their collapsed state alone.
@@ -187,7 +446,10 @@ void SessionsPage::connectQuickly()
 
 void SessionsPage::openInWindow()
 {
-    open_(row()->reference, true);
+    if (is({Kind::Local}))
+        terminals_.open(windows_.createWindow(), row()->reference, {});
+    else
+        open_(row()->reference, true);
 }
 
 void SessionsPage::openAll()
@@ -209,13 +471,16 @@ void SessionsPage::tell(WindowManager& windows, const QString& problem)
     windows.setStatus(windows.context().window, problem);
 }
 
-void SessionsPage::change(QList<session_tree::Node> tree, const std::function<void(QList<session_tree::Node>&)>& change)
+bool SessionsPage::change(QList<session_tree::Node> tree, const std::function<void(QList<session_tree::Node>&)>& change)
 {
     QString error = QCoreApplication::translate("Muxora", "The folders have changed meanwhile.");
     const bool same = tree == catalog_.sessions().tree(); // Else what is to change may be another one.
     change(tree);
-    if (!same || !catalog_.sessions().setTree(tree, &error))
+    if (!same || !catalog_.sessions().setTree(tree, &error)) {
         tell(windows_, error);
+        return false;
+    }
+    return true;
 }
 
 void SessionsPage::create()
@@ -229,6 +494,18 @@ void SessionsPage::runNewSession()
         create();
 }
 
+void SessionsPage::hostDetails()
+{
+    if (is({Kind::Host}))
+        hosts_.details(row()->name);
+}
+
+void SessionsPage::openHostInEditor()
+{
+    if (is({Kind::Host}))
+        hosts_.openInEditor(row()->name);
+}
+
 void SessionsPage::edit()
 {
     if (is({Kind::Host})) {
@@ -238,17 +515,118 @@ void SessionsPage::edit()
     editSession(windows_, catalog_, catalog_.sessions().sessions()[SessionCatalog::sessionId(row()->reference)]);
 }
 
+void SessionsPage::openSettings()
+{
+    if (is({Kind::Local})) {
+        terminals_.openProfileSettings(windows_.context().window, row()->reference);
+        return;
+    }
+    if (is({Kind::Session, Kind::Host}) && openSettings_)
+        openSettings_(row()->reference);
+}
+
+void SessionsPage::toggleFavorite()
+{
+    if (!is({Kind::Session, Kind::Host}))
+        return;
+    if (QString error; !catalog_.setFavorite(row()->reference, !row()->favorite, &error))
+        tell(windows_, error);
+}
+
+void SessionsPage::chooseSort()
+{
+    PickRequest request;
+    request.name = u"SortPicker"_s;
+    request.title = QCoreApplication::translate("Muxora", "Sort sessions");
+    request.placeholder = QCoreApplication::translate("Muxora", "Search for a sort order…");
+    const QString current = QCoreApplication::translate("Muxora", "Current");
+    request.items = {
+        {sortManual, QCoreApplication::translate("Muxora", "Default order"), sortOrder_ == sortManual ? current : QString(), {}},
+        {sortName, QCoreApplication::translate("Muxora", "Name"), sortOrder_ == sortName ? current : QString(), {}},
+        {sortRecent, QCoreApplication::translate("Muxora", "Recently used"), sortOrder_ == sortRecent ? current : QString(), {}},
+    };
+    request.picked = [self = QPointer(this)](const QString& order) {
+        if (self)
+            self->setSortOrder(order);
+    };
+    workspace_.pick(windows_.context().window, std::move(request));
+}
+
+bool SessionsPage::applyColorTo(const Row& target, const QList<session_tree::Node>& treeBefore, const QString& colorId)
+{
+    if (!colorId.isEmpty() && !windows_.tabColorPreset(colorId))
+        return false;
+    if (target.kind == Kind::Folder)
+        return change(treeBefore, [&](auto& tree) { session_tree::setColor(tree, target.path, colorId); });
+    if (target.kind == Kind::Local) {
+        if (QString error; !terminals_.profiles().setColor(target.reference, colorId, &error)) {
+            tell(windows_, error);
+            return false;
+        }
+        return true;
+    }
+    if (QString error; !catalog_.setColor(target.reference, colorId, &error)) {
+        tell(windows_, error);
+        return false;
+    }
+    return true;
+}
+
+bool SessionsPage::applyColor(const QString& colorId)
+{
+    if (!is({Kind::Session, Kind::Host, Kind::Folder, Kind::Local}))
+        return false;
+    return applyColorTo(*row(), catalog_.sessions().tree(), colorId);
+}
+
+void SessionsPage::chooseColor()
+{
+    if (!is({Kind::Session, Kind::Host, Kind::Folder, Kind::Local}))
+        return;
+    const Row target = *row();
+    const QList<session_tree::Node> treeBefore = catalog_.sessions().tree();
+    PickRequest request;
+    request.name = u"ColorPicker"_s;
+    request.title = QCoreApplication::translate("Muxora", "Choose a tag color");
+    request.placeholder = QCoreApplication::translate("Muxora", "Search for a color…");
+    const QString current = QCoreApplication::translate("Muxora", "Current");
+    // Index picker items numerically so a custom preset with id "default" does
+    // not collide with clearing the color.
+    QStringList colorIds{QString()};
+    request.items.append({u"0"_s, QCoreApplication::translate("Muxora", "Default color"),
+                          target.colorId.isEmpty() ? current : QString(), {}});
+    for (const TabColorPreset& preset : windows_.tabAppearance().colors) {
+        const QString itemId = QString::number(colorIds.size());
+        colorIds.append(preset.id);
+        request.items.append({itemId, tabColorDisplayName(preset), preset.id == target.colorId ? current : QString(), {}});
+    }
+    request.picked = [self = QPointer(this), target, treeBefore, colorIds](const QString& id) {
+        bool ok = false;
+        const int index = id.toInt(&ok);
+        if (self && ok && index >= 0 && index < colorIds.size())
+            self->applyColorTo(target, treeBefore, colorIds[index]);
+    };
+    workspace_.pick(windows_.context().window, std::move(request));
+}
+
 void SessionsPage::chooseIcon()
 {
+    if (is({Kind::Local})) {
+        terminals_.chooseProfileIcon(windows_.context().window, row()->reference);
+        return;
+    }
     chooseIcon(windows_, workspace_, catalog_, row()->reference, systemOf_(row()->reference));
 }
 
 void SessionsPage::chooseIcon(WindowManager& windows, QuickWorkspace& workspace, SessionCatalog& catalog, const QString& reference, const QString& system)
 {
-    const auto server = catalog.find(reference);
-    if (!server)
+    SessionTarget target = SshTarget();
+    if (const auto server = catalog.find(reference)) {
+        target = server->target;
+    } else if (catalog.configuredHost(reference).isEmpty()) {
         return;
-    pickConnectionIcon(workspace, windows.context().window, &catalog, symbol(server->target, {}, system), [&windows, &catalog, reference](const QString& icon) {
+    }
+    pickConnectionIcon(workspace, windows.context().window, &catalog, symbol(target, {}, system), [&windows, &catalog, reference](const QString& icon) {
         if (QString error; !catalog.setIcon(reference, icon, &error))
             tell(windows, error);
     });
@@ -258,23 +636,53 @@ void SessionsPage::chooseIcon(WindowManager& windows, QuickWorkspace& workspace,
 // takes a while.
 void SessionsPage::copy()
 {
+    if (is({Kind::Local})) {
+        terminals_.duplicateProfile(row()->reference);
+        return;
+    }
     if (is({Kind::Session})) {
         Session session = catalog_.sessions().sessions()[SessionCatalog::sessionId(row()->reference)];
-        session = {.name = session.name, .target = session.target, .options = session.options, .settings = session.settings, .icon = session.icon};
+        session = {.name = session.name, .target = session.target, .options = session.options,
+                   .settings = session.settings, .icon = session.icon, .color = session.color};
         editSession(windows_, catalog_, session, folder());
         return;
     }
     const auto server = catalog_.find(row()->reference); // Hosts are always for SSH.
+    if (!server) {
+        tell(windows_, QCoreApplication::translate("Muxora", "This host cannot be connected to: %1").arg(row()->name));
+        return;
+    }
     copying_ = std::jthread([self = QPointer(this), server = *server](const std::stop_token& stop) {
         Session session = session_options::copyOf(SshConfig::resolve(std::get<SshTarget>(server.target), stop));
         session.name = server.name;
         session.settings = server.settings;
         session.icon = server.icon;
+        session.color = server.color;
         QMetaObject::invokeMethod(qApp, [self, session] {
             if (self)
                 editSession(self->windows_, self->catalog_, session);
         });
     });
+}
+
+void SessionsPage::setDefaultLocal()
+{
+    if (is({Kind::Local}))
+        windows_.settings().setValue(u"terminal.defaultProfile"_s, row()->reference);
+}
+
+void SessionsPage::openLocalFolder()
+{
+    if (is({Kind::Local}))
+        terminals_.openProfileFolder(windows_.context().window, row()->reference);
+}
+
+void SessionsPage::hideLocal()
+{
+    if (!is({Kind::Local}))
+        return;
+    if (QString error; !terminals_.profiles().setHidden(row()->reference, true, &error))
+        tell(windows_, error);
 }
 
 void SessionsPage::nameFolder(const QString& title, const QString& name, const std::function<void(const QString&)>& named)
@@ -302,7 +710,15 @@ void SessionsPage::addFolder()
 void SessionsPage::rename()
 {
     nameFolder(QCoreApplication::translate("Muxora", "Rename the folder"), row()->name, [this, before = catalog_.sessions().tree(), folder = row()->path](const QString& name) {
-        change(before, [&](auto& tree) { session_tree::rename(tree, folder, name); });
+        QList<session_tree::Node> after = before;
+        session_tree::rename(after, folder, name);
+        const QSet<QString> closedBefore = closed_;
+        remapClosedFolders(before, after, [](const session_tree::Path& path) { return path; });
+        pendingSelection_ = {Kind::Folder, folderKey(after, folder)};
+        if (!change(before, [&](auto& tree) { session_tree::rename(tree, folder, name); })) {
+            closed_ = closedBefore;
+            pendingSelection_.reset();
+        }
     });
 }
 
@@ -313,6 +729,7 @@ void SessionsPage::renameHost()
 
 void SessionsPage::move()
 {
+    const Row moved = *row();
     const QList<session_tree::Node> tree = catalog_.sessions().tree();
     const QList<session_tree::Path> folders = session_tree::folders(tree);
     PickRequest request;
@@ -322,9 +739,9 @@ void SessionsPage::move()
     for (int i = 0; i < folders.size(); ++i)
         request.items.append({QString::number(i), folders[i].isEmpty() ? QCoreApplication::translate("Muxora", "No folder")
                                                                        : session_tree::names(tree, folders[i]).join(u" / "_s), {}, u"folder"_s});
-    request.picked = [self = QPointer(this), tree, folders, from = row()->path](const QString& id) {
+    request.picked = [self = QPointer(this), tree, folders, moved](const QString& id) {
         if (self)
-            self->change(tree, [&](auto& nodes) { session_tree::move(nodes, from, folders[id.toInt()]); });
+            self->moveRow(tree, moved, folders[id.toInt()]);
     };
     workspace_.pick(windows_.context().window, std::move(request));
 }
@@ -332,7 +749,32 @@ void SessionsPage::move()
 void SessionsPage::remove()
 {
     if (is({Kind::Folder})) {
-        change(catalog_.sessions().tree(), [this](auto& tree) { session_tree::dissolve(tree, row()->path); });
+        const session_tree::Path target = row()->path;
+        const QList<session_tree::Node> before = catalog_.sessions().tree();
+        QList<session_tree::Node> after = before;
+        const int childCount = int(session_tree::at(before, target)->children.size());
+        session_tree::dissolve(after, target);
+        const QSet<QString> closedBefore = closed_;
+        const session_tree::Path parentPath = target.first(target.size() - 1);
+        remapClosedFolders(before, after, [&](const session_tree::Path& oldPath) -> std::optional<session_tree::Path> {
+            if (oldPath == target)
+                return std::nullopt;
+            if (oldPath.size() > target.size() && oldPath.first(target.size()) == target) {
+                session_tree::Path promoted = parentPath;
+                promoted.append(target.last() + oldPath[target.size()]);
+                promoted += oldPath.sliced(target.size() + 1);
+                return promoted;
+            }
+            session_tree::Path adjusted = oldPath;
+            if (adjusted.size() > parentPath.size()
+                && adjusted.first(parentPath.size()) == parentPath
+                && adjusted[parentPath.size()] > target.last()) {
+                adjusted[parentPath.size()] += childCount - 1;
+            }
+            return adjusted;
+        });
+        if (!change(before, [&](auto& tree) { session_tree::dissolve(tree, target); }))
+            closed_ = closedBefore;
         return;
     }
     if (is({Kind::Host})) {
@@ -460,12 +902,48 @@ void SessionsPage::addCommands(WindowManager& windows, SessionCatalog& catalog, 
     };
     add(u"sessions.open"_s, QCoreApplication::translate("Muxora", "Connect"), {Kind::Session, Kind::Host}, &SessionsPage::activate);
     add(u"sessions.openInWindow"_s, QCoreApplication::translate("Muxora", "Connect in new window"), {Kind::Session, Kind::Host}, &SessionsPage::openInWindow);
+    add(u"sessions.openLocal"_s, QCoreApplication::translate("Muxora", "Open"), {Kind::Local}, &SessionsPage::activate);
+    add(u"sessions.openLocalInWindow"_s, QCoreApplication::translate("Muxora", "Open in new window"), {Kind::Local}, &SessionsPage::openInWindow);
     add(u"sessions.openAll"_s, QCoreApplication::translate("Muxora", "Connect all in folder"), {Kind::Folder}, &SessionsPage::openAll);
-    add(u"sessions.edit"_s, QCoreApplication::translate("Muxora", "Edit…"), {Kind::Session, Kind::Host}, &SessionsPage::edit, false, true);
+    add(u"sessions.hostDetails"_s, QCoreApplication::translate("Muxora", "Details…"), {Kind::Host}, &SessionsPage::hostDetails, true, true);
+    add(u"sessions.edit"_s, QCoreApplication::translate("Muxora", "Edit…"), {Kind::Session, Kind::Host}, &SessionsPage::edit, false, false);
     add(u"sessions.renameHost"_s, QCoreApplication::translate("Muxora", "Rename host…"), {Kind::Host}, &SessionsPage::renameHost, false);
     add(u"sessions.renameFolder"_s, QCoreApplication::translate("Muxora", "Rename folder…"), {Kind::Folder}, &SessionsPage::rename, true, true);
-    add(u"sessions.icon"_s, QCoreApplication::translate("Muxora", "Change icon…"), {Kind::Session, Kind::Host}, &SessionsPage::chooseIcon);
-    add(u"sessions.copy"_s, QCoreApplication::translate("Muxora", "Duplicate…"), {Kind::Session, Kind::Host}, &SessionsPage::copy);
+    add(u"sessions.settings"_s, QCoreApplication::translate("Muxora", "Settings…"), {Kind::Session, Kind::Host, Kind::Local}, &SessionsPage::openSettings);
+    add(u"sessions.favorite"_s, QCoreApplication::translate("Muxora", "Toggle favorite"), {Kind::Session, Kind::Host}, &SessionsPage::toggleFavorite, true, true);
+    const auto colorKinds = [at](const CommandContext& context) {
+        const SessionsPage* page = at(context);
+        return page && page->is({Kind::Session, Kind::Host, Kind::Folder, Kind::Local});
+    };
+    windows.commands().add({.id = u"sessions.color"_s, .title = QCoreApplication::translate("Muxora", "Tag color…"), .category = u"ssh"_s,
+                            .enabled = colorKinds,
+                            .execute = [at](const CommandContext& context) {
+                                SessionsPage* page = at(context);
+                                if (context.args.contains(u"color"_s))
+                                    return page->applyColor(context.args.value(u"color"_s).toString());
+                                page->chooseColor();
+                                return true;
+                            },
+                            .contextMenus = {{ContextMenuTarget::Pane, {}, contentType, order++, false}},
+                            .visible = colorKinds});
+    add(u"sessions.icon"_s, QCoreApplication::translate("Muxora", "Change icon…"), {Kind::Session, Kind::Host, Kind::Local}, &SessionsPage::chooseIcon);
+    const auto localKind = [at](const CommandContext& context) {
+        const SessionsPage* page = at(context);
+        return page && page->is({Kind::Local});
+    };
+    windows.commands().add({.id = u"sessions.setDefaultLocal"_s, .title = QCoreApplication::translate("Muxora", "Set as default"), .category = u"terminal"_s,
+                            .enabled = [at, localKind, &settings = windows.settings()](const CommandContext& context) {
+                                return localKind(context) && settings.value(u"terminal.defaultProfile"_s).toString() != at(context)->row()->reference;
+                            },
+                            .execute = [at](const CommandContext& context) {
+                                at(context)->setDefaultLocal();
+                                return true;
+                            },
+                            .contextMenus = {{ContextMenuTarget::Pane, {}, contentType, order++, true}},
+                            .visible = localKind});
+    add(u"sessions.copy"_s, QCoreApplication::translate("Muxora", "Duplicate…"), {Kind::Session, Kind::Host, Kind::Local}, &SessionsPage::copy);
+    add(u"sessions.openLocalFolder"_s, QCoreApplication::translate("Muxora", "Open starting folder"), {Kind::Local}, &SessionsPage::openLocalFolder);
+    add(u"sessions.hideLocal"_s, QCoreApplication::translate("Muxora", "Hide"), {Kind::Local}, &SessionsPage::hideLocal);
     add(u"sessions.move"_s, QCoreApplication::translate("Muxora", "Move to folder…"), {Kind::Session, Kind::Folder}, &SessionsPage::move);
     add(u"sessions.delete"_s, QCoreApplication::translate("Muxora", "Delete"), {Kind::Session, Kind::Host}, &SessionsPage::remove, false);
     add(u"sessions.deleteFolder"_s, QCoreApplication::translate("Muxora", "Delete folder (keep sessions)"), {Kind::Folder}, &SessionsPage::remove);
@@ -487,6 +965,19 @@ void SessionsPage::addCommands(WindowManager& windows, SessionCatalog& catalog, 
                             .contextMenus = {{ContextMenuTarget::Pane, {}, contentType, order++}},
                             .visible = [&settings = windows.settings()](const CommandContext&) { return ConfigEditor::allowed(settings); }});
     add(u"sessions.newFolder"_s, QCoreApplication::translate("Muxora", "New folder…"), {}, &SessionsPage::addFolder, true, false);
+    windows.commands().add({.id = u"sessions.sort"_s, .title = QCoreApplication::translate("Muxora", "Sort sessions…"), .category = u"ssh"_s,
+                            .enabled = [at](const CommandContext& context) { return at(context) != nullptr; },
+                            .execute = [at](const CommandContext& context) {
+                                SessionsPage* page = at(context);
+                                if (const QString order = context.args.value(u"order"_s).toString(); !order.isEmpty())
+                                    page->setSortOrder(order);
+                                else
+                                    page->chooseSort();
+                                return true;
+                            },
+                            .contextMenus = {{ContextMenuTarget::Pane, {moreMenu}, contentType, order++, false}},
+                            .visible = [at](const CommandContext& context) { return at(context) != nullptr; }});
+    add(u"sessions.openHostInEditor"_s, QCoreApplication::translate("Muxora", "Open in editor"), {Kind::Host}, &SessionsPage::openHostInEditor, true, false, {moreMenu});
     add(u"sessions.restore"_s, QCoreApplication::translate("Muxora", "Deleted sessions…"), {}, &SessionsPage::restore, true, false, {moreMenu});
     add(u"sessions.import"_s, QCoreApplication::translate("Muxora", "Import sessions…"), {}, &SessionsPage::chooseImport, true, false, {moreMenu});
     windows.commands().add({.id = u"ssh.config.undoLastWrite"_s, .title = QCoreApplication::translate("Muxora", "Undo last OpenSSH configuration change…"), .category = u"ssh"_s,

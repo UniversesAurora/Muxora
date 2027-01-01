@@ -22,16 +22,22 @@ public:
     [[nodiscard]] QJsonObject of(const QString& host) const;
     // What the user chose for this host; empty for automatic.
     [[nodiscard]] QString icon(const QString& host) const;
+    [[nodiscard]] QString color(const QString& host) const;
+    [[nodiscard]] bool favorite(const QString& host) const;
     // Why the file cannot be used, for the user to read. What it had stays.
     [[nodiscard]] const QString& problem() const { return problem_; }
 
+    bool setSetting(const QString& host, const QString& key, const QJsonValue& value, QString* error);
     bool setIcon(const QString& host, const QString& icon, QString* error);
+    bool setColor(const QString& host, const QString& color, QString* error);
+    bool setFavorite(const QString& host, bool favorite, QString* error);
     bool rename(const QString& from, const QString& to, QString* error);
 
 signals:
     void changed();
 
 private:
+    bool setField(const QString& host, const QString& field, const QJsonValue& value, QString* error);
     void read();
     void forgetMissing();
 

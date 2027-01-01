@@ -29,18 +29,55 @@ QString HostSettings::icon(const QString& host) const
     return file_.of(host)["icon"_L1].toString();
 }
 
-bool HostSettings::setIcon(const QString& host, const QString& icon, QString* error)
+QString HostSettings::color(const QString& host) const
+{
+    return file_.of(host)["color"_L1].toString();
+}
+
+bool HostSettings::favorite(const QString& host) const
+{
+    return file_.of(host)["favorite"_L1].toBool(false);
+}
+
+bool HostSettings::setField(const QString& host, const QString& field, const QJsonValue& value, QString* error)
 {
     read(); // Another program may have just changed it.
     if (!problem_.isEmpty()) {
         *error = problem_;
         return false;
     }
-    const QJsonValue value = icon.isEmpty() ? QJsonValue(QJsonValue::Undefined) : QJsonValue(icon);
-    if (!file_.set(host, u"icon"_s, value, error))
+    if (!file_.set(host, field, value, error))
         return false;
     emit changed();
     return true;
+}
+
+bool HostSettings::setSetting(const QString& host, const QString& key, const QJsonValue& value, QString* error)
+{
+    read(); // Another program may have just changed it.
+    if (!problem_.isEmpty()) {
+        *error = problem_;
+        return false;
+    }
+    if (!file_.setSetting(host, key, value, error))
+        return false;
+    emit changed();
+    return true;
+}
+
+bool HostSettings::setIcon(const QString& host, const QString& icon, QString* error)
+{
+    return setField(host, u"icon"_s, icon.isEmpty() ? QJsonValue(QJsonValue::Undefined) : QJsonValue(icon), error);
+}
+
+bool HostSettings::setColor(const QString& host, const QString& color, QString* error)
+{
+    return setField(host, u"color"_s, color.isEmpty() ? QJsonValue(QJsonValue::Undefined) : QJsonValue(color), error);
+}
+
+bool HostSettings::setFavorite(const QString& host, bool favorite, QString* error)
+{
+    return setField(host, u"favorite"_s, favorite ? QJsonValue(true) : QJsonValue(QJsonValue::Undefined), error);
 }
 
 bool HostSettings::rename(const QString& from, const QString& to, QString* error)

@@ -177,6 +177,7 @@ void ProfileCatalog::read()
 {
     const QString problemBefore = std::exchange(problem_, {});
     const auto profilesBefore = std::exchange(profiles_, {});
+    const auto allBefore = std::exchange(all_, {});
     const int orderedBefore = ordered_;
     all_ = sources_.detected + extraDetected_;
     QStringList watched = sources_.windowsTerminalFiles;
@@ -206,6 +207,7 @@ void ProfileCatalog::read()
             readCommon(entry, profile);
             profile.settings = entry["settings"_L1].toObject();
             profile.icon = entry.value("icon"_L1).toString();
+            profile.color = entry.value("color"_L1).toString();
             all_ << profile;
         }
     }
@@ -214,6 +216,8 @@ void ProfileCatalog::read()
         profile.name = change["name"_L1].toString(profile.name);
         if (const QString icon = change["icon"_L1].toString(); !icon.isEmpty())
             profile.icon = icon;
+        if (const QString color = change["color"_L1].toString(); !color.isEmpty())
+            profile.color = color;
         const QJsonObject settings = change["settings"_L1].toObject();
         for (auto it = settings.begin(); it != settings.end(); ++it)
             profile.settings.insert(it.key(), *it);
@@ -240,7 +244,7 @@ void ProfileCatalog::read()
     ordered_ = int(std::ranges::count_if(profiles_, [this](const TerminalProfile& profile) { return sources_.order.contains(profile.id); }));
     forgetOverrides();
     watched_.watch(watched);
-    if (profiles_ != profilesBefore || ordered_ != orderedBefore || problem_ != problemBefore)
+    if (all_ != allBefore || profiles_ != profilesBefore || ordered_ != orderedBefore || problem_ != problemBefore)
         emit changed();
 }
 
@@ -283,25 +287,107 @@ bool ProfileCatalog::add(const TerminalProfile& profile, QString* error)
         entry.insert(u"settings"_s, profile.settings);
     if (!profile.icon.isEmpty())
         entry.insert(u"icon"_s, profile.icon);
+    if (!profile.color.isEmpty())
+        entry.insert(u"color"_s, profile.color);
     if (!JsonFile::write(path, QJsonDocument(entry).toJson(), error))
         return false;
     read();
     return true;
 }
 
-bool ProfileCatalog::setIcon(const QString& id, const QString& icon, QString* error)
+bool ProfileCatalog::setField(const QString& id, const QString& field, const QJsonValue& value, QString* error)
 {
+    if (sources_.userDirectory.isEmpty()) {
+        *error = QCoreApplication::translate("Muxora", "No folder is configured for user settings.");
+        return false;
+    }
     if (id.startsWith(ownPrefix)) { // In its own file.
         const QString path = ownDirectory() + u'/' + id.sliced(ownPrefix.size()) + u".json"_s;
         JsonFile file;
         if (!file.read(path, error))
             return false;
-        const auto text = icon.isEmpty() ? jsonc::remove(file.text, {u"icon"_s}) : jsonc::setValue(file.text, {u"icon"_s}, icon);
+        const auto text = value.isUndefined() ? jsonc::remove(file.text, {field}) : jsonc::setValue(file.text, {field}, value);
         if (text && !JsonFile::write(path, text->toUtf8(), error)) // Else there was none.
             return false;
-    } else if (!overrides_.read(error) || !overrides_.set(id, u"icon"_s, icon.isEmpty() ? QJsonValue(QJsonValue::Undefined) : QJsonValue(icon), error)) {
+    } else if (!overrides_.read(error) || !overrides_.set(id, field, value, error)) {
         return false;
     }
+    read();
+    return true;
+}
+
+bool ProfileCatalog::setIcon(const QString& id, const QString& icon, QString* error)
+{
+    return setField(id, u"icon"_s, icon.isEmpty() ? QJsonValue(QJsonValue::Undefined) : QJsonValue(icon), error);
+}
+
+bool ProfileCatalog::setColor(const QString& id, const QString& color, QString* error)
+{
+    return setField(id, u"color"_s, color.isEmpty() ? QJsonValue(QJsonValue::Undefined) : QJsonValue(color), error);
+}
+
+bool ProfileCatalog::setSetting(const QString& id, const QString& key, const QJsonValue& value, QString* error)
+{
+    if (sources_.userDirectory.isEmpty()) {
+        *error = QCoreApplication::translate("Muxora", "No folder is configured for user settings.");
+        return false;
+    }
+    if (!find(id))
+        return true; // Removed meanwhile.
+    if (id.startsWith(ownPrefix)) {
+        if (!overrides_.read(error))
+            return false;
+        const bool inOverrides = overrides_.of(id)["settings"_L1].toObject().contains(key);
+        // If this single key already lives in overrides, edit it there without
+        // migrating unrelated keys between the two files.
+        if (inOverrides) {
+            if (!overrides_.setSetting(id, key, value, error))
+                return false;
+            if (!value.isUndefined()) {
+                read();
+                return true;
+            }
+        }
+        const QString path = ownDirectory() + u'/' + id.sliced(ownPrefix.size()) + u".json"_s;
+        JsonFile file;
+        if (!file.read(path, error))
+            return false;
+        QJsonObject settings = file.value.toObject()["settings"_L1].toObject();
+        const bool hadOwnKey = settings.contains(key);
+        if (value.isUndefined())
+            settings.remove(key);
+        else
+            settings.insert(key, value);
+        if (value.isUndefined() && !hadOwnKey) {
+            read();
+            return true;
+        }
+        const bool hadSettingsObject = file.value.toObject()["settings"_L1].isObject();
+        const auto text = settings.isEmpty() ? jsonc::remove(file.text, {u"settings"_s})
+            : hadSettingsObject              ? (value.isUndefined() ? jsonc::remove(file.text, {u"settings"_s, key})
+                                                                    : jsonc::setValue(file.text, {u"settings"_s, key}, value))
+                                             : jsonc::setValue(file.text, {u"settings"_s}, settings);
+        if (!text) {
+            *error = QCoreApplication::translate("Muxora", "The file is not a JSON object.");
+            return false;
+        }
+        if (!JsonFile::write(path, text->toUtf8(), error))
+            return false;
+    } else if (!overrides_.read(error) || !overrides_.setSetting(id, key, value, error)) {
+        return false;
+    }
+    read();
+    return true;
+}
+
+bool ProfileCatalog::setHidden(const QString& id, bool hidden, QString* error)
+{
+    if (sources_.userDirectory.isEmpty()) {
+        *error = QCoreApplication::translate("Muxora", "No folder is configured for user settings.");
+        return false;
+    }
+    if (!overrides_.read(error) || !overrides_.set(id, u"hidden"_s, hidden ? QJsonValue(true) : QJsonValue(QJsonValue::Undefined), error))
+        return false;
     read();
     return true;
 }

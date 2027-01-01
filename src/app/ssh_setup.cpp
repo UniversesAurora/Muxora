@@ -1,6 +1,7 @@
 #include "ssh_setup.hpp"
 
 #include "agent_control.hpp"
+#include "common/json_file.hpp"
 #include "common/shell_quote.hpp"
 #include "config_sync.hpp"
 #include "devices/serial_transport.hpp"
@@ -55,6 +56,8 @@ const auto sftpCommand = u"ssh.sftpCommand"_s;
 const auto detectSystem = u"ssh.detectSystem"_s;
 const auto display = u"x11.display"_s;
 const auto displayProgram = u"x11.program"_s;
+const auto sessionsStateKey = u"sessions"_s;
+const auto sortOrderStateKey = u"sortOrder"_s;
 const auto passwordSecretPrefix = u"password/"_s;
 
 void wipeBytes(QByteArray& bytes) noexcept
@@ -165,6 +168,8 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
     , catalog_(userDirectory, directory)
     , configEditor_(windows, catalog_, configBackups())
     , recent_(stateDirectory + u"/runtime.json"_s)
+    , sessionsSortOrder_(SessionsPage::normalizedSortOrder(
+          readRuntimeJson(stateDirectory + u"/runtime.json"_s).value(sessionsStateKey).toObject().value(sortOrderStateKey).toString()))
     , systems_(stateDirectory + u"/remote-systems.json"_s)
     , secrets_(std::make_unique<SystemSecretStore>())
     , tunnels_(userDirectory, std::make_unique<SystemSecretStore>(),
@@ -231,8 +236,10 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
     windows_.commands().add({.id = u"ssh.clearRecentServers"_s, .title = QCoreApplication::translate("Muxora", "Clear recent servers"), .category = u"ssh"_s,
                              .enabled = [this](const CommandContext&) { return !recent_.references().isEmpty(); },
                              .execute = [this](const CommandContext&) {
-                                 recent_.clear();
-                                 offerRecent();
+                                 if (recent_.clear()) {
+                                     offerRecent();
+                                     emit recentChanged();
+                                 }
                                  return true;
                              },
                              .menuPath = {u"server"_s, u"recent"_s}, .menuOrder = 100});
@@ -262,6 +269,12 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
                                  return true;
                              },
                              .contextMenus = {{ContextMenuTarget::Tab, {}, terminalType, 5}}});
+    windows_.commands().add({.id = u"ssh.settings"_s, .title = QCoreApplication::translate("Muxora", "Settings…"), .category = u"ssh"_s,
+                             .enabled = [serverAt](const CommandContext& context) { return SessionCatalog::keepsIcon(serverAt(context)); },
+                             .execute = [this, serverAt](const CommandContext& context) {
+                                 return openSettings(context.window, serverAt(context), context.group);
+                             },
+                             .contextMenus = {{ContextMenuTarget::Tab, {}, terminalType, 6}}});
     connect(devices_, &DeviceConnections::baudRateChanged, this, [this](PaneId pane, const SerialTarget& now) {
         QVariantMap state = windows_.paneOptions(pane).state;
         if (!SessionCatalog::sessionId(state.value(targetKey).toString()).isEmpty())
@@ -314,13 +327,81 @@ bool SshSetup::mayClose()
 QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
 {
     if (options.contentType == listType) {
-        auto* page = new SessionsPage(windows_, workspace_, catalog_, configEditor_, [this](const QString& reference, bool window) {
-            openIn(window ? windows_.createWindow() : windows_.context().window, reference);
-        }, [this](const QString& reference) { return systemOf(reference); });
+        auto* page = new SessionsPage(
+            windows_, workspace_, catalog_, configEditor_, terminals_, recent_,
+            [this](const QString& reference, bool window) {
+                openIn(window ? windows_.createWindow() : windows_.context().window, reference);
+            },
+            [this](const QString& reference) { return systemOf(reference); },
+            [this](const QString& reference) { openSettings(windows_.context().window, reference); },
+            sessionsSortOrder_,
+            [this](const QString& order) { setSessionsSortOrder(order); });
         connect(this, &SshSetup::systemChanged, page, &SessionsPage::read);
+        connect(this, &SshSetup::recentChanged, page, [page] {
+            if (page->sortOrder() == u"recent"_s)
+                page->read();
+        });
+        connect(this, &SshSetup::sessionsSortOrderChanged, page, &SessionsPage::setSortOrder);
         QQuickItem* item = createPage(engine_, u"SessionsPage"_s, {{u"sessions"_s, QVariant::fromValue<QObject*>(page)}});
         page->setParent(item);
         return item;
+    }
+    if (options.contentType == TerminalSetup::contentSettingsType) {
+        const QString initialTarget = options.state.value(targetKey).toString();
+        if (!SessionCatalog::keepsIcon(initialTarget))
+            return nullptr;
+        const auto currentTarget = [this, pane] { return windows_.paneOptions(pane).state.value(targetKey).toString(); };
+        ContentSettingsOptions settings;
+        settings.read = [this, currentTarget] {
+            const QString target = currentTarget();
+            if (const QString id = SessionCatalog::sessionId(target); !id.isEmpty()) {
+                const auto it = catalog_.sessions().sessions().constFind(id);
+                return it != catalog_.sessions().sessions().constEnd() ? it->settings : QJsonObject{};
+            }
+            if (const QString alias = catalog_.configuredHost(target); !alias.isEmpty())
+                return catalog_.hostSettings(alias);
+            const auto server = catalog_.find(target);
+            return server ? server->settings : QJsonObject{};
+        };
+        settings.write = [this, currentTarget, pane](const QString& id, const QJsonValue& value) {
+            QString error;
+            if (catalog_.setSetting(currentTarget(), id, value, &error))
+                return true;
+            const auto* group = windows_.model().group(windows_.model().groupForTab(windows_.model().tabForPane(pane)));
+            windows_.setStatus(group ? group->windowId : windows_.context().window, error);
+            return false;
+        };
+        settings.includes = [this, currentTarget](const SettingDefinition& definition) {
+            const QString target = currentTarget();
+            if (const QString id = SessionCatalog::sessionId(target); !id.isEmpty()) {
+                const auto it = catalog_.sessions().sessions().constFind(id);
+                if (it != catalog_.sessions().sessions().constEnd() && !std::holds_alternative<SshTarget>(it->target))
+                    return definition.category != "ssh"_L1 && !definition.category.startsWith("ssh/"_L1);
+            }
+            return true;
+        };
+        settings.exists = [this, currentTarget] {
+            const QString target = currentTarget();
+            if (const QString id = SessionCatalog::sessionId(target); !id.isEmpty())
+                return catalog_.sessions().sessions().contains(id);
+            if (const QString alias = catalog_.configuredHost(target); !alias.isEmpty())
+                return true;
+            return catalog_.find(target).has_value();
+        };
+        const ContentSettingsPage page = workspace_.createContentSettingsPage(pane, std::move(settings));
+        connect(&catalog_, &SessionCatalog::changed, page.item, [this, pane, currentTarget, refresh = page.refresh] {
+            refresh();
+            const QString target = currentTarget();
+            if (const QString id = SessionCatalog::sessionId(target); !id.isEmpty()) {
+                if (const auto it = catalog_.sessions().sessions().constFind(id); it != catalog_.sessions().sessions().constEnd())
+                    windows_.setPaneTitle(pane, TerminalSetup::settingsTabTitle(it->name));
+            } else if (const QString alias = catalog_.configuredHost(target); !alias.isEmpty()) {
+                windows_.setPaneTitle(pane, TerminalSetup::settingsTabTitle(alias));
+            } else if (const auto server = catalog_.find(target)) {
+                windows_.setPaneTitle(pane, TerminalSetup::settingsTabTitle(server->name));
+            }
+        });
+        return page.item;
     }
     if (options.contentType == tunnelsType) {
         auto* page = new TunnelsPage(windows_, tunnels_, catalog_, tunnelsTable_, pane);
@@ -482,12 +563,16 @@ void SshSetup::hostRenamed(const QString& from, const QString& to)
     for (const TabId tab : windows_.model().tabs().keys()) {
         for (const PaneId pane : windows_.model().panes(tab)) {
             const TabOptions options = windows_.paneOptions(pane);
-            const QString server = renamed(serverOf(options));
-            if (server == serverOf(options))
+            const bool isSettings = options.contentType == TerminalSetup::contentSettingsType;
+            const QString before = isSettings ? options.state.value(targetKey).toString() : serverOf(options);
+            const QString server = renamed(before);
+            if (server == before)
                 continue;
             QVariantMap state = options.state;
             state.insert(targetKey, server);
             windows_.setPaneState(pane, state);
+            if (isSettings)
+                windows_.setPaneTitle(pane, TerminalSetup::settingsTabTitle(to));
         }
     }
     changeSystems(renamed);
@@ -532,7 +617,7 @@ void SshSetup::reportProblems()
     if (const QStringList problems = catalog_.problems(); !problems.isEmpty())
         windows_.setStatus(windows_.context().window, problems.join(u'\n'));
     for (const QString& host : catalog_.hosts().names())
-        terminals_.reportSettings(host, catalog_.find(SessionCatalog::hostReference(host))->settings);
+        terminals_.reportSettings(host, catalog_.hostSettings(host));
     for (const auto& session : catalog_.sessions().sessions())
         terminals_.reportSettings(session.name, session.settings);
 }
@@ -545,24 +630,71 @@ bool SshSetup::open(const QString& reference, const QString& directory)
 bool SshSetup::openIn(WindowId window, const QString& reference, const QString& directory)
 {
     const auto server = catalog_.find(reference);
+    if (!server) {
+        if (const QString alias = catalog_.configuredHost(reference); !alias.isEmpty())
+            windows_.setStatus(window, QCoreApplication::translate("Muxora", "This host cannot be connected to: %1").arg(alias));
+        return false;
+    }
     QVariantMap state{{targetKey, reference}};
-    const bool sshServer = server && std::holds_alternative<SshTarget>(server->target);
+    const bool sshServer = std::holds_alternative<SshTarget>(server->target);
     if (!directory.isEmpty() && sshServer)
         state.insert(TerminalSetup::directoryKey, directory);
-    if (!server || windows_.addTab(window, {server->name, terminalType, state}).isNull())
+    const TabId tab = windows_.addTab(window, {server->name, terminalType, state});
+    if (tab.isNull())
         return false;
+    const QString color = catalog_.effectiveColor(reference);
+    if (!color.isEmpty() && windows_.tabColorPreset(color))
+        windows_.setTabColor(tab, color);
     if (!directory.isEmpty() && !sshServer)
         windows_.setStatus(window, QCoreApplication::translate("Muxora", "Starting in a folder only works for local and SSH terminals."));
     remember(reference);
     return true;
 }
 
+bool SshSetup::openSettings(WindowId window, const QString& reference, GroupId group)
+{
+    if (!SessionCatalog::keepsIcon(reference))
+        return false;
+    QString title;
+    if (const QString id = SessionCatalog::sessionId(reference); !id.isEmpty()) {
+        const auto it = catalog_.sessions().sessions().constFind(id);
+        if (it == catalog_.sessions().sessions().constEnd())
+            return false;
+        title = it->name;
+    } else if (const QString alias = catalog_.configuredHost(reference); !alias.isEmpty()) {
+        title = alias;
+    } else if (const auto server = catalog_.find(reference)) {
+        title = server->name;
+    } else {
+        return false;
+    }
+    return TerminalSetup::openContentSettingsTab(windows_, window, group, TerminalSetup::settingsTabTitle(title), reference);
+}
+
+void SshSetup::setSessionsSortOrder(const QString& order)
+{
+    const QString normalized = SessionsPage::normalizedSortOrder(order);
+    if (std::exchange(sessionsSortOrder_, normalized) == normalized)
+        return;
+    const QString runtimeFile = stateDirectory_ + u"/runtime.json"_s;
+    QJsonObject all = readRuntimeJson(runtimeFile);
+    QJsonObject state = all.value(sessionsStateKey).toObject();
+    state.insert(sortOrderStateKey, sessionsSortOrder_);
+    all.insert(sessionsStateKey, state);
+    QString error;
+    if (!JsonFile::write(runtimeFile, QJsonDocument(all).toJson(), &error))
+        qWarning().noquote() << error;
+    emit sessionsSortOrderChanged(sessionsSortOrder_);
+}
+
 void SshSetup::remember(const QString& reference)
 {
     if (windows_.settings().value(recentCount).toInt() <= 0)
         return;
-    recent_.add(reference);
+    if (!recent_.add(reference))
+        return;
     offerRecent();
+    emit recentChanged();
 }
 
 QStringList SshSetup::recentServers() const
@@ -585,8 +717,8 @@ QStringList SshSetup::creationMenu() const
 void SshSetup::offerRecent()
 {
     const int count = windows_.settings().value(recentCount).toInt();
-    if (!count)
-        recent_.clear();
+    if (!count && recent_.clear())
+        emit recentChanged();
     QStringList servers = recentServers();
     servers.resize(std::min<qsizetype>(count, servers.size()));
     CommandRegistry& commands = windows_.commands();
@@ -753,6 +885,8 @@ void SshSetup::connectQuickly(WindowId window)
         if (std::ranges::any_of(request.items, [&](const auto& item) { return item.id == reference; }))
             return;
         const auto server = catalog_.find(reference);
+        if (!server)
+            return;
         // Others have themselves for an address, or what OpenSSH makes of them.
         const QString address = SessionCatalog::sessionId(reference).isEmpty() ? QString() : session_target::text(server->target);
         request.items.append({reference, server->name, address, symbolOf(reference, *server)});

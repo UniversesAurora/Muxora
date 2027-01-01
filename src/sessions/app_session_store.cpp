@@ -58,6 +58,10 @@ QJsonObject toJson(const AppSessionStore::Session& session)
         object["syncConflict"_L1] = session.syncConflict;
     if (!session.icon.isEmpty())
         object["icon"_L1] = session.icon;
+    if (!session.color.isEmpty())
+        object["color"_L1] = session.color;
+    if (session.favorite)
+        object["favorite"_L1] = true;
     return object;
 }
 
@@ -74,7 +78,7 @@ std::optional<QList<Node>> nodesFrom(const QJsonValue& value)
         auto children = nodesFrom(entry["items"_L1]);
         if (!children || !entry["name"_L1].isString())
             return {};
-        nodes.append({.name = entry["name"_L1].toString(), .children = std::move(*children)});
+        nodes.append({.name = entry["name"_L1].toString(), .color = entry["color"_L1].toString(), .children = std::move(*children)});
     }
     return nodes;
 }
@@ -83,10 +87,14 @@ QJsonArray toJson(const QList<Node>& nodes)
 {
     QJsonArray array;
     for (const Node& node : nodes) {
-        if (node.id.isEmpty())
-            array.append(QJsonObject{{"name"_L1, node.name}, {"items"_L1, toJson(node.children)}});
-        else
+        if (node.id.isEmpty()) {
+            QJsonObject folder{{"name"_L1, node.name}, {"items"_L1, toJson(node.children)}};
+            if (!node.color.isEmpty())
+                folder["color"_L1] = node.color;
+            array.append(folder);
+        } else {
             array.append(node.id);
+        }
     }
     return array;
 }
@@ -159,7 +167,9 @@ std::optional<AppSessionStore::Session> AppSessionStore::readSession(const QStri
                    .settings = value["settings"_L1].toObject(),
                    .syncSnapshot = value["syncSnapshot"_L1].toObject(),
                    .syncConflict = value["syncConflict"_L1].toObject(),
-                   .icon = value["icon"_L1].toString()};
+                   .icon = value["icon"_L1].toString(),
+                   .color = value["color"_L1].toString(),
+                   .favorite = value["favorite"_L1].toBool(false)};
 }
 
 QStringList AppSessionStore::read()

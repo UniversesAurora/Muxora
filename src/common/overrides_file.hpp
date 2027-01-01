@@ -22,6 +22,9 @@ public:
 
     // Undefined takes the field out. The rest of the text stays.
     [[nodiscard]] bool set(const QString& id, const QString& field, const QJsonValue& value, QString* error);
+    // Edits a single key inside `<id>.settings` without replacing other keys or
+    // comments inside that object. Caller should read() first for latest disk state.
+    [[nodiscard]] bool setSetting(const QString& id, const QString& key, const QJsonValue& value, QString* error);
 
     // Replaces what there may be by the new ID.
     [[nodiscard]] bool rename(const QString& from, const QString& to, QString* error);

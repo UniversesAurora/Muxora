@@ -88,8 +88,8 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 - 标签栏“+”按钮旁的下拉菜单列出全部本地配置和最近使用的 SSH 会话，每项带对应图标，按检测到的、自建的、Windows Terminal 的、SSH、通用标签页分组，底部经分隔线列出“设置”（`window.settings`）；“+”本身打开默认配置。
 - 顺序可以由用户排：设置 `terminal.profileOrder` 按配置 ID 列出，没列到的按上面的默认顺序跟在后面。菜单、选择列表和 `Ctrl+Shift+1` … `9` 用同一个顺序，看着菜单就知道按哪个数字。
 - 命令：`terminal.new`（打开默认配置；它是窗口系统“新建标签”的默认命令，所以也绑着 `Ctrl+T` 和 `Ctrl+Shift+T`；焦点在终端里时 `Ctrl+T` 归终端里的程序，只有 `Ctrl+Shift+T` 有效）、`terminal.newWithProfile`（快速输入选择配置）、`terminal.addProfile`（填名称、命令行和起始目录，新建一个配置）、`terminal.duplicateProfile`（同上，先填好当前终端的内容）、`terminal.profileIcon`（为当前终端的配置选择图标）、`terminal.openProfile.1`、`.2`……（按新建菜单中的顺序，每个配置一个；前九个默认绑 `Ctrl+Shift+1` … `9`）。
-- 会话树中有“本地”分组，按来源和类型排列；右键：在新标签／新窗口中打开、设为默认、复制为新配置、隐藏、在资源管理器中打开起始目录。
-- 设置：`terminal.defaultProfile`、`terminal.windowsTerminalProfiles.enabled`，以及每个配置的设置页（应用自建配置可编辑全部字段；其他来源只显示只读的命令行，可编辑附加的界面设置）。
+- 会话树中有“本地”分组，按来源和类型排列（按名称排序时按名称排列）；右键：打开、在新窗口中打开、设置…、标签颜色…、更换图标…、设为默认、复制为新配置、在资源管理器中打开起始目录、隐藏。标签颜色取自标签配色表 `tabs.colors`，在列表行尾显示小圆点并在打开的终端标签上应用对应颜色。
+- 设置：`terminal.defaultProfile`、`terminal.windowsTerminalProfiles.enabled`，以及每个配置的设置页（`settings.content`，复用全局设置页的布局和控件，与自建会话和 SSH config 主机共用同一编辑方式，也可从终端标签右键菜单的“设置…”打开）。
 
 本地和 SSH 终端共用：
 

@@ -30,6 +30,47 @@ Page {
                 onClicked: root.sessions.connectQuickly()
             }
             ToolButton {
+                id: sortButton
+                objectName: "SessionsSort"
+                separated: true
+                icon.name: "list"
+                tip: qsTranslate("Muxora", "Sort")
+                onClicked: ContextMenu.openAtItem(sortMenu, visible ? sortButton : bar.moreButton)
+                Menu {
+                    id: sortMenu
+                    objectName: "SessionsSortMenu"
+                    onAboutToShow: {
+                        ControlValue.set(sortManualItem, "checked", root.sessions.sortOrder === "manual")
+                        ControlValue.set(sortNameItem, "checked", root.sessions.sortOrder === "name")
+                        ControlValue.set(sortRecentItem, "checked", root.sessions.sortOrder === "recent")
+                    }
+                    MenuItem {
+                        id: sortManualItem
+                        objectName: "SessionsSort/manual"
+                        text: qsTranslate("Muxora", "Default order")
+                        checkable: true
+                        checked: root.sessions.sortOrder === "manual"
+                        onTriggered: root.sessions.sortOrder = "manual"
+                    }
+                    MenuItem {
+                        id: sortNameItem
+                        objectName: "SessionsSort/name"
+                        text: qsTranslate("Muxora", "Name")
+                        checkable: true
+                        checked: root.sessions.sortOrder === "name"
+                        onTriggered: root.sessions.sortOrder = "name"
+                    }
+                    MenuItem {
+                        id: sortRecentItem
+                        objectName: "SessionsSort/recent"
+                        text: qsTranslate("Muxora", "Recently used")
+                        checkable: true
+                        checked: root.sessions.sortOrder === "recent"
+                        onTriggered: root.sessions.sortOrder = "recent"
+                    }
+                }
+            }
+            ToolButton {
                 objectName: "SessionsNew"
                 separated: true
                 icon.name: "add"
@@ -64,6 +105,8 @@ Page {
     ListView {
         id: list
         objectName: "SessionsList"
+        property int dragIndex: -1
+        property int dropIndex: -1
         y: notice.visible ? notice.y + notice.height : bar.height
         width: parent.width
         height: parent.height - y
@@ -81,9 +124,64 @@ Page {
         model: root.sessions
         Accessible.role: Accessible.List
         onCurrentIndexChanged: root.sessions.current = currentIndex
+        onActiveFocusChanged: if (!activeFocus) cancelDrag()
+        function rowAt(x: real, y: real): int {
+            const at = contentItem.mapFromItem(list, x, y)
+            return indexAt(at.x, at.y)
+        }
+        function cancelDrag() {
+            dragIndex = -1
+            dropIndex = -1
+        }
+        Shortcut {
+            sequence: "Escape"
+            enabled: list.dragIndex >= 0
+            onActivated: list.cancelDrag()
+        }
+        Connections {
+            target: list.Window.window
+            function onActiveChanged() { if (!list.Window.active) list.cancelDrag() }
+        }
         Connections {
             target: root.sessions
             function onCurrentChanged() { list.currentIndex = root.sessions.current }
+            function onModelReset() { list.cancelDrag() }
+            function onRowsInserted() { list.cancelDrag() }
+            function onRowsRemoved() { list.cancelDrag() }
+        }
+        DragHandler {
+            id: drag
+            target: null
+            enabled: list.count > 0
+            acceptedDevices: PointerDevice.Mouse
+            acceptedButtons: Qt.LeftButton
+            onActiveChanged: {
+                if (!active) return
+                const from = list.rowAt(centroid.pressPosition.x, centroid.pressPosition.y)
+                if (root.sessions.canDrag(from)) {
+                    list.dragIndex = from
+                    const over = list.rowAt(centroid.position.x, centroid.position.y)
+                    list.dropIndex = root.sessions.canDrop(from, over) ? over : -1
+                }
+            }
+            // Qt emits activeChanged(false) before canceled, so distinguish drop
+            // from grab cancellation by the grab transition.
+            onGrabChanged: (transition, point) => {
+                if (transition === PointerDevice.UngrabExclusive) {
+                    const from = list.dragIndex
+                    const to = list.dropIndex
+                    list.cancelDrag()
+                    if (from >= 0 && to >= 0) root.sessions.dropRow(from, to)
+                } else if (transition === PointerDevice.CancelGrabExclusive) {
+                    list.cancelDrag()
+                }
+            }
+            onCanceled: list.cancelDrag()
+            onCentroidChanged: {
+                if (!active || list.dragIndex < 0) return
+                const over = list.rowAt(centroid.position.x, centroid.position.y)
+                list.dropIndex = root.sessions.canDrop(list.dragIndex, over) ? over : -1
+            }
         }
         // As in the outlines of macOS.
         function fold(open: bool) {
@@ -107,7 +205,9 @@ Page {
             implicitHeight: 28 * root.unit
             cornerRadius: 8 * root.unit
             leftPadding: margin + (heading ? 8 : 4 + 14 * model.depth) * root.unit
-            highlighted: ListView.isCurrentItem
+            highlighted: ListView.isCurrentItem || list.dropIndex === index
+            emphasized: list.activeFocus || list.dropIndex === index
+            opacity: list.dragIndex === index ? 0.5 : 1
             truncated: name.truncated || address.truncated
             tip: model.address ? model.name + "\n" + model.address : model.name
             Accessible.name: model.address ? model.name + ", " + model.address : model.name
@@ -122,6 +222,7 @@ Page {
                 }
             }
             contentItem: Item {
+                readonly property real trailing: badges.width > 0 ? badges.width + 6 * root.unit : 0
                 Disclosure {
                     id: arrow
                     objectName: "SessionFold-" + row.model.name
@@ -149,7 +250,7 @@ Page {
                 Label {
                     id: name
                     x: row.heading ? 0 : glyph.x + glyph.width + 7 * root.unit
-                    width: Math.max(0, Math.min(implicitWidth, parent.width - x))
+                    width: Math.max(0, Math.min(implicitWidth, parent.width - parent.trailing - x))
                     height: parent.height
                     verticalAlignment: Text.AlignVCenter
                     elide: Text.ElideRight
@@ -161,12 +262,38 @@ Page {
                 Label {
                     id: address
                     x: name.x + name.width + 8 * root.unit
-                    width: Math.max(0, parent.width - x)
+                    width: Math.max(0, parent.width - parent.trailing - x)
                     height: parent.height
                     verticalAlignment: Text.AlignVCenter
                     elide: Text.ElideRight
                     text: row.model.address
                     color: row.accented ? GlassTheme.accentSecondaryLabel : GlassTheme.secondaryLabel
+                }
+                Row {
+                    id: badges
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 6 * root.unit
+                    RoundRect {
+                        objectName: "SessionColor-" + row.model.name
+                        visible: row.model.color.a > 0
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 8 * root.unit
+                        height: width
+                        radius: width / 2
+                        color: row.model.color
+                        borderWidth: 1
+                        borderColor: row.accented ? GlassTheme.accentLabel : GlassTheme.ink(0.15)
+                    }
+                    Symbol {
+                        objectName: "SessionFavorite-" + row.model.name
+                        visible: row.model.favorite
+                        anchors.verticalCenter: parent.verticalCenter
+                        size: 12 * root.unit
+                        name: "star"
+                        filled: true
+                        color: row.accented ? GlassTheme.accentLabel : GlassTheme.secondaryLabel
+                    }
                 }
             }
         }
