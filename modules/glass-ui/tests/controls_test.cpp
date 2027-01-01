@@ -907,7 +907,7 @@ void ControlsTest::heldButtonAndAClickedOneOpenTheMenuInTheSamePlace()
     };
     const QPoint button = at(item("button"), 0.5);
     click(button);
-    QTRY_VERIFY(rests());
+    QVERIFY(QTest::qWaitFor(rests));
     const QPointF clicked = place();
     QMetaObject::invokeMethod(menu, "close");
     QTRY_VERIFY(!menu->property("visible").toBool());
@@ -915,7 +915,7 @@ void ControlsTest::heldButtonAndAClickedOneOpenTheMenuInTheSamePlace()
     press(button);
     QTRY_VERIFY(menu->property("opened").toBool());
     release(button);
-    QTRY_VERIFY(rests());
+    QVERIFY(QTest::qWaitFor(rests));
     QVERIFY(QLineF(place(), clicked).length() < 0.1);
 }
 

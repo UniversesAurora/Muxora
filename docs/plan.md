@@ -48,7 +48,6 @@
 - 展开多行标签和相邻标签切换时，每轮还有 1–2 帧约 30 毫秒。
 - 全部后台测试一起跑时，`view-commands` 的 `toolbarMoveMenusChooseExistingAndNewBottomRows(existing)` 失败过一次：选完工具条后没等到第二层菜单。单独反复跑没重现，原因不明。
 - 全部后台测试一起跑时，`user-preferences` 的 `windowSettings(tabs.wheelExpandRows)` 失败过一次：重新打开后没读到刚存的设置。再跑两次都通过，原因不明。
-- 全部后台测试一起跑时，`native-frame` 失败过一次，没留下是哪个用例。同样条件再跑一次通过，原因不明。
 - 高对比度主题下，没有焦点的卡片在圆角处的边线略细。
 - 5.2 内置编辑器的方案和现状冲突：Scintilla 的 Qt 控件 `ScintillaEditBase` 是 `QWidget`，而程序已经不链接 Qt Widgets。开工前重选做法，并改 [编辑器设计](design/text-editor-design.md)。
 - 从没验证过：多块不同缩放的屏幕、长时间运行、Windows 10。
