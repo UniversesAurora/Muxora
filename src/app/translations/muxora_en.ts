@@ -166,6 +166,14 @@ Qt / Native C++, open source under MIT.</translation>
         <translation>Run Lua script…</translation>
     </message>
     <message>
+        <source>Lua source code to run; cannot be combined with file.</source>
+        <translation>Lua source code to run; cannot be combined with file.</translation>
+    </message>
+    <message>
+        <source>Path to a UTF-8 Lua script file; cannot be combined with code.</source>
+        <translation>Path to a UTF-8 Lua script file; cannot be combined with code.</translation>
+    </message>
+    <message>
         <source>Reload Lua configuration</source>
         <translation>Reload Lua configuration</translation>
     </message>
@@ -196,10 +204,6 @@ Qt / Native C++, open source under MIT.</translation>
     <message>
         <source>Provide either code or file when running a script, not both.</source>
         <translation>Provide either code or file when running a script, not both.</translation>
-    </message>
-    <message>
-        <source>Lua script parameters must be strings.</source>
-        <translation>Lua script parameters must be strings.</translation>
     </message>
     <message>
         <source>Run Lua script</source>
@@ -1074,6 +1078,14 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Change link target…</translation>
     </message>
     <message>
+        <source>File mask pattern to select; asks when omitted.</source>
+        <translation>File mask pattern to select; asks when omitted.</translation>
+    </message>
+    <message>
+        <source>File mask pattern to unselect; asks when omitted.</source>
+        <translation>File mask pattern to unselect; asks when omitted.</translation>
+    </message>
+    <message>
         <source>Go back</source>
         <translation>Go back</translation>
     </message>
@@ -1100,6 +1112,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>Go to bookmark…</source>
         <translation>Go to bookmark…</translation>
+    </message>
+    <message>
+        <source>Saved bookmark name to open; asks when omitted.</source>
+        <translation>Saved bookmark name to open; asks when omitted.</translation>
     </message>
     <message>
         <source>Toggle folder bookmark</source>
@@ -1779,8 +1795,16 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Tag color…</translation>
     </message>
     <message>
+        <source>Tab color preset ID (empty for default); asks when omitted.</source>
+        <translation>Tab color preset ID (empty for default); asks when omitted.</translation>
+    </message>
+    <message>
         <source>Change icon…</source>
         <translation>Change icon…</translation>
+    </message>
+    <message>
+        <source>Icon ID (empty for automatic); asks when omitted.</source>
+        <translation>Icon ID (empty for automatic); asks when omitted.</translation>
     </message>
     <message>
         <source>Set as default</source>
@@ -1799,6 +1823,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Move to folder…</translation>
     </message>
     <message>
+        <source>Destination folder path separated by / (empty for root); asks when omitted.</source>
+        <translation>Destination folder path separated by / (empty for root); asks when omitted.</translation>
+    </message>
+    <message>
         <source>Delete folder (keep sessions)</source>
         <translation>Delete folder (keep sessions)</translation>
     </message>
@@ -1809,6 +1837,22 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>Sort sessions…</source>
         <translation>Sort sessions…</translation>
+    </message>
+    <message>
+        <source>Sort order for the sessions list; asks when omitted.</source>
+        <translation>Sort order for the sessions list; asks when omitted.</translation>
+    </message>
+    <message>
+        <source>Deleted session ID to restore; asks when omitted.</source>
+        <translation>Deleted session ID to restore; asks when omitted.</translation>
+    </message>
+    <message>
+        <source>Program to import sessions from; asks when omitted.</source>
+        <translation>Program to import sessions from; asks when omitted.</translation>
+    </message>
+    <message>
+        <source>Folder with .xsh files or MobaXterm file to import from; asks when omitted.</source>
+        <translation>Folder with .xsh files or MobaXterm file to import from; asks when omitted.</translation>
     </message>
     <message>
         <source>Undo last OpenSSH configuration change…</source>
@@ -2857,8 +2901,16 @@ Ctrl+Shift+D     Move to floating window
         <translation>Folder for files from %1</translation>
     </message>
     <message>
+        <source>Starting directory for the new terminal.</source>
+        <translation>Starting directory for the new terminal.</translation>
+    </message>
+    <message>
         <source>Choose terminal…</source>
         <translation>Choose terminal…</translation>
+    </message>
+    <message>
+        <source>Terminal profile ID to open; asks when omitted.</source>
+        <translation>Terminal profile ID to open; asks when omitted.</translation>
     </message>
     <message>
         <source>Add terminal profile…</source>
@@ -3015,6 +3067,10 @@ This ends these programs.</translation>
     <message>
         <source>Encoding…</source>
         <translation>Encoding…</translation>
+    </message>
+    <message>
+        <source>Character encoding for this terminal; asks when omitted.</source>
+        <translation>Character encoding for this terminal; asks when omitted.</translation>
     </message>
     <message>
         <source>Show output as bytes</source>
@@ -3290,6 +3346,10 @@ This ends these programs.</translation>
     <message>
         <source>Connect…</source>
         <translation>Connect…</translation>
+    </message>
+    <message>
+        <source>Server reference (session:ID, host::alias, saved name, or address); asks when omitted.</source>
+        <translation>Server reference (session:ID, host::alias, saved name, or address); asks when omitted.</translation>
     </message>
     <message>
         <source>Clear recent servers</source>
@@ -4684,6 +4744,18 @@ They are kept in %2</translation>
         <translation>Browse with keyboard</translation>
     </message>
     <message>
+        <source>Number of times to repeat the action.</source>
+        <translation>Number of times to repeat the action.</translation>
+    </message>
+    <message>
+        <source>Search backward instead of forward.</source>
+        <translation>Search backward instead of forward.</translation>
+    </message>
+    <message>
+        <source>Search in the opposite direction.</source>
+        <translation>Search in the opposite direction.</translation>
+    </message>
+    <message>
         <source>Browsing the terminal: type again</source>
         <translation>Browsing the terminal: type again</translation>
     </message>
@@ -4696,12 +4768,24 @@ They are kept in %2</translation>
         <translation>Browsing the terminal: how often to do what comes next</translation>
     </message>
     <message>
+        <source>Digit from 0 to 9 to append to the repeat count.</source>
+        <translation>Digit from 0 to 9 to append to the repeat count.</translation>
+    </message>
+    <message>
         <source>Browsing the terminal: move</source>
         <translation>Browsing the terminal: move</translation>
     </message>
     <message>
+        <source>Motion to move the mark by.</source>
+        <translation>Motion to move the mark by.</translation>
+    </message>
+    <message>
         <source>Browsing the terminal: go to the character typed next</source>
         <translation>Browsing the terminal: go to the character typed next</translation>
+    </message>
+    <message>
+        <source>Stop one cell before the character.</source>
+        <translation>Stop one cell before the character.</translation>
     </message>
     <message>
         <source>Browsing the terminal: go to that character again</source>
@@ -4712,8 +4796,16 @@ They are kept in %2</translation>
         <translation>Browsing the terminal: select characters, lines or a block</translation>
     </message>
     <message>
+        <source>Selection mode to toggle.</source>
+        <translation>Selection mode to toggle.</translation>
+    </message>
+    <message>
         <source>Browsing the terminal: select the word</source>
         <translation>Browsing the terminal: select the word</translation>
+    </message>
+    <message>
+        <source>Select a whitespace-delimited word instead of a regular word.</source>
+        <translation>Select a whitespace-delimited word instead of a regular word.</translation>
     </message>
     <message>
         <source>Browsing the terminal: go to the other end of the selection</source>
@@ -4722,6 +4814,14 @@ They are kept in %2</translation>
     <message>
         <source>Browsing the terminal: copy the selection, or what a move goes over</source>
         <translation>Browsing the terminal: copy the selection, or what a move goes over</translation>
+    </message>
+    <message>
+        <source>Text unit to copy when nothing is selected.</source>
+        <translation>Text unit to copy when nothing is selected.</translation>
+    </message>
+    <message>
+        <source>Motion whose covered range to copy when nothing is selected.</source>
+        <translation>Motion whose covered range to copy when nothing is selected.</translation>
     </message>
     <message>
         <source>Browsing the terminal: find</source>
@@ -4858,6 +4958,10 @@ They are kept in %2</translation>
     <message>
         <source>Change baud rate…</source>
         <translation>Change baud rate…</translation>
+    </message>
+    <message>
+        <source>Serial port baud rate in bits per second; asks when omitted.</source>
+        <translation>Serial port baud rate in bits per second; asks when omitted.</translation>
     </message>
     <message>
         <source>Telnet: interrupt process</source>

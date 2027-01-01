@@ -52,6 +52,7 @@ public:
     // Asks for the icon of a session or host.
     static void chooseIcon(window_system::WindowManager& windows, window_system::QuickWorkspace& workspace, SessionCatalog& catalog,
                            const QString& reference, const QString& system);
+    static bool applyIcon(window_system::WindowManager& windows, SessionCatalog& catalog, const QString& reference, const QString& icon);
 
     [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override;
     [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override;
@@ -85,6 +86,7 @@ public:
     void chooseColor();
     bool applyColor(const QString& colorId);
     void chooseIcon();
+    bool applyIcon(const QString& icon);
     void copy();
     void setDefaultLocal();
     void openLocalFolder();
@@ -93,8 +95,11 @@ public:
     void rename();
     void renameHost();
     void move();
+    bool moveToFolder(const QString& folder);
     Q_INVOKABLE void remove(); // A host only once that is allowed.
     void restore();
+    bool restoreSession(const QString& id);
+    bool startImport(const QString& program, const std::optional<QString>& path = {});
 
 signals:
     void currentChanged();
@@ -133,11 +138,13 @@ private:
     [[nodiscard]] session_tree::Path folder() const; // The one that the current line is in or is.
     // Not when `tree` is not what is there any more.
     // Copies, as both are read again on the way.
-    void moveRow(QList<session_tree::Node> before, Row moved, const session_tree::Path& destination);
+    bool moveRow(QList<session_tree::Node> before, Row moved, const session_tree::Path& destination);
+    bool restoreDeleted(const AppSessionStore::Deleted& item);
     bool change(QList<session_tree::Node> tree, const std::function<void(QList<session_tree::Node>&)>& change);
     void nameFolder(const QString& title, const QString& name, const std::function<void(const QString&)>& named);
     void chooseImport();
     void importFrom(const QString& program);
+    bool importFromPath(const QString& program, const QString& path);
     void import(const QString& program, const session_import::Result& found);
     static void tell(window_system::WindowManager& windows, const QString& problem);
 

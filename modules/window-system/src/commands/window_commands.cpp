@@ -43,12 +43,32 @@ void WindowManager::registerWindowCommands()
         {"pane.split.down", {"splitDown", QCoreApplication::translate("WindowSystem", "Split down")}}};
     auto add = [this, &buttons](QString id, QString title, QString category, const QKeySequence& shortcut,
                       std::function<bool(const CommandContext&)> handler,
-                      std::function<bool(const CommandContext&)> enabled = {}, QString alternate = {}) {
+                      std::function<bool(const CommandContext&)> enabled = {}, QString alternate = {},
+                      QVector<CommandArgument> arguments = {}) {
         const auto button = buttons.value(id);
         d->commands.add({.id = std::move(id), .title = std::move(title), .category = std::move(category), .shortcut = shortcut,
                          .enabled = std::move(enabled), .execute = std::move(handler), .alternate = std::move(alternate),
-                         .icon = button.icon, .label = button.label});
+                         .icon = button.icon, .label = button.label, .arguments = std::move(arguments)});
     };
+    using ArgType = CommandArgument::Type;
+    const CommandArgument argTab{QStringLiteral("tab"), ArgType::Id,
+        QCoreApplication::translate("WindowSystem", "Tab ID; defaults to the current tab.")};
+    const CommandArgument argPane{QStringLiteral("pane"), ArgType::Id,
+        QCoreApplication::translate("WindowSystem", "Pane ID; defaults to the current pane.")};
+    const CommandArgument argSource{QStringLiteral("source"), ArgType::Id,
+        QCoreApplication::translate("WindowSystem", "Source window ID; defaults to the current window.")};
+    const CommandArgument argTargetWindowAsk{QStringLiteral("targetWindow"), ArgType::Id,
+        QCoreApplication::translate("WindowSystem", "Target window ID; asks when omitted.")};
+    const CommandArgument argTargetWindowRequired{QStringLiteral("targetWindow"), ArgType::Id,
+        QCoreApplication::translate("WindowSystem", "Target window ID."), {}, true};
+    const CommandArgument argPlacement{QStringLiteral("placement"), ArgType::Integer,
+        QCoreApplication::translate("WindowSystem", "Placement relative to the target: 0 center, 1 left, 2 right, 3 top, 4 bottom.")};
+    const CommandArgument argEdge{QStringLiteral("edge"), ArgType::Integer,
+        QCoreApplication::translate("WindowSystem", "Sidebar edge: 0 left, 1 right, 2 top, 3 bottom.")};
+    const CommandArgument argPinned{QStringLiteral("pinned"), ArgType::Boolean,
+        QCoreApplication::translate("WindowSystem", "Pin the sidebar instead of auto-hiding.")};
+    const CommandArgument argIndex{QStringLiteral("index"), ArgType::Integer,
+        QCoreApplication::translate("WindowSystem", "Insertion index; -1 appends to the end.")};
     auto hasTab = [this](const CommandContext& c) { return d->model.tab(c.tab) != nullptr; };
     auto hasWindow = [this](const CommandContext& c) { return d->model.window(c.window) != nullptr; };
     auto hasPane = [this](const CommandContext& c) {
@@ -77,10 +97,11 @@ void WindowManager::registerWindowCommands()
         [this](const CommandContext& c) {
             const auto id = c.args.value("item").toString();
             if (!statusItemIds().contains(id)) return false;
-            if (c.args.contains("visible") && c.args.value("visible").metaType().id() != QMetaType::Bool) return false;
             return setStatusItemVisible(c.window, id,
                 c.args.value("visible", !statusItemVisible(c.window, id)).toBool());
-        }, hasWindow);
+        }, hasWindow, {},
+        {{QStringLiteral("item"), ArgType::Id, QCoreApplication::translate("WindowSystem", "Status bar item ID."), {}, true},
+         {QStringLiteral("visible"), ArgType::Boolean, QCoreApplication::translate("WindowSystem", "Whether the status bar item is visible; toggles when omitted.")}});
     for (const auto mode : {ViewMode::WindowFullscreen, ViewMode::GroupFullscreen, ViewMode::PaneFullscreen}) {
         const bool group = mode == ViewMode::GroupFullscreen;
         const bool pane = mode == ViewMode::PaneFullscreen;
@@ -102,19 +123,21 @@ void WindowManager::registerWindowCommands()
             return hasWindow(c) && (viewMode(c.window) != ViewMode::Normal
                 || behavior().zenFullscreenMode == ViewMode::WindowFullscreen || hasTab(c));
         });
+    const QStringList barSharingValues{QStringLiteral("shared"), QStringLiteral("perPane")};
     for (const bool top : {true, false}) {
         add(top ? "tab.topBar.setSharing" : "tab.bottomBar.setSharing",
             top ? QCoreApplication::translate("WindowSystem", "Share top bar across panes") : QCoreApplication::translate("WindowSystem", "Share bottom bar across panes"), "layout", {},
-            [this, top](const CommandContext& c) {
+            [this, top, barSharingValues](const CommandContext& c) {
                 const auto options = tabOptions(c.tab);
                 auto sharing = top ? options.topBarSharing : options.bottomBarSharing;
                 if (c.args.contains("sharing")) {
-                    const auto value = c.args.value("sharing").toString();
-                    if (value != "shared" && value != "perPane") return false;
-                    sharing = value == "shared" ? PaneBarSharing::Shared : PaneBarSharing::PerPane;
+                    sharing = c.args.value("sharing").toString() == barSharingValues.first() ? PaneBarSharing::Shared : PaneBarSharing::PerPane;
                 } else sharing = sharing == PaneBarSharing::Shared ? PaneBarSharing::PerPane : PaneBarSharing::Shared;
                 return top ? setTabTopBarSharing(c.tab, sharing) : setTabBottomBarSharing(c.tab, sharing);
-            }, hasTab);
+            }, hasTab, {},
+            {{QStringLiteral("sharing"), ArgType::Text,
+              QCoreApplication::translate("WindowSystem", "Whether panes share one bar or each keep their own; toggles when omitted."),
+              barSharingValues}});
     }
     add("workbench.showCommandPalette", QCoreApplication::translate("WindowSystem", "Command palette"), "view", QKeySequence("Ctrl+Shift+P"),
         [this](const CommandContext& c) { showCommandPalette(c.window); return true; });
@@ -122,7 +145,8 @@ void WindowManager::registerWindowCommands()
         [this](const CommandContext& c) { showWindowSelector(c.window); return true; });
     add("window.activate", QCoreApplication::translate("WindowSystem", "Activate window"), "window", {},
         [this](const CommandContext& c) { return activateWindow(c.args.value("targetWindow").toUuid()); },
-        [this](const CommandContext& c) { return d->model.window(c.args.value("targetWindow").toUuid()) != nullptr; });
+        [this](const CommandContext& c) { return d->model.window(c.args.value("targetWindow").toUuid()) != nullptr; }, {},
+        {{QStringLiteral("targetWindow"), ArgType::Id, QCoreApplication::translate("WindowSystem", "Window ID to activate."), {}, true}});
     add("window.settings", QCoreApplication::translate("WindowSystem", "Settings"), "tools", QKeySequence("Ctrl+,"),
         [this](const CommandContext& c) { showSettings(c.window); return true; });
     add("preferences.openKeyboardShortcuts", QCoreApplication::translate("WindowSystem", "Keyboard shortcuts"), "tools", QKeySequence("Ctrl+K, Ctrl+S"),
@@ -142,7 +166,8 @@ void WindowManager::registerWindowCommands()
             for (const auto& id : editor->toolbarIds()) choices.append({{editor->toolbarTitle(id)}, {{"strip", id}}});
             offerChoices(c, "window.toolbar.resetSize", choices);
             return true;
-        }, [this](const CommandContext& c) { return toolbarEditor(c.window) != nullptr; });
+        }, [this](const CommandContext& c) { return toolbarEditor(c.window) != nullptr; }, {},
+        {{QStringLiteral("strip"), ArgType::Id, QCoreApplication::translate("WindowSystem", "Toolbar strip ID to reset; asks when omitted.")}});
     // VS Code's preventPinnedEditorClose: the close shortcut leaves a sticky
     // tab open and shows the first tab that is not sticky instead, in its
     // group first. Menus, the palette and the tab's own controls still close.
@@ -226,7 +251,8 @@ void WindowManager::registerWindowCommands()
         [this, demoteTargets, hasTarget](const CommandContext& c) {
             const auto* w = d->model.window(c.window);
             return w && w->kind == WindowKind::Workbench && hasTarget(demoteTargets(c));
-        });
+        }, {},
+        {{QStringLiteral("targetWindow"), ArgType::Id, QCoreApplication::translate("WindowSystem", "Owner workbench window ID; asks when omitted.")}});
     add("window.reassignFamily", QCoreApplication::translate("WindowSystem", "Attach to another window…"), "window", {},
         [this, offerWindows, reassignTargets](const CommandContext& c) {
             const auto target = c.args.value("targetWindow").toUuid();
@@ -235,7 +261,8 @@ void WindowManager::registerWindowCommands()
         },
         [hasOwner, reassignTargets, hasTarget](const CommandContext& c) {
             return hasOwner(c) && hasTarget(reassignTargets(c));
-        });
+        }, {},
+        {{QStringLiteral("targetWindow"), ArgType::Id, QCoreApplication::translate("WindowSystem", "New owner workbench window ID; asks when omitted.")}});
     add("window.focusOwner", QCoreApplication::translate("WindowSystem", "Focus main window"), "window", QKeySequence("Ctrl+Alt+Home"),
         [this, hasOwner](const CommandContext& c) {
             if (!hasOwner(c)) return false;
@@ -283,7 +310,12 @@ void WindowManager::registerWindowCommands()
             if (!applyResult(result)) return false;
             showWindow(target);
             return true;
-        }, hasWindow);
+        }, hasWindow, {},
+        {argSource, argTargetWindowAsk,
+         {QStringLiteral("group"), ArgType::Id, QCoreApplication::translate("WindowSystem", "Target tab group ID in the destination window.")},
+         argPlacement, argIndex,
+         {QStringLiteral("sticky"), ArgType::Boolean, QCoreApplication::translate("WindowSystem", "Whether moved tabs join the sticky section.")},
+         {QStringLiteral("asFolder"), ArgType::Boolean, QCoreApplication::translate("WindowSystem", "Gather the moved tabs into a new tab folder in the target group.")}});
     add("workspace.moveTabToWindow", QCoreApplication::translate("WindowSystem", "Move to another window…"), "window", {},
         [this, offerWindows](const CommandContext& c) {
             const auto tab = c.args.value("tab", c.tab).toUuid();
@@ -295,7 +327,7 @@ void WindowManager::registerWindowCommands()
             if (target.isNull()) return false;
             const auto place = static_cast<Placement>(c.args.value("placement", int(Placement::Center)).toInt());
             return moveTabToWindow(tab, target, place);
-        }, hasTab);
+        }, hasTab, {}, {argTab, argTargetWindowAsk, argPlacement});
     add("pane.moveToWindow", QCoreApplication::translate("WindowSystem", "Move pane to another window…"), "window", {},
         [this, offerWindows](const CommandContext& c) {
             const auto tab = c.args.value("tab", c.tab).toUuid();
@@ -307,7 +339,7 @@ void WindowManager::registerWindowCommands()
             const auto target = c.args.value("targetWindow").toUuid();
             return !target.isNull() && movePaneToWindow(tab, pane, target,
                 static_cast<Placement>(c.args.value("placement", int(Placement::Right)).toInt()));
-        }, hasPane);
+        }, hasPane, {}, {argTab, argPane, argTargetWindowAsk, argPlacement});
     add("pane.moveToTab", QCoreApplication::translate("WindowSystem", "Move pane into another tab…"), "layout", {},
         [this](const CommandContext& c) {
             const auto sourceTab = c.args.value("tab", c.tab).toUuid();
@@ -323,7 +355,11 @@ void WindowManager::registerWindowCommands()
             const auto target = c.args.value("targetTab").toUuid();
             return !target.isNull() && movePane(sourceTab, sourcePane, target, c.args.value("targetPane").toUuid(),
                 static_cast<Placement>(c.args.value("placement", int(Placement::Right)).toInt()));
-        }, hasPane);
+        }, hasPane, {},
+        {argTab, argPane,
+         {QStringLiteral("targetTab"), ArgType::Id, QCoreApplication::translate("WindowSystem", "Target tab ID; asks when omitted.")},
+         {QStringLiteral("targetPane"), ArgType::Id, QCoreApplication::translate("WindowSystem", "Target pane ID; defaults to the target tab's active pane.")},
+         argPlacement});
     for (const bool forward : {false, true}) {
         const auto suffix = forward ? QStringLiteral("next") : QStringLiteral("previous");
         add("workspace.moveTabToWindow." + suffix, forward ? QCoreApplication::translate("WindowSystem", "Move tab to next window") : QCoreApplication::translate("WindowSystem", "Move tab to previous window"), "window", {},
@@ -349,19 +385,25 @@ void WindowManager::registerWindowCommands()
                 if (!candidate.moveTabToWindow(tab, target)) return false;
             if (!candidate.moveTabToEdge(tab, static_cast<Edge>(c.args.value("edge", int(Edge::Left)).toInt()), c.args.value("pinned").toBool())) return false;
             d->model = std::move(candidate); refresh(); return true;
-        }, hasTab);
+        }, hasTab, {},
+        {argTab,
+         {QStringLiteral("targetWindow"), ArgType::Id, QCoreApplication::translate("WindowSystem", "Target window ID; defaults to the tab's window.")},
+         argEdge, argPinned});
     add("workspace.moveTabToEdgeBar", QCoreApplication::translate("WindowSystem", "Insert tab into sidebar"), "layout", {},
         [this](const CommandContext& c) {
             const auto* group = d->model.group(d->model.groupForTab(c.args.value("tab", c.tab).toUuid()));
             const auto target = c.args.value("targetWindow", c.window).toUuid();
             const auto edge = static_cast<Edge>(c.args.value("edge", group ? int(group->edge) : int(Edge::Left)).toInt());
             return moveTabToEdgeBar(c.args.value("tab", c.tab).toUuid(), target, edge, c.args.value("index", -1).toInt());
-        }, hasTab);
+        }, hasTab, {},
+        {argTab,
+         {QStringLiteral("targetWindow"), ArgType::Id, QCoreApplication::translate("WindowSystem", "Target window ID; defaults to the current window.")},
+         argEdge, argIndex});
     add("window.moveAllToEdgeBar", QCoreApplication::translate("WindowSystem", "Insert all tabs into sidebar"), "layout", {},
         [this](const CommandContext& c) {
             return moveAllTabsToEdgeBar(c.args.value("source", c.window).toUuid(), c.args.value("targetWindow").toUuid(),
                 static_cast<Edge>(c.args.value("edge", int(Edge::Left)).toInt()), c.args.value("index", -1).toInt());
-        }, hasWindow);
+        }, hasWindow, {}, {argSource, argTargetWindowRequired, argEdge, argIndex});
     for (const bool next : {false, true}) {
         auto canReorder = [this](const CommandContext& c) {
             const auto* group = d->model.group(d->model.groupForTab(c.tab));
@@ -380,7 +422,7 @@ void WindowManager::registerWindowCommands()
             const auto source = c.args.value("source", c.window).toUuid();
             const auto target = c.args.value("targetWindow").toUuid(); if (target.isNull()) return false;
             return moveAllTabsToEdge(source, target, static_cast<Edge>(c.args.value("edge", 0).toInt()), c.args.value("pinned").toBool());
-        }, hasWindow);
+        }, hasWindow, {}, {argSource, argTargetWindowRequired, argEdge, argPinned});
     const QVector<QPair<QString, Placement>> directions = {{"left", Placement::Left}, {"right", Placement::Right}, {"up", Placement::Top}, {"down", Placement::Bottom}};
     // Whole titles per direction, ordered left, right, up, down; joining
     // translated fragments would fix one language's word order.
@@ -465,7 +507,7 @@ void WindowManager::registerWindowCommands()
             const auto* group = d->model.group(c.group);
             const auto edge = static_cast<Edge>(c.args.value("edge", group ? int(group->edge) : int(Edge::Left)).toInt());
             return pinEdge(c.window, edge, pinned);
-        }, hasWindow);
+        }, hasWindow, {}, {argEdge});
     const auto canStick = [this](const CommandContext& c) {
         const auto* g = d->model.group(d->model.groupForTab(c.tab));
         return g && g->location != GroupLocation::AutoHide && !d->model.isTabSticky(c.tab);
@@ -508,10 +550,10 @@ void WindowManager::registerWindowCommands()
     add("window.toggleStripsLock", QCoreApplication::translate("WindowSystem", "Lock toolbars"), "tools", {},
         [this](const CommandContext& c) {
             if (!toolbarEditor(c.window)) return false;
-            if (c.args.contains("locked") && c.args.value("locked").metaType().id() != QMetaType::Bool) return false;
             return setToolbarsLocked(c.window, c.args.value("locked", !toolbarsLocked(c.window)).toBool());
         },
-        [this](const CommandContext& c) { return toolbarEditor(c.window) != nullptr; });
+        [this](const CommandContext& c) { return toolbarEditor(c.window) != nullptr; }, {},
+        {{QStringLiteral("locked"), ArgType::Boolean, QCoreApplication::translate("WindowSystem", "Whether toolbars are locked; toggles when omitted.")}});
     add("window.drag.selectTarget", QCoreApplication::translate("WindowSystem", "Select target window while dragging"), "window", {},
         [this](const CommandContext&) { d->drag->selectTarget(); return true; }, [this](const CommandContext&) { return d->drag->isActive(); });
     add("window.drag.cancel", QCoreApplication::translate("WindowSystem", "Cancel current drag"), "window", {},
@@ -525,9 +567,14 @@ void WindowManager::registerWindowCommands()
             d->navigationAnchor.reset();
             emit layoutChanged();
             return true;
-        });
+        }, {}, {},
+        {{QStringLiteral("node"), ArgType::Id, QCoreApplication::translate("WindowSystem", "Split node ID."), {}, true},
+         {QStringLiteral("ratio"), ArgType::Number, QCoreApplication::translate("WindowSystem", "Split ratio between 0 and 1."), {}, true}});
     add("layout.setEdgeExtent", QCoreApplication::translate("WindowSystem", "Set pinned sidebar region size"), "layout", {},
-        [this](const CommandContext& c) { const auto result = d->model.setEdgeGroupExtent(c.args.value("group").toUuid(), c.args.value("extent").toInt()); if (result) { d->drag->releaseForMutation(); emit layoutChanged(); } return result.ok; });
+        [this](const CommandContext& c) { const auto result = d->model.setEdgeGroupExtent(c.args.value("group").toUuid(), c.args.value("extent").toInt()); if (result) { d->drag->releaseForMutation(); emit layoutChanged(); } return result.ok; },
+        {}, {},
+        {{QStringLiteral("group"), ArgType::Id, QCoreApplication::translate("WindowSystem", "Pinned sidebar group ID."), {}, true},
+         {QStringLiteral("extent"), ArgType::Integer, QCoreApplication::translate("WindowSystem", "Sidebar region size in logical pixels."), {}, true}});
     // What stays within reach from a terminal: moving between places, and
     // the keys programs in a terminal have no use for.
     QStringList skipping{"workbench.showCommandPalette", "window.select", "window.settings", "window.new", "window.close",

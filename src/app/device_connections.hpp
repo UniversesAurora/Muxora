@@ -45,7 +45,8 @@ private:
         std::optional<SerialTarget> used = {};
     };
     void addCommands(const QString& contentType);
-    void changeBaudRate(const window_system::CommandContext& context);
+    bool applyBaudRate(window_system::WindowId window, window_system::PaneId pane, const QString& port, int rate);
+    bool changeBaudRate(const window_system::CommandContext& context);
     // Since the user was asked, it may have been closed or connected elsewhere.
     [[nodiscard]] bool isAt(window_system::PaneId pane, const QString& port) const;
 

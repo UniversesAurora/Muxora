@@ -6,25 +6,9 @@
 #include "style/tab_appearance_p.hpp"
 #include "dialogs.hpp"
 #include <QPointer>
-#include <cmath>
-#include <limits>
 
 namespace window_system {
 namespace {
-std::optional<int> integerArgument(const QVariant& value, int minimum, int maximum)
-{
-    switch (value.metaType().id()) {
-    case QMetaType::Int: case QMetaType::UInt: case QMetaType::LongLong: case QMetaType::ULongLong:
-    case QMetaType::Long: case QMetaType::ULong: case QMetaType::Short: case QMetaType::UShort:
-    case QMetaType::Float: case QMetaType::Double: break;
-    default: return std::nullopt;
-    }
-    bool converted = false;
-    const auto number = value.toDouble(&converted);
-    if (!converted || !std::isfinite(number) || std::trunc(number) != number || number < minimum || number > maximum)
-        return std::nullopt;
-    return int(number);
-}
 }
 QVector<QPair<QStringList, QVariantMap>> tabColorChoices(const WindowManager* manager, const QString& reset)
 {
@@ -35,9 +19,13 @@ QVector<QPair<QStringList, QVariantMap>> tabColorChoices(const WindowManager* ma
 void WindowManager::registerTabGroupCommands()
 {
     const auto add = [this](QString id, QString title,
-        std::function<bool(const CommandContext&)> run, std::function<bool(const CommandContext&)> enabled = {}) {
-        d->commands.add({std::move(id), std::move(title), QStringLiteral("layout"), {}, std::move(enabled), std::move(run)});
+        std::function<bool(const CommandContext&)> run, std::function<bool(const CommandContext&)> enabled = {},
+        QVector<CommandArgument> arguments = {}) {
+        d->commands.add({.id = std::move(id), .title = std::move(title), .category = QStringLiteral("layout"),
+                         .enabled = std::move(enabled), .execute = std::move(run), .arguments = std::move(arguments)});
     };
+    const CommandArgument argTargetGroup{QStringLiteral("targetGroup"), CommandArgument::Type::Id,
+        QCoreApplication::translate("WindowSystem", "Target tab group ID; asks when omitted.")};
     const auto visible = [this](const CommandContext& c) {
         const auto* group = d->model.group(c.group); return group && group->location != GroupLocation::AutoHide;
     };
@@ -58,7 +46,9 @@ void WindowManager::registerTabGroupCommands()
         if (c.args.contains("color")) return setTabColor(c.tab, c.args.value("color").toString());
         offerChoices(c, "tab.color.set", tabColorChoices(this, QCoreApplication::translate("WindowSystem", "Default color")));
         return true;
-    }, [this](const CommandContext& c) { return d->model.tab(c.tab); });
+    }, [this](const CommandContext& c) { return d->model.tab(c.tab); },
+        {{QStringLiteral("color"), CommandArgument::Type::Id,
+          QCoreApplication::translate("WindowSystem", "Tab color preset ID (empty for default); asks when omitted.")}});
     const char* sortIds[] = {"alphabeticalAscending", "alphabeticalDescending", "openedAscending", "openedDescending", "visitedAscending", "visitedDescending"};
     const char* sortTitles[] = {QT_TRANSLATE_NOOP("WindowSystem", "Name: A to Z"), QT_TRANSLATE_NOOP("WindowSystem", "Name: Z to A"),
         QT_TRANSLATE_NOOP("WindowSystem", "Opened: oldest first"), QT_TRANSLATE_NOOP("WindowSystem", "Opened: newest first"),
@@ -69,7 +59,6 @@ void WindowManager::registerTabGroupCommands()
     add("group.rename", QCoreApplication::translate("WindowSystem", "Rename tab group…"), [this](const CommandContext& c) {
         if (!d->model.group(c.group)) return false;
         if (c.args.contains("name")) {
-            if (c.args.value("name").metaType().id() != QMetaType::QString) return false;
             return renameGroup(c.group, c.args.value("name").toString());
         }
         const QPointer<WindowManager> owner(this);
@@ -78,7 +67,9 @@ void WindowManager::registerTabGroupCommands()
             QCoreApplication::translate("WindowSystem", "Tab group name (empty for none)"), d->model.group(group)->name,
             [owner, group] { return owner && owner->model().group(group); },
             [owner, group](const QString& name) { if (owner) owner->renameGroup(group, name); });
-    }, [this](const CommandContext& c) { return d->model.group(c.group); });
+    }, [this](const CommandContext& c) { return d->model.group(c.group); },
+        {{QStringLiteral("name"), CommandArgument::Type::Text,
+          QCoreApplication::translate("WindowSystem", "New tab group name (empty for none); asks when omitted.")}});
     add("group.close", QCoreApplication::translate("WindowSystem", "Close tab group"), [this](const CommandContext& c) { return closeGroup(c.group); },
         [this](const CommandContext& c) { return d->model.group(c.group); });
     // A target named in the arguments, with the side to move to; without
@@ -86,9 +77,8 @@ void WindowManager::registerTabGroupCommands()
     const auto chosenTarget = [](const CommandContext& c, bool choosePlacement) -> std::optional<QPair<GroupId, Placement>> {
         Placement placement = choosePlacement ? Placement::Right : Placement::Center;
         if (choosePlacement && c.args.contains("placement")) {
-            const auto parsed = integerArgument(c.args.value("placement"), int(Placement::Left), int(Placement::Bottom));
-            if (!parsed) return std::nullopt;
-            placement = Placement(*parsed);
+            placement = Placement(c.args.value("placement").toInt());
+            if (placement < Placement::Left || placement > Placement::Bottom) return std::nullopt;
         }
         return QPair{c.args.value("targetGroup").toUuid(), placement};
     };
@@ -150,23 +140,24 @@ void WindowManager::registerTabGroupCommands()
         if (offering(c)) return offerTargets(c, "group.swap", false);
         const auto target = chosenTarget(c, false);
         return target && swapGroups(c.group, target->first);
-    }, hasTarget);
+    }, hasTarget, {argTargetGroup});
     add("group.merge", QCoreApplication::translate("WindowSystem", "Merge into another tab group…"), [this, chosenTarget, offerTargets, offering](const CommandContext& c) {
         if (offering(c)) return offerTargets(c, "group.merge", false);
-        int insertionIndex = -1;
-        if (c.args.contains("insertionIndex")) {
-            const auto parsed = integerArgument(c.args.value("insertionIndex"), -1, std::numeric_limits<int>::max());
-            if (!parsed) return false;
-            insertionIndex = *parsed;
-        }
+        const int insertionIndex = c.args.value("insertionIndex", -1).toInt();
         const auto target = chosenTarget(c, false);
-        return target && mergeGroups(c.group, target->first, insertionIndex);
-    }, hasTarget);
+        return target && insertionIndex >= -1 && mergeGroups(c.group, target->first, insertionIndex);
+    }, hasTarget,
+        {argTargetGroup,
+         {QStringLiteral("insertionIndex"), CommandArgument::Type::Integer,
+          QCoreApplication::translate("WindowSystem", "Insertion index in the target group; -1 appends to the end.")}});
     add("group.moveToGroup", QCoreApplication::translate("WindowSystem", "Move beside another tab group…"), [this, chosenTarget, offerTargets, offering](const CommandContext& c) {
         if (offering(c)) return offerTargets(c, "group.moveToGroup", true);
         const auto target = chosenTarget(c, true);
         return target && moveGroup(c.group, target->first, target->second);
-    }, hasTarget);
+    }, hasTarget,
+        {argTargetGroup,
+         {QStringLiteral("placement"), CommandArgument::Type::Integer,
+          QCoreApplication::translate("WindowSystem", "Direction relative to the target: 1 left, 2 right, 3 top, 4 bottom; defaults to 2.")}});
     for (bool forward : {false, true})
         add(forward ? "group.moveWindow.next" : "group.moveWindow.previous", forward ? QCoreApplication::translate("WindowSystem", "Move tab group to next window") : QCoreApplication::translate("WindowSystem", "Move tab group to previous window"),
             [this, forward](const CommandContext& c) { return moveGroupToWindowCycle(c.group, forward); }, hasWindow);
@@ -176,7 +167,9 @@ void WindowManager::registerTabGroupCommands()
         for (const auto id : d->model.windowOrder()) if (id != c.window) choices.append({{windowCaption(id)}, {{"targetWindow", id}}});
         offerChoices(c, "group.moveWindow", choices);
         return !choices.isEmpty();
-    }, hasWindow);
+    }, hasWindow,
+        {{QStringLiteral("targetWindow"), CommandArgument::Type::Id,
+          QCoreApplication::translate("WindowSystem", "Target window ID; asks when omitted.")}});
     for (const bool floating : {true, false})
         add(floating ? "group.detachFloating" : "group.detachWorkbench", floating ? QCoreApplication::translate("WindowSystem", "Move tab group to floating window") : QCoreApplication::translate("WindowSystem", "Move tab group to new window"),
             [this, floating](const CommandContext& c) {

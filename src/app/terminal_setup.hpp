@@ -56,6 +56,7 @@ public:
     [[nodiscard]] ProfileCatalog& profiles() { return profiles_; }
     bool openProfileSettings(window_system::WindowId window, const QString& id, window_system::GroupId group = {});
     void duplicateProfile(const QString& id);
+    bool setProfileIcon(window_system::WindowId window, const QString& id, const QString& icon);
     void chooseProfileIcon(window_system::WindowId window, const QString& id);
     void openProfileFolder(window_system::WindowId window, const QString& id);
     // A terminal that pastes, copies and closes like all others. `describe`

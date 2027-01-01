@@ -70,19 +70,22 @@ AppScriptingSetup::AppScriptingSetup(window_system::WindowManager *manager, User
             return self && !self->shuttingDown_;
         };
         manager_->commands().addMenu({{QStringLiteral("file"), QStringLiteral("lua")}, QStringLiteral("Lua"), 65});
-        manager_->commands().add({QStringLiteral("lua.run"),
-                                  QCoreApplication::translate("Muxora", "Run Lua script…"),
-                                  QStringLiteral("tools"),
-                                  {},
-                                  [self](const window_system::CommandContext &) {
+        manager_->commands().add({.id = QStringLiteral("lua.run"),
+                                  .title = QCoreApplication::translate("Muxora", "Run Lua script…"),
+                                  .category = QStringLiteral("tools"),
+                                  .enabled = [self](const window_system::CommandContext &) {
                                       return self && !self->loading_ &&
                                              !self->shuttingDown_;
                                   },
-                                  [self](const window_system::CommandContext &context) {
+                                  .execute = [self](const window_system::CommandContext &context) {
                                       return self && self->runCommand(context);
                                   },
-                                  {QStringLiteral("file"), QStringLiteral("lua")},
-                                  10});
+                                  .menuPath = {QStringLiteral("file"), QStringLiteral("lua")},
+                                  .menuOrder = 10,
+                                  .arguments = {{QStringLiteral("code"), window_system::CommandArgument::Type::Text,
+                                                 QCoreApplication::translate("Muxora", "Lua source code to run; cannot be combined with file.")},
+                                                {QStringLiteral("file"), window_system::CommandArgument::Type::Text,
+                                                 QCoreApplication::translate("Muxora", "Path to a UTF-8 Lua script file; cannot be combined with code.")}}});
         manager_->commands().add(
             {QStringLiteral("lua.stop"),
              QCoreApplication::translate("Muxora", "Stop Lua scripts"),
@@ -270,21 +273,16 @@ bool AppScriptingSetup::runCommand(const window_system::CommandContext &context)
             report(QCoreApplication::translate("Muxora", "Provide either code or file when running a script, not both."));
             return false;
         }
-        const auto value = args.value(args.contains(QStringLiteral("code")) ? QStringLiteral("code")
-                                                                            : QStringLiteral("file"));
-        if (value.metaType().id() != QMetaType::QString) {
-            report(QCoreApplication::translate("Muxora", "Lua script parameters must be strings."));
-            return false;
-        }
-        QString source = value.toString();
+        QString source = args.value(QStringLiteral("code")).toString();
         QString name = QStringLiteral("@user-command");
         if (args.contains(QStringLiteral("file"))) {
+            const QString file = args.value(QStringLiteral("file")).toString();
             QString error;
-            if (!readScript(value.toString(), source, error)) {
+            if (!readScript(file, source, error)) {
                 report(error);
                 return false;
             }
-            name = QStringLiteral("@") + value.toString();
+            name = QStringLiteral("@") + file;
         }
         return host_->run(source, name, context) != 0;
     }

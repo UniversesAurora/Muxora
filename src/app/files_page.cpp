@@ -776,6 +776,8 @@ struct FilesPage::Action {
     const char* alternate = nullptr; // See Command::alternate. That one is not in the menu itself.
     bool inContextMenu = true;
     const char* submenu = nullptr;
+    bool (FilesPage::*runWithArgs)(const CommandContext&) = nullptr;
+    QVector<CommandArgument> arguments = {};
 };
 
 void FilesPage::addCommands(WindowManager& windows, const std::function<FilesPage*(const CommandContext&)>& at)
@@ -816,8 +818,12 @@ void FilesPage::addCommands(WindowManager& windows, const std::function<FilesPag
         {"selectNone", QT_TRANSLATE_NOOP("Muxora", "Clear selection"), Needs::Some, &FilesPage::selectNone, {u"Ctrl+Shift+L"_s}, nullptr, false},
         {"invertSelection", QT_TRANSLATE_NOOP("Muxora", "Invert selection"), Needs::Nothing, &FilesPage::invertSelection, {QKeySequence(QKeyCombination(Qt::KeypadModifier, Qt::Key_Asterisk))}, nullptr, false},
         {"restoreSelection", QT_TRANSLATE_NOOP("Muxora", "Restore selection"), Needs::Restore, &FilesPage::restoreSelection, {u"Ctrl+Shift+S"_s}, nullptr, false},
-        {"selectMatching", QT_TRANSLATE_NOOP("Muxora", "Select matching…"), Needs::Nothing, &FilesPage::selectMatching, {QKeySequence(QKeyCombination(Qt::KeypadModifier, Qt::Key_Plus))}, nullptr, false},
-        {"unselectMatching", QT_TRANSLATE_NOOP("Muxora", "Unselect matching…"), Needs::Nothing, &FilesPage::unselectMatching, {QKeySequence(QKeyCombination(Qt::KeypadModifier, Qt::Key_Minus))}, nullptr, false},
+        {"selectMatching", QT_TRANSLATE_NOOP("Muxora", "Select matching…"), Needs::Nothing, nullptr,
+         {QKeySequence(QKeyCombination(Qt::KeypadModifier, Qt::Key_Plus))}, nullptr, false, nullptr, &FilesPage::selectMatchingCommand,
+         {{u"mask"_s, CommandArgument::Type::Text, QCoreApplication::translate("Muxora", "File mask pattern to select; asks when omitted.")}}},
+        {"unselectMatching", QT_TRANSLATE_NOOP("Muxora", "Unselect matching…"), Needs::Nothing, nullptr,
+         {QKeySequence(QKeyCombination(Qt::KeypadModifier, Qt::Key_Minus))}, nullptr, false, nullptr, &FilesPage::unselectMatchingCommand,
+         {{u"mask"_s, CommandArgument::Type::Text, QCoreApplication::translate("Muxora", "File mask pattern to unselect; asks when omitted.")}}},
         {"selectSameExtension", QT_TRANSLATE_NOOP("Muxora", "Select same extension"), Needs::FileRow, &FilesPage::selectSameExtension, {QKeySequence(QKeyCombination(Qt::AltModifier | Qt::KeypadModifier, Qt::Key_Plus))}, nullptr, false},
         {"unselectSameExtension", QT_TRANSLATE_NOOP("Muxora", "Unselect same extension"), Needs::FileRow, &FilesPage::unselectSameExtension, {QKeySequence(QKeyCombination(Qt::AltModifier | Qt::KeypadModifier, Qt::Key_Minus))}, nullptr, false},
         {"toggleCurrentAndAdvance", QT_TRANSLATE_NOOP("Muxora", "Toggle selection and move down"), Needs::Rows, &FilesPage::toggleCurrentAndAdvance, {QKeySequence(Qt::Key_Insert)}, nullptr, false},
@@ -827,7 +833,9 @@ void FilesPage::addCommands(WindowManager& windows, const std::function<FilesPag
         {"goHome", QT_TRANSLATE_NOOP("Muxora", "Go to home folder"), Needs::Nothing, &FilesPage::goHome, {u"Alt+Home"_s}, nullptr, false},
         {"goRoot", QT_TRANSLATE_NOOP("Muxora", "Go to root folder"), Needs::Nothing, &FilesPage::goRoot, {u"Ctrl+\\"_s}, nullptr, false},
         {"goTo", QT_TRANSLATE_NOOP("Muxora", "Go to path"), Needs::Nothing, &FilesPage::goTo, {u"Ctrl+L"_s}, nullptr, false},
-        {"bookmarks", QT_TRANSLATE_NOOP("Muxora", "Go to bookmark…"), Needs::Nothing, &FilesPage::goToBookmark, {}, nullptr, false},
+        {"bookmarks", QT_TRANSLATE_NOOP("Muxora", "Go to bookmark…"), Needs::Nothing, nullptr, {}, nullptr, false, nullptr,
+         &FilesPage::openBookmarkCommand,
+         {{u"bookmark"_s, CommandArgument::Type::Text, QCoreApplication::translate("Muxora", "Saved bookmark name to open; asks when omitted.")}}},
         {"bookmark", QT_TRANSLATE_NOOP("Muxora", "Toggle folder bookmark"), Needs::Nothing, &FilesPage::addBookmark, {u"Ctrl+D"_s}, nullptr, false},
         {"viewLargeIcons", QT_TRANSLATE_NOOP("Muxora", "Show as large icons"), Needs::Nothing, &FilesPage::viewLargeIcons, {}, nullptr, false},
         {"viewSmallIcons", QT_TRANSLATE_NOOP("Muxora", "Show as small icons"), Needs::Nothing, &FilesPage::viewSmallIcons, {}, nullptr, false},
@@ -902,7 +910,9 @@ void FilesPage::addCommands(WindowManager& windows, const std::function<FilesPag
                                     const FilesPage* page = at(context);
                                     return page && canRun(*page);
                                 },
-                                .execute = [at, run = action.run](const CommandContext& context) {
+                                .execute = [at, run = action.run, runWithArgs = action.runWithArgs](const CommandContext& context) {
+                                    if (runWithArgs)
+                                        return (at(context)->*runWithArgs)(context);
                                     (at(context)->*run)();
                                     return true;
                                 },
@@ -924,7 +934,8 @@ void FilesPage::addCommands(WindowManager& windows, const std::function<FilesPag
                                     case Needs::Both: return page->right() != nullptr;
                                     default: return true;
                                     }
-                                }});
+                                },
+                                .arguments = action.arguments});
         if (!bindings.isEmpty())
             windows.commands().setBindings(id, bindings);
     }

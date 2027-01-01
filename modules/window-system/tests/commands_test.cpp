@@ -59,6 +59,8 @@ private slots:
         QSet<QString> ids, defaults;
         for (const auto& entry : catalog) {
             QVERIFY2(!entry.id.isEmpty() && bool(entry.execute) && !ids.contains(entry.id), qPrintable(entry.id));
+            for (const auto& argument : entry.arguments)
+                QVERIFY2(!argument.description.trimmed().isEmpty(), qPrintable(entry.id + "." + argument.name));
             ids.insert(entry.id);
             if (!entry.shortcut.isEmpty()) {
                 const auto shortcut = entry.shortcut.toString(QKeySequence::PortableText);
@@ -73,6 +75,73 @@ private slots:
         QVERIFY(!manager.commands().setShortcut("missing.command", QKeySequence("Ctrl+F24")));
         QVERIFY(!manager.commands().add(Command(catalog.first())));
         QCOMPARE(manager.commands().commands().size(), catalog.size());
+    }
+
+    void runsOnlyWithArgumentsThatFit_data()
+    {
+        QTest::addColumn<QVariantMap>("args");
+        QTest::addColumn<bool>("runs");
+        const QVariantMap needed{{"name", "a"}};
+        const auto with = [needed](const QString& name, const QVariant& value) { auto args = needed; args.insert(name, value); return args; };
+        QTest::newRow("needed one") << needed << true;
+        QTest::newRow("without it") << QVariantMap{} << false;
+        QTest::newRow("number for text") << QVariantMap{{"name", 42}} << false;
+        QTest::newRow("whole") << with("count", 3) << true;
+        QTest::newRow("whole, written as JSON") << with("count", 3.0) << true;
+        QTest::newRow("not whole") << with("count", 3.5) << false;
+        QTest::newRow("too big") << with("count", 1e12) << false;
+        QTest::newRow("text for a whole one") << with("count", "3") << false;
+        QTest::newRow("true for a whole one") << with("count", true) << false;
+        QTest::newRow("number") << with("ratio", 0.5) << true;
+        QTest::newRow("yes") << with("on", true) << true;
+        QTest::newRow("number for yes") << with("on", 1) << false;
+        QTest::newRow("id") << with("tab", QUuid::createUuid()) << true;
+        QTest::newRow("id as text") << with("tab", "files") << true;
+        QTest::newRow("list") << with("tabs", QVariantList{1}) << true;
+        QTest::newRow("text for a list") << with("tabs", "1") << false;
+        QTest::newRow("one of its values") << with("side", "top") << true;
+        QTest::newRow("another value") << with("side", "middle") << false;
+    }
+    void runsOnlyWithArgumentsThatFit()
+    {
+        QFETCH(QVariantMap, args);
+        QFETCH(bool, runs);
+        using Type = CommandArgument::Type;
+        CommandRegistry registry;
+        int ran = 0;
+        QVERIFY(registry.add({.id = "test", .execute = [&ran](const CommandContext&) { ++ran; return true; },
+                              .arguments = {{"name", Type::Text, {}, {}, true}, {"count", Type::Integer}, {"ratio", Type::Number},
+                                            {"on", Type::Boolean}, {"tab", Type::Id}, {"tabs", Type::List},
+                                            {"side", Type::Text, {}, {"top", "bottom"}}}}));
+        CommandContext context;
+        context.args = args;
+        QCOMPARE(registry.execute("test", context), runs);
+        QCOMPARE(ran, runs ? 1 : 0);
+    }
+
+    void addRefusesEmptyOrRepeatedArgumentNames()
+    {
+        CommandRegistry registry;
+        auto make = [](const QString& id, QVector<CommandArgument> arguments) {
+            Command entry = command(id);
+            entry.arguments = std::move(arguments);
+            return entry;
+        };
+        QVERIFY(!registry.add(make(QStringLiteral("bad.empty"), {{QString(), CommandArgument::Type::Text, QStringLiteral("Missing name.")}})));
+        QVERIFY(!registry.add(make(QStringLiteral("bad.blank"), {{QStringLiteral("  "), CommandArgument::Type::Text, QStringLiteral("Blank name.")}})));
+        QVERIFY(!registry.add(make(QStringLiteral("bad.duplicate"),
+            {{QStringLiteral("mode"), CommandArgument::Type::Text, QStringLiteral("First.")},
+             {QStringLiteral("mode"), CommandArgument::Type::Text, QStringLiteral("Second.")}})));
+        QVERIFY(!registry.find(QStringLiteral("bad.empty")));
+        QVERIFY(!registry.find(QStringLiteral("bad.blank")));
+        QVERIFY(!registry.find(QStringLiteral("bad.duplicate")));
+
+        QVERIFY(registry.add(make(QStringLiteral("good.args"),
+            {{QStringLiteral("mode"), CommandArgument::Type::Text, QStringLiteral("Mode.")},
+             {QStringLiteral("count"), CommandArgument::Type::Integer, QStringLiteral("Count.")}})));
+        const auto* stored = registry.find(QStringLiteral("good.args"));
+        QVERIFY(stored);
+        QCOMPARE(stored->arguments.size(), 2);
     }
 
     void aCommandGetsItsArgumentsAndRunsOnlyWhenEnabled()

@@ -4,9 +4,7 @@
 #include "size_limits.hpp"
 #include <window_system/window_manager.hpp>
 
-#include <QMetaType>
 #include <QPointer>
-#include <cmath>
 
 namespace window_system {
 namespace {
@@ -26,22 +24,6 @@ Edge targetEdge(const WindowManager* manager, TabId tab)
 {
     const auto* group = manager->model().group(manager->model().groupForTab(tab));
     return group ? group->edge : Edge::Left;
-}
-
-bool dimension(const QVariant& value, int minimum, int& result)
-{
-    const auto type = value.metaType().id();
-    switch (type) {
-    case QMetaType::Int: case QMetaType::UInt: case QMetaType::LongLong: case QMetaType::ULongLong:
-    case QMetaType::Double: case QMetaType::Float: break;
-    default: return false;
-    }
-    bool valid = false;
-    const double number = value.toDouble(&valid);
-    if (!valid || !std::isfinite(number) || (number != 0 && number < minimum) || number > maximumSize
-        || std::floor(number) != number) return false;
-    result = int(number);
-    return true;
 }
 
 // Width and height of zero mean the default.
@@ -80,9 +62,8 @@ bool setSize(WindowManager* manager, const CommandContext& context)
     const bool explicitWidth = context.args.contains("width"), explicitHeight = context.args.contains("height");
     if (!explicitWidth && !explicitHeight) return chooseSize(manager, context, tab);
     if (!explicitWidth || !explicitHeight) return false;
-    int width = 0, height = 0;
-    if (!dimension(context.args.value("width"), 140, width)
-        || !dimension(context.args.value("height"), 100, height)) return false;
+    const int width = context.args.value("width").toInt(), height = context.args.value("height").toInt();
+    if (!acceptableSize(width, height) || width > maximumSize || height > maximumSize) return false;
     return manager->setPeekSizePolicy(tab, targetEdge(manager, tab),
         {width == 0 ? std::optional<int>{} : std::optional<int>{width},
          height == 0 ? std::optional<int>{} : std::optional<int>{height}});
@@ -93,13 +74,27 @@ bool setSize(WindowManager* manager, const CommandContext& context)
 void registerPeekSizeCommands(WindowManager* manager)
 {
     const auto enabled = [manager](const CommandContext& context) { return isAutoHideTab(manager, targetTab(context)); };
-    manager->commands().add({"tab.peek.setSize", QCoreApplication::translate("WindowSystem", "Panel size…"), "layout", {}, enabled,
-        [manager](const CommandContext& context) { return setSize(manager, context); }});
-    manager->commands().add({"tab.peek.resetSize", QCoreApplication::translate("WindowSystem", "Reset panel size"), "layout", {}, enabled,
-        [manager](const CommandContext& context) {
-            const auto tab = targetTab(context);
-            return manager->resetPeekSize(tab, targetEdge(manager, tab));
-        }});
+    const CommandArgument argTab{QStringLiteral("tab"), CommandArgument::Type::Id,
+        QCoreApplication::translate("WindowSystem", "Tab ID; defaults to the current tab.")};
+    manager->commands().add({.id = QStringLiteral("tab.peek.setSize"),
+                             .title = QCoreApplication::translate("WindowSystem", "Panel size…"),
+                             .category = QStringLiteral("layout"),
+                             .enabled = enabled,
+                             .execute = [manager](const CommandContext& context) { return setSize(manager, context); },
+                             .arguments = {argTab,
+                                           {QStringLiteral("width"), CommandArgument::Type::Integer,
+                                            QCoreApplication::translate("WindowSystem", "Panel width in logical pixels (0 for default, at least 140); give with height or omit both to ask.")},
+                                           {QStringLiteral("height"), CommandArgument::Type::Integer,
+                                            QCoreApplication::translate("WindowSystem", "Panel height in logical pixels (0 for default, at least 100); give with width or omit both to ask.")}}});
+    manager->commands().add({.id = QStringLiteral("tab.peek.resetSize"),
+                             .title = QCoreApplication::translate("WindowSystem", "Reset panel size"),
+                             .category = QStringLiteral("layout"),
+                             .enabled = enabled,
+                             .execute = [manager](const CommandContext& context) {
+                                 const auto tab = targetTab(context);
+                                 return manager->resetPeekSize(tab, targetEdge(manager, tab));
+                             },
+                             .arguments = {argTab}});
 }
 
 } // namespace window_system

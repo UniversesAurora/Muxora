@@ -1055,13 +1055,21 @@ void TerminalSetup::chooseProfile(const CommandContext& context)
     workspace_.pick(context.window, std::move(request));
 }
 
+bool TerminalSetup::setProfileIcon(WindowId window, const QString& id, const QString& icon)
+{
+    QString error;
+    if (!profiles_.setIcon(id, icon, &error)) {
+        windows_.setStatus(window, error);
+        return false;
+    }
+    return true;
+}
+
 void TerminalSetup::chooseProfileIcon(WindowId window, const TerminalProfile& profile)
 {
     const QString automatic = connection_icons::resolveSymbol(profile.defaultIcon, u"terminal"_s);
     pickConnectionIcon(workspace_, window, this, automatic, [this, window, id = profile.id](const QString& icon) {
-        QString error;
-        if (!profiles_.setIcon(id, icon, &error))
-            windows_.setStatus(window, error);
+        setProfileIcon(window, id, icon);
     });
 }
 
@@ -1071,6 +1079,8 @@ void TerminalSetup::offerProfiles()
     const QList<TerminalProfile>& profiles = profiles_.profiles();
     while (creationCommands_.size() > profiles.size())
         commands.remove(creationCommands_.takeLast());
+    const CommandArgument argDirectory{directoryKey, CommandArgument::Type::Text,
+                                       QCoreApplication::translate("Muxora", "Starting directory for the new terminal.")};
     for (int i = 0; i < profiles.size(); ++i) {
         const QString title = QCoreApplication::translate("Muxora", "New terminal: %1").arg(profiles.at(i).name);
         const QString icon = profileSymbol(profiles.at(i));
@@ -1084,7 +1094,8 @@ void TerminalSetup::offerProfiles()
         const auto keys = i < 9 ? QKeySequence(u"Ctrl+Shift+%1"_s.arg(i + 1)) : QKeySequence();
         commands.add({.id = id, .title = title, .category = u"file"_s, .shortcut = keys,
                       .execute = [this, i](const CommandContext& context) { return open(context, profiles_.profiles().at(i).id); },
-                      .menuPath = {u"file"_s, u"newTab"_s}, .menuOrder = 10 + std::min(i, 39), .icon = icon});
+                      .menuPath = {u"file"_s, u"newTab"_s}, .menuOrder = 10 + std::min(i, 39), .icon = icon,
+                      .arguments = {argDirectory}});
         creationCommands_ << id;
     }
     commands.setIcon(u"terminal.new"_s, profiles_.preferred() ? profileSymbol(*profiles_.preferred()) : u"terminal"_s);
@@ -1133,20 +1144,29 @@ void TerminalSetup::addProfile(const TerminalProfile& original)
 void TerminalSetup::registerCommands()
 {
     CommandRegistry& commands = windows_.commands();
-    commands.add({u"terminal.new"_s, QCoreApplication::translate("Muxora", "New terminal"), u"file"_s, {},
-                  [this](const CommandContext&) { return profiles_.preferred() != nullptr || isPendingProfile({}); },
-                  [this](const CommandContext& context) { return openDefault(context); },
-                  {u"file"_s}, 5});
+    const CommandArgument argDirectory{directoryKey, CommandArgument::Type::Text,
+                                       QCoreApplication::translate("Muxora", "Starting directory for the new terminal.")};
+    commands.add({.id = u"terminal.new"_s, .title = QCoreApplication::translate("Muxora", "New terminal"), .category = u"file"_s,
+                  .enabled = [this](const CommandContext&) { return profiles_.preferred() != nullptr || isPendingProfile({}); },
+                  .execute = [this](const CommandContext& context) { return openDefault(context); },
+                  .menuPath = {u"file"_s}, .menuOrder = 5,
+                  .arguments = {argDirectory}});
     // A terminal needs Ctrl+T itself; Ctrl+Shift+T works everywhere.
     commands.setBindings(u"terminal.new"_s, {{QKeySequence(u"Ctrl+T"_s), {}, u"!contentCapturesKeys"_s},
                                              {QKeySequence(u"Ctrl+Shift+T"_s)}});
-    commands.add({u"terminal.newWithProfile"_s, QCoreApplication::translate("Muxora", "Choose terminal…"),
-                  u"file"_s, {}, [this](const CommandContext&) { return !profiles_.profiles().isEmpty(); },
-                  [this](const CommandContext& context) {
+    commands.add({.id = u"terminal.newWithProfile"_s, .title = QCoreApplication::translate("Muxora", "Choose terminal…"),
+                  .category = u"file"_s,
+                  .enabled = [this](const CommandContext&) { return !profiles_.profiles().isEmpty(); },
+                  .execute = [this](const CommandContext& context) {
+                      if (context.args.contains(profileKey))
+                          return open(context, context.args.value(profileKey).toString());
                       chooseProfile(context);
                       return true;
                   },
-                  {u"file"_s, u"newTab"_s}, 50});
+                  .menuPath = {u"file"_s, u"newTab"_s}, .menuOrder = 50,
+                  .arguments = {{profileKey, CommandArgument::Type::Id,
+                                 QCoreApplication::translate("Muxora", "Terminal profile ID to open; asks when omitted.")},
+                                argDirectory}});
     commands.add({u"terminal.addProfile"_s, QCoreApplication::translate("Muxora", "Add terminal profile…"), u"terminal"_s, {}, {},
                   [this](const CommandContext&) {
                       addProfile({});
@@ -1167,10 +1187,16 @@ void TerminalSetup::registerCommands()
                   .category = u"terminal"_s,
                   .enabled = [profileAt](const CommandContext& context) { return profileAt(context) != nullptr; },
                   .execute = [this, profileAt](const CommandContext& context) {
-                      chooseProfileIcon(context.window, *profileAt(context));
+                      const TerminalProfile* profile = profileAt(context);
+                      if (context.args.contains(u"icon"_s))
+                          return setProfileIcon(context.window, profile->id, context.args.value(u"icon"_s).toString());
+                      chooseProfileIcon(context.window, *profile);
                       return true;
                   },
-                  .contextMenus = {{ContextMenuTarget::Tab, {}, contentType, 5}}});
+                  .contextMenus = {{ContextMenuTarget::Tab, {}, contentType, 5}},
+                  .arguments = {{u"icon"_s, CommandArgument::Type::Text,
+                                 QCoreApplication::translate("Muxora", "Icon ID (empty for automatic); asks when omitted."),
+                                 connectionIconIds()}}});
     commands.add({.id = u"terminal.profileSettings"_s,
                   .title = QCoreApplication::translate("Muxora", "Settings…"),
                   .category = u"terminal"_s,

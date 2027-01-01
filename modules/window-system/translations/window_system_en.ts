@@ -433,32 +433,76 @@
         <translation>Hide “%1”</translation>
     </message>
     <message>
+        <source>Toolbar strip ID.</source>
+        <translation>Toolbar strip ID.</translation>
+    </message>
+    <message>
         <source>Set toolbar visibility</source>
         <translation>Set toolbar visibility</translation>
+    </message>
+    <message>
+        <source>Whether the toolbar strip is visible.</source>
+        <translation>Whether the toolbar strip is visible.</translation>
     </message>
     <message>
         <source>Set window title</source>
         <translation>Set window title</translation>
     </message>
     <message>
+        <source>New window title.</source>
+        <translation>New window title.</translation>
+    </message>
+    <message>
         <source>Set toolbar width</source>
         <translation>Set toolbar width</translation>
+    </message>
+    <message>
+        <source>Toolbar width in logical pixels, or -1 to reset.</source>
+        <translation>Toolbar width in logical pixels, or -1 to reset.</translation>
     </message>
     <message>
         <source>Add spacer after toolbar</source>
         <translation>Add spacer after toolbar</translation>
     </message>
     <message>
+        <source>Toolbar strip ID after which to add a spacer.</source>
+        <translation>Toolbar strip ID after which to add a spacer.</translation>
+    </message>
+    <message>
         <source>Remove toolbar spacer</source>
         <translation>Remove toolbar spacer</translation>
+    </message>
+    <message>
+        <source>Spacer strip ID to remove.</source>
+        <translation>Spacer strip ID to remove.</translation>
     </message>
     <message>
         <source>Set toolbar button visibility</source>
         <translation>Set toolbar button visibility</translation>
     </message>
     <message>
+        <source>Toolbar button command ID.</source>
+        <translation>Toolbar button command ID.</translation>
+    </message>
+    <message>
+        <source>Whether the toolbar button is visible.</source>
+        <translation>Whether the toolbar button is visible.</translation>
+    </message>
+    <message>
         <source>Set status item text</source>
         <translation>Set status item text</translation>
+    </message>
+    <message>
+        <source>Status bar item ID.</source>
+        <translation>Status bar item ID.</translation>
+    </message>
+    <message>
+        <source>Status item text; empty hides it.</source>
+        <translation>Status item text; empty hides it.</translation>
+    </message>
+    <message>
+        <source>Tooltip text for the status item.</source>
+        <translation>Tooltip text for the status item.</translation>
     </message>
     <message>
         <source>Rename tab…</source>
@@ -469,12 +513,20 @@
         <translation>Tab name (empty: what its content is called)</translation>
     </message>
     <message>
+        <source>New tab title (empty to use the content&apos;s title); asks when omitted.</source>
+        <translation>New tab title (empty to use the content&apos;s title); asks when omitted.</translation>
+    </message>
+    <message>
         <source>Condition, position %1: %2</source>
         <translation>Condition, position %1: %2</translation>
     </message>
     <message>
         <source>Run commands</source>
         <translation>Run commands</translation>
+    </message>
+    <message>
+        <source>Array of command IDs or {command, args} steps to run in order.</source>
+        <translation>Array of command IDs or {command, args} steps to run in order.</translation>
     </message>
     <message>
         <source>&amp;File</source>
@@ -557,8 +609,16 @@
         <translation>Default color</translation>
     </message>
     <message>
+        <source>Target tab group ID; asks when omitted.</source>
+        <translation>Target tab group ID; asks when omitted.</translation>
+    </message>
+    <message>
         <source>Tab color…</source>
         <translation>Tab color…</translation>
+    </message>
+    <message>
+        <source>Tab color preset ID (empty for default); asks when omitted.</source>
+        <translation>Tab color preset ID (empty for default); asks when omitted.</translation>
     </message>
     <message>
         <source>Name: A to Z</source>
@@ -591,6 +651,10 @@
     <message>
         <source>Tab group name (empty for none)</source>
         <translation>Tab group name (empty for none)</translation>
+    </message>
+    <message>
+        <source>New tab group name (empty for none); asks when omitted.</source>
+        <translation>New tab group name (empty for none); asks when omitted.</translation>
     </message>
     <message>
         <source>Close tab group</source>
@@ -676,12 +740,24 @@
         <translation>Merge into another tab group…</translation>
     </message>
     <message>
+        <source>Insertion index in the target group; -1 appends to the end.</source>
+        <translation>Insertion index in the target group; -1 appends to the end.</translation>
+    </message>
+    <message>
         <source>Move beside another tab group…</source>
         <translation>Move beside another tab group…</translation>
     </message>
     <message>
+        <source>Direction relative to the target: 1 left, 2 right, 3 top, 4 bottom; defaults to 2.</source>
+        <translation>Direction relative to the target: 1 left, 2 right, 3 top, 4 bottom; defaults to 2.</translation>
+    </message>
+    <message>
         <source>Move tab group to another window…</source>
         <translation>Move tab group to another window…</translation>
+    </message>
+    <message>
+        <source>Target window ID; asks when omitted.</source>
+        <translation>Target window ID; asks when omitted.</translation>
     </message>
     <message>
         <source>Move tab group to floating window</source>
@@ -714,6 +790,14 @@
     <message>
         <source>Move tab group to previous window</source>
         <translation>Move tab group to previous window</translation>
+    </message>
+    <message>
+        <source>Target tab ID; asks when omitted.</source>
+        <translation>Target tab ID; asks when omitted.</translation>
+    </message>
+    <message>
+        <source>Target pane ID; defaults to the target tab&apos;s active pane.</source>
+        <translation>Target pane ID; defaults to the target tab&apos;s active pane.</translation>
     </message>
     <message>
         <source>Left of target pane</source>
@@ -848,6 +932,10 @@
         <translation>Close other tabs</translation>
     </message>
     <message>
+        <source>Whether toolbars are locked; toggles when omitted.</source>
+        <translation>Whether toolbars are locked; toggles when omitted.</translation>
+    </message>
+    <message>
         <source>Select target window while dragging</source>
         <translation>Select target window while dragging</translation>
     </message>
@@ -858,6 +946,14 @@
     <message>
         <source>Set split ratio</source>
         <translation>Set split ratio</translation>
+    </message>
+    <message>
+        <source>Split node ID.</source>
+        <translation>Split node ID.</translation>
+    </message>
+    <message>
+        <source>Split ratio between 0 and 1.</source>
+        <translation>Split ratio between 0 and 1.</translation>
     </message>
     <message>
         <source>Set pinned sidebar region size</source>
@@ -932,6 +1028,22 @@
         <translation>Move toolbar…</translation>
     </message>
     <message>
+        <source>Toolbar strip ID to move; asks when omitted.</source>
+        <translation>Toolbar strip ID to move; asks when omitted.</translation>
+    </message>
+    <message>
+        <source>Toolbar area to move to; asks when omitted.</source>
+        <translation>Toolbar area to move to; asks when omitted.</translation>
+    </message>
+    <message>
+        <source>Zero-based target row index; defaults to 0.</source>
+        <translation>Zero-based target row index; defaults to 0.</translation>
+    </message>
+    <message>
+        <source>Position within the row; -1 appends to the end.</source>
+        <translation>Position within the row; -1 appends to the end.</translation>
+    </message>
+    <message>
         <source>Auto-hide panel size</source>
         <translation>Auto-hide panel size</translation>
     </message>
@@ -946,6 +1058,14 @@
     <message>
         <source>Panel size…</source>
         <translation>Panel size…</translation>
+    </message>
+    <message>
+        <source>Panel width in logical pixels (0 for default, at least 140); give with height or omit both to ask.</source>
+        <translation>Panel width in logical pixels (0 for default, at least 140); give with height or omit both to ask.</translation>
+    </message>
+    <message>
+        <source>Panel height in logical pixels (0 for default, at least 100); give with width or omit both to ask.</source>
+        <translation>Panel height in logical pixels (0 for default, at least 100); give with width or omit both to ask.</translation>
     </message>
     <message>
         <source>Reset panel size</source>
@@ -2445,6 +2565,42 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Split down</translation>
     </message>
     <message>
+        <source>Tab ID; defaults to the current tab.</source>
+        <translation>Tab ID; defaults to the current tab.</translation>
+    </message>
+    <message>
+        <source>Pane ID; defaults to the current pane.</source>
+        <translation>Pane ID; defaults to the current pane.</translation>
+    </message>
+    <message>
+        <source>Source window ID; defaults to the current window.</source>
+        <translation>Source window ID; defaults to the current window.</translation>
+    </message>
+    <message>
+        <source>Target window ID.</source>
+        <translation>Target window ID.</translation>
+    </message>
+    <message>
+        <source>Placement relative to the target: 0 center, 1 left, 2 right, 3 top, 4 bottom.</source>
+        <translation>Placement relative to the target: 0 center, 1 left, 2 right, 3 top, 4 bottom.</translation>
+    </message>
+    <message>
+        <source>Sidebar edge: 0 left, 1 right, 2 top, 3 bottom.</source>
+        <translation>Sidebar edge: 0 left, 1 right, 2 top, 3 bottom.</translation>
+    </message>
+    <message>
+        <source>Pin the sidebar instead of auto-hiding.</source>
+        <translation>Pin the sidebar instead of auto-hiding.</translation>
+    </message>
+    <message>
+        <source>Insertion index; -1 appends to the end.</source>
+        <translation>Insertion index; -1 appends to the end.</translation>
+    </message>
+    <message>
+        <source>Whether the status bar item is visible; toggles when omitted.</source>
+        <translation>Whether the status bar item is visible; toggles when omitted.</translation>
+    </message>
+    <message>
         <source>Fullscreen tab group</source>
         <translation>Fullscreen tab group</translation>
     </message>
@@ -2461,8 +2617,20 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Share bottom bar across panes</translation>
     </message>
     <message>
+        <source>Whether panes share one bar or each keep their own; toggles when omitted.</source>
+        <translation>Whether panes share one bar or each keep their own; toggles when omitted.</translation>
+    </message>
+    <message>
         <source>Switch window…</source>
         <translation>Switch window…</translation>
+    </message>
+    <message>
+        <source>Window ID to activate.</source>
+        <translation>Window ID to activate.</translation>
+    </message>
+    <message>
+        <source>Toolbar strip ID to reset; asks when omitted.</source>
+        <translation>Toolbar strip ID to reset; asks when omitted.</translation>
     </message>
     <message>
         <source>New window</source>
@@ -2477,8 +2645,16 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Convert to floating window…</translation>
     </message>
     <message>
+        <source>Owner workbench window ID; asks when omitted.</source>
+        <translation>Owner workbench window ID; asks when omitted.</translation>
+    </message>
+    <message>
         <source>Attach to another window…</source>
         <translation>Attach to another window…</translation>
+    </message>
+    <message>
+        <source>New owner workbench window ID; asks when omitted.</source>
+        <translation>New owner workbench window ID; asks when omitted.</translation>
     </message>
     <message>
         <source>Focus main window</source>
@@ -2517,6 +2693,18 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Move all tabs to another window…</translation>
     </message>
     <message>
+        <source>Target tab group ID in the destination window.</source>
+        <translation>Target tab group ID in the destination window.</translation>
+    </message>
+    <message>
+        <source>Whether moved tabs join the sticky section.</source>
+        <translation>Whether moved tabs join the sticky section.</translation>
+    </message>
+    <message>
+        <source>Gather the moved tabs into a new tab folder in the target group.</source>
+        <translation>Gather the moved tabs into a new tab folder in the target group.</translation>
+    </message>
+    <message>
         <source>Move pane to another window…</source>
         <translation>Move pane to another window…</translation>
     </message>
@@ -2553,8 +2741,16 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Auto-hide tab in sidebar</translation>
     </message>
     <message>
+        <source>Target window ID; defaults to the tab&apos;s window.</source>
+        <translation>Target window ID; defaults to the tab&apos;s window.</translation>
+    </message>
+    <message>
         <source>Insert tab into sidebar</source>
         <translation>Insert tab into sidebar</translation>
+    </message>
+    <message>
+        <source>Target window ID; defaults to the current window.</source>
+        <translation>Target window ID; defaults to the current window.</translation>
     </message>
     <message>
         <source>Insert all tabs into sidebar</source>
@@ -2749,6 +2945,14 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Close pane</translation>
     </message>
     <message>
+        <source>Pinned sidebar group ID.</source>
+        <translation>Pinned sidebar group ID.</translation>
+    </message>
+    <message>
+        <source>Sidebar region size in logical pixels.</source>
+        <translation>Sidebar region size in logical pixels.</translation>
+    </message>
+    <message>
         <source>Split pane left</source>
         <translation>Split pane left</translation>
     </message>
@@ -2869,8 +3073,28 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Bell</translation>
     </message>
     <message>
+        <source>Tab folder ID; defaults to the current tab&apos;s folder.</source>
+        <translation>Tab folder ID; defaults to the current tab&apos;s folder.</translation>
+    </message>
+    <message>
+        <source>Target tab folder ID; asks when omitted.</source>
+        <translation>Target tab folder ID; asks when omitted.</translation>
+    </message>
+    <message>
         <source>Add to new tab folder</source>
         <translation>Add to new tab folder</translation>
+    </message>
+    <message>
+        <source>Array of tab IDs to place in the new folder; defaults to the current tab.</source>
+        <translation>Array of tab IDs to place in the new folder; defaults to the current tab.</translation>
+    </message>
+    <message>
+        <source>Name for the new tab folder; asks when omitted.</source>
+        <translation>Name for the new tab folder; asks when omitted.</translation>
+    </message>
+    <message>
+        <source>Tab color preset ID; empty for automatic.</source>
+        <translation>Tab color preset ID; empty for automatic.</translation>
     </message>
     <message>
         <source>Add to tab folder…</source>
@@ -2881,12 +3105,24 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Remove from tab folder</translation>
     </message>
     <message>
+        <source>New tab folder name (empty for none); asks when omitted.</source>
+        <translation>New tab folder name (empty for none); asks when omitted.</translation>
+    </message>
+    <message>
         <source>Folder color…</source>
         <translation>Folder color…</translation>
     </message>
     <message>
+        <source>Tab color preset ID (empty for automatic); asks when omitted.</source>
+        <translation>Tab color preset ID (empty for automatic); asks when omitted.</translation>
+    </message>
+    <message>
         <source>Folder icon…</source>
         <translation>Folder icon…</translation>
+    </message>
+    <message>
+        <source>Folder icon name (empty for dot); asks when omitted.</source>
+        <translation>Folder icon name (empty for dot); asks when omitted.</translation>
     </message>
     <message>
         <source>Collapse or expand folder</source>
@@ -3304,8 +3540,20 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Status</translation>
     </message>
     <message>
+        <source>Whether this option is enabled; toggles when omitted.</source>
+        <translation>Whether this option is enabled; toggles when omitted.</translation>
+    </message>
+    <message>
         <source>Clip long sidebar titles</source>
         <translation>Clip long sidebar titles</translation>
+    </message>
+    <message>
+        <source>Side where the tab bar is placed.</source>
+        <translation>Side where the tab bar is placed.</translation>
+    </message>
+    <message>
+        <source>How collapsed tab rows expand.</source>
+        <translation>How collapsed tab rows expand.</translation>
     </message>
 </context>
 </TS>

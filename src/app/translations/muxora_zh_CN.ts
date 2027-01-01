@@ -166,6 +166,14 @@ Qt / 原生 C++，MIT 开源。</translation>
         <translation>运行 Lua 脚本…</translation>
     </message>
     <message>
+        <source>Lua source code to run; cannot be combined with file.</source>
+        <translation>要运行的 Lua 源码；不能与 file 同时提供。</translation>
+    </message>
+    <message>
+        <source>Path to a UTF-8 Lua script file; cannot be combined with code.</source>
+        <translation>UTF-8 编码的 Lua 脚本文件路径；不能与 code 同时提供。</translation>
+    </message>
+    <message>
         <source>Reload Lua configuration</source>
         <translation>重新加载 Lua 配置</translation>
     </message>
@@ -196,10 +204,6 @@ Qt / 原生 C++，MIT 开源。</translation>
     <message>
         <source>Provide either code or file when running a script, not both.</source>
         <translation>运行脚本时只能提供 code 或 file 其中一个。</translation>
-    </message>
-    <message>
-        <source>Lua script parameters must be strings.</source>
-        <translation>Lua 脚本参数必须是字符串。</translation>
     </message>
     <message>
         <source>Run Lua script</source>
@@ -1067,6 +1071,14 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>修改链接目标…</translation>
     </message>
     <message>
+        <source>File mask pattern to select; asks when omitted.</source>
+        <translation>要选中的文件通配符掩码；省略时询问。</translation>
+    </message>
+    <message>
+        <source>File mask pattern to unselect; asks when omitted.</source>
+        <translation>要取消选中的文件通配符掩码；省略时询问。</translation>
+    </message>
+    <message>
         <source>Go back</source>
         <translation>后退</translation>
     </message>
@@ -1093,6 +1105,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>Go to bookmark…</source>
         <translation>转到书签…</translation>
+    </message>
+    <message>
+        <source>Saved bookmark name to open; asks when omitted.</source>
+        <translation>要打开的书签名称；省略时询问。</translation>
     </message>
     <message>
         <source>Toggle folder bookmark</source>
@@ -1769,8 +1785,16 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>标签颜色…</translation>
     </message>
     <message>
+        <source>Tab color preset ID (empty for default); asks when omitted.</source>
+        <translation>标签颜色预设 ID（留空恢复默认）；省略时询问。</translation>
+    </message>
+    <message>
         <source>Change icon…</source>
         <translation>更改图标…</translation>
+    </message>
+    <message>
+        <source>Icon ID (empty for automatic); asks when omitted.</source>
+        <translation>图标 ID（留空恢复自动）；省略时询问。</translation>
     </message>
     <message>
         <source>Set as default</source>
@@ -1789,6 +1813,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>移到文件夹…</translation>
     </message>
     <message>
+        <source>Destination folder path separated by / (empty for root); asks when omitted.</source>
+        <translation>以 / 分隔的目标目录路径（留空为根目录）；省略时询问。</translation>
+    </message>
+    <message>
         <source>Delete folder (keep sessions)</source>
         <translation>删除文件夹（保留会话）</translation>
     </message>
@@ -1799,6 +1827,22 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>Sort sessions…</source>
         <translation>排序方式…</translation>
+    </message>
+    <message>
+        <source>Sort order for the sessions list; asks when omitted.</source>
+        <translation>会话列表的排序方式；省略时询问。</translation>
+    </message>
+    <message>
+        <source>Deleted session ID to restore; asks when omitted.</source>
+        <translation>要恢复的已删除会话 ID；省略时询问。</translation>
+    </message>
+    <message>
+        <source>Program to import sessions from; asks when omitted.</source>
+        <translation>要从中导入会话的程序；省略时询问。</translation>
+    </message>
+    <message>
+        <source>Folder with .xsh files or MobaXterm file to import from; asks when omitted.</source>
+        <translation>包含 .xsh 文件的目录或 MobaXterm 文件路径；省略时询问。</translation>
     </message>
     <message>
         <source>Undo last OpenSSH configuration change…</source>
@@ -2847,8 +2891,16 @@ Ctrl+Shift+D     移到轻量浮窗
         <translation>选择文件夹，存放 %1 发来的文件</translation>
     </message>
     <message>
+        <source>Starting directory for the new terminal.</source>
+        <translation>新终端的起始目录。</translation>
+    </message>
+    <message>
         <source>Choose terminal…</source>
         <translation>选择终端…</translation>
+    </message>
+    <message>
+        <source>Terminal profile ID to open; asks when omitted.</source>
+        <translation>要打开的终端配置 ID；省略时询问。</translation>
     </message>
     <message>
         <source>Add terminal profile…</source>
@@ -3005,6 +3057,10 @@ This ends these programs.</source>
     <message>
         <source>Encoding…</source>
         <translation>编码…</translation>
+    </message>
+    <message>
+        <source>Character encoding for this terminal; asks when omitted.</source>
+        <translation>此终端使用的字符编码；省略时询问。</translation>
     </message>
     <message>
         <source>Show output as bytes</source>
@@ -3279,6 +3335,10 @@ This ends these programs.</source>
     <message>
         <source>Connect…</source>
         <translation>连接…</translation>
+    </message>
+    <message>
+        <source>Server reference (session:ID, host::alias, saved name, or address); asks when omitted.</source>
+        <translation>服务器引用（session:ID、host::alias、已保存名称或地址）；省略时询问。</translation>
     </message>
     <message>
         <source>Clear recent servers</source>
@@ -4667,6 +4727,18 @@ They are kept in %2</source>
         <translation>键盘浏览</translation>
     </message>
     <message>
+        <source>Number of times to repeat the action.</source>
+        <translation>操作重复的次数。</translation>
+    </message>
+    <message>
+        <source>Search backward instead of forward.</source>
+        <translation>改为向后查找。</translation>
+    </message>
+    <message>
+        <source>Search in the opposite direction.</source>
+        <translation>改为反方向查找。</translation>
+    </message>
+    <message>
         <source>Browsing the terminal: type again</source>
         <translation>标记模式：退出，继续输入</translation>
     </message>
@@ -4679,12 +4751,24 @@ They are kept in %2</source>
         <translation>标记模式：下一个操作重复几次</translation>
     </message>
     <message>
+        <source>Digit from 0 to 9 to append to the repeat count.</source>
+        <translation>追加到重复次数的 0 到 9 数字。</translation>
+    </message>
+    <message>
         <source>Browsing the terminal: move</source>
         <translation>标记模式：移动</translation>
     </message>
     <message>
+        <source>Motion to move the mark by.</source>
+        <translation>移动光标的动作。</translation>
+    </message>
+    <message>
         <source>Browsing the terminal: go to the character typed next</source>
         <translation>标记模式：跳到接下来输入的字符</translation>
+    </message>
+    <message>
+        <source>Stop one cell before the character.</source>
+        <translation>停在目标字符前一格。</translation>
     </message>
     <message>
         <source>Browsing the terminal: go to that character again</source>
@@ -4695,8 +4779,16 @@ They are kept in %2</source>
         <translation>标记模式：选择字符、整行或矩形区域</translation>
     </message>
     <message>
+        <source>Selection mode to toggle.</source>
+        <translation>要切换的选择模式。</translation>
+    </message>
+    <message>
         <source>Browsing the terminal: select the word</source>
         <translation>标记模式：选择单词</translation>
+    </message>
+    <message>
+        <source>Select a whitespace-delimited word instead of a regular word.</source>
+        <translation>选择以空白分隔的词而非普通单词。</translation>
     </message>
     <message>
         <source>Browsing the terminal: go to the other end of the selection</source>
@@ -4705,6 +4797,14 @@ They are kept in %2</source>
     <message>
         <source>Browsing the terminal: copy the selection, or what a move goes over</source>
         <translation>标记模式：复制选区，或移动经过的内容</translation>
+    </message>
+    <message>
+        <source>Text unit to copy when nothing is selected.</source>
+        <translation>未选中内容时要复制的文本单位。</translation>
+    </message>
+    <message>
+        <source>Motion whose covered range to copy when nothing is selected.</source>
+        <translation>未选中内容时要复制其经过范围的移动动作。</translation>
     </message>
     <message>
         <source>Browsing the terminal: find</source>
@@ -4841,6 +4941,10 @@ They are kept in %2</source>
     <message>
         <source>Change baud rate…</source>
         <translation>更改波特率…</translation>
+    </message>
+    <message>
+        <source>Serial port baud rate in bits per second; asks when omitted.</source>
+        <translation>串口波特率（bps）；省略时询问。</translation>
     </message>
     <message>
         <source>Telnet: interrupt process</source>

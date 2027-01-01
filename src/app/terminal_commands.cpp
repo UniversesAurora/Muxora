@@ -2,6 +2,7 @@
 
 #include "file_chooser.hpp"
 #include "terminal/terminal_pane.hpp"
+#include "terminal/text_conversion.hpp"
 #include "terminal_text.hpp"
 
 #include <terminal_view/terminal_view.hpp>
@@ -24,6 +25,17 @@ namespace muxora {
 namespace {
 
 const auto togetherStatus = u"terminal.together"_s;
+
+const QStringList& encodingNames()
+{
+    static const QStringList names = [] {
+        QStringList list;
+        for (const QByteArray& name : TextConversion::encodings())
+            list.append(QString::fromLatin1(name));
+        return list;
+    }();
+    return names;
+}
 
 QString singleLineText(QString text)
 {
@@ -321,7 +333,10 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
                   .enabled = remoteApplies,
                   .execute = [this](const CommandContext& context) { return chooseEncoding(context); },
                   .menuPath = {u"terminal"_s}, .menuOrder = 65,
-                  .contextMenus = {{ContextMenuTarget::Pane, {}, u"terminal.ssh"_s, 40, true}}});
+                  .contextMenus = {{ContextMenuTarget::Pane, {}, u"terminal.ssh"_s, 40, true}},
+                  .arguments = {{terminal_text::encodingKey, CommandArgument::Type::Text,
+                                 QCoreApplication::translate("Muxora", "Character encoding for this terminal; asks when omitted."),
+                                 encodingNames()}}});
     commands.add({.id = u"terminal.toggleBytes"_s, .title = QCoreApplication::translate("Muxora", "Show output as bytes"),
                   .category = u"terminal"_s,
                   .enabled = remoteApplies,
@@ -439,8 +454,20 @@ void TerminalCommands::addTransfers()
     });
 }
 
+bool TerminalCommands::applyEncoding(PaneId pane, const QString& encoding)
+{
+    if (!windows_.model().tabs().contains(windows_.model().tabForPane(pane)))
+        return false;
+    QVariantMap state = windows_.paneOptions(pane).state;
+    state.insert(terminal_text::encodingKey, encoding);
+    windows_.setPaneState(pane, state);
+    return true;
+}
+
 bool TerminalCommands::chooseEncoding(const CommandContext& context)
 {
+    if (context.args.contains(terminal_text::encodingKey))
+        return applyEncoding(context.pane, context.args.value(terminal_text::encodingKey).toString());
     PickRequest request;
     request.name = u"EncodingPicker"_s;
     request.title = QCoreApplication::translate("Muxora", "Terminal encoding");
@@ -448,11 +475,8 @@ bool TerminalCommands::chooseEncoding(const CommandContext& context)
     for (const auto& choice : windows_.settings().find(terminal_text::encoding)->choices)
         request.items.append({choice.value.toString(), choice.label, {}, {}});
     request.picked = [this, guard = QPointer(this), pane = context.pane](const QString& encoding) {
-        if (!guard || !windows_.model().tabs().contains(windows_.model().tabForPane(pane)))
-            return;
-        QVariantMap state = windows_.paneOptions(pane).state;
-        state.insert(terminal_text::encodingKey, encoding);
-        windows_.setPaneState(pane, state);
+        if (guard)
+            applyEncoding(pane, encoding);
     };
     return workspace_.pick(context.window, std::move(request));
 }

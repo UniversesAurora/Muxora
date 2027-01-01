@@ -1,33 +1,38 @@
 // SPDX-License-Identifier: MIT
 #include "window_manager_p.hpp"
 #include <QCoreApplication>
-#include <cmath>
 
 namespace window_system {
 namespace {
 std::optional<Placement> direction(const QVariantMap &args) {
     if (!args.contains("placement"))
         return Placement::Right;
-    const auto value = args.value("placement");
-    bool ok = false;
-    const auto number = value.toDouble(&ok);
-    if (!ok || value.metaType().id() == QMetaType::Bool || value.metaType().id() == QMetaType::QString ||
-        !std::isfinite(number) || std::trunc(number) != number || number < int(Placement::Left) ||
-        number > int(Placement::Bottom))
+    const int side = args.value("placement").toInt();
+    if (side < int(Placement::Left) || side > int(Placement::Bottom))
         return {};
-    return Placement(int(number));
+    return Placement(side);
 }
 } // namespace
 void WindowManager::registerHierarchyCommands() {
     const auto add = [this](QString id, const char *title, std::function<bool(const CommandContext &)> run,
-                            std::function<bool(const CommandContext &)> enabled) {
-        d->commands.add({std::move(id),
-                         QCoreApplication::translate("WindowSystem", title),
-                         QStringLiteral("layout"),
-                         {},
-                         std::move(enabled),
-                         std::move(run)});
+                            std::function<bool(const CommandContext &)> enabled,
+                            QVector<CommandArgument> arguments = {}) {
+        d->commands.add({.id = std::move(id),
+                         .title = QCoreApplication::translate("WindowSystem", title),
+                         .category = QStringLiteral("layout"),
+                         .enabled = std::move(enabled),
+                         .execute = std::move(run),
+                         .arguments = std::move(arguments)});
     };
+    const CommandArgument argPlacement{
+        QStringLiteral("placement"), CommandArgument::Type::Integer,
+        QCoreApplication::translate("WindowSystem", "Direction relative to the target: 1 left, 2 right, 3 top, 4 bottom; defaults to 2.")};
+    const QVector<CommandArgument> transferArgs{
+        {QStringLiteral("targetTab"), CommandArgument::Type::Id,
+         QCoreApplication::translate("WindowSystem", "Target tab ID; asks when omitted.")},
+        {QStringLiteral("targetPane"), CommandArgument::Type::Id,
+         QCoreApplication::translate("WindowSystem", "Target pane ID; defaults to the target tab's active pane.")},
+        argPlacement};
     const auto visibleGroup = [this](GroupId id) {
         const auto *group = d->model.group(id);
         return group && group->location != GroupLocation::AutoHide;
@@ -92,7 +97,8 @@ void WindowManager::registerHierarchyCommands() {
         },
         [this, visibleGroup](const CommandContext &c) {
             return visibleGroup(c.group) && d->model.group(c.group)->tabs.size() > 1;
-        });
+        },
+        {argPlacement});
     add(
         "group.moveIntoTab", QT_TRANSLATE_NOOP("WindowSystem", "Merge into another tab's panes…"),
         [transfer](const CommandContext &c) { return transfer(c, true); },
@@ -103,11 +109,13 @@ void WindowManager::registerHierarchyCommands() {
                 if (d->model.groupForTab(tab.id) != c.group)
                     return true;
             return false;
-        });
+        },
+        transferArgs);
     add(
         "tab.moveIntoTab", QT_TRANSLATE_NOOP("WindowSystem", "Merge into another tab's panes…"),
         [transfer](const CommandContext &c) { return transfer(c, false); },
-        [this](const CommandContext &c) { return d->model.tab(c.tab) && d->model.tabs().size() > 1; });
+        [this](const CommandContext &c) { return d->model.tab(c.tab) && d->model.tabs().size() > 1; },
+        transferArgs);
     add(
         "tab.convertToGroup", QT_TRANSLATE_NOOP("WindowSystem", "Split panes into tab group"),
         [this](const CommandContext &c) {
@@ -116,7 +124,8 @@ void WindowManager::registerHierarchyCommands() {
         },
         [this, visibleGroup](const CommandContext &c) {
             return visibleGroup(c.group) && d->model.panes(c.tab).size() > 1;
-        });
+        },
+        {argPlacement});
     add(
         "pane.extractToTab", QT_TRANSLATE_NOOP("WindowSystem", "Move pane to new tab"),
         [this](const CommandContext &c) { return !extractPaneToTab(c.tab, c.pane).isNull(); },

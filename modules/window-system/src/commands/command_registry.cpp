@@ -4,7 +4,10 @@
 #include "commands/when_expression.hpp"
 #include <QMetaType>
 #include <QScopeGuard>
+#include <QSet>
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include <tuple>
 
 namespace window_system {
@@ -55,6 +58,34 @@ QString portableKeys(const QKeySequence& sequence)
     return strokes.join(QLatin1Char(' '));
 }
 
+// Numbers come as whole ones or not, depending on where they were written.
+bool isWhole(const QVariant& value)
+{
+    switch (value.metaType().id()) {
+    case QMetaType::Int: case QMetaType::UInt: case QMetaType::LongLong: case QMetaType::ULongLong:
+    case QMetaType::Double: case QMetaType::Float: break;
+    default: return false;
+    }
+    const double number = value.toDouble();
+    return std::trunc(number) == number && number >= std::numeric_limits<int>::min() && number <= std::numeric_limits<int>::max();
+}
+
+bool fits(const CommandArgument& argument, const QVariant& value)
+{
+    const auto type = value.metaType().id();
+    const bool text = type == QMetaType::QString;
+    bool right = false;
+    switch (argument.type) {
+    case CommandArgument::Type::Text: right = text; break;
+    case CommandArgument::Type::Integer: right = isWhole(value); break;
+    case CommandArgument::Type::Number: right = isWhole(value) || (type == QMetaType::Double && std::isfinite(value.toDouble())); break;
+    case CommandArgument::Type::Boolean: right = type == QMetaType::Bool; break;
+    case CommandArgument::Type::Id: right = text || type == QMetaType::QUuid; break;
+    case CommandArgument::Type::List: right = type == QMetaType::QVariantList || type == QMetaType::QStringList; break;
+    }
+    return right && (argument.values.isEmpty() || argument.values.contains(value.toString()));
+}
+
 struct CommandRegistry::State {
     std::function<void()> catalogChanged;
     bool alive = true;
@@ -99,7 +130,7 @@ struct CommandRegistry::State {
         call->active.append(id);
         const auto pop = qScopeGuard([&] { call->active.removeLast(); });
         if (validate && !validate(context)) return false;
-        if (!alive) return false;
+        if (!alive || retained.unfitArgument(context.args)) return false;
         if (retained.enabled && !retained.enabled(context)) return false;
         if (!alive || (validate && !validate(context))) return false;
         if (!alive) return false;
@@ -126,10 +157,24 @@ struct CommandRegistry::State {
     }
 };
 
+const CommandArgument* Command::unfitArgument(const QVariantMap& args) const
+{
+    for (const auto& argument : arguments) {
+        const auto given = args.constFind(argument.name);
+        if (given == args.cend() ? argument.required : !fits(argument, *given)) return &argument;
+    }
+    return nullptr;
+}
+
 CommandRegistry::CommandRegistry() : state_(std::make_shared<State>())
 {
-    state_->commands.append({QStringLiteral("runCommands"), QCoreApplication::translate("WindowSystem", "Run commands"), QStringLiteral("commands"),
-                             {}, {}, [](const CommandContext&) { return false; }});
+    state_->commands.append({.id = QStringLiteral("runCommands"),
+                             .title = QCoreApplication::translate("WindowSystem", "Run commands"),
+                             .category = QStringLiteral("commands"),
+                             .execute = [](const CommandContext&) { return false; },
+                             .arguments = {{QStringLiteral("commands"), CommandArgument::Type::List,
+                                            QCoreApplication::translate("WindowSystem", "Array of command IDs or {command, args} steps to run in order."),
+                                            {}, true}}});
     state_->rebuildIndex();
 }
 CommandRegistry::~CommandRegistry() { state_->alive = false; }
@@ -146,6 +191,11 @@ bool CommandRegistry::add(Command command)
             if (part.trimmed().isEmpty() || part.size() > 256) return false;
             for (const auto ch : part) if (ch.category() == QChar::Other_Control) return false;
         }
+    }
+    QSet<QString> argumentNames;
+    for (const auto& argument : command.arguments) {
+        if (argument.name.trimmed().isEmpty() || argumentNames.contains(argument.name)) return false;
+        argumentNames.insert(argument.name);
     }
     if (command.bindings.isEmpty()) {
         if (!command.shortcut.isEmpty()) command.bindings.append({command.shortcut, {}});

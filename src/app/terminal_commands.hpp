@@ -37,6 +37,7 @@ private:
     // With the protocols that the user has to start on both sides.
     void addTransfers();
     void useTogether(QList<QPointer<TerminalPane>> panes);
+    bool applyEncoding(window_system::PaneId pane, const QString& encoding);
     bool chooseEncoding(const window_system::CommandContext& context);
     // Where the log would go.
     bool saveText(TerminalPane* pane, window_system::WindowId window);

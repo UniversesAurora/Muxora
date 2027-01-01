@@ -277,94 +277,94 @@ void WindowManager::registerCustomChromeCommands() {
         return owner && owner->model().window(c.window);
     };
     const auto registerCommand = [this, &hasWindow](QString id, QString title,
-                                                    std::function<bool(const CommandContext &)> run) {
-        d->commands.add({std::move(id),
-                         std::move(title),
-                         QStringLiteral("view"),
-                         {},
-                         hasWindow,
-                         std::move(run)});
+                                                    std::function<bool(const CommandContext &)> run,
+                                                    QVector<CommandArgument> arguments) {
+        d->commands.add({.id = std::move(id),
+                         .title = std::move(title),
+                         .category = QStringLiteral("view"),
+                         .enabled = hasWindow,
+                         .execute = std::move(run),
+                         .arguments = std::move(arguments)});
     };
+    const CommandArgument argStrip{QStringLiteral("strip"), CommandArgument::Type::Id,
+                                   QCoreApplication::translate("WindowSystem", "Toolbar strip ID."), {}, true};
     registerCommand(QStringLiteral("window.toolbar.setVisible"),
                     QCoreApplication::translate("WindowSystem", "Set toolbar visibility"),
                     [owner](const CommandContext &c) {
-                        if (!owner || c.args.value("strip").metaType().id() != QMetaType::QString ||
-                            c.args.value("visible").metaType().id() != QMetaType::Bool)
-                            return false;
-                        return owner->setToolbarVisible(c.window, c.args.value("strip").toString(),
+                        return owner && owner->setToolbarVisible(c.window, c.args.value("strip").toString(),
                                                         c.args.value("visible").toBool());
-                    });
+                    },
+                    {argStrip,
+                     {QStringLiteral("visible"), CommandArgument::Type::Boolean,
+                      QCoreApplication::translate("WindowSystem", "Whether the toolbar strip is visible."), {}, true}});
     registerCommand(QStringLiteral("window.setTitle"),
                     QCoreApplication::translate("WindowSystem", "Set window title"),
                     [owner](const CommandContext &c) {
-                        return owner && c.args.value("title").metaType().id() == QMetaType::QString &&
-                               owner->setWindowTitle(c.window, c.args.value("title").toString());
-                    });
+                        return owner && owner->setWindowTitle(c.window, c.args.value("title").toString());
+                    },
+                    {{QStringLiteral("title"), CommandArgument::Type::Text,
+                      QCoreApplication::translate("WindowSystem", "New window title."), {}, true}});
     registerCommand(
         QStringLiteral("window.toolbar.setWidth"),
-        QCoreApplication::translate("WindowSystem", "Set toolbar width"), [owner](const CommandContext &c) {
-            if (!owner || c.args.value("strip").metaType().id() != QMetaType::QString)
-                return false;
-            const auto value = c.args.value("width");
-            if (value.metaType().id() == QMetaType::Bool || value.metaType().id() == QMetaType::QString)
-                return false;
-            bool valid = false;
-            const int width = value.toInt(&valid);
-            if (!valid || value.toDouble() != double(width))
-                return false;
-            return owner->setToolbarWidth(c.window, c.args.value("strip").toString(), width);
-        });
-    const auto registerStripCommand = [&](QString id, QString title, bool (WindowManager::*run)(WindowId, const QString &)) {
-        registerCommand(std::move(id), std::move(title), [owner, run](const CommandContext &c) {
-            return owner && c.args.value("strip").metaType().id() == QMetaType::QString &&
-                   (owner->*run)(c.window, c.args.value("strip").toString());
-        });
+        QCoreApplication::translate("WindowSystem", "Set toolbar width"),
+        [owner](const CommandContext &c) {
+            return owner && owner->setToolbarWidth(c.window, c.args.value("strip").toString(), c.args.value("width").toInt());
+        },
+        {argStrip,
+         {QStringLiteral("width"), CommandArgument::Type::Integer,
+          QCoreApplication::translate("WindowSystem", "Toolbar width in logical pixels, or -1 to reset."), {}, true}});
+    const auto registerStripCommand = [&](QString id, QString title, QString stripDescription,
+                                          bool (WindowManager::*run)(WindowId, const QString &)) {
+        registerCommand(
+            std::move(id), std::move(title),
+            [owner, run](const CommandContext &c) {
+                return owner && (owner->*run)(c.window, c.args.value("strip").toString());
+            },
+            {{QStringLiteral("strip"), CommandArgument::Type::Id, std::move(stripDescription), {}, true}});
     };
     registerStripCommand(QStringLiteral("window.toolbar.addBlank"),
                          QCoreApplication::translate("WindowSystem", "Add spacer after toolbar"),
+                         QCoreApplication::translate("WindowSystem", "Toolbar strip ID after which to add a spacer."),
                          &WindowManager::addToolbarBlank);
     registerStripCommand(QStringLiteral("window.toolbar.removeBlank"),
                          QCoreApplication::translate("WindowSystem", "Remove toolbar spacer"),
+                         QCoreApplication::translate("WindowSystem", "Spacer strip ID to remove."),
                          &WindowManager::removeToolbarBlank);
     registerCommand(QStringLiteral("window.toolbar.setItemVisible"),
                     QCoreApplication::translate("WindowSystem", "Set toolbar button visibility"),
                     [owner](const CommandContext &c) {
-                        if (!owner || c.args.value("strip").metaType().id() != QMetaType::QString ||
-                            c.args.value("item").metaType().id() != QMetaType::QString ||
-                            c.args.value("visible").metaType().id() != QMetaType::Bool)
-                            return false;
-                        return owner->setToolbarItemVisible(c.window, c.args.value("strip").toString(),
+                        return owner && owner->setToolbarItemVisible(c.window, c.args.value("strip").toString(),
                                                             c.args.value("item").toString(),
                                                             c.args.value("visible").toBool());
-                    });
-    d->commands.add({QStringLiteral("window.statusItem.setText"),
-                     QCoreApplication::translate("WindowSystem", "Set status item text"),
-                     QStringLiteral("view"),
-                     {},
-                     {},
-                     [owner](const CommandContext &c) {
-                         if (!owner || c.args.value("item").metaType().id() != QMetaType::QString ||
-                             c.args.value("text").metaType().id() != QMetaType::QString ||
-                             (c.args.contains("tooltip") &&
-                              c.args.value("tooltip").metaType().id() != QMetaType::QString))
-                             return false;
-                         return owner->setStatusItemText(c.args.value("item").toString(),
+                    },
+                    {argStrip,
+                     {QStringLiteral("item"), CommandArgument::Type::Id,
+                      QCoreApplication::translate("WindowSystem", "Toolbar button command ID."), {}, true},
+                     {QStringLiteral("visible"), CommandArgument::Type::Boolean,
+                      QCoreApplication::translate("WindowSystem", "Whether the toolbar button is visible."), {}, true}});
+    d->commands.add({.id = QStringLiteral("window.statusItem.setText"),
+                     .title = QCoreApplication::translate("WindowSystem", "Set status item text"),
+                     .category = QStringLiteral("view"),
+                     .execute = [owner](const CommandContext &c) {
+                         return owner && owner->setStatusItemText(c.args.value("item").toString(),
                                                          c.args.value("text").toString(),
                                                          c.args.value("tooltip").toString());
-                     }});
-    d->commands.add({QStringLiteral("tab.rename"),
-                     QCoreApplication::translate("WindowSystem", "Rename tab…"),
-                     QStringLiteral("layout"),
-                     {},
-                     [owner](const CommandContext &c) { return owner && owner->model().tab(c.tab); },
-                     [owner](const CommandContext &c) {
+                     },
+                     .arguments = {{QStringLiteral("item"), CommandArgument::Type::Id,
+                                    QCoreApplication::translate("WindowSystem", "Status bar item ID."), {}, true},
+                                   {QStringLiteral("text"), CommandArgument::Type::Text,
+                                    QCoreApplication::translate("WindowSystem", "Status item text; empty hides it."), {}, true},
+                                   {QStringLiteral("tooltip"), CommandArgument::Type::Text,
+                                    QCoreApplication::translate("WindowSystem", "Tooltip text for the status item.")}}});
+    d->commands.add({.id = QStringLiteral("tab.rename"),
+                     .title = QCoreApplication::translate("WindowSystem", "Rename tab…"),
+                     .category = QStringLiteral("layout"),
+                     .enabled = [owner](const CommandContext &c) { return owner && owner->model().tab(c.tab); },
+                     .execute = [owner](const CommandContext &c) {
                          if (!owner)
                              return false;
-                         if (c.args.contains("title")) {
-                             if (c.args.value("title").metaType().id() != QMetaType::QString)
-                                 return false;
+                         if (c.args.contains("title"))
                              return owner->renameTab(c.tab, c.args.value("title").toString());
-                         }
                          const auto *tab = owner->model().tab(c.tab);
                          if (!tab)
                              return false;
@@ -375,7 +375,9 @@ void WindowManager::registerCustomChromeCommands() {
                              QCoreApplication::translate("WindowSystem", "Rename tab…"), QCoreApplication::translate("WindowSystem", "Tab name (empty: what its content is called)"), tab->title,
                              [owner, id] { return owner && owner->model().tab(id); },
                              [owner, id, shown = tab->title](const QString& name) { if (owner && name != shown) owner->renameTab(id, name); });
-                     }});
+                     },
+                     .arguments = {{QStringLiteral("title"), CommandArgument::Type::Text,
+                                    QCoreApplication::translate("WindowSystem", "New tab title (empty to use the content's title); asks when omitted.")}}});
 }
 
 } // namespace window_system

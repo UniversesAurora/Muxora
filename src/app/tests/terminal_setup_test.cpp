@@ -633,6 +633,38 @@ private slots:
         QCOMPARE(manager_->commands().find(creationCommand)->icon, u"terminal"_s);
     }
 
+    void profileCommandsAcceptArgumentsWithoutPickers()
+    {
+        const auto tabsBefore = manager_->model().tabs().size();
+        QVERIFY(!manager_->execute(u"terminal.newWithProfile"_s, {{u"profile"_s, u"no-such-profile"_s}}));
+        QVERIFY(!manager_->execute(u"terminal.newWithProfile"_s, {{u"profile"_s, 42}}));
+        QVERIFY(!picker(u"ProfilePicker"_s));
+        QCOMPARE(manager_->model().tabs().size(), tabsBefore);
+
+        QVERIFY(manager_->execute(u"terminal.newWithProfile"_s, {{u"profile"_s, u"cmd"_s}}));
+        QVERIFY(!picker(u"ProfilePicker"_s));
+        QCOMPARE(manager_->model().tabs().size(), tabsBefore + 1);
+        const TabId opened = manager_->context().tab;
+        QTRY_VERIFY(terminal(opened));
+        QTRY_VERIFY(text(opened).contains(u"Microsoft Windows"_s));
+
+        const QString creationCommand = terminals_->creationMenu().first();
+        QVERIFY(!manager_->execute(u"terminal.profileIcon"_s, {{u"icon"_s, u"no-such-icon"_s}}));
+        QVERIFY(!manager_->execute(u"terminal.profileIcon"_s, {{u"icon"_s, true}}));
+        QVERIFY(!picker(u"IconPicker"_s));
+        QCOMPARE(manager_->tabSymbol(opened), u"terminal"_s);
+
+        QVERIFY(manager_->execute(u"terminal.profileIcon"_s, {{u"icon"_s, u"os/debian"_s}}));
+        QVERIFY(!picker(u"IconPicker"_s));
+        QTRY_COMPARE(manager_->tabSymbol(opened), u"os/debian"_s);
+        QCOMPARE(manager_->commands().find(creationCommand)->icon, u"os/debian"_s);
+
+        QVERIFY(manager_->execute(u"terminal.profileIcon"_s, {{u"icon"_s, QString()}}));
+        QVERIFY(!picker(u"IconPicker"_s));
+        QTRY_COMPARE(manager_->tabSymbol(opened), u"terminal"_s);
+        QCOMPARE(manager_->commands().find(creationCommand)->icon, u"terminal"_s);
+    }
+
     void editCommandsWorkOnTerminalsAndDisableElsewhere()
     {
         QTRY_VERIFY(text(tab_).contains(u'>'));

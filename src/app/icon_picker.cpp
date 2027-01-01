@@ -14,6 +14,19 @@ using namespace window_system;
 
 namespace muxora {
 
+const QStringList& connectionIconIds()
+{
+    static const QStringList ids = [] {
+        QStringList list{QString()};
+        for (const connection_icons::Entry& entry : connection_icons::osEntries())
+            list.append(entry.id);
+        for (const connection_icons::Entry& entry : connection_icons::commonEntries())
+            list.append(entry.id);
+        return list;
+    }();
+    return ids;
+}
+
 void pickConnectionIcon(QuickWorkspace& workspace, WindowId window, QObject* context, const QString& automaticSymbol,
                         std::function<void(const QString& icon)> picked)
 {

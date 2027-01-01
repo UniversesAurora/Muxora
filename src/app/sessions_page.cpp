@@ -34,13 +34,24 @@ const auto localGroupKey = u"group:local"_s;
 const auto sortManual = u"manual"_s;
 const auto sortName = u"name"_s;
 const auto sortRecent = u"recent"_s;
+const QStringList& sortOrders()
+{
+    static const QStringList orders{sortManual, sortName, sortRecent};
+    return orders;
+}
+const QStringList& importPrograms()
+{
+    static const QStringList programs{u"PuTTY"_s, u"Xshell"_s, u"MobaXterm"_s};
+    return programs;
+}
+bool isXshell(const QString& program) { return program == "Xshell"_L1; }
 constexpr int neverUsed = std::numeric_limits<int>::max();
 
 } // namespace
 
 QString SessionsPage::normalizedSortOrder(const QString& order)
 {
-    return order == sortName || order == sortRecent ? order : sortManual;
+    return sortOrders().contains(order) ? order : sortManual;
 }
 
 SessionsPage::SessionsPage(WindowManager& windows, QuickWorkspace& workspace, SessionCatalog& catalog, ConfigEditor& hosts,
@@ -386,12 +397,12 @@ void SessionsPage::dropRow(int fromRow, int targetRow)
         moveRow(catalog_.sessions().tree(), rows_[fromRow], *destination);
 }
 
-void SessionsPage::moveRow(const QList<session_tree::Node> before, const Row moved, const session_tree::Path& destination)
+bool SessionsPage::moveRow(const QList<session_tree::Node> before, const Row moved, const session_tree::Path& destination)
 {
     QList<session_tree::Node> after = before;
     const session_tree::Path movedTo = session_tree::move(after, moved.path, destination);
     if (movedTo.isEmpty())
-        return;
+        return false;
     const QSet<QString> closedBefore = closed_;
     const session_tree::Path fromParent = moved.path.first(moved.path.size() - 1);
     remapClosedFolders(before, after, [&](const session_tree::Path& oldPath) -> std::optional<session_tree::Path> {
@@ -409,7 +420,9 @@ void SessionsPage::moveRow(const QList<session_tree::Node> before, const Row mov
     if (!change(before, [&](auto& tree) { session_tree::move(tree, moved.path, destination); })) {
         closed_ = closedBefore;
         pendingSelection_.reset();
+        return false;
     }
+    return true;
 }
 
 bool SessionsPage::is(std::initializer_list<Kind> kinds) const
@@ -609,6 +622,27 @@ void SessionsPage::chooseColor()
     workspace_.pick(windows_.context().window, std::move(request));
 }
 
+bool SessionsPage::applyIcon(const QString& icon)
+{
+    if (is({Kind::Local}))
+        return terminals_.setProfileIcon(windows_.context().window, row()->reference, icon);
+    if (is({Kind::Session, Kind::Host}))
+        return applyIcon(windows_, catalog_, row()->reference, icon);
+    return false;
+}
+
+bool SessionsPage::applyIcon(WindowManager& windows, SessionCatalog& catalog, const QString& reference, const QString& icon)
+{
+    if (!catalog.find(reference) && catalog.configuredHost(reference).isEmpty())
+        return false;
+    QString error;
+    if (!catalog.setIcon(reference, icon, &error)) {
+        tell(windows, error);
+        return false;
+    }
+    return true;
+}
+
 void SessionsPage::chooseIcon()
 {
     if (is({Kind::Local})) {
@@ -627,8 +661,7 @@ void SessionsPage::chooseIcon(WindowManager& windows, QuickWorkspace& workspace,
         return;
     }
     pickConnectionIcon(workspace, windows.context().window, &catalog, symbol(target, {}, system), [&windows, &catalog, reference](const QString& icon) {
-        if (QString error; !catalog.setIcon(reference, icon, &error))
-            tell(windows, error);
+        applyIcon(windows, catalog, reference, icon);
     });
 }
 
@@ -727,6 +760,18 @@ void SessionsPage::renameHost()
     hosts_.rename(row()->name);
 }
 
+bool SessionsPage::moveToFolder(const QString& folder)
+{
+    if (!is({Kind::Session, Kind::Folder}))
+        return false;
+    const QList<session_tree::Node> tree = catalog_.sessions().tree();
+    const QList<session_tree::Path> folders = session_tree::folders(tree);
+    const auto found = std::ranges::find_if(folders, [&](const session_tree::Path& path) {
+        return (path.isEmpty() ? QString() : session_tree::names(tree, path).join(u'/')) == folder;
+    });
+    return found != folders.end() && moveRow(tree, *row(), *found);
+}
+
 void SessionsPage::move()
 {
     const Row moved = *row();
@@ -787,6 +832,25 @@ void SessionsPage::remove()
         tell(windows_, error);
 }
 
+bool SessionsPage::restoreDeleted(const AppSessionStore::Deleted& item)
+{
+    QString error;
+    if (!catalog_.sessions().restore(item, &error)) {
+        tell(windows_, error);
+        return false;
+    }
+    return true;
+}
+
+bool SessionsPage::restoreSession(const QString& id)
+{
+    if (id.isEmpty())
+        return false;
+    const QList<AppSessionStore::Deleted> deleted = catalog_.sessions().deleted();
+    const auto found = std::ranges::find_if(deleted, [&](const AppSessionStore::Deleted& item) { return item.session.id == id; });
+    return found != deleted.end() && restoreDeleted(*found);
+}
+
 void SessionsPage::restore()
 {
     PickRequest request;
@@ -799,9 +863,8 @@ void SessionsPage::restore()
                               u"%1 · %2"_s.arg(session_target::text(deleted[i].session.target), QLocale().toString(deleted[i].at.toLocalTime(), QLocale::ShortFormat)),
                               symbol(deleted[i].session.target, deleted[i].session.icon, {})});
     request.picked = [self = QPointer(this), deleted](const QString& id) {
-        QString error;
-        if (self && !self->catalog_.sessions().restore(deleted[id.toInt()], &error))
-            tell(self->windows_, error);
+        if (self)
+            self->restoreDeleted(deleted[id.toInt()]);
     };
     workspace_.pick(windows_.context().window, std::move(request));
 }
@@ -833,28 +896,49 @@ void SessionsPage::import(const QString& program, const session_import::Result& 
     windows_.openDialog(windows_.context().window, std::move(request));
 }
 
+bool SessionsPage::startImport(const QString& program, const std::optional<QString>& path)
+{
+    if (program == "PuTTY"_L1) {
+        if (path)
+            return false;
+        import(program, session_import::putty(u"Software/SimonTatham/PuTTY/Sessions"_s));
+        return true;
+    }
+    if (path)
+        return importFromPath(program, *path);
+    importFrom(program);
+    return true;
+}
+
 void SessionsPage::chooseImport()
 {
     PickRequest request;
     request.name = u"ImportPicker"_s;
     request.title = QCoreApplication::translate("Muxora", "Import sessions");
     request.placeholder = QCoreApplication::translate("Muxora", "Search for a program…");
-    for (const QString& program : {u"PuTTY"_s, u"Xshell"_s, u"MobaXterm"_s})
+    for (const QString& program : importPrograms())
         request.items.append({program, program, {}, {}});
     request.picked = [self = QPointer(this)](const QString& program) {
-        if (!self)
-            return;
-        if (program == "PuTTY"_L1)
-            self->import(program, session_import::putty(u"Software/SimonTatham/PuTTY/Sessions"_s));
-        else
-            self->importFrom(program);
+        if (self)
+            self->startImport(program);
     };
     workspace_.pick(windows_.context().window, std::move(request));
 }
 
+bool SessionsPage::importFromPath(const QString& program, const QString& rawPath)
+{
+    const QString place = rawPath.trimmed();
+    const bool xshell = isXshell(program);
+    const QFileInfo info(place);
+    if (!(xshell ? info.isDir() : info.isFile()))
+        return false;
+    import(program, xshell ? session_import::xshell(place) : session_import::mobaXterm(place));
+    return true;
+}
+
 void SessionsPage::importFrom(const QString& program)
 {
-    const bool xshell = program == "Xshell"_L1;
+    const bool xshell = isXshell(program);
     DialogRequest request;
     request.name = u"ImportDialog"_s;
     request.title = QCoreApplication::translate("Muxora", "Import sessions from %1").arg(program);
@@ -867,10 +951,9 @@ void SessionsPage::importFrom(const QString& program)
         const QFileInfo place(values.value(nameField).toString().trimmed());
         return xshell ? place.isDir() : place.isFile();
     };
-    request.accepted = [self = QPointer(this), program, xshell](const QVariantMap& values) {
-        const QString place = values.value(nameField).toString().trimmed();
+    request.accepted = [self = QPointer(this), program](const QVariantMap& values) {
         if (self)
-            self->import(program, xshell ? session_import::xshell(place) : session_import::mobaXterm(place));
+            self->importFromPath(program, values.value(nameField).toString());
     };
     windows_.openDialog(windows_.context().window, std::move(request));
 }
@@ -881,8 +964,9 @@ void SessionsPage::addCommands(WindowManager& windows, SessionCatalog& catalog, 
     const QString moreMenu = QCoreApplication::translate("Muxora", "More");
     int order = 0;
     // `allowed`: hosts only once the user lets Muxora change them.
-    auto add = [&](const QString& id, const QString& title, std::initializer_list<Kind> kinds, void (SessionsPage::*run)(),
-                   bool allowed = true, bool startsGroup = false, QStringList path = {}) {
+    auto addWithArgs = [&](const QString& id, const QString& title, std::initializer_list<Kind> kinds,
+                           std::function<bool(SessionsPage*, const CommandContext&)> run,
+                           QVector<CommandArgument> arguments, bool allowed = true, bool startsGroup = false, QStringList path = {}) {
         const auto kindMatches = [at, kinds = std::vector(kinds)](const CommandContext& context) {
             const SessionsPage* page = at(context);
             return page && (kinds.empty() || (page->row() && std::ranges::find(kinds, page->row()->kind) != kinds.end()));
@@ -893,12 +977,19 @@ void SessionsPage::addCommands(WindowManager& windows, SessionCatalog& catalog, 
                                     return kindMatches(context)
                                         && (allowed || !page->is({Kind::Host}) || (ConfigEditor::allowed(settings) && !page->row()->readOnly));
                                 },
-                                .execute = [at, run](const CommandContext& context) {
-                                    (at(context)->*run)();
-                                    return true;
-                                },
+                                .execute = [at, run = std::move(run)](const CommandContext& context) { return run(at(context), context); },
                                 .contextMenus = {{ContextMenuTarget::Pane, std::move(path), contentType, order++, startsGroup}},
-                                .visible = kindMatches});
+                                .visible = kindMatches,
+                                .arguments = std::move(arguments)});
+    };
+    auto add = [&](const QString& id, const QString& title, std::initializer_list<Kind> kinds, void (SessionsPage::*run)(),
+                   bool allowed = true, bool startsGroup = false, QStringList path = {}) {
+        addWithArgs(id, title, kinds,
+                    [run](SessionsPage* page, const CommandContext&) {
+                        (page->*run)();
+                        return true;
+                    },
+                    {}, allowed, startsGroup, std::move(path));
     };
     // The line above one that is not shown goes to the next that is.
     add(u"sessions.open"_s, QCoreApplication::translate("Muxora", "Connect"), {Kind::Session, Kind::Host}, &SessionsPage::activate);
@@ -912,22 +1003,27 @@ void SessionsPage::addCommands(WindowManager& windows, SessionCatalog& catalog, 
     add(u"sessions.renameFolder"_s, QCoreApplication::translate("Muxora", "Rename folder…"), {Kind::Folder}, &SessionsPage::rename);
     add(u"sessions.settings"_s, QCoreApplication::translate("Muxora", "Settings…"), {Kind::Session, Kind::Host, Kind::Local}, &SessionsPage::openSettings);
     add(u"sessions.favorite"_s, QCoreApplication::translate("Muxora", "Toggle favorite"), {Kind::Session, Kind::Host}, &SessionsPage::toggleFavorite, true, true);
-    const auto colorKinds = [at](const CommandContext& context) {
-        const SessionsPage* page = at(context);
-        return page && page->is({Kind::Session, Kind::Host, Kind::Folder, Kind::Local});
-    };
-    windows.commands().add({.id = u"sessions.color"_s, .title = QCoreApplication::translate("Muxora", "Tag color…"), .category = u"ssh"_s,
-                            .enabled = colorKinds,
-                            .execute = [at](const CommandContext& context) {
-                                SessionsPage* page = at(context);
-                                if (context.args.contains(u"color"_s))
-                                    return page->applyColor(context.args.value(u"color"_s).toString());
-                                page->chooseColor();
-                                return true;
-                            },
-                            .contextMenus = {{ContextMenuTarget::Pane, {}, contentType, order++, false}},
-                            .visible = colorKinds});
-    add(u"sessions.icon"_s, QCoreApplication::translate("Muxora", "Change icon…"), {Kind::Session, Kind::Host, Kind::Local}, &SessionsPage::chooseIcon);
+    addWithArgs(u"sessions.color"_s, QCoreApplication::translate("Muxora", "Tag color…"),
+                {Kind::Session, Kind::Host, Kind::Folder, Kind::Local},
+                [](SessionsPage* page, const CommandContext& context) {
+                    if (context.args.contains(u"color"_s))
+                        return page->applyColor(context.args.value(u"color"_s).toString());
+                    page->chooseColor();
+                    return true;
+                },
+                {{u"color"_s, CommandArgument::Type::Id,
+                  QCoreApplication::translate("Muxora", "Tab color preset ID (empty for default); asks when omitted.")}});
+    addWithArgs(u"sessions.icon"_s, QCoreApplication::translate("Muxora", "Change icon…"),
+                {Kind::Session, Kind::Host, Kind::Local},
+                [](SessionsPage* page, const CommandContext& context) {
+                    if (context.args.contains(u"icon"_s))
+                        return page->applyIcon(context.args.value(u"icon"_s).toString());
+                    page->chooseIcon();
+                    return true;
+                },
+                {{u"icon"_s, CommandArgument::Type::Text,
+                  QCoreApplication::translate("Muxora", "Icon ID (empty for automatic); asks when omitted."),
+                  connectionIconIds()}});
     const auto localKind = [at](const CommandContext& context) {
         const SessionsPage* page = at(context);
         return page && page->is({Kind::Local});
@@ -945,7 +1041,15 @@ void SessionsPage::addCommands(WindowManager& windows, SessionCatalog& catalog, 
     add(u"sessions.copy"_s, QCoreApplication::translate("Muxora", "Duplicate…"), {Kind::Session, Kind::Host, Kind::Local}, &SessionsPage::copy);
     add(u"sessions.openLocalFolder"_s, QCoreApplication::translate("Muxora", "Open starting folder"), {Kind::Local}, &SessionsPage::openLocalFolder);
     add(u"sessions.hideLocal"_s, QCoreApplication::translate("Muxora", "Hide"), {Kind::Local}, &SessionsPage::hideLocal);
-    add(u"sessions.move"_s, QCoreApplication::translate("Muxora", "Move to folder…"), {Kind::Session, Kind::Folder}, &SessionsPage::move);
+    addWithArgs(u"sessions.move"_s, QCoreApplication::translate("Muxora", "Move to folder…"), {Kind::Session, Kind::Folder},
+                [](SessionsPage* page, const CommandContext& context) {
+                    if (context.args.contains(u"folder"_s))
+                        return page->moveToFolder(context.args.value(u"folder"_s).toString());
+                    page->move();
+                    return true;
+                },
+                {{u"folder"_s, CommandArgument::Type::Text,
+                  QCoreApplication::translate("Muxora", "Destination folder path separated by / (empty for root); asks when omitted.")}});
     add(u"sessions.delete"_s, QCoreApplication::translate("Muxora", "Delete"), {Kind::Session, Kind::Host}, &SessionsPage::remove, false);
     add(u"sessions.deleteFolder"_s, QCoreApplication::translate("Muxora", "Delete folder (keep sessions)"), {Kind::Folder}, &SessionsPage::remove);
     windows.commands().add({.id = u"sessions.new"_s, .title = QCoreApplication::translate("Muxora", "New session…"), .category = u"ssh"_s,
@@ -966,21 +1070,51 @@ void SessionsPage::addCommands(WindowManager& windows, SessionCatalog& catalog, 
                             .contextMenus = {{ContextMenuTarget::Pane, {}, contentType, order++}},
                             .visible = [&settings = windows.settings()](const CommandContext&) { return ConfigEditor::allowed(settings); }});
     add(u"sessions.newFolder"_s, QCoreApplication::translate("Muxora", "New folder…"), {}, &SessionsPage::addFolder, true, false);
-    windows.commands().add({.id = u"sessions.sort"_s, .title = QCoreApplication::translate("Muxora", "Sort sessions…"), .category = u"ssh"_s,
-                            .enabled = [at](const CommandContext& context) { return at(context) != nullptr; },
-                            .execute = [at](const CommandContext& context) {
-                                SessionsPage* page = at(context);
-                                if (const QString order = context.args.value(u"order"_s).toString(); !order.isEmpty())
-                                    page->setSortOrder(order);
-                                else
-                                    page->chooseSort();
-                                return true;
-                            },
-                            .contextMenus = {{ContextMenuTarget::Pane, {moreMenu}, contentType, order++, false}},
-                            .visible = [at](const CommandContext& context) { return at(context) != nullptr; }});
+    addWithArgs(u"sessions.sort"_s, QCoreApplication::translate("Muxora", "Sort sessions…"), {},
+                [](SessionsPage* page, const CommandContext& context) {
+                    if (context.args.contains(u"order"_s)) {
+                        page->setSortOrder(context.args.value(u"order"_s).toString());
+                        return true;
+                    }
+                    page->chooseSort();
+                    return true;
+                },
+                {{u"order"_s, CommandArgument::Type::Text,
+                  QCoreApplication::translate("Muxora", "Sort order for the sessions list; asks when omitted."),
+                  sortOrders()}},
+                true, false, {moreMenu});
     add(u"sessions.openHostInEditor"_s, QCoreApplication::translate("Muxora", "Open in editor"), {Kind::Host}, &SessionsPage::openHostInEditor, true, false, {moreMenu});
-    add(u"sessions.restore"_s, QCoreApplication::translate("Muxora", "Deleted sessions…"), {}, &SessionsPage::restore, true, false, {moreMenu});
-    add(u"sessions.import"_s, QCoreApplication::translate("Muxora", "Import sessions…"), {}, &SessionsPage::chooseImport, true, false, {moreMenu});
+    addWithArgs(u"sessions.restore"_s, QCoreApplication::translate("Muxora", "Deleted sessions…"), {},
+                [](SessionsPage* page, const CommandContext& context) {
+                    if (context.args.contains(u"session"_s))
+                        return page->restoreSession(context.args.value(u"session"_s).toString());
+                    page->restore();
+                    return true;
+                },
+                {{u"session"_s, CommandArgument::Type::Id,
+                  QCoreApplication::translate("Muxora", "Deleted session ID to restore; asks when omitted.")}},
+                true, false, {moreMenu});
+    addWithArgs(u"sessions.import"_s, QCoreApplication::translate("Muxora", "Import sessions…"), {},
+                [](SessionsPage* page, const CommandContext& context) {
+                    const bool hasProgram = context.args.contains(u"program"_s);
+                    const bool hasPath = context.args.contains(u"path"_s);
+                    if (!hasProgram && !hasPath) {
+                        page->chooseImport();
+                        return true;
+                    }
+                    if (!hasProgram)
+                        return false;
+                    std::optional<QString> path;
+                    if (hasPath)
+                        path = context.args.value(u"path"_s).toString();
+                    return page->startImport(context.args.value(u"program"_s).toString(), path);
+                },
+                {{u"program"_s, CommandArgument::Type::Text,
+                  QCoreApplication::translate("Muxora", "Program to import sessions from; asks when omitted."),
+                  importPrograms()},
+                 {u"path"_s, CommandArgument::Type::Text,
+                  QCoreApplication::translate("Muxora", "Folder with .xsh files or MobaXterm file to import from; asks when omitted.")}},
+                true, false, {moreMenu});
     windows.commands().add({.id = u"ssh.config.undoLastWrite"_s, .title = QCoreApplication::translate("Muxora", "Undo last OpenSSH configuration change…"), .category = u"ssh"_s,
                             .enabled = [&settings = windows.settings()](const CommandContext&) { return ConfigEditor::allowed(settings); },
                             .execute = [&hosts](const CommandContext&) {

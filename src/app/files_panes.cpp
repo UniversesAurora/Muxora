@@ -94,6 +94,27 @@ QString bookmarkDetail(const FileBookmark& item, const QHash<QString, QString>& 
     return item.isPaired() ? first + u"  |  "_s + describe(item.otherPlace, item.otherFolder) : first;
 }
 
+struct BookmarkEntry {
+    FileBookmark item;
+    QString title;
+};
+
+QList<BookmarkEntry> bookmarkEntries(const FileServices& services)
+{
+    QList<BookmarkEntry> entries;
+    for (const FileBookmark& item : FileBookmark::fromJson(services.windows.settings().value(bookmarksSetting).toArray())) {
+        const auto place = services.place(item.place);
+        if (!place || (item.isPaired() && !services.place(item.otherPlace)))
+            continue;
+        entries.append({item, item.name.isEmpty() ? place->text(item.folder) : item.name});
+    }
+    QCollator order;
+    order.setNumericMode(true);
+    order.setCaseSensitivity(Qt::CaseInsensitive);
+    std::ranges::stable_sort(entries, [&](const BookmarkEntry& a, const BookmarkEntry& b) { return order.compare(a.title, b.title) < 0; });
+    return entries;
+}
+
 } // namespace
 
 QString FilesPage::sizeFormat() const
@@ -184,6 +205,28 @@ void FilesPage::pasteMime(const QMimeData* data)
     }
 }
 
+bool FilesPage::applyMask(FileBrowser& side, const QString& raw, bool select)
+{
+    const QString mask = raw.trimmed();
+    if (mask.isEmpty() || !side.selectMatching(mask, select).isEmpty())
+        return false;
+    if (services_.rememberMask)
+        services_.rememberMask(mask);
+    return true;
+}
+
+bool FilesPage::matchCommand(const CommandContext& context, bool select)
+{
+    if (context.args.contains(maskField)) {
+        return applyMask(browser(), context.args.value(maskField).toString(), select);
+    }
+    askMask(select);
+    return true;
+}
+
+bool FilesPage::selectMatchingCommand(const CommandContext& context) { return matchCommand(context, true); }
+bool FilesPage::unselectMatchingCommand(const CommandContext& context) { return matchCommand(context, false); }
+
 void FilesPage::askMask(bool select)
 {
     const QStringList recent = services_.recentMasks ? services_.recentMasks() : QStringList();
@@ -206,12 +249,8 @@ void FilesPage::askMask(bool select)
         return !mask.isEmpty() && !FileMasks::parse(mask, &error) ? error : QString();
     };
     request.accepted = [self = QPointer(this), side = QPointer(&browser()), select](const QVariantMap& values) {
-        if (!self || !side)
-            return;
-        const QString mask = values.value(maskField).toString().trimmed();
-        if (self->services_.rememberMask)
-            self->services_.rememberMask(mask);
-        side->selectMatching(mask, select);
+        if (self && side)
+            self->applyMask(*side, values.value(maskField).toString(), select);
     };
     services_.windows.openDialog(window(), std::move(request));
 }
@@ -405,6 +444,46 @@ void FilesPage::addBookmark()
     services_.windows.openDialog(window(), std::move(request));
 }
 
+void FilesPage::openBookmark(const FileBookmark& chosen)
+{
+    if (chosen.isPaired()) {
+        stopSync();
+        if (!right()) {
+            views_[1] = views_[0];
+            addSide(1, chosen.otherPlace, chosen.otherFolder);
+            emit sidesChanged();
+            emit viewsChanged();
+        } else {
+            show(1, chosen.otherPlace, chosen.otherFolder);
+        }
+        show(0, chosen.place, chosen.folder);
+        save();
+    } else {
+        show(active_, chosen.place, chosen.folder);
+    }
+}
+
+bool FilesPage::openBookmark(const QString& name)
+{
+    if (name.isEmpty())
+        return false;
+    const QList<BookmarkEntry> entries = bookmarkEntries(services_);
+    const auto found = std::ranges::find_if(entries, [&](const BookmarkEntry& entry) { return entry.title == name; });
+    if (found == entries.end())
+        return false;
+    openBookmark(found->item);
+    return true;
+}
+
+bool FilesPage::openBookmarkCommand(const CommandContext& context)
+{
+    if (context.args.contains(u"bookmark"_s)) {
+        return openBookmark(context.args.value(u"bookmark"_s).toString());
+    }
+    goToBookmark();
+    return true;
+}
+
 void FilesPage::goToBookmark()
 {
     PickRequest request;
@@ -414,46 +493,17 @@ void FilesPage::goToBookmark()
     QHash<QString, QString> placeNames;
     for (const QVariant& place : services_.places())
         placeNames.insert(place.toMap()[u"value"_s].toString(), place.toMap()[u"text"_s].toString());
-    struct Entry { FileBookmark item; QString title; };
-    QList<Entry> entries;
-    for (const FileBookmark& item : FileBookmark::fromJson(services_.windows.settings().value(bookmarksSetting).toArray())) {
-        const auto place = services_.place(item.place);
-        if (!place || (item.isPaired() && !services_.place(item.otherPlace)))
-            continue;
-        entries.append({item, item.name.isEmpty() ? place->text(item.folder) : item.name});
-    }
-    QCollator order;
-    order.setNumericMode(true);
-    order.setCaseSensitivity(Qt::CaseInsensitive);
-    std::ranges::stable_sort(entries, [&](const Entry& a, const Entry& b) { return order.compare(a.title, b.title) < 0; });
+    QList<BookmarkEntry> entries = bookmarkEntries(services_);
     for (int i = 0; i < entries.size(); ++i) {
-        const Entry& entry = entries[i];
+        const BookmarkEntry& entry = entries[i];
         request.items.append({QString::number(i), entry.title,
                               bookmarkDetail(entry.item, placeNames, services_.place),
                               entry.item.isPaired() ? u"splitRight"_s : u"folder"_s});
     }
     request.picked = [self = QPointer(this), entries = std::move(entries)](const QString& id) {
-        if (!self)
-            return;
         const int index = id.toInt();
-        if (index < 0 || index >= entries.size())
-            return;
-        const FileBookmark& chosen = entries[index].item;
-        if (chosen.isPaired()) {
-            self->stopSync();
-            if (!self->right()) {
-                self->views_[1] = self->views_[0];
-                self->addSide(1, chosen.otherPlace, chosen.otherFolder);
-                emit self->sidesChanged();
-                emit self->viewsChanged();
-            } else {
-                self->show(1, chosen.otherPlace, chosen.otherFolder);
-            }
-            self->show(0, chosen.place, chosen.folder);
-            self->save();
-        } else {
-            self->show(self->active_, chosen.place, chosen.folder);
-        }
+        if (self && index >= 0 && index < entries.size())
+            self->openBookmark(entries[index].item);
     };
     services_.workspace.pick(window(), std::move(request));
 }

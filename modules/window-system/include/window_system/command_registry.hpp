@@ -55,6 +55,17 @@ struct MenuSpec {
     int order = 0;
 };
 
+// What a command accepts. It is not run with arguments that do not fit, so
+// execute() only checks what a declaration cannot say.
+struct CommandArgument {
+    enum class Type { Text, Integer, Number, Boolean, Id, List };
+    QString name;
+    Type type = Type::Text;
+    QString description;     // One short sentence in translate(), for people and programs that run it.
+    QStringList values = {}; // All it may be, where that is a fixed set.
+    bool required = false;   // Without it the command does nothing. Not when it then asks the user.
+};
+
 struct Command {
     QString id;
     QString title;
@@ -84,6 +95,10 @@ struct Command {
     // two that fit below it, where the title is longer.
     QString icon = {};
     QString label = {};
+    QVector<CommandArgument> arguments = {};
+    // The first one that is missing or given as something it cannot be.
+    // Names that are not declared are not looked at.
+    [[nodiscard]] const CommandArgument* unfitArgument(const QVariantMap& args) const;
 };
 
 // A host registers operations here. Menus, the palette and keyboard all invoke
@@ -123,7 +138,7 @@ public:
     // coalesce presentation refresh without running enabled handlers in add().
     void setCatalogChangedHandler(std::function<void()> handler);
     // Applied to captured-context execution and every composite step. Direct
-    // execute() keeps each handler's own target/argument validation contract.
+    // execute() leaves checking the target to each handler.
     void setExecutionValidator(std::function<bool(const CommandContext&)> validator);
     // The first composite step uses its captured target. Before later steps a
     // host may resolve the current active content within that original target's

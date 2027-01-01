@@ -4,6 +4,7 @@
 #include "files_setup.hpp"
 #include "page_items.hpp"
 
+#include "../../files/file_bookmarks.hpp"
 #include "../../files/local_files.hpp"
 #include "../../files/tests/folder_link.hpp"
 #include "../../ssh/tests/ssh_test_server.hpp"
@@ -1057,6 +1058,59 @@ private slots:
         const auto roles = model->roleNames();
         const int detailRole = roles.key("detail");
         QTRY_VERIFY(model->data(model->index(0), detailRole).toString().contains(u"sub/loop"_s));
+    }
+
+    void bookmarkAndMaskCommandsAcceptArgumentsWithoutDialogs()
+    {
+        put(u"here/a.txt"_s, "one");
+        put(u"here/b.log"_s, "two");
+        put(u"here/c.log"_s, "three");
+        const TabId tab = show(LocalPlace::localId, u"here"_s);
+        QTRY_VERIFY(file(tab, u"a.txt"_s) && file(tab, u"b.log"_s) && file(tab, u"c.log"_s));
+
+        // files.selectMatching / files.unselectMatching reject invalid masks and apply valid ones without SelectMaskDialog.
+        for (const QVariant& bad : {QVariant(QString()), QVariant(u"*.txt|*.log|*.md"_s), QVariant(42)}) {
+            QVERIFY(!manager_->execute(u"files.selectMatching"_s, {{u"mask"_s, bad}}));
+            QVERIFY(!manager_->execute(u"files.unselectMatching"_s, {{u"mask"_s, bad}}));
+        }
+        QVERIFY(!dialog(u"SelectMaskDialog"_s));
+        QCOMPARE(page(tab)->left()->selectedCount(), 0);
+
+        QVERIFY(manager_->execute(u"files.selectMatching"_s, {{u"mask"_s, u"*.log"_s}}));
+        QVERIFY(!dialog(u"SelectMaskDialog"_s));
+        QCOMPARE(page(tab)->left()->selectedCount(), 2);
+
+        QVERIFY(manager_->execute(u"files.unselectMatching"_s, {{u"mask"_s, u"b.*"_s}}));
+        QVERIFY(!dialog(u"SelectMaskDialog"_s));
+        QCOMPARE(page(tab)->left()->selectedCount(), 1);
+        QCOMPARE(page(tab)->left()->selectedPaths().first().name(), "c.log"_ba);
+
+        // files.bookmarks opens single and paired bookmarks by name without BookmarkPicker and rejects unknown names.
+        const FilePath herePath = LocalFiles::path(directory_->filePath(u"here"_s));
+        const FilePath serverPath = LocalFiles::path(directory_->filePath(u"server"_s));
+        const QList<FileBookmark> saved{
+            {.name = u"HereOnly"_s, .place = LocalPlace::localId, .folder = herePath},
+            {.name = u"Work/Pair"_s, .place = LocalPlace::localId, .folder = herePath, .otherPlace = LocalPlace::localId, .otherFolder = serverPath},
+        };
+        QVERIFY(manager_->settings().setValue(u"files.bookmarks"_s, FileBookmark::toJson(saved)));
+
+        const TabId fresh = show(LocalPlace::localId, u"server"_s);
+        QVERIFY(!page(fresh)->right());
+        for (const QVariant& bad : {QVariant(u"NoSuch"_s), QVariant(QString()), QVariant(7)})
+            QVERIFY(!manager_->execute(u"files.bookmarks"_s, {{u"bookmark"_s, bad}}));
+        QVERIFY(!picker(u"BookmarkPicker"_s));
+        QCOMPARE(page(fresh)->left()->folder(), serverPath);
+
+        QVERIFY(manager_->execute(u"files.bookmarks"_s, {{u"bookmark"_s, u"HereOnly"_s}}));
+        QVERIFY(!picker(u"BookmarkPicker"_s));
+        QTRY_COMPARE(page(fresh)->left()->folder(), herePath);
+        QVERIFY(!page(fresh)->right());
+
+        QVERIFY(manager_->execute(u"files.bookmarks"_s, {{u"bookmark"_s, u"Work/Pair"_s}}));
+        QVERIFY(!picker(u"BookmarkPicker"_s));
+        QTRY_VERIFY(page(fresh)->right());
+        QTRY_COMPARE(page(fresh)->left()->folder(), herePath);
+        QTRY_COMPARE(page(fresh)->right()->folder(), serverPath);
     }
 
 private:

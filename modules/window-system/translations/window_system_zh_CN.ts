@@ -431,32 +431,76 @@
         <translation>隐藏“%1”</translation>
     </message>
     <message>
+        <source>Toolbar strip ID.</source>
+        <translation>工具条 ID。</translation>
+    </message>
+    <message>
         <source>Set toolbar visibility</source>
         <translation>设置工具条可见性</translation>
+    </message>
+    <message>
+        <source>Whether the toolbar strip is visible.</source>
+        <translation>工具条是否显示。</translation>
     </message>
     <message>
         <source>Set window title</source>
         <translation>设置窗口标题</translation>
     </message>
     <message>
+        <source>New window title.</source>
+        <translation>新的窗口标题。</translation>
+    </message>
+    <message>
         <source>Set toolbar width</source>
         <translation>设置工具条宽度</translation>
+    </message>
+    <message>
+        <source>Toolbar width in logical pixels, or -1 to reset.</source>
+        <translation>工具条宽度（逻辑像素），-1 表示恢复默认。</translation>
     </message>
     <message>
         <source>Add spacer after toolbar</source>
         <translation>在工具栏后添加空白占位</translation>
     </message>
     <message>
+        <source>Toolbar strip ID after which to add a spacer.</source>
+        <translation>在其后添加空白的工具条 ID。</translation>
+    </message>
+    <message>
         <source>Remove toolbar spacer</source>
         <translation>移除工具栏空白占位</translation>
+    </message>
+    <message>
+        <source>Spacer strip ID to remove.</source>
+        <translation>要移除的空白条 ID。</translation>
     </message>
     <message>
         <source>Set toolbar button visibility</source>
         <translation>设置工具条按钮可见性</translation>
     </message>
     <message>
+        <source>Toolbar button command ID.</source>
+        <translation>工具栏按钮对应的命令 ID。</translation>
+    </message>
+    <message>
+        <source>Whether the toolbar button is visible.</source>
+        <translation>工具栏按钮是否显示。</translation>
+    </message>
+    <message>
         <source>Set status item text</source>
         <translation>设置状态栏控件文本</translation>
+    </message>
+    <message>
+        <source>Status bar item ID.</source>
+        <translation>状态栏项 ID。</translation>
+    </message>
+    <message>
+        <source>Status item text; empty hides it.</source>
+        <translation>状态栏项文字；留空隐藏。</translation>
+    </message>
+    <message>
+        <source>Tooltip text for the status item.</source>
+        <translation>状态栏项的提示文字。</translation>
     </message>
     <message>
         <source>Rename tab…</source>
@@ -467,12 +511,20 @@
         <translation>标签名称（留空则跟随内容）</translation>
     </message>
     <message>
+        <source>New tab title (empty to use the content&apos;s title); asks when omitted.</source>
+        <translation>新的标签名称（留空使用内容标题）；省略时询问。</translation>
+    </message>
+    <message>
         <source>Condition, position %1: %2</source>
         <translation>条件第 %1 个字符：%2</translation>
     </message>
     <message>
         <source>Run commands</source>
         <translation>运行组合命令</translation>
+    </message>
+    <message>
+        <source>Array of command IDs or {command, args} steps to run in order.</source>
+        <translation>按顺序执行的命令 ID 或 {command, args} 步骤数组。</translation>
     </message>
     <message>
         <source>&amp;File</source>
@@ -555,8 +607,16 @@
         <translation>默认颜色</translation>
     </message>
     <message>
+        <source>Target tab group ID; asks when omitted.</source>
+        <translation>目标标签组 ID；省略时询问。</translation>
+    </message>
+    <message>
         <source>Tab color…</source>
         <translation>标签颜色…</translation>
+    </message>
+    <message>
+        <source>Tab color preset ID (empty for default); asks when omitted.</source>
+        <translation>标签颜色预设 ID（留空恢复默认）；省略时询问。</translation>
     </message>
     <message>
         <source>Name: A to Z</source>
@@ -589,6 +649,10 @@
     <message>
         <source>Tab group name (empty for none)</source>
         <translation>标签组名称（留空表示不命名）</translation>
+    </message>
+    <message>
+        <source>New tab group name (empty for none); asks when omitted.</source>
+        <translation>新的标签组名称（留空清除）；省略时询问。</translation>
     </message>
     <message>
         <source>Close tab group</source>
@@ -673,12 +737,24 @@
         <translation>合并到其他标签组…</translation>
     </message>
     <message>
+        <source>Insertion index in the target group; -1 appends to the end.</source>
+        <translation>在目标组中的插入位置；-1 追加到末尾。</translation>
+    </message>
+    <message>
         <source>Move beside another tab group…</source>
         <translation>移到其他标签组旁…</translation>
     </message>
     <message>
+        <source>Direction relative to the target: 1 left, 2 right, 3 top, 4 bottom; defaults to 2.</source>
+        <translation>相对目标的方向：1 左、2 右、3 上、4 下；默认为 2。</translation>
+    </message>
+    <message>
         <source>Move tab group to another window…</source>
         <translation>将标签组移到其他窗口…</translation>
+    </message>
+    <message>
+        <source>Target window ID; asks when omitted.</source>
+        <translation>目标窗口 ID；省略时询问。</translation>
     </message>
     <message>
         <source>Move tab group to floating window</source>
@@ -711,6 +787,14 @@
     <message>
         <source>Move tab group to previous window</source>
         <translation>标签组移到上一个窗口</translation>
+    </message>
+    <message>
+        <source>Target tab ID; asks when omitted.</source>
+        <translation>目标标签 ID；省略时询问。</translation>
+    </message>
+    <message>
+        <source>Target pane ID; defaults to the target tab&apos;s active pane.</source>
+        <translation>目标窗格 ID；默认为目标标签的活动窗格。</translation>
     </message>
     <message>
         <source>Left of target pane</source>
@@ -845,6 +929,10 @@
         <translation>关闭其他标签</translation>
     </message>
     <message>
+        <source>Whether toolbars are locked; toggles when omitted.</source>
+        <translation>是否锁定工具栏；省略时切换。</translation>
+    </message>
+    <message>
         <source>Select target window while dragging</source>
         <translation>拖拽中选择目标窗口</translation>
     </message>
@@ -855,6 +943,14 @@
     <message>
         <source>Set split ratio</source>
         <translation>设置分割比例</translation>
+    </message>
+    <message>
+        <source>Split node ID.</source>
+        <translation>分割节点 ID。</translation>
+    </message>
+    <message>
+        <source>Split ratio between 0 and 1.</source>
+        <translation>0 到 1 之间的分割比例。</translation>
     </message>
     <message>
         <source>Set pinned sidebar region size</source>
@@ -929,6 +1025,22 @@
         <translation>移动工具条…</translation>
     </message>
     <message>
+        <source>Toolbar strip ID to move; asks when omitted.</source>
+        <translation>要移动的工具条 ID；省略时询问。</translation>
+    </message>
+    <message>
+        <source>Toolbar area to move to; asks when omitted.</source>
+        <translation>目标工具栏区域；省略时询问。</translation>
+    </message>
+    <message>
+        <source>Zero-based target row index; defaults to 0.</source>
+        <translation>从 0 开始的目标行号；默认为 0。</translation>
+    </message>
+    <message>
+        <source>Position within the row; -1 appends to the end.</source>
+        <translation>行内插入位置；-1 追加到末尾。</translation>
+    </message>
+    <message>
         <source>Auto-hide panel size</source>
         <translation>临时展开面板大小</translation>
     </message>
@@ -943,6 +1055,14 @@
     <message>
         <source>Panel size…</source>
         <translation>面板尺寸…</translation>
+    </message>
+    <message>
+        <source>Panel width in logical pixels (0 for default, at least 140); give with height or omit both to ask.</source>
+        <translation>面板宽度（逻辑像素，0 表示默认，至少 140）；须与高度同时给出，或两者都省略以询问。</translation>
+    </message>
+    <message>
+        <source>Panel height in logical pixels (0 for default, at least 100); give with width or omit both to ask.</source>
+        <translation>面板高度（逻辑像素，0 表示默认，至少 100）；须与宽度同时给出，或两者都省略以询问。</translation>
     </message>
     <message>
         <source>Reset panel size</source>
@@ -2440,6 +2560,42 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>向下分屏</translation>
     </message>
     <message>
+        <source>Tab ID; defaults to the current tab.</source>
+        <translation>标签 ID；默认为当前标签。</translation>
+    </message>
+    <message>
+        <source>Pane ID; defaults to the current pane.</source>
+        <translation>窗格 ID；默认为当前窗格。</translation>
+    </message>
+    <message>
+        <source>Source window ID; defaults to the current window.</source>
+        <translation>来源窗口 ID；默认为当前窗口。</translation>
+    </message>
+    <message>
+        <source>Target window ID.</source>
+        <translation>目标窗口 ID。</translation>
+    </message>
+    <message>
+        <source>Placement relative to the target: 0 center, 1 left, 2 right, 3 top, 4 bottom.</source>
+        <translation>相对目标的位置：0 居中、1 左、2 右、3 上、4 下。</translation>
+    </message>
+    <message>
+        <source>Sidebar edge: 0 left, 1 right, 2 top, 3 bottom.</source>
+        <translation>侧边栏位置：0 左、1 右、2 上、3 下。</translation>
+    </message>
+    <message>
+        <source>Pin the sidebar instead of auto-hiding.</source>
+        <translation>固定到侧边栏而不是自动隐藏。</translation>
+    </message>
+    <message>
+        <source>Insertion index; -1 appends to the end.</source>
+        <translation>插入位置；-1 追加到末尾。</translation>
+    </message>
+    <message>
+        <source>Whether the status bar item is visible; toggles when omitted.</source>
+        <translation>状态栏项是否显示；省略时切换。</translation>
+    </message>
+    <message>
         <source>Fullscreen tab group</source>
         <translation>标签组全屏</translation>
     </message>
@@ -2456,8 +2612,20 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>窗格共享底部栏</translation>
     </message>
     <message>
+        <source>Whether panes share one bar or each keep their own; toggles when omitted.</source>
+        <translation>各窗格共用同一栏还是各自保留；省略时切换。</translation>
+    </message>
+    <message>
         <source>Switch window…</source>
         <translation>切换窗口…</translation>
+    </message>
+    <message>
+        <source>Window ID to activate.</source>
+        <translation>要激活的窗口 ID。</translation>
+    </message>
+    <message>
+        <source>Toolbar strip ID to reset; asks when omitted.</source>
+        <translation>要重置宽度的工具条 ID；省略时询问。</translation>
     </message>
     <message>
         <source>New window</source>
@@ -2472,8 +2640,16 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>转为浮动窗口…</translation>
     </message>
     <message>
+        <source>Owner workbench window ID; asks when omitted.</source>
+        <translation>所属主窗口 ID；省略时询问。</translation>
+    </message>
+    <message>
         <source>Attach to another window…</source>
         <translation>归属到其他窗口…</translation>
+    </message>
+    <message>
+        <source>New owner workbench window ID; asks when omitted.</source>
+        <translation>新的所属主窗口 ID；省略时询问。</translation>
     </message>
     <message>
         <source>Focus main window</source>
@@ -2512,6 +2688,18 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>将全部标签移到其他窗口…</translation>
     </message>
     <message>
+        <source>Target tab group ID in the destination window.</source>
+        <translation>目标窗口中的目标标签组 ID。</translation>
+    </message>
+    <message>
+        <source>Whether moved tabs join the sticky section.</source>
+        <translation>移动后的标签是否进入置顶区域。</translation>
+    </message>
+    <message>
+        <source>Gather the moved tabs into a new tab folder in the target group.</source>
+        <translation>将移动的标签收进目标组的新标签夹。</translation>
+    </message>
+    <message>
         <source>Move pane to another window…</source>
         <translation>将窗格移到其他窗口…</translation>
     </message>
@@ -2548,8 +2736,16 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>将标签自动隐藏到侧边栏</translation>
     </message>
     <message>
+        <source>Target window ID; defaults to the tab&apos;s window.</source>
+        <translation>目标窗口 ID；默认为标签所在窗口。</translation>
+    </message>
+    <message>
         <source>Insert tab into sidebar</source>
         <translation>将标签插入侧边栏</translation>
+    </message>
+    <message>
+        <source>Target window ID; defaults to the current window.</source>
+        <translation>目标窗口 ID；默认为当前窗口。</translation>
     </message>
     <message>
         <source>Insert all tabs into sidebar</source>
@@ -2744,6 +2940,14 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>关闭窗格</translation>
     </message>
     <message>
+        <source>Pinned sidebar group ID.</source>
+        <translation>固定侧边栏组 ID。</translation>
+    </message>
+    <message>
+        <source>Sidebar region size in logical pixels.</source>
+        <translation>侧边栏区域尺寸（逻辑像素）。</translation>
+    </message>
+    <message>
         <source>Split pane left</source>
         <translation>向左拆分窗格</translation>
     </message>
@@ -2864,8 +3068,28 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>铃铛</translation>
     </message>
     <message>
+        <source>Tab folder ID; defaults to the current tab&apos;s folder.</source>
+        <translation>标签夹 ID；默认为当前标签所在标签夹。</translation>
+    </message>
+    <message>
+        <source>Target tab folder ID; asks when omitted.</source>
+        <translation>目标标签夹 ID；省略时询问。</translation>
+    </message>
+    <message>
         <source>Add to new tab folder</source>
         <translation>添加到新标签夹</translation>
+    </message>
+    <message>
+        <source>Array of tab IDs to place in the new folder; defaults to the current tab.</source>
+        <translation>要放入新标签夹的标签 ID 数组；默认为当前标签。</translation>
+    </message>
+    <message>
+        <source>Name for the new tab folder; asks when omitted.</source>
+        <translation>新标签夹名称；省略时询问。</translation>
+    </message>
+    <message>
+        <source>Tab color preset ID; empty for automatic.</source>
+        <translation>标签颜色预设 ID；留空为自动颜色。</translation>
     </message>
     <message>
         <source>Add to tab folder…</source>
@@ -2876,12 +3100,24 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>从标签夹移出</translation>
     </message>
     <message>
+        <source>New tab folder name (empty for none); asks when omitted.</source>
+        <translation>新的标签夹名称（留空清除）；省略时询问。</translation>
+    </message>
+    <message>
         <source>Folder color…</source>
         <translation>标签夹颜色…</translation>
     </message>
     <message>
+        <source>Tab color preset ID (empty for automatic); asks when omitted.</source>
+        <translation>标签颜色预设 ID（留空为自动颜色）；省略时询问。</translation>
+    </message>
+    <message>
         <source>Folder icon…</source>
         <translation>标签夹图标…</translation>
+    </message>
+    <message>
+        <source>Folder icon name (empty for dot); asks when omitted.</source>
+        <translation>标签夹图标名称（留空为圆点）；省略时询问。</translation>
     </message>
     <message>
         <source>Collapse or expand folder</source>
@@ -3298,8 +3534,20 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>状态</translation>
     </message>
     <message>
+        <source>Whether this option is enabled; toggles when omitted.</source>
+        <translation>是否开启此项；省略时切换。</translation>
+    </message>
+    <message>
         <source>Clip long sidebar titles</source>
         <translation>截断过长的侧边栏标题</translation>
+    </message>
+    <message>
+        <source>Side where the tab bar is placed.</source>
+        <translation>标签栏放置的位置。</translation>
+    </message>
+    <message>
+        <source>How collapsed tab rows expand.</source>
+        <translation>收起的多行标签如何展开。</translation>
     </message>
 </context>
 </TS>

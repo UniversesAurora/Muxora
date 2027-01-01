@@ -89,11 +89,8 @@ std::optional<MarkSelection> selectionOf(const QVariantMap& args)
 
 bool countIsValid(const QVariantMap& args)
 {
-    if (!args.contains(u"count"_s))
-        return true;
-    bool number = false;
-    const int count = args.value(u"count"_s).toInt(&number);
-    return number && count >= 1 && count <= TerminalMarks::highestCount;
+    const int count = args.value(u"count"_s, 1).toInt();
+    return count >= 1 && count <= TerminalMarks::highestCount;
 }
 
 const auto whileMarking = u"terminalFocus && terminalMarkMode"_s;
@@ -114,7 +111,7 @@ void TerminalMarks::addCommands(WindowManager& windows, QuickWorkspace& workspac
     CommandRegistry& commands = windows.commands();
     using Enabled = std::function<bool(const TerminalMarks&, const QVariantMap&)>;
     const auto addPlain = [&commands, marksAt](const QString& id, const QString& title, const std::function<void(TerminalMarks&, const QVariantMap&)>& run,
-                                               const Enabled& enabled = {}) {
+                                               const Enabled& enabled = {}, QVector<CommandArgument> arguments = {}) {
         commands.add({.id = id, .title = title, .category = u"terminal"_s,
                       .enabled = [marksAt, enabled](const CommandContext& context) {
                           const TerminalMarks* marks = marksAt(context);
@@ -123,11 +120,13 @@ void TerminalMarks::addCommands(WindowManager& windows, QuickWorkspace& workspac
                       .execute = [marksAt, run](const CommandContext& context) {
                           run(*marksAt(context), context.args);
                           return true;
-                      }});
+                      },
+                      .arguments = std::move(arguments)});
     };
     // These use up the count that was typed, whether they do with it or not.
     using Handler = std::function<bool(TerminalMarks&, const QVariantMap&, int count)>;
-    const auto add = [&commands, marksAt](const QString& id, const QString& title, const Handler& run, const Enabled& enabled = {}) {
+    const auto add = [&commands, marksAt](const QString& id, const QString& title, const Handler& run, const Enabled& enabled = {},
+                                          QVector<CommandArgument> arguments = {}) {
         commands.add({.id = id, .title = title, .category = u"terminal"_s,
                       .enabled = [marksAt, enabled](const CommandContext& context) {
                           const TerminalMarks* marks = marksAt(context);
@@ -137,8 +136,27 @@ void TerminalMarks::addCommands(WindowManager& windows, QuickWorkspace& workspac
                           TerminalMarks& marks = *marksAt(context);
                           const int typed = marks.takeCount();
                           return run(marks, context.args, context.args.value(u"count"_s, typed).toInt());
-                      }});
+                      },
+                      .arguments = std::move(arguments)});
     };
+    using ArgType = CommandArgument::Type;
+    const CommandArgument argCount{u"count"_s, ArgType::Integer,
+                                   QCoreApplication::translate("Muxora", "Number of times to repeat the action.")};
+    const CommandArgument argBackward{u"backward"_s, ArgType::Boolean,
+                                      QCoreApplication::translate("Muxora", "Search backward instead of forward.")};
+    const CommandArgument argReverse{u"reverse"_s, ArgType::Boolean,
+                                     QCoreApplication::translate("Muxora", "Search in the opposite direction.")};
+    QStringList motionNames, copyMotionNames;
+    for (const Motion& motion : motions()) {
+        const QString name = QString::fromLatin1(motion.name);
+        motionNames.append(name);
+        if (motion.copies)
+            copyMotionNames.append(name);
+    }
+    const QStringList selectionModes{TerminalPane::modeName(MarkSelection::Characters),
+                                     TerminalPane::modeName(MarkSelection::Lines),
+                                     TerminalPane::modeName(MarkSelection::Block)};
+    const QStringList copyUnits{u"line"_s, u"word"_s, u"bigWord"_s};
     const auto keys = [](const QStringList& names, const QString& when = whileMarking, const QVariantMap& args = {}) {
         QVector<CommandBinding> bindings;
         for (const QString& name : names)
@@ -182,7 +200,8 @@ void TerminalMarks::addCommands(WindowManager& windows, QuickWorkspace& workspac
             bool number = false;
             const int digit = args.value(u"digit"_s).toInt(&number);
             return number && digit <= 9 && digit >= (marks.hasCount() ? 0 : 1);
-        });
+        },
+        {{u"digit"_s, ArgType::Integer, QCoreApplication::translate("Muxora", "Digit from 0 to 9 to append to the repeat count."), {}, true}});
     QVector<CommandBinding> digits = keys({u"0"_s}, whileMarking + u" && terminalMarkCount"_s, {{u"digit"_s, 0}});
     for (int digit = 1; digit <= 9; ++digit)
         digits << keys({QString::number(digit)}, whileMarking, {{u"digit"_s, digit}});
@@ -194,7 +213,9 @@ void TerminalMarks::addCommands(WindowManager& windows, QuickWorkspace& workspac
             marks.pane_.view().moveMark(motionOf(args)->motion, count);
             return true;
         },
-        [](const TerminalMarks&, const QVariantMap& args) { return motionOf(args) != nullptr; });
+        [](const TerminalMarks&, const QVariantMap& args) { return motionOf(args) != nullptr; },
+        {{u"motion"_s, ArgType::Text, QCoreApplication::translate("Muxora", "Motion to move the mark by."), motionNames, true},
+         argCount});
     QVector<CommandBinding> moves, copies;
     for (const Motion& motion : motions()) {
         const QVariantMap args{{u"motion"_s, QString::fromLatin1(motion.name)}};
@@ -211,14 +232,19 @@ void TerminalMarks::addCommands(WindowManager& windows, QuickWorkspace& workspac
         [](TerminalMarks& marks, const QVariantMap& args, int count) {
             marks.moveToNextKey(!args.value(u"backward"_s).toBool(), args.value(u"before"_s).toBool(), count);
             return true;
-        });
+        },
+        {},
+        {argBackward,
+         {u"before"_s, ArgType::Boolean, QCoreApplication::translate("Muxora", "Stop one cell before the character.")},
+         argCount});
     commands.setBindings(moveToCharacter, keys({u"f"_s}) + keys({u"shift+f"_s}, whileMarking, {{u"backward"_s, true}})
                                               + keys({u"t"_s}, whileMarking, {{u"before"_s, true}})
                                               + keys({u"shift+t"_s}, whileMarking, {{u"backward"_s, true}, {u"before"_s, true}}));
 
     const auto characterAgain = u"terminal.markMode.moveToCharacterAgain"_s;
     add(characterAgain, QCoreApplication::translate("Muxora", "Browsing the terminal: go to that character again"),
-        [](TerminalMarks& marks, const QVariantMap& args, int count) { return marks.moveToCharacterAgain(args.value(u"reverse"_s).toBool(), count); });
+        [](TerminalMarks& marks, const QVariantMap& args, int count) { return marks.moveToCharacterAgain(args.value(u"reverse"_s).toBool(), count); },
+        {}, {argReverse, argCount});
     commands.setBindings(characterAgain, keys({u";"_s}) + keys({u","_s}, whileMarking, {{u"reverse"_s, true}}));
 
     const auto select = u"terminal.markMode.setSelection"_s;
@@ -227,7 +253,8 @@ void TerminalMarks::addCommands(WindowManager& windows, QuickWorkspace& workspac
             marks.select(*selectionOf(args));
             return true;
         },
-        [](const TerminalMarks&, const QVariantMap& args) { return selectionOf(args).has_value(); });
+        [](const TerminalMarks&, const QVariantMap& args) { return selectionOf(args).has_value(); },
+        {{u"mode"_s, ArgType::Text, QCoreApplication::translate("Muxora", "Selection mode to toggle."), selectionModes, true}});
     QVector<CommandBinding> selections;
     for (const auto& [key, selection] : {std::pair(u"v"_s, MarkSelection::Characters), std::pair(u"shift+v"_s, MarkSelection::Lines),
                                          std::pair(u"ctrl+v"_s, MarkSelection::Block)})
@@ -236,7 +263,9 @@ void TerminalMarks::addCommands(WindowManager& windows, QuickWorkspace& workspac
 
     const auto selectWord = u"terminal.markMode.selectWord"_s;
     add(selectWord, QCoreApplication::translate("Muxora", "Browsing the terminal: select the word"),
-        [](TerminalMarks& marks, const QVariantMap& args, int) { return marks.pane_.view().selectWordAtMark(args.value(u"big"_s).toBool()); });
+        [](TerminalMarks& marks, const QVariantMap& args, int) { return marks.pane_.view().selectWordAtMark(args.value(u"big"_s).toBool()); },
+        {},
+        {{u"big"_s, ArgType::Boolean, QCoreApplication::translate("Muxora", "Select a whitespace-delimited word instead of a regular word.")}});
     commands.setBindings(selectWord, keys({u"i,w"_s}, whileSelecting) + keys({u"i,shift+w"_s}, whileSelecting, {{u"big"_s, true}}));
 
     const auto swap = u"terminal.markMode.swapEndpoint"_s;
@@ -262,10 +291,13 @@ void TerminalMarks::addCommands(WindowManager& windows, QuickWorkspace& workspac
             view.swapMark(); // Where it starts is where the user stays.
             return marks.copy();
         },
-        [isSelecting](const TerminalMarks& marks, const QVariantMap& args) {
+        [isSelecting, copyUnits](const TerminalMarks& marks, const QVariantMap& args) {
             const Motion* motion = motionOf(args);
-            return isSelecting(marks) || (motion && motion->copies) || QStringList{u"line"_s, u"word"_s, u"bigWord"_s}.contains(args.value(u"what"_s).toString());
-        });
+            return isSelecting(marks) || (motion && motion->copies) || copyUnits.contains(args.value(u"what"_s).toString());
+        },
+        {{u"what"_s, ArgType::Text, QCoreApplication::translate("Muxora", "Text unit to copy when nothing is selected."), copyUnits},
+         {u"motion"_s, ArgType::Text, QCoreApplication::translate("Muxora", "Motion whose covered range to copy when nothing is selected."), copyMotionNames},
+         argCount});
     commands.setBindings(copy, keys({u"y"_s, u"return"_s, u"enter"_s}, whileSelecting) + copies
                                    + keys({u"y,y"_s, u"shift+y"_s}, whileMoving, {{u"what"_s, u"line"_s}})
                                    + keys({u"y,i,w"_s}, whileMoving, {{u"what"_s, u"word"_s}})
@@ -275,7 +307,7 @@ void TerminalMarks::addCommands(WindowManager& windows, QuickWorkspace& workspac
     add(find, QCoreApplication::translate("Muxora", "Browsing the terminal: find"), [&engine](TerminalMarks& marks, const QVariantMap& args, int) {
         TerminalFind::open(marks.pane_, engine).edit(!args.value(u"backward"_s).toBool());
         return true;
-    });
+    }, {}, {argBackward});
     commands.setBindings(find, keys({u"/"_s, u"shift+/"_s}) + keys({u"shift+?"_s, u"?"_s}, whileMarking, {{u"backward"_s, true}}));
 
     const auto findWord = u"terminal.markMode.findWord"_s;
@@ -285,7 +317,7 @@ void TerminalMarks::addCommands(WindowManager& windows, QuickWorkspace& workspac
             return false;
         TerminalFind::open(marks.pane_, engine).findWord(word, !args.value(u"backward"_s).toBool());
         return true;
-    });
+    }, {}, {argBackward});
     commands.setBindings(findWord, keys({u"shift+*"_s, u"*"_s}) + keys({u"shift+#"_s, u"#"_s}, whileMarking, {{u"backward"_s, true}}));
 
     const auto findNext = u"terminal.markMode.findNext"_s;
@@ -295,7 +327,8 @@ void TerminalMarks::addCommands(WindowManager& windows, QuickWorkspace& workspac
                 TerminalFind::of(marks.pane_)->goOn(args.value(u"reverse"_s).toBool());
             return true;
         },
-        [](const TerminalMarks& marks, const QVariantMap&) { return TerminalFind::of(marks.pane_) != nullptr; });
+        [](const TerminalMarks& marks, const QVariantMap&) { return TerminalFind::of(marks.pane_) != nullptr; },
+        {argReverse, argCount});
     commands.setBindings(findNext, keys({u"n"_s}) + keys({u"shift+n"_s}, whileMarking, {{u"reverse"_s, true}}));
 }
 

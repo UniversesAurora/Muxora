@@ -18,6 +18,8 @@ class QMimeData;
 
 namespace muxora {
 
+struct FileBookmark;
+
 // What all views of files have in common.
 struct FileServices {
     window_system::WindowManager& windows;
@@ -223,6 +225,9 @@ private:
     void openTerminal();
     void addBookmark();
     void goToBookmark();
+    void openBookmark(const FileBookmark& chosen);
+    bool openBookmark(const QString& name);
+    bool openBookmarkCommand(const window_system::CommandContext& context);
     void viewLargeIcons();
     void viewSmallIcons();
     void viewList();
@@ -234,9 +239,11 @@ private:
     void stopSync();
     void syncTree();
     void onFolderChanged(int side);
+    bool applyMask(FileBrowser& side, const QString& raw, bool select);
     void askMask(bool select);
-    void selectMatching() { askMask(true); }
-    void unselectMatching() { askMask(false); }
+    bool matchCommand(const window_system::CommandContext& context, bool select);
+    bool selectMatchingCommand(const window_system::CommandContext& context);
+    bool unselectMatchingCommand(const window_system::CommandContext& context);
     void invertSelection() { browser().invertSelection(); }
     void restoreSelection() { browser().restoreSelection(); }
     void selectSameExtension() { browser().selectSameExtension(true); }

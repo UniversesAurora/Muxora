@@ -7,6 +7,7 @@
 #include "devices/serial_transport.hpp"
 #include "files/local_files.hpp"
 #include "files_page.hpp"
+#include "icon_picker.hpp"
 #include "keys_page.hpp"
 #include "sessions_page.hpp"
 #include "ssh/remote_completion.hpp"
@@ -229,10 +230,19 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
     windows_.commands().addMenu({{u"server"_s}, {}, 80});
     windows_.commands().add({.id = u"ssh.connect"_s, .title = QCoreApplication::translate("Muxora", "Connect…"), .category = u"ssh"_s,
                              .execute = [this](const CommandContext& context) {
+                                 if (context.args.contains(targetKey)) {
+                                     const QString text = context.args.value(targetKey).toString().trimmed();
+                                     if (text.isEmpty())
+                                         return false;
+                                     const QString reference = SessionCatalog::keepsIcon(text) ? text : catalog_.referenceTo(text);
+                                     return !reference.isEmpty() && openIn(context.window, reference);
+                                 }
                                  connectQuickly(context.window);
                                  return true;
                              },
-                             .menuPath = {u"server"_s}, .menuOrder = 10, .icon = u"connect"_s, .label = QCoreApplication::translate("Muxora", "Connect")});
+                             .menuPath = {u"server"_s}, .menuOrder = 10, .icon = u"connect"_s, .label = QCoreApplication::translate("Muxora", "Connect"),
+                             .arguments = {{targetKey, CommandArgument::Type::Text,
+                                            QCoreApplication::translate("Muxora", "Server reference (session:ID, host::alias, saved name, or address); asks when omitted.")}}});
     windows_.commands().add({.id = u"ssh.clearRecentServers"_s, .title = QCoreApplication::translate("Muxora", "Clear recent servers"), .category = u"ssh"_s,
                              .enabled = [this](const CommandContext&) { return !recent_.references().isEmpty(); },
                              .execute = [this](const CommandContext&) {
@@ -265,10 +275,15 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
                              .enabled = [serverAt](const CommandContext& context) { return SessionCatalog::keepsIcon(serverAt(context)); },
                              .execute = [this, serverAt](const CommandContext& context) {
                                  const QString reference = serverAt(context);
+                                 if (context.args.contains(u"icon"_s))
+                                     return SessionsPage::applyIcon(windows_, catalog_, reference, context.args.value(u"icon"_s).toString());
                                  SessionsPage::chooseIcon(windows_, workspace_, catalog_, reference, systemOf(reference));
                                  return true;
                              },
-                             .contextMenus = {{ContextMenuTarget::Tab, {}, terminalType, 5}}});
+                             .contextMenus = {{ContextMenuTarget::Tab, {}, terminalType, 5}},
+                             .arguments = {{u"icon"_s, CommandArgument::Type::Text,
+                                            QCoreApplication::translate("Muxora", "Icon ID (empty for automatic); asks when omitted."),
+                                            connectionIconIds()}}});
     windows_.commands().add({.id = u"ssh.settings"_s, .title = QCoreApplication::translate("Muxora", "Settings…"), .category = u"ssh"_s,
                              .enabled = [serverAt](const CommandContext& context) { return SessionCatalog::keepsIcon(serverAt(context)); },
                              .execute = [this, serverAt](const CommandContext& context) {

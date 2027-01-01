@@ -2868,6 +2868,175 @@ private slots:
         QTRY_VERIFY(!dialog(u"HostDetailsDialog"_s));
     }
 
+    void connectionPickerCommandsAcceptArgumentsWithoutPickers()
+    {
+        AppSessionStore& store = ssh_->catalog().sessions();
+        QString error;
+        const QString sessionId = store.add(u"Alpha"_s, SshTarget{.host = u"box"_s}, &error);
+        QVERIFY2(!sessionId.isEmpty(), qPrintable(error));
+
+        // ssh.connect rejects unknown/invalid targets and opens known ones without ConnectPicker.
+        const auto tabsBefore = manager_->model().tabs().size();
+        for (const QVariant& bad : {QVariant(u"session:missing"_s), QVariant(u"host::no-such-host"_s),
+                                    QVariant(u"not a valid target!"_s), QVariant(QString()), QVariant(42)}) {
+            QVERIFY(!manager_->execute(u"ssh.connect"_s, {{u"target"_s, bad}}));
+        }
+        QVERIFY(!picker(u"ConnectPicker"_s));
+        QCOMPARE(manager_->model().tabs().size(), tabsBefore);
+
+        QVERIFY(manager_->execute(u"ssh.connect"_s, {{u"target"_s, SessionCatalog::reference(sessionId)}}));
+        QVERIFY(!picker(u"ConnectPicker"_s));
+        const TabId sessionTab = manager_->context().tab;
+        QCOMPARE(SshSetup::serverOf(manager_->paneOptions(manager_->model().panes(sessionTab).first())),
+                 SessionCatalog::reference(sessionId));
+
+        // ssh.icon applies known icon IDs and restores automatic without IconPicker.
+        QVERIFY(!manager_->execute(u"ssh.icon"_s, {{u"icon"_s, u"no-such-icon"_s}}));
+        QVERIFY(!manager_->execute(u"ssh.icon"_s, {{u"icon"_s, 123}}));
+        QVERIFY(!picker(u"IconPicker"_s));
+        QTRY_COMPARE(manager_->tabSymbol(sessionTab), u"server"_s);
+
+        QVERIFY(manager_->execute(u"ssh.icon"_s, {{u"icon"_s, u"os/ubuntu"_s}}));
+        QVERIFY(!picker(u"IconPicker"_s));
+        QTRY_COMPARE(manager_->tabSymbol(sessionTab), u"os/ubuntu"_s);
+
+        QVERIFY(manager_->execute(u"ssh.icon"_s, {{u"icon"_s, QString()}}));
+        QVERIFY(!picker(u"IconPicker"_s));
+        QTRY_COMPARE(manager_->tabSymbol(sessionTab), u"server"_s);
+
+        // terminal.chooseEncoding applies known encodings and rejects unknown ones without EncodingPicker.
+        QTcpServer device;
+        device.setProxy(QNetworkProxy::NoProxy);
+        QVERIFY(device.listen(QHostAddress::LocalHost));
+        QVERIFY(manager_->execute(u"ssh.connect"_s, {{u"target"_s, u"telnet://127.0.0.1:%1"_s.arg(device.serverPort())}}));
+        QVERIFY(!picker(u"ConnectPicker"_s));
+        const TabId telnetTab = manager_->context().tab;
+        QTRY_VERIFY(device.hasPendingConnections());
+        QTcpSocket* line = device.nextPendingConnection();
+
+        QVERIFY(!manager_->execute(u"terminal.chooseEncoding"_s, {{u"encoding"_s, u"NO-SUCH-ENCODING"_s}}));
+        QVERIFY(!manager_->execute(u"terminal.chooseEncoding"_s, {{u"encoding"_s, 42}}));
+        QVERIFY(!picker(u"EncodingPicker"_s));
+
+        QVERIFY(manager_->execute(u"terminal.chooseEncoding"_s, {{u"encoding"_s, u"GB18030"_s}}));
+        QVERIFY(!picker(u"EncodingPicker"_s));
+        line->write("\xc4\xe3\xba\xc3>");
+        QTRY_VERIFY(text(telnetTab).contains(u"你好>"_s));
+
+        // terminal.changeBaudRate applies positive integers and rejects invalid values without BaudRatePicker.
+        QVERIFY(manager_->execute(u"ssh.connect"_s, {{u"target"_s, u"serial://NOPORT:9600"_s}}));
+        const TabId serialTab = manager_->context().tab;
+        QTRY_VERIFY(text(serialTab).contains(u"NOPORT"_s));
+        for (const QVariant& bad : {QVariant(0), QVariant(-9600), QVariant(115200.5), QVariant(u"9600"_s), QVariant(true)})
+            QVERIFY(!manager_->execute(u"terminal.changeBaudRate"_s, {{u"baudRate"_s, bad}}));
+        QVERIFY(!picker(u"BaudRatePicker"_s));
+        QCOMPARE(SshSetup::serverOf(manager_->paneOptions(manager_->model().panes(serialTab).first())), u"serial://NOPORT:9600"_s);
+
+        QVERIFY(manager_->execute(u"terminal.changeBaudRate"_s, {{u"baudRate"_s, 74880}}));
+        QVERIFY(!picker(u"BaudRatePicker"_s));
+        QTRY_COMPARE(SshSetup::serverOf(manager_->paneOptions(manager_->model().panes(serialTab).first())), u"serial://NOPORT:74880"_s);
+    }
+
+    void sessionPagePickerCommandsAcceptArgumentsWithoutPickers()
+    {
+        AppSessionStore& store = ssh_->catalog().sessions();
+        QString error;
+        const QString ownId = store.add(u"Own"_s, SshTarget{.host = u"box"_s}, &error);
+        QVERIFY2(!ownId.isEmpty(), qPrintable(error));
+        QList<session_tree::Node> tree = store.tree();
+        session_tree::append(tree, {}, {.name = u"Work"_s, .children = {{.name = u"Prod"_s}}});
+        QVERIFY2(store.setTree(tree, &error), qPrintable(error));
+
+        QVERIFY(manager_->activateTab(list_));
+        auto* page = qobject_cast<SessionsPage*>(content(list_)->property("sessions").value<QObject*>());
+        QVERIFY(page);
+        const auto rowOf = [page](const QString& name) {
+            for (int i = 0; i < page->rowCount(); ++i) {
+                if (page->data(page->index(i), Qt::UserRole + 1).toString() == name)
+                    return i;
+            }
+            return -1;
+        };
+        const auto symbolOf = [page, &rowOf](const QString& name) {
+            const int r = rowOf(name);
+            return r < 0 ? QString() : page->data(page->index(r), Qt::UserRole + 5).toString();
+        };
+        QTRY_VERIFY(rowOf(u"Own"_s) >= 0 && rowOf(u"Work"_s) >= 0 && rowOf(u"Prod"_s) >= 0);
+
+        // sessions.icon
+        page->setCurrent(rowOf(u"Own"_s));
+        QVERIFY(!manager_->execute(u"sessions.icon"_s, {{u"icon"_s, u"no-such-icon"_s}}));
+        QVERIFY(!picker(u"IconPicker"_s));
+        QCOMPARE(symbolOf(u"Own"_s), u"server"_s);
+        QVERIFY(manager_->execute(u"sessions.icon"_s, {{u"icon"_s, u"os/fedora"_s}}));
+        QVERIFY(!picker(u"IconPicker"_s));
+        QTRY_COMPARE(symbolOf(u"Own"_s), u"os/fedora"_s);
+        QVERIFY(manager_->execute(u"sessions.icon"_s, {{u"icon"_s, QString()}}));
+        QTRY_COMPARE(symbolOf(u"Own"_s), u"server"_s);
+
+        // sessions.move
+        page->setCurrent(rowOf(u"Own"_s));
+        QVERIFY(!manager_->execute(u"sessions.move"_s, {{u"folder"_s, u"NoSuch/Folder"_s}}));
+        QVERIFY(!manager_->execute(u"sessions.move"_s, {{u"folder"_s, 42}}));
+        QVERIFY(!picker(u"FolderPicker"_s));
+        QCOMPARE(session_tree::find(store.tree(), ownId).size(), 1);
+
+        QVERIFY(manager_->execute(u"sessions.move"_s, {{u"folder"_s, u"Work/Prod"_s}}));
+        QVERIFY(!picker(u"FolderPicker"_s));
+        const session_tree::Path movedPath = session_tree::find(store.tree(), ownId);
+        QCOMPARE(movedPath.size(), 3);
+        QCOMPARE(session_tree::names(store.tree(), movedPath.first(2)), QStringList({u"Work"_s, u"Prod"_s}));
+        QTRY_COMPARE(page->data(page->index(rowOf(u"Own"_s)), Qt::UserRole + 3).toInt(), 2);
+
+        QVERIFY(manager_->execute(u"sessions.move"_s, {{u"folder"_s, QString()}}));
+        QCOMPARE(session_tree::find(store.tree(), ownId).size(), 1);
+
+        page->setCurrent(rowOf(u"Work"_s));
+        QVERIFY(!manager_->execute(u"sessions.move"_s, {{u"folder"_s, u"Work"_s}}));
+        QVERIFY(!manager_->execute(u"sessions.move"_s, {{u"folder"_s, u"Work/Prod"_s}}));
+
+        // sessions.sort rejects unknown values.
+        const QString sortBefore = page->sortOrder();
+        QVERIFY(!manager_->execute(u"sessions.sort"_s, {{u"order"_s, u"bogus"_s}}));
+        QVERIFY(!manager_->execute(u"sessions.sort"_s, {{u"order"_s, QString()}}));
+        QVERIFY(!picker(u"SortPicker"_s));
+        QCOMPARE(page->sortOrder(), sortBefore);
+
+        // sessions.restore
+        QVERIFY2(store.remove(ownId, &error), qPrintable(error));
+        QTRY_COMPARE(rowOf(u"Own"_s), -1);
+        QVERIFY(!manager_->execute(u"sessions.restore"_s, {{u"session"_s, u"no-such-id"_s}}));
+        QVERIFY(!manager_->execute(u"sessions.restore"_s, {{u"session"_s, QString()}}));
+        QVERIFY(!picker(u"DeletedPicker"_s));
+        QVERIFY(!store.sessions().contains(ownId));
+
+        QVERIFY(manager_->execute(u"sessions.restore"_s, {{u"session"_s, ownId}}));
+        QVERIFY(!picker(u"DeletedPicker"_s));
+        QTRY_VERIFY(rowOf(u"Own"_s) >= 0);
+
+        // sessions.import
+        QFile file(directory_->filePath(u"arg-import.mxtsessions"_s));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("[Bookmarks]\nSubRep=\nImgNum=42\n"
+                   "db=#109#0%db.example%22%me%%-1%-1%%%%%0%0%0%%%-1%0%0%0%%1080%%0%0%1#MobaFont%10\n");
+        file.close();
+        const auto countBefore = store.sessions().size();
+        QVERIFY(!manager_->execute(u"sessions.import"_s, {{u"program"_s, u"Unknown"_s}}));
+        QVERIFY(!manager_->execute(u"sessions.import"_s, {{u"path"_s, file.fileName()}}));
+        QVERIFY(!manager_->execute(u"sessions.import"_s, {{u"program"_s, u"MobaXterm"_s}, {u"path"_s, directory_->filePath(u"missing.mxtsessions"_s)}}));
+        QVERIFY(!picker(u"ImportPicker"_s));
+        QVERIFY(!dialog(u"ImportDialog"_s));
+        QCOMPARE(store.sessions().size(), countBefore);
+
+        QVERIFY(manager_->execute(u"sessions.import"_s, {{u"program"_s, u"MobaXterm"_s}, {u"path"_s, file.fileName()}}));
+        QVERIFY(!picker(u"ImportPicker"_s));
+        QVERIFY(!dialog(u"ImportDialog"_s));
+        QTRY_VERIFY(dialog(u"ImportedDialog"_s));
+        QTest::keyClick(dialog(u"ImportedDialog"_s), Qt::Key_Return);
+        QTRY_VERIFY(!dialog(u"ImportedDialog"_s));
+        QCOMPARE(store.sessions().size(), countBefore + 1);
+    }
+
 private:
     void configure(const QByteArray& text)
     {
