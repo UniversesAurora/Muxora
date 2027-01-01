@@ -481,6 +481,7 @@ private slots:
         QVERIFY(pane_->startLog(&error));
         QVERIFY(pane_->session().logPath() != path);
         QCOMPARE(content(path), kept);
+        pane_->session().stopLog(); // Its directory can only be removed once the file is closed.
     }
 
     void looksForWhatTheUserWants()
