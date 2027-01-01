@@ -64,7 +64,9 @@ public:
                 self->loop_ = &connection->loop();
                 self->activeConnection_ = connection;
                 const SshConfig& cfg = connection->config();
+                const QString alias = cfg.value("hostkeyalias");
                 self->server_ = SshTarget{cfg.host(), cfg.user(), cfg.port()}.text();
+                self->endpoint_ = Endpoint{alias.isEmpty() ? cfg.host() : alias, cfg.user(), cfg.port()};
             }
             self->connection_ = connection;
             self->forwards_ = forwards;
@@ -78,6 +80,7 @@ public:
         if (queued_.size() + unsent_ > queueLimit)
             return false;
         queued_.append(bytes);
+        totalWritten_ += bytes.size();
         wake();
         return true;
     }
@@ -119,6 +122,12 @@ public:
     {
         const std::lock_guard lock(queueMutex_);
         return server_;
+    }
+
+    std::optional<Endpoint> endpoint()
+    {
+        const std::lock_guard lock(queueMutex_);
+        return activeConnection_.expired() ? std::nullopt : endpoint_;
     }
 
     void close()
@@ -181,6 +190,13 @@ public:
         if (left_ && !lost && ssh_channel_is_closed(channel_))
             return true; // There is more to come.
         if (lost || ssh_channel_is_closed(channel_)) {
+            // The wrapper script prints its mark before execing the login shell so
+            // it can receive secret variables first; if that exec fails immediately
+            // before the user has typed anything, fall back to a plain login shell.
+            if (!lost && !command_.mark.isEmpty() && end_.exitCode && *end_.exitCode != 0
+                && totalWritten() == writtenAtRun_) {
+                return startOtherwise();
+            }
             if (!end_.exitCode && end_.error.isEmpty()) {
                 end_.error = QCoreApplication::translate("Muxora", "The connection to %1 was lost.").arg(connection_->name());
                 end_.network = lost || !ssh_is_connected(connection_->session()) ? Network::Lost : Network::Works;
@@ -231,6 +247,7 @@ private:
         end_ = {};
         marked_ = false;
         told_ = false;
+        writtenAtRun_ = 0;
         lastOutput_.clear();
         typedBefore_.reset();
         channel_ = ssh_channel_new(connection_->session());
@@ -350,6 +367,7 @@ private:
         if (!command_.mark.isEmpty() && !marked_ && !used && end_.exitCode != 0)
             return false;
         told_ = !marked_; // What was typed goes there already, so nothing secret may follow.
+        writtenAtRun_ = totalWritten();
         step_ = Step::Run;
         return true;
     }
@@ -389,6 +407,12 @@ private:
     {
         const std::lock_guard lock(queueMutex_);
         return queued_.size();
+    }
+
+    qsizetype totalWritten()
+    {
+        const std::lock_guard lock(queueMutex_);
+        return totalWritten_;
     }
 
     void send()
@@ -456,8 +480,10 @@ private:
     std::mutex queueMutex_;
     Size size_;
     QString server_;
+    std::optional<Endpoint> endpoint_;
     std::weak_ptr<SshConnection> activeConnection_;
     QByteArray queued_;
+    qsizetype totalWritten_ = 0;
     std::optional<QByteArray> answer_; // For the command that asks.
     qsizetype unsent_ = 0; // Of what the loop has taken from the queue.
     SshLoop* loop_ = nullptr; // While it uses a connection.
@@ -481,6 +507,7 @@ private:
     bool left_ = false; // Something is still in the channel.
     bool marked_ = false;
     bool told_ = false; // The command has its answer.
+    qsizetype writtenAtRun_ = 0;
     QByteArray lastOutput_; // As much as may be the start of a mark.
     std::optional<qsizetype> typedBefore_; // Before the first output.
     Size sentSize_;
@@ -524,6 +551,14 @@ std::function<QString()> SshShellTransport::serverLater() const
     return [shell = std::weak_ptr<Shell>(shell_)] {
         const auto active = shell.lock();
         return active ? active->server() : QString();
+    };
+}
+
+std::function<std::optional<SshShellTransport::Endpoint>()> SshShellTransport::endpointLater() const
+{
+    return [shell = std::weak_ptr<Shell>(shell_)]() -> std::optional<Endpoint> {
+        const auto active = shell.lock();
+        return active ? active->endpoint() : std::nullopt;
     };
 }
 

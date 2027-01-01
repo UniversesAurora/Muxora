@@ -510,15 +510,18 @@ void TerminalSetup::setAutocomplete(TerminalAutocomplete* autocomplete)
             return {.ownSettings = profile->settings};
 
         const QString host = u"local:"_s + id;
+        if (!setting("autocomplete.enabled"_L1, profile->settings).toBool())
+            return {.ownSettings = profile->settings, .host = host};
+
         const TerminalProfile snapshot = *profile;
-        const QStringList extraEnv = environment_ ? environment_() : QStringList();
         return {
             .ownSettings = snapshot.settings,
             .host = host,
-            .makeSession = [this, host, snapshot, extraEnv]() -> CommandCompletion::Session {
+            .makeSession = [this, host, snapshot]() -> CommandCompletion::Session {
                 if (!completionFiles_)
                     completionFiles_ = std::make_shared<LocalFiles>();
                 // Immutable value copies for background directory and dynamic-command jobs.
+                const QStringList extraEnv = environment_ ? environment_() : QStringList();
                 const ShellPaths paths(snapshot.commandLine, SystemProbe());
                 const QProcessEnvironment env = environmentFor(snapshot, extraEnv);
                 const bool unixShell = !paths.wslDistribution().isEmpty() || !paths.gitBashRoot().isEmpty();
@@ -600,9 +603,10 @@ QString TerminalSetup::terminalType(const QJsonObject& own) const
     return setting("type"_L1, own).toString().trimmed();
 }
 
-bool TerminalSetup::integratesShells(const QJsonObject& own) const
+bool TerminalSetup::integratesShells(const QJsonObject& own, bool withAutocomplete) const
 {
-    return setting("shellIntegration.enabled"_L1, own).toBool();
+    return setting("shellIntegration.enabled"_L1, own).toBool()
+        || (withAutocomplete && autocomplete_ && autocomplete_->injectsShellIntegration(own));
 }
 
 void TerminalSetup::reportSettings(const QString& name, const QJsonObject& own)
@@ -645,7 +649,8 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
             *error = QCoreApplication::translate("Muxora", "This shell is not installed any more.");
             return nullptr;
         }
-        LocalProgram program = programFor(*profile, windows_.paneOptions(pane).state.value(directoryKey).toString(), integratesShells(profile->settings), transferKey_);
+        const bool integrated = integratesShells(profile->settings, !withoutCompletion(profile->commandLine));
+        LocalProgram program = programFor(*profile, windows_.paneOptions(pane).state.value(directoryKey).toString(), integrated, transferKey_);
         for (const QString& variable : environment_ ? environment_() : QStringList())
             program.environment.insert(variable.section(u'=', 0, 0), variable.section(u'=', 1));
         paths->emplace(profile->commandLine, SystemProbe());

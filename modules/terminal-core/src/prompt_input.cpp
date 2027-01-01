@@ -56,6 +56,44 @@ void PromptInput::start()
     track(promptEnd_, terminal_, pointAt(hasPrompt_ ? column - 1 : 0, cursorRow(terminal_)));
 }
 
+CommandLine PromptInput::readCursorRow() const
+{
+    const int columns = get<uint16_t>(terminal_, GHOSTTY_TERMINAL_DATA_COLS);
+    const qint64 endRow = cursorRow(terminal_);
+    const int endColumn = cursorColumn(terminal_);
+    QString text;
+    GhosttyGridRef ref = cellAt(terminal_, 0, endRow);
+    for (int column = 0; column < std::min(endColumn, columns); ++column) {
+        ref.x = uint16_t(column);
+        GhosttyCell cell = 0;
+        ghostty_grid_ref_cell(&ref, &cell);
+        const qsizetype before = text.size();
+        if (appendCell(ref, cell, text) && text.size() == before)
+            text += u' ';
+    }
+    return CommandLine{text, QPoint(0, int(endRow - shownRow(terminal_))), false};
+}
+
+QString PromptInput::readCursorRowAfterCursor() const
+{
+    const int columns = get<uint16_t>(terminal_, GHOSTTY_TERMINAL_DATA_COLS);
+    const qint64 endRow = cursorRow(terminal_);
+    const int endColumn = cursorColumn(terminal_);
+    QString text;
+    GhosttyGridRef ref = cellAt(terminal_, 0, endRow);
+    for (int column = endColumn; column < columns; ++column) {
+        ref.x = uint16_t(column);
+        GhosttyCell cell = 0;
+        ghostty_grid_ref_cell(&ref, &cell);
+        const qsizetype before = text.size();
+        if (appendCell(ref, cell, text) && text.size() == before)
+            text += u' ';
+    }
+    while (!text.isEmpty() && text.back().isSpace())
+        text.chop(1);
+    return text;
+}
+
 std::optional<CommandLine> PromptInput::read(bool manual) const
 {
     const int columns = get<uint16_t>(terminal_, GHOSTTY_TERMINAL_DATA_COLS);
@@ -65,17 +103,7 @@ std::optional<CommandLine> PromptInput::read(bool manual) const
     if (!promptEnd) {
         if (!manual || integrated_)
             return std::nullopt;
-        QString text;
-        GhosttyGridRef ref = cellAt(terminal_, 0, endRow);
-        for (int column = 0; column < std::min(endColumn, columns); ++column) {
-            ref.x = uint16_t(column);
-            GhosttyCell cell = 0;
-            ghostty_grid_ref_cell(&ref, &cell);
-            const qsizetype before = text.size();
-            if (appendCell(ref, cell, text) && text.size() == before)
-                text += u' ';
-        }
-        return CommandLine{text, QPoint(0, int(endRow - shownRow(terminal_))), false};
+        return readCursorRow();
     }
     const qint64 startRow = promptEnd->y;
     const int startColumn = promptEnd->x + hasPrompt_;
@@ -116,19 +144,7 @@ QString PromptInput::readAfterCursor(bool manual) const
     if (!promptEnd) {
         if (!manual || integrated_)
             return {};
-        QString text;
-        GhosttyGridRef ref = cellAt(terminal_, 0, endRow);
-        for (int column = endColumn; column < columns; ++column) {
-            ref.x = uint16_t(column);
-            GhosttyCell cell = 0;
-            ghostty_grid_ref_cell(&ref, &cell);
-            const qsizetype before = text.size();
-            if (appendCell(ref, cell, text) && text.size() == before)
-                text += u' ';
-        }
-        while (!text.isEmpty() && text.back().isSpace())
-            text.chop(1);
-        return text;
+        return readCursorRowAfterCursor();
     }
 
     const qint64 startRow = promptEnd->y;

@@ -4,6 +4,7 @@
 #include "terminal/terminal_transport.hpp"
 
 #include <memory>
+#include <optional>
 
 namespace muxora {
 
@@ -39,12 +40,20 @@ public:
     void hold(bool hold) override;
     // Gives the command what it asks for. From any thread, also later.
     [[nodiscard]] std::function<void(const QByteArray& answer)> teller() const;
+    // Resolved host key (HostKeyAlias or HostName), user and port of the active connection.
+    struct Endpoint {
+        QString hostKey;
+        QString user;
+        int port = 0;
+    };
+
     // The logged-in connection while the shell uses one, and the resolved
     // user@host[:port] of the server. From any thread.
     [[nodiscard]] std::shared_ptr<SshConnection> connection() const;
     // The same for whoever does not have this any more, as long as the shell runs.
     [[nodiscard]] std::function<std::shared_ptr<SshConnection>()> connectionLater() const;
     [[nodiscard]] std::function<QString()> serverLater() const;
+    [[nodiscard]] std::function<std::optional<Endpoint>()> endpointLater() const;
     [[nodiscard]] QString server() const;
     void resize(const terminal_core::Size& size) override;
     void close() override;

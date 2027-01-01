@@ -9,8 +9,10 @@
 #include "sessions/tunnels.hpp"
 #include "ssh/remote_completion.hpp"
 #include "ssh/server_files.hpp"
+#include "ssh/ssh_shell_transport.hpp"
 #include "table_state.hpp"
 #include "terminal/terminal_pane.hpp"
+#include "terminal_autocomplete.hpp"
 
 #include <window_system/quick_workspace.hpp>
 #include <window_system/settings_registry.hpp>
@@ -64,6 +66,10 @@ public:
     void setAutocomplete(TerminalAutocomplete* autocomplete);
     // By which reference a terminal knows its server; empty for one of this computer.
     [[nodiscard]] static QString serverOf(const window_system::TabOptions& terminal);
+    // Saved SSH login credentials whose stored host and port match the active connection.
+    [[nodiscard]] static QList<TerminalAutocomplete::SavedCredential> savedCredentialsForHost(
+        const QStringList& secretNames, const QString& hostKey, int port, const QString& currentUser);
+    [[nodiscard]] static bool credentialMatchesHost(const QString& secretName, const QString& hostKey, int port);
     // First pane in any tab whose content has the given type, including inactive panes.
     [[nodiscard]] static window_system::PaneId findContentPane(const window_system::WindowManager& windows, QStringView contentType);
     // Formats dropped files (remote SFTP entries or local URLs) for an SSH POSIX shell.
@@ -159,6 +165,7 @@ private:
         window_system::PaneId pane;
         std::shared_ptr<std::function<std::shared_ptr<SshConnection>()>> connection;
         std::shared_ptr<std::function<QString()>> server;
+        std::shared_ptr<std::function<std::optional<SshShellTransport::Endpoint>()>> endpoint;
         std::shared_ptr<QString> lastServer;
         std::shared_ptr<bool> skipNext;
     };

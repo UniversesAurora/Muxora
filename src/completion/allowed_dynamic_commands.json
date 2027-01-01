@@ -1,0 +1,16 @@
+[
+  ["docker-compose", "config", "--profiles"],
+  ["docker-compose", "config", "--services"],
+  ["git", "--no-optional-locks", "tag", "--list", "--sort=-committerdate"],
+  ["go", "tool"],
+  ["kubectl", "api-resources", "-o", "name"],
+  ["kubectl", "config", "get-clusters"],
+  ["kubectl", "config", "get-contexts", "-o", "name"],
+  ["kubectl", "get", "clusterroles", "-o", "custom-columns=:.metadata.name"],
+  ["kubectl", "get", "deployments", "-o", "custom-columns=:.metadata.name"],
+  ["kubectl", "get", "nodes", "-o", "custom-columns=:.metadata.name"],
+  ["kubectl", "get", "pods", "--field-selector=status.phase=Running", "-o", "name"],
+  ["kubectl", "get", "roles", "-o", "custom-columns=:.metadata.name"],
+  ["rustc", "--print", "target-list"],
+  ["sysctl", "-A", "-N"]
+]

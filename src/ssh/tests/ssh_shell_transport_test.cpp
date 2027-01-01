@@ -223,6 +223,28 @@ private slots:
         QCOMPARE(client.ended()->exitCode, 3);
     }
 
+    // If a wrapper command prints its mark and then fails to exec the login shell
+    // before any user input, the transport falls back to a plain login shell.
+    void fallsBackToPlainShellWhenCommandExitsNonZeroAfterMark()
+    {
+        if (SshTestServer::shellProgram().isEmpty())
+            QSKIP("No sh found through Git or PATH");
+
+        SshTestServer::Accepts accepts;
+        accepts.publicKey = makeKey(u"id_ed25519"_s);
+        accepts.shellDirectory = directory_->path();
+        serve(accepts);
+
+        Client client(target(), {yes}, {"printf '<mark>\\n'; exit 127", "<mark>"});
+        QTRY_VERIFY2(client.output().contains("welcome"), client.output());
+        QVERIFY(!client.ended().has_value());
+        client.transport().write("hello\r");
+        QTRY_VERIFY(client.output().contains("[hello]"));
+        client.transport().write("exit 5\r");
+        QTRY_VERIFY(client.ended());
+        QCOMPARE(client.ended()->exitCode, 5);
+    }
+
     // What was typed meanwhile must not be taken for it.
     void tellsACommandWhatItAsksForFirst()
     {

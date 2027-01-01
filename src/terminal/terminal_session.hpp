@@ -126,8 +126,8 @@ public:
     [[nodiscard]] QStringList runningPrograms() const;
     void setBroadcasting(bool broadcasting);
     [[nodiscard]] bool broadcasting() const { return broadcasting_; }
-    // None while not connected, transferring files or broadcasting input.
-    [[nodiscard]] std::optional<terminal_core::CommandLine> commandLine(bool manual = false) const;
+    // Writes a secret directly to the transport without broadcasting, local echo or logging.
+    bool sendSecret(QByteArrayView bytes);
     [[nodiscard]] QString reportedDirectory() const;
 
     // Calls back with each line that the program finishes, and that matches if
@@ -254,7 +254,7 @@ private:
     std::chrono::steady_clock::time_point commandStart_;
     TerminalActivity activity_;
     bool activityPosted_ = false;
-    int connection_ = 0;
+    std::atomic<int> connection_ = 0;
     std::atomic<bool> running_ = false;
     std::optional<TerminalTransport::Protocol> protocol_;
 };

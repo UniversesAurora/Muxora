@@ -53,6 +53,7 @@ public:
         RemoteHistory = 1 << 1,
         Paths = 1 << 2,
         Specs = 1 << 3,
+        Lua = 1 << 4,
     };
     Q_DECLARE_FLAGS(Sources, Source)
 
@@ -67,6 +68,7 @@ public:
     struct DirectoryResult {
         QList<DirectoryEntry> entries;
         QString notice;
+        bool ok = true;
     };
 
     struct RemoteHistoryResult {
@@ -77,6 +79,7 @@ public:
     struct CommandResult {
         QStringList lines;
         QString notice;
+        bool ok = true;
     };
 
     struct Acceptance {
@@ -100,6 +103,8 @@ public:
     struct Session {
         // Empty for connections whose commands are neither recorded nor completed (Telnet, serial, CMD).
         std::function<QString()> host;
+        // Opaque pane identifier passed to external (Lua) completion providers.
+        QString paneId;
         // Maps a shell path (for example "/etc/ssh" in WSL) to a path for `files`.
         // Must be thread-safe and capture only immutable value copies.
         std::function<QString(const QString&)> toLocalPath;
@@ -111,8 +116,9 @@ public:
 
     struct Request {
         std::optional<terminal_core::CommandLine> commandLine;
+        QString textAfterCursor;
         QString directory;
-        Sources sources{Source::History, Source::RemoteHistory, Source::Paths, Source::Specs};
+        Sources sources{Source::History, Source::RemoteHistory, Source::Paths, Source::Specs, Source::Lua};
         bool manual = false;
         bool broadcasting = false;
         int limit = 0; // <= 0 returns all matching candidates.
@@ -139,6 +145,34 @@ public:
         friend bool operator==(const Candidate&, const Candidate&) = default;
     };
 
+    struct ExternalCandidate {
+        Candidate::Kind kind = Candidate::Kind::Value;
+        QString text;
+        QString insertText; // Empty defaults to `text`.
+        QString detail;
+        std::optional<qsizetype> replaceStart; // 0-based offset in ExternalRequest::line (<= cursor).
+
+        friend bool operator==(const ExternalCandidate&, const ExternalCandidate&) = default;
+    };
+
+    struct ExternalRequest {
+        QString paneId;
+        QString line;
+        qsizetype cursor = 0;
+        QString directory;
+        QString host;
+
+        friend bool operator==(const ExternalRequest&, const ExternalRequest&) = default;
+    };
+
+    // Returns true when an asynchronous query started (or delivered synchronously);
+    // false when no external provider matches the request. `deliver` may be called
+    // incrementally with done=false as individual providers finish, and once with
+    // done=true when all matching providers have finished or timed out.
+    using QueryExternal = std::function<bool(const ExternalRequest& request,
+                                             const std::stop_token& stop,
+                                             std::function<void(QList<ExternalCandidate>, bool done)> deliver)>;
+
     struct Result {
         QList<Candidate> candidates;
         QString notice;
@@ -150,6 +184,8 @@ public:
     // Audited direct-argv read-only commands allowed from bundled specs.
     [[nodiscard]] static const QList<QStringList>& allowedDynamicCommands();
     [[nodiscard]] static bool isAllowedDynamicCommand(const QStringList& command);
+    // Offset immediately after a leading shell prompt (`$ `, `# `, `% `, or non-redirection `> `), or 0 when absent.
+    [[nodiscard]] static qsizetype manualPromptEnd(QStringView line) noexcept;
     // Parses UTF-8 newline-delimited command output, dropping empty, control-char and duplicate lines.
     [[nodiscard]] static QStringList parseCommandOutputLines(QByteArrayView bytes,
                                                              int maximumLines = maximumCommandValues);
@@ -181,8 +217,10 @@ public:
 
     SessionId addSession(Session session, QObject* lifetime = nullptr);
     void removeSession(SessionId id);
-    // Cancels in-flight directory and dynamic-command queries that no other session awaits.
+    // Cancels in-flight directory, dynamic-command and external queries that no other session awaits.
     void cancelPending(SessionId id);
+    // Sets or clears the optional external (Lua) completion query hook; empty incurs zero overhead.
+    void setExternalQuery(QueryExternal query);
 
     bool record(SessionId id, const QString& command, const QString& directory = {},
                 int exitCode = 0, const QDateTime& at = {});
@@ -234,13 +272,22 @@ private:
         QString notice;
     };
 
+    struct ExternalCache {
+        ExternalRequest request;
+        QList<ExternalCandidate> candidates;
+    };
+
     struct SessionState {
         Session config;
         QString lastKnownHost;
         QString previousCommand;
+        std::optional<ExternalCache> externalCache;
+        std::optional<ExternalRequest> externalPending;
+        std::shared_ptr<std::stop_source> externalStop;
     };
 
     CommandHistory& ensureHistory();
+    void flushPendingRecords();
     [[nodiscard]] QString resolveHost(SessionState& state);
     void releaseHostIfUnused(const QString& host);
     void requestHostHistory(SessionId id, const QString& host);
@@ -257,6 +304,8 @@ private:
                         const QString& cacheKey, const QStringList& command, const QString& workingDirectory);
     void applyCommandValues(const QString& host, const QString& cacheKey,
                             CommandResult&& result, bool emitSignal);
+    void applyExternal(SessionId id, const ExternalRequest& request,
+                       QList<ExternalCandidate>&& candidates, bool done, bool emitSignal);
     // From any thread, and also when the host or all of this is gone.
     static void deliver(const QPointer<CommandCompletion>& self, const std::stop_token& stop,
                         std::function<void(CommandCompletion& self, bool emitSignal)> apply);
@@ -277,6 +326,7 @@ private:
     CommandSpecs specs_;
     std::shared_ptr<PersistQueue> historyIo_;
     BackgroundJobs queryJobs_;
+    QueryExternal externalQuery_;
 };
 
 Q_DECLARE_OPERATORS_FOR_FLAGS(CommandCompletion::Sources)

@@ -81,6 +81,7 @@ struct Job {
     std::stop_token stop;
     QDeadlineTimer deadline{commandTimeout};
     std::function<void(Output)> done;
+    std::unique_ptr<std::stop_callback<std::function<void()>>> cancelWake;
 };
 
 } // namespace
@@ -172,12 +173,16 @@ public:
 
     ~AuxChannel() override
     {
-        cancelWake_.reset();
         closeChannel(true);
+        current_.reset();
     }
 
     bool enqueue(Job& job)
     {
+        if (job.stop.stop_possible() && !job.cancelWake) {
+            job.cancelWake = std::make_unique<std::stop_callback<std::function<void()>>>(
+                job.stop, [conn = connection_] { conn->loop().post([] {}); });
+        }
         {
             const std::scoped_lock lock(mutex_);
             if (!accepting_)
@@ -202,19 +207,28 @@ public:
 
     [[nodiscard]] QDeadlineTimer nextTurn() const override
     {
+        QDeadlineTimer earliest(QDeadlineTimer::Forever);
         switch (step_) {
         case Step::Open:
         case Step::Exec:
         case Step::WaitReady:
-            return startupDeadline_;
+            earliest = startupDeadline_;
+            break;
         case Step::Ready:
-            return idleDeadline_;
+            earliest = idleDeadline_;
+            break;
         case Step::Running:
-            return commandDeadline_;
+            earliest = commandDeadline_;
+            break;
         case Step::Done:
-            return QDeadlineTimer(QDeadlineTimer::Forever);
+            break;
         }
-        return QDeadlineTimer(QDeadlineTimer::Forever);
+        const std::scoped_lock lock(mutex_);
+        for (const Job& job : queue_) {
+            if (job.deadline < earliest)
+                earliest = job.deadline;
+        }
+        return earliest;
     }
 
     bool takeTurn() override
@@ -237,6 +251,8 @@ public:
             failAll(reason);
             return false;
         }
+
+        pruneQueued();
 
         if (step_ == Step::Open) {
             if (!channel_) {
@@ -378,16 +394,18 @@ public:
                         accepting_ = false;
                         leftover.swap(queue_);
                     }
-                    cancelWake_.reset();
                     Job failedJob = std::move(*current_);
                     current_.reset();
+                    failedJob.cancelWake.reset();
                     closeChannel(nowLost);
                     failedJob.done({});
                     if (!nowLost && !leftover.empty())
                         state_->dispatchMany(connection_, std::move(leftover));
                     else {
-                        for (Job& item : leftover)
+                        for (Job& item : leftover) {
+                            item.cancelWake.reset();
                             item.done({});
+                        }
                     }
                     return false;
                 }
@@ -426,6 +444,26 @@ private:
         return state_->markRefused(currentHostKey(), refusedCommands(*connection_));
     }
 
+    void pruneQueued()
+    {
+        std::vector<Job> expired;
+        {
+            const std::scoped_lock lock(mutex_);
+            for (auto it = queue_.begin(); it != queue_.end();) {
+                if (it->stop.stop_requested() || it->deadline.hasExpired()) {
+                    expired.push_back(std::move(*it));
+                    it = queue_.erase(it);
+                } else {
+                    ++it;
+                }
+            }
+        }
+        for (Job& job : expired) {
+            job.cancelWake.reset();
+            job.done({});
+        }
+    }
+
     bool startNextJob()
     {
         std::vector<Job> cancelled;
@@ -445,8 +483,10 @@ private:
                 break;
             }
         }
-        for (Job& job : cancelled)
+        for (Job& job : cancelled) {
+            job.cancelWake.reset();
             job.done({});
+        }
         if (!next)
             return false;
 
@@ -455,9 +495,6 @@ private:
         buffer_.clear();
         overflow_ = false;
         commandDeadline_ = current_->deadline;
-        cancelWake_.reset();
-        if (current_->stop.stop_possible())
-            cancelWake_.emplace(current_->stop, [conn = connection_] { conn->loop().post([] {}); });
         outgoing_ += "(\n" + current_->script + "\n) </dev/null 2>/dev/null\n"
                      "muxora_s=$?\n"
                      "printf '\\n__MUXORA_DONE_" + jobToken_ + "_%d__\\n' \"$muxora_s\"\n";
@@ -485,9 +522,9 @@ private:
         buffer_.remove(0, nl + 1);
         overflow_ = false;
 
-        cancelWake_.reset();
         Job finished = std::move(*current_);
         current_.reset();
+        finished.cancelWake.reset();
         step_ = Step::Ready;
         idleDeadline_ = QDeadlineTimer(state_->idleTimeout);
         finished.done(Output{
@@ -536,7 +573,6 @@ private:
 
     void failAll(const QString& notice)
     {
-        cancelWake_.reset();
         std::optional<Job> active = std::exchange(current_, std::nullopt);
         std::deque<Job> pending;
         {
@@ -544,10 +580,14 @@ private:
             accepting_ = false;
             pending.swap(queue_);
         }
-        if (active)
+        if (active) {
+            active->cancelWake.reset();
             active->done(Output{.notice = notice});
-        for (Job& job : pending)
+        }
+        for (Job& job : pending) {
+            job.cancelWake.reset();
             job.done(Output{.notice = notice});
+        }
     }
 
     const std::shared_ptr<State> state_;
@@ -571,7 +611,6 @@ private:
     QByteArray outgoing_;
     QByteArray buffer_;
     std::optional<Job> current_;
-    std::optional<std::stop_callback<std::function<void()>>> cancelWake_;
     QDeadlineTimer startupDeadline_{QDeadlineTimer::Forever};
     QDeadlineTimer commandDeadline_{QDeadlineTimer::Forever};
     QDeadlineTimer idleDeadline_{QDeadlineTimer::Forever};
@@ -747,7 +786,7 @@ void RemoteCompletion::State::listDirectory(const QString& host,
     if (!done)
         return;
     if (directory.contains(u'\0') || workingDirectory.contains(u'\0')) {
-        done({});
+        done({.ok = false});
         return;
     }
 
@@ -782,11 +821,15 @@ void RemoteCompletion::State::listDirectory(const QString& host,
             .stop = stop,
             .done = [done](Output output) {
                 if (!output.notice.isEmpty()) {
-                    done({.entries = {}, .notice = std::move(output.notice)});
+                    done({.entries = {}, .notice = std::move(output.notice), .ok = false});
                     return;
                 }
-                if (output.exitCode != 0 || output.stdoutBytes.isEmpty()) {
-                    done({});
+                if (output.exitCode != 0) {
+                    done({.ok = false});
+                    return;
+                }
+                if (output.stdoutBytes.isEmpty()) {
+                    done({.entries = {}, .notice = {}, .ok = true});
                     return;
                 }
                 CommandCompletion::DirectoryResult out;
@@ -822,7 +865,7 @@ void RemoteCompletion::State::listDirectory(const QString& host,
         sftpJobs.add([existingFiles, directory, workingDirectory, stop,
                       done = std::move(done), listViaExec](const std::stop_token& jobStop) mutable {
             if (stop.stop_requested() || jobStop.stop_requested()) {
-                done({});
+                done({.ok = false});
                 return;
             }
             std::stop_source combined;
@@ -832,7 +875,7 @@ void RemoteCompletion::State::listDirectory(const QString& host,
             auto result = CommandCompletion::listFileSystem(
                 *existingFiles, directory, workingDirectory, {}, combined.get_token(), &err);
             if (combined.stop_requested()) {
-                done({});
+                done({.ok = false});
                 return;
             }
             if (err.kind == FileError::Kind::Lost) {
@@ -858,7 +901,7 @@ void RemoteCompletion::State::runCommand(const QString& host,
         return;
     if (command.isEmpty() || command.first().isEmpty() || workingDirectory.contains(QChar(0))
         || std::ranges::any_of(command, [](const QString& arg) { return arg.contains(QChar(0)); })) {
-        done({});
+        done({.ok = false});
         return;
     }
 
@@ -875,15 +918,16 @@ void RemoteCompletion::State::runCommand(const QString& host,
 
     run(host, connection, std::move(script), stop, dynamicCommandTimeout, [done = std::move(done)](Output output) {
         if (!output.notice.isEmpty()) {
-            done({.lines = {}, .notice = std::move(output.notice)});
+            done({.lines = {}, .notice = std::move(output.notice), .ok = false});
             return;
         }
-        if (output.exitCode != 0 || output.stdoutBytes.isEmpty()) {
-            done({});
+        if (output.exitCode != 0) {
+            done({.ok = false});
             return;
         }
         done({.lines = CommandCompletion::parseCommandOutputLines(output.stdoutBytes, CommandCompletion::maximumCommandValues),
-              .notice = {}});
+              .notice = {},
+              .ok = true});
     });
 }
 

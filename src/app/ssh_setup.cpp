@@ -55,6 +55,27 @@ const auto sftpCommand = u"ssh.sftpCommand"_s;
 const auto detectSystem = u"ssh.detectSystem"_s;
 const auto display = u"x11.display"_s;
 const auto displayProgram = u"x11.program"_s;
+const auto passwordSecretPrefix = u"password/"_s;
+
+void wipeBytes(QByteArray& bytes) noexcept
+{
+    if (bytes.isEmpty())
+        return;
+    volatile char* data = bytes.data();
+    for (qsizetype i = 0; i < bytes.size(); ++i)
+        data[i] = 0;
+    bytes.clear();
+}
+
+void wipeString(QString& text) noexcept
+{
+    if (text.isEmpty())
+        return;
+    volatile ushort* data = reinterpret_cast<volatile ushort*>(text.data());
+    for (qsizetype i = 0; i < text.size(); ++i)
+        data[i] = 0;
+    text.clear();
+}
 
 } // namespace
 
@@ -328,9 +349,10 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
     const auto use = std::make_shared<std::shared_ptr<void>>(); // Of the tunnels for terminals of the server.
     const auto connectionOf = std::make_shared<std::function<std::shared_ptr<SshConnection>()>>();
     const auto serverOf = std::make_shared<std::function<QString()>>();
+    const auto endpointOf = std::make_shared<std::function<std::optional<SshShellTransport::Endpoint>()>>();
     const auto lastServer = std::make_shared<QString>();
     const auto skipNext = std::make_shared<bool>(false);
-    const auto connectTo = [this, serverNow = reference, held, waits, pane, host, use, connectionOf, serverOf, lastServer, skipNext](
+    const auto connectTo = [this, serverNow = reference, held, waits, pane, host, use, connectionOf, serverOf, endpointOf, lastServer, skipNext](
                                const terminal_core::Size& size, TerminalTransport::Callbacks callbacks,
                                QString* error) -> std::unique_ptr<TerminalTransport> {
         const QString reference = serverNow();
@@ -346,6 +368,7 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         host->clear();
         *connectionOf = {};
         *serverOf = {};
+        *endpointOf = {};
         *use = tunnels_.terminalOpens(reference);
         if (const auto* target = std::get_if<SerialTarget>(&server->target)) {
             lastServer->clear();
@@ -385,6 +408,7 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         auto transport = std::make_unique<SshShellTransport>(std::get<SshTarget>(server->target), command, askUser, size, std::move(callbacks), waits);
         *connectionOf = transport->connectionLater();
         *serverOf = transport->serverLater();
+        *endpointOf = transport->endpointLater();
         if (command.asks)
             tunnels_.whenKnown(reference, [tell = transport->teller()](const QStringList& variables) { tell(remoteVariables(variables)); });
         return transport;
@@ -402,7 +426,7 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         return {server->name, host, server->settings, true, symbolOf(reference(), *server)};
     });
     item->setDropFormatter(&SshSetup::formatDroppedFiles);
-    sshPanes_.insert(item, {pane, connectionOf, serverOf, lastServer, skipNext});
+    sshPanes_.insert(item, {pane, connectionOf, serverOf, endpointOf, lastServer, skipNext});
     connect(item, &QObject::destroyed, this, [this, item] { sshPanes_.remove(item); });
     connect(item, &QObject::destroyed, devices_, [devices = devices_, pane] { devices->forget(pane); });
     connect(this, &SshSetup::systemChanged, item, [this, pane, reference](const QString& changed) {
@@ -415,7 +439,7 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
                 findSystem(reference(), connection);
         }
     });
-    connect(&item->session(), &TerminalSession::ended, this, [use, connectionOf, serverOf, lastServer, skipNext] {
+    connect(&item->session(), &TerminalSession::ended, this, [use, connectionOf, serverOf, endpointOf, lastServer, skipNext] {
         *skipNext = false;
         if (*serverOf) {
             if (const QString resolved = (*serverOf)(); !resolved.isEmpty())
@@ -424,6 +448,7 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
         use->reset();
         *connectionOf = {};
         *serverOf = {};
+        *endpointOf = {};
     });
     if (autocomplete_)
         autocomplete_->syncPane(item, pane);
@@ -635,9 +660,12 @@ void SshSetup::setAutocomplete(TerminalAutocomplete* autocomplete)
             }
             return u"ssh:"_s + (lastServer && !lastServer->isEmpty() ? *lastServer : currentRef);
         };
+        const QString host = sshHost();
+        if (!windows_.settings().value(u"terminal.autocomplete.enabled"_s, server->settings).toBool())
+            return {.ownSettings = server->settings, .host = host};
         return {
             .ownSettings = server->settings,
-            .host = sshHost(),
+            .host = host,
             .makeSession = [this, reference, sshHost, connectionOf = active.connection] {
                 if (!completionRefusals_)
                     completionRefusals_ = RemoteCompletion::createRefusals();
@@ -652,6 +680,28 @@ void SshSetup::setAutocomplete(TerminalAutocomplete* autocomplete)
                 };
                 return remoteCompletion_->sessionFor(
                     sshHost, connection, [this, reference] { return existingFiles(reference()); });
+            },
+            .listCredentials = [this, endpointOf = active.endpoint]() -> QList<TerminalAutocomplete::SavedCredential> {
+                const auto endpoint = endpointOf && *endpointOf ? (*endpointOf)() : std::nullopt;
+                if (!endpoint)
+                    return {};
+                return savedCredentialsForHost(
+                    secrets_.listSaved(passwordSecretPrefix), endpoint->hostKey, endpoint->port, endpoint->user);
+            },
+            .sendCredential = [this, pane = QPointer(pane), endpointOf = active.endpoint](const QString& credId) -> bool {
+                const auto endpoint = endpointOf && *endpointOf ? (*endpointOf)() : std::nullopt;
+                if (!endpoint || !pane)
+                    return false;
+                if (!credentialMatchesHost(credId, endpoint->hostKey, endpoint->port))
+                    return false;
+                std::optional<QString> secret = secrets_.readSaved(credId);
+                if (!secret || secret->isEmpty())
+                    return false;
+                QByteArray utf8 = secret->toUtf8();
+                wipeString(*secret);
+                const bool sent = pane->session().sendSecret(utf8);
+                wipeBytes(utf8);
+                return sent;
             },
         };
     });
@@ -770,6 +820,53 @@ std::pair<bool, int> SshSetup::retries() const
 QString SshSetup::serverOf(const TabOptions& terminal)
 {
     return terminal.contentType == terminalType ? terminal.state.value(targetKey).toString() : QString();
+}
+
+bool SshSetup::credentialMatchesHost(const QString& secretName, const QString& hostKey, int port)
+{
+    if (hostKey.isEmpty() || hostKey.contains(u'@') || port <= 0 || !secretName.startsWith(passwordSecretPrefix))
+        return false;
+    const QString suffix = u"@%1:%2"_s.arg(hostKey).arg(port);
+    return secretName.size() > passwordSecretPrefix.size() + suffix.size()
+        && secretName.endsWith(suffix, Qt::CaseInsensitive);
+}
+
+QList<TerminalAutocomplete::SavedCredential> SshSetup::savedCredentialsForHost(
+    const QStringList& secretNames, const QString& hostKey, int port, const QString& currentUser)
+{
+    if (hostKey.isEmpty() || port <= 0)
+        return {};
+    const QString suffix = u"@%1:%2"_s.arg(hostKey).arg(port);
+    const QString detail = QCoreApplication::translate("Muxora", "Saved password");
+    struct Entry {
+        TerminalAutocomplete::SavedCredential credential;
+        bool isCurrentUser = false;
+    };
+    QList<Entry> matched;
+    QSet<QString> seen;
+    for (const QString& name : secretNames) {
+        if (!credentialMatchesHost(name, hostKey, port) || seen.contains(name))
+            continue;
+        seen.insert(name);
+        const QString user = name.sliced(
+            passwordSecretPrefix.size(), name.size() - passwordSecretPrefix.size() - suffix.size());
+        const QString label = port == 22 ? u"%1@%2"_s.arg(user, hostKey) : u"%1@%2:%3"_s.arg(user, hostKey).arg(port);
+        matched.append({
+            .credential = {.id = name, .label = label, .detail = detail},
+            .isCurrentUser = !currentUser.isEmpty() && user == currentUser,
+        });
+    }
+    std::ranges::sort(matched, [](const Entry& a, const Entry& b) {
+        if (a.isCurrentUser != b.isCurrentUser)
+            return a.isCurrentUser;
+        const int cmp = a.credential.label.compare(b.credential.label, Qt::CaseInsensitive);
+        return cmp != 0 ? cmp < 0 : a.credential.label < b.credential.label;
+    });
+    QList<TerminalAutocomplete::SavedCredential> out;
+    out.reserve(matched.size());
+    for (Entry& entry : matched)
+        out.append(std::move(entry.credential));
+    return out;
 }
 
 TerminalPane::DropResult SshSetup::formatDroppedFiles(const QMimeData& mime)

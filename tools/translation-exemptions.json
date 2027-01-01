@@ -127,6 +127,7 @@
   {"file": "src/app/terminal_marks.cpp", "text": "terminalFocus && terminalMarkMode", "count": 1, "reason": "Condition of key bindings."},
   {"file": "src/app/terminal_marks.cpp", "text": "terminalFocus && !terminalMarkMode", "count": 1, "reason": "Condition of key bindings."},
   {"file": "src/app/terminal_setup.cpp", "text": "case \"$1\" in \"\") ;; \"~\") cd -- \"$HOME\" || exit 1 ;; \"~/\"*) cd -- \"$HOME/${1#~/}\" || exit 1 ;; *) cd -- \"$1\" || exit 1 ;; esac; shift; exec \"$@\"", "count": 1, "reason": "Shell code for running read-only dynamic completion commands in WSL."},
+  {"file": "src/app/terminal_autocomplete.cpp", "text": "'s password", "count": 1, "reason": "What OpenSSH writes when it asks."},
   {"file": "src/app/terminal_autocomplete.cpp", "text": "terminalFocus && terminalAutocompleteVisible", "count": 1, "reason": "Condition of key bindings."},
   {"file": "src/app/terminal_autocomplete.cpp", "text": "terminalFocus && terminalAutocompleteInlineHint", "count": 1, "reason": "Condition of key bindings."},
   {"file": "src/app/terminal_autocomplete.cpp", "text": "terminalFocus && !terminalMarkMode", "count": 1, "reason": "Condition of key bindings."},

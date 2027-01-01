@@ -1078,6 +1078,11 @@ bool Terminal::alternateScreen() const
         == GHOSTTY_TERMINAL_SCREEN_ALTERNATE;
 }
 
+bool Terminal::localEcho() const
+{
+    return !mode(d->terminal.get(), GHOSTTY_MODE_SEND_RECEIVE_MODE);
+}
+
 std::optional<CommandLine> Terminal::commandLine(bool manual) const
 {
     return d->marking || alternateScreen() || d->selection.active() ? std::nullopt : d->promptInput.read(manual);
@@ -1086,6 +1091,20 @@ std::optional<CommandLine> Terminal::commandLine(bool manual) const
 QString Terminal::commandLineAfterCursor(bool manual) const
 {
     return d->marking || alternateScreen() || d->selection.active() ? QString() : d->promptInput.readAfterCursor(manual);
+}
+
+std::optional<CommandLine> Terminal::cursorRowLine() const
+{
+    return d->marking || alternateScreen() || d->selection.active()
+        ? std::nullopt
+        : std::optional<CommandLine>(d->promptInput.readCursorRow());
+}
+
+QString Terminal::cursorRowAfterCursor() const
+{
+    return d->marking || alternateScreen() || d->selection.active()
+        ? QString()
+        : d->promptInput.readCursorRowAfterCursor();
 }
 
 QString Terminal::promptText(bool manual) const

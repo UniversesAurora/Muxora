@@ -456,14 +456,16 @@ private slots:
         const auto [okDone, okRes] = runSync(
             session, {u"sh"_s, u"-c"_s, u"printf 'v2.0.0\\nv1.9.0\\n'"_s}, u"sub"_s, neverStop);
         QVERIFY(okDone);
+        QVERIFY(okRes.ok);
         QCOMPARE(okRes.lines, (QStringList{u"v2.0.0"_s, u"v1.9.0"_s}));
         QVERIFY(okRes.notice.isEmpty());
         QCOMPARE(peer->output(), mainBefore);
 
-        // 2. Non-zero exit returns empty without refusing the host.
+        // 2. Non-zero exit returns empty and ok=false without refusing the host.
         const auto [failDone, failRes] = runSync(
             session, {u"sh"_s, u"-c"_s, u"echo err; exit 1"_s}, {}, neverStop);
         QVERIFY(failDone);
+        QVERIFY(!failRes.ok);
         QVERIFY(failRes.lines.isEmpty());
         QVERIFY(failRes.notice.isEmpty());
 
@@ -473,6 +475,7 @@ private slots:
         const auto [timeoutDone, timeoutRes] = runSync(
             hurriedSession, {u"sh"_s, u"-c"_s, u"sleep 5"_s}, {}, neverStop);
         QVERIFY(timeoutDone);
+        QVERIFY(!timeoutRes.ok);
         QVERIFY(timeoutRes.lines.isEmpty());
         QVERIFY(timer.elapsed() < 3'000);
 
@@ -483,6 +486,7 @@ private slots:
         const auto [cancelDone, cancelRes] = runSync(
             session, {u"sh"_s, u"-c"_s, u"sleep 5"_s}, {}, *cancel);
         QVERIFY(cancelDone);
+        QVERIFY(!cancelRes.ok);
         QVERIFY(cancelRes.lines.isEmpty());
         QVERIFY(timer.elapsed() < 3'000);
 
@@ -545,6 +549,98 @@ private slots:
         QTRY_VERIFY(!completion.complete(session, req).pending);
         QVERIFY(!completion.complete(session, req).notice.isEmpty());
         QCOMPARE(execAttempts.load(), attemptsAfterFirst);
+    }
+
+    void expiresDuringSlowChannelStartupAndCancelsQueuedJobWhileBusy()
+    {
+        if (SshTestServer::shellProgram().isEmpty())
+            QSKIP("No sh found through Git or PATH");
+
+        QTemporaryDir sshDir;
+        QTemporaryDir remoteHome;
+        QVERIFY(sshDir.isValid());
+        QVERIFY(remoteHome.isValid());
+
+        SshTestServer::Accepts accepts{"secret"};
+        accepts.shells = 3;
+        accepts.shellDirectory = remoteHome.path();
+        SshTestServer server(sshDir.filePath(u"host_key"_s), accepts);
+
+        ShellPeer peer(makeTarget(sshDir, server.port()));
+        QTRY_VERIFY(peer.output().contains("welcome"));
+
+        // 1. Queued job cancelled via stop_token while an earlier command occupies the channel
+        //    completes promptly without waiting for or aborting the running command.
+        RemoteCompletion shared(RemoteCompletion::defaultIdleTimeout, std::chrono::milliseconds(5'000));
+        const auto session = sessionOf(shared, peer.transport());
+        std::stop_source neverStop;
+        std::stop_source cancelSecond;
+
+        std::mutex mutex;
+        bool firstDone = false;
+        CommandCompletion::CommandResult firstResult;
+        bool secondDone = false;
+        CommandCompletion::CommandResult secondResult;
+
+        session.runCommand({u"sh"_s, u"-c"_s, u"sleep 1; printf 'first-ok\\n'"_s}, {}, neverStop.get_token(),
+                           [&](CommandCompletion::CommandResult r) {
+                               const std::scoped_lock lock(mutex);
+                               firstResult = std::move(r);
+                               firstDone = true;
+                           });
+        QElapsedTimer cancelTimer;
+        cancelTimer.start();
+        session.runCommand({u"sh"_s, u"-c"_s, u"printf 'should-not-run\\n'"_s}, {}, cancelSecond.get_token(),
+                           [&](CommandCompletion::CommandResult r) {
+                               const std::scoped_lock lock(mutex);
+                               secondResult = std::move(r);
+                               secondDone = true;
+                           });
+        QObject scope;
+        QTimer::singleShot(60, &scope, [&] { cancelSecond.request_stop(); });
+        QTRY_VERIFY_WITH_TIMEOUT([&] {
+            const std::scoped_lock lock(mutex);
+            return secondDone;
+        }(), 2'000);
+        {
+            const std::scoped_lock lock(mutex);
+            QVERIFY(!secondResult.ok);
+            QVERIFY(!firstDone);
+        }
+        QVERIFY(cancelTimer.elapsed() < 800);
+        QTRY_VERIFY_WITH_TIMEOUT([&] {
+            const std::scoped_lock lock(mutex);
+            return firstDone;
+        }(), 5'000);
+        {
+            const std::scoped_lock lock(mutex);
+            QVERIFY(firstResult.ok);
+            QCOMPARE(firstResult.lines, QStringList{u"first-ok"_s});
+        }
+
+        // 2. Dynamic command timeout also covers auxiliary channel startup (not just post-ready execution).
+        server.stopAnswering();
+        RemoteCompletion hurried(RemoteCompletion::defaultIdleTimeout, std::chrono::milliseconds(250));
+        const auto hurriedSession = sessionOf(hurried, peer.transport());
+        bool startupDone = false;
+        CommandCompletion::CommandResult startupResult;
+        QElapsedTimer startupTimer;
+        startupTimer.start();
+        hurriedSession.runCommand({u"sh"_s, u"-c"_s, u"printf 'never\\n'"_s}, {}, neverStop.get_token(),
+                                  [&](CommandCompletion::CommandResult r) {
+                                      const std::scoped_lock lock(mutex);
+                                      startupResult = std::move(r);
+                                      startupDone = true;
+                                  });
+        QTRY_VERIFY_WITH_TIMEOUT([&] {
+            const std::scoped_lock lock(mutex);
+            return startupDone;
+        }(), 2'000);
+        QVERIFY(startupTimer.elapsed() < 1'500);
+        {
+            const std::scoped_lock lock(mutex);
+            QVERIFY(!startupResult.ok);
+        }
     }
 };
 

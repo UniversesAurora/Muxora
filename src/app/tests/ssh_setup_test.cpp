@@ -15,6 +15,7 @@
 #include "sessions/session_tree.hpp"
 #include "ssh/remote_system.hpp"
 #include "terminal/terminal_pane.hpp"
+#include "terminal_autocomplete.hpp"
 #include "terminal_setup.hpp"
 
 #include <terminal_view/terminal_view.hpp>
@@ -1579,6 +1580,7 @@ private slots:
                 if (err) *err = u"Keychain locked."_s;
                 return std::nullopt;
             }
+            QStringList list(const QString&, QString*) const override { return {}; }
             bool write(const QString&, const QString&, QString*) override { return true; }
             void remove(const QString&) override {}
         };
@@ -2073,6 +2075,97 @@ private slots:
             QVERIFY(result.text.isEmpty());
             QVERIFY(!result.rejected.isEmpty());
         }
+    }
+
+    void matchesAndSortsSavedCredentialsForCurrentHost()
+    {
+        QVERIFY(SshSetup::credentialMatchesHost(u"password/alice@prod.example:22"_s, u"prod.example"_s, 22));
+        QVERIFY(SshSetup::credentialMatchesHost(u"password/alice@PROD.EXAMPLE:22"_s, u"prod.example"_s, 22));
+        QVERIFY(SshSetup::credentialMatchesHost(u"password/root@::1:2222"_s, u"::1"_s, 2222));
+        QVERIFY(!SshSetup::credentialMatchesHost(u"password/alice@prod.example:2222"_s, u"prod.example"_s, 22));
+        QVERIFY(!SshSetup::credentialMatchesHost(u"password/alice@sub.prod.example:22"_s, u"prod.example"_s, 22));
+        QVERIFY(!SshSetup::credentialMatchesHost(u"password/alice@other.example:22"_s, u"prod.example"_s, 22));
+        QVERIFY(!SshSetup::credentialMatchesHost(u"passphrase/alice@prod.example:22"_s, u"prod.example"_s, 22));
+        QVERIFY(!SshSetup::credentialMatchesHost(u"password/@prod.example:22"_s, u"prod.example"_s, 22));
+
+        const QStringList all{
+            u"password/zoe@prod.example:22"_s,
+            u"password/alice@other.example:22"_s,
+            u"password/dev@prod.example:22"_s,
+            u"password/bob@prod.example:22"_s,
+            u"password/dev@prod.example:2222"_s,
+            u"passphrase/key1"_s,
+        };
+        const auto listed = SshSetup::savedCredentialsForHost(all, u"prod.example"_s, 22, u"dev"_s);
+        QCOMPARE(listed.size(), 3);
+        // Current user first, remaining users sorted alphabetically.
+        QCOMPARE(listed.at(0).label, u"dev@prod.example"_s);
+        QCOMPARE(listed.at(1).label, u"bob@prod.example"_s);
+        QCOMPARE(listed.at(2).label, u"zoe@prod.example"_s);
+
+        const auto customPort = SshSetup::savedCredentialsForHost(all, u"prod.example"_s, 2222, {});
+        QCOMPARE(customPort.size(), 1);
+        QCOMPARE(customPort.first().label, u"dev@prod.example:2222"_s);
+    }
+
+    void autocompleteShellIntegrationInjectsAndFallsBack_data()
+    {
+        QTest::addColumn<QString>("mode");
+        QTest::addColumn<int>("commandsBehavior");
+        QTest::addColumn<bool>("expectExec");
+        QTest::newRow("detect does not inject when global shell integration is off")
+            << u"detect"_s << int(SshTestServer::Commands::Run) << false;
+        QTest::newRow("inject starts remote shell via exec")
+            << u"inject"_s << int(SshTestServer::Commands::Run) << true;
+        QTest::newRow("inject falls back cleanly when exec is refused")
+            << u"inject"_s << int(SshTestServer::Commands::Refuse) << true;
+        QTest::newRow("inject falls back cleanly when exec fails")
+            << u"inject"_s << int(SshTestServer::Commands::Fail) << true;
+        QTest::newRow("inject falls back cleanly when exec hangs up")
+            << u"inject"_s << int(SshTestServer::Commands::HangUp) << true;
+    }
+
+    void autocompleteShellIntegrationInjectsAndFallsBack()
+    {
+        QFETCH(QString, mode);
+        QFETCH(int, commandsBehavior);
+        QFETCH(bool, expectExec);
+
+        TerminalAutocomplete::declareSettings(manager_->settings());
+        TerminalAutocomplete autocomplete(*manager_, *workspace_, QuickWorkspace::engine(),
+                                          directory_->filePath(u"history"_s));
+        terminals_->setAutocomplete(&autocomplete);
+        ssh_->setAutocomplete(&autocomplete);
+        const auto detach = qScopeGuard([&] {
+            terminals_->setAutocomplete(nullptr);
+            ssh_->setAutocomplete(nullptr);
+        });
+
+        std::atomic<int> execCount = 0;
+        SshTestServer testServer(directory_->filePath(u"ac_host_key"_s),
+                                 SshTestServer::Accepts{
+                                     .password = "secret",
+                                     .commands = SshTestServer::Commands(commandsBehavior),
+                                     .execRequests = &execCount,
+                                 });
+        configure("StrictHostKeyChecking no\nHost acbox\n  HostName 127.0.0.1\n  User me\n  Port "
+                  + QByteArray::number(testServer.port()) + "\n");
+        QTRY_VERIFY(ssh_->catalog().hosts().names().contains(u"acbox"_s));
+
+        QVERIFY(manager_->settings().setValue(u"ssh.detectSystem"_s, false));
+        QVERIFY(manager_->settings().setValue(u"terminal.shellIntegration.enabled"_s, false));
+        QVERIFY(manager_->settings().setValue(u"terminal.autocomplete.enabled"_s, true));
+        QVERIFY(manager_->settings().setValue(u"terminal.autocomplete.shellIntegration"_s, mode));
+
+        QVERIFY(ssh_->open(u"acbox"_s));
+        const TabId tab = manager_->context().tab;
+        answer(u"secret"_s);
+        QTRY_VERIFY(text(tab).contains(u"size "_s));
+        QVERIFY(terminal(tab)->session().running());
+        QCOMPARE(execCount.load() > 0, expectExec);
+        if (commandsBehavior == int(SshTestServer::Commands::Run))
+            QCOMPARE(text(tab).contains(u"MUXORA_ENVIRONMENT"_s), expectExec);
+        QVERIFY(manager_->closeTab(tab));
     }
 
 private:

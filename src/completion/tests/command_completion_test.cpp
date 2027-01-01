@@ -308,6 +308,21 @@ private slots:
             << u"app --config=./r"_s
             << QStringList{u"readme.md"_s, u"run.sh"_s, u"o'hare.txt"_s, u"my dir/"_s}
             << u"app --config=./readme.md"_s;
+
+        QTest::newRow("closed double-quoted directory path preserves closing quote")
+            << u"cat \"docs/r\""_s
+            << QStringList{u"readme.md"_s, u"run.sh"_s, u"o'hare.txt"_s, u"my dir/"_s}
+            << u"cat \"docs/readme.md\""_s;
+
+        QTest::newRow("closed single-quoted directory path preserves closing quote")
+            << u"cat 'docs/o'"_s
+            << QStringList{u"o'hare.txt"_s, u"docs/"_s}
+            << u"cat 'docs/o'\\''hare.txt'"_s;
+
+        QTest::newRow("unquoted dir with open quote after slash stays balanced")
+            << u"cat docs/\"my f"_s
+            << QStringList{u"my file$1.txt"_s}
+            << u"cat docs/my\\ file\\$1.txt"_s;
     }
 
     void formatsAndFiltersPaths()
@@ -764,17 +779,203 @@ private slots:
         QTRY_VERIFY(!completion.complete(session, histReq).pending);
         QCOMPARE(textsOf(completion.complete(session, histReq).candidates), QStringList{u"echo single"_s});
 
-        // Dynamic spec values are formatted as safe POSIX shell arguments instead of raw unquoted text.
-        const CommandCompletion::Request tagReq{
-            .commandLine = CommandLine{.text = u"git tag "_s, .integrated = true},
+        // Dynamic spec values are formatted as safe POSIX shell arguments instead of raw unquoted text,
+        // including with non-empty plain, double-quoted, and single-quoted prefixes.
+        for (const auto& [typed, expected] : std::array<std::pair<QString, QString>, 4>{{
+                 {u"git tag "_s, u"git tag v\\ 1\\$tag"_s},
+                 {u"git tag v"_s, u"git tag v\\ 1\\$tag"_s},
+                 {u"git tag \"v"_s, u"git tag \"v 1\\$tag\""_s},
+                 {u"git tag 'v"_s, u"git tag 'v 1$tag'"_s},
+             }}) {
+            const CommandCompletion::Request tagReq{
+                .commandLine = CommandLine{.text = typed, .integrated = true},
+                .directory = u"/work"_s,
+                .sources = CommandCompletion::Source::Specs,
+            };
+            QTRY_VERIFY(!completion.complete(session, tagReq).pending);
+            const auto tagRes = completion.complete(session, tagReq);
+            const auto found = std::ranges::find(tagRes.candidates, u"v 1$tag"_s, &CommandCompletion::Candidate::text);
+            QVERIFY2(found != tagRes.candidates.end(), qPrintable(typed));
+            QCOMPARE(applyCandidate(typed, *found), expected);
+        }
+    }
+
+    void multilineInputSkipsHistoryAndNeverBackspacesAcrossNewlines()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        CommandCompletion completion(dir.path(), 100, [] { return utcAt(10'000); });
+        const auto session = completion.addSession({
+            .host = [] { return u"local:bash"_s; },
+            .listDirectory = [](const QString&, const QString&, const std::stop_token&, auto done) {
+                done({.entries = {{.name = u"readme.md"_s, .isDirectory = false}}});
+            },
+            .fetchRemoteHistory = [](const std::stop_token&, auto done) {
+                done({.entries = {{.command = u"echo one git status"_s, .count = 5, .order = 0}}});
+            },
+        });
+        QVERIFY(completion.record(session, u"echo one git status"_s, u"/work"_s, 0, utcAt(5'000)));
+        QTRY_VERIFY(!completion.complete(session, {
+            .commandLine = CommandLine{.text = u"echo"_s, .integrated = true},
+            .sources = CommandCompletion::Source::History,
+        }).pending);
+
+        // Multi-line continuation input must not match single-line recorded or remote history.
+        const auto histOnMultiline = completion.complete(session, {
+            .commandLine = CommandLine{.text = u"echo one\ngit st"_s, .integrated = true},
+            .sources = CommandCompletion::Sources(CommandCompletion::Source::History)
+                | CommandCompletion::Source::RemoteHistory,
+            .manual = true,
+        });
+        QVERIFY(histOnMultiline.candidates.isEmpty());
+
+        // Acceptance computation itself refuses any candidate whose replacement crosses a newline.
+        CommandCompletion::Candidate crossing;
+        crossing.replaceOffset = 0;
+        crossing.replaceLength = 15;
+        crossing.insertText = u"echo one git status"_s;
+        QCOMPARE(CommandCompletion::computeAcceptance(u"echo one\ngit st"_s, crossing),
+                 CommandCompletion::Acceptance{});
+
+        // Token completion strictly on the current continuation line still works cleanly.
+        const QString contPath = u"echo one &&\ncat re"_s;
+        const auto pathOnCont = completion.complete(session, {
+            .commandLine = CommandLine{.text = contPath, .integrated = true},
+            .directory = u"/work"_s,
+            .sources = CommandCompletion::Source::Paths,
+        });
+        QCOMPARE(textsOf(pathOnCont.candidates), QStringList{u"readme.md"_s});
+        QVERIFY(pathOnCont.candidates.first().replaceOffset > contPath.lastIndexOf(u'\n'));
+        QCOMPARE(applyCandidate(contPath, pathOnCont.candidates.first()), u"echo one &&\ncat readme.md"_s);
+    }
+
+    void flushesPendingRecordsOnReleaseAndReportsWriteFailure()
+    {
+        // 1. Closing the last session before first history load finishes must still persist queued records.
+        {
+            QTemporaryDir dir;
+            QVERIFY(dir.isValid());
+            {
+                CommandCompletion completion(dir.path(), 100, [] { return utcAt(10'000); });
+                const auto session = completion.addSession({.host = [] { return u"ssh:flush-host"_s; }});
+                QVERIFY(completion.record(session, u"kubectl get nodes"_s, u"/srv"_s, 0, utcAt(10'000)));
+                completion.removeSession(session); // Triggers release() while initial read is still queued.
+            }
+            const QString filePath = CommandHistory::hostFilePath(dir.path(), u"ssh:flush-host"_s);
+            QTRY_VERIFY(readFile(filePath).contains("kubectl get nodes"));
+        }
+
+        // 2. Background write failures are surfaced by historyProblem() instead of being silently dropped.
+        {
+            QTemporaryDir blockedDir;
+            QVERIFY(blockedDir.isValid());
+            const QString host = u"ssh:unwritable-host"_s;
+            const QString blockedPath = CommandHistory::hostFilePath(blockedDir.path(), host);
+            CommandCompletion writer(blockedDir.path(), 100, [] { return utcAt(10'000); });
+            const auto s2 = writer.addSession({.host = [host] { return host; }});
+            QTRY_VERIFY(!writer.complete(s2, {
+                .commandLine = CommandLine{.text = u"ls"_s, .integrated = true},
+                .sources = CommandCompletion::Source::History,
+            }).pending);
+            // Create a directory at the host history file path so saveFile() deterministically fails.
+            QVERIFY(QDir().mkpath(blockedPath));
+            QVERIFY(writer.record(s2, u"uptime"_s, u"/srv"_s, 0, utcAt(10'000)));
+            QTRY_VERIFY(!writer.historyProblem(host).isEmpty());
+        }
+    }
+
+    void doesNotCacheFailedDirectoryOrCommandResults()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        CommandCompletion completion(dir.path(), 100, [] { return utcAt(10'000); });
+        int dirCalls = 0;
+        int cmdCalls = 0;
+        const auto session = completion.addSession({
+            .host = [] { return u"ssh:flaky"_s; },
+            .listDirectory = [&](const QString&, const QString&, const std::stop_token&, auto done) {
+                if (++dirCalls == 1)
+                    done({.entries = {}, .notice = {}, .ok = false});
+                else
+                    done({.entries = {{.name = u"recovered.txt"_s, .isDirectory = false}}, .ok = true});
+            },
+            .runCommand = [&](const QStringList&, const QString&, const std::stop_token&, auto done) {
+                if (++cmdCalls == 1)
+                    done({.lines = {}, .notice = {}, .ok = false});
+                else
+                    done({.lines = {u"v3.0.0"_s}, .ok = true});
+            },
+        });
+
+        // Failed directory query does not poison the 30s cache.
+        const CommandCompletion::Request dirReq{
+            .commandLine = CommandLine{.text = u"cat re"_s, .integrated = true},
+            .directory = u"/work"_s,
+            .sources = CommandCompletion::Source::Paths,
+        };
+        QVERIFY(completion.complete(session, dirReq).candidates.isEmpty());
+        QCOMPARE(dirCalls, 1);
+        const auto dirRetry = completion.complete(session, dirReq);
+        QCOMPARE(dirCalls, 2);
+        QCOMPARE(textsOf(dirRetry.candidates), QStringList{u"recovered.txt"_s});
+
+        // Failed dynamic command does not poison the 15s cache.
+        const CommandCompletion::Request cmdReq{
+            .commandLine = CommandLine{.text = u"git tag v3"_s, .integrated = true},
             .directory = u"/work"_s,
             .sources = CommandCompletion::Source::Specs,
         };
-        QTRY_VERIFY(!completion.complete(session, tagReq).pending);
-        const auto tagRes = completion.complete(session, tagReq);
-        const auto found = std::ranges::find(tagRes.candidates, u"v 1$tag"_s, &CommandCompletion::Candidate::text);
-        QVERIFY(found != tagRes.candidates.end());
-        QCOMPARE(applyCandidate(u"git tag "_s, *found), u"git tag v\\ 1\\$tag"_s);
+        QTRY_VERIFY(!completion.complete(session, cmdReq).pending && cmdCalls >= 1);
+        if (cmdCalls == 1) {
+            const auto cmdRetry = completion.complete(session, cmdReq);
+            QCOMPARE(cmdCalls, 2);
+            QCOMPARE(textsOf(cmdRetry.candidates), QStringList{u"v3.0.0"_s});
+        } else {
+            QCOMPARE(textsOf(completion.complete(session, cmdReq).candidates), QStringList{u"v3.0.0"_s});
+        }
+    }
+
+    void listFileSystemStopsBeforeSymlinkStatsWhenCancelled()
+    {
+        struct SymlinkStub final : muxora::FileSystem {
+            std::stop_source* stop = nullptr;
+            int statCalls = 0;
+
+            std::optional<muxora::FilePath> home(muxora::FileError*) override { return muxora::FilePath{"/"}; }
+            std::optional<muxora::FilePath> resolve(const muxora::FilePath& p, muxora::FileError*) override { return p; }
+            bool list(const muxora::FilePath&, const std::function<bool(QList<muxora::FileInfo>)>& take, muxora::FileError*) override
+            {
+                QList<muxora::FileInfo> batch;
+                for (int i = 0; i < 8; ++i)
+                    batch.append({.name = "link-" + QByteArray::number(i), .kind = muxora::FileInfo::Kind::Link});
+                (void)take(std::move(batch));
+                return true;
+            }
+            std::optional<muxora::FileInfo> stat(const muxora::FilePath& p, bool, muxora::FileError*) override
+            {
+                ++statCalls;
+                if (stop)
+                    stop->request_stop();
+                return muxora::FileInfo{.name = p.name(), .kind = muxora::FileInfo::Kind::File};
+            }
+            std::optional<muxora::FilePath> linkTarget(const muxora::FilePath&, muxora::FileError*) override { return {}; }
+            std::unique_ptr<muxora::FileReader> read(const muxora::FilePath&, quint64, muxora::FileError*) override { return {}; }
+            std::unique_ptr<muxora::FileWriter> write(const muxora::FilePath&, Open, quint64, muxora::FileError*) override { return {}; }
+            bool makeDirectory(const muxora::FilePath&, muxora::FileError*) override { return false; }
+            bool makeLink(const muxora::FilePath&, const muxora::FilePath&, muxora::FileError*) override { return false; }
+            bool rename(const muxora::FilePath&, const muxora::FilePath&, bool, muxora::FileError*) override { return false; }
+            bool remove(const muxora::FilePath&, bool, muxora::FileError*) override { return false; }
+            bool setPermissions(const muxora::FilePath&, quint32, muxora::FileError*) override { return false; }
+            bool setModified(const muxora::FilePath&, qint64, muxora::FileError*) override { return false; }
+            std::optional<quint64> freeSpace(const muxora::FilePath&, muxora::FileError*) override { return {}; }
+        };
+
+        std::stop_source stop;
+        SymlinkStub fs;
+        fs.stop = &stop;
+        const auto res = CommandCompletion::listFileSystem(fs, u"/dir"_s, {}, {}, stop.get_token());
+        QVERIFY(!res.ok);
+        QCOMPARE(fs.statCalls, 1);
     }
 
     void wslTildeDoesNotFallBackToWindowsHome()
@@ -787,13 +988,18 @@ private slots:
             .toLocalPath = [](const QString&) { return QString(); },
             .files = std::make_shared<LocalFiles>(),
         });
-        const CommandCompletion::Request req{
-            .commandLine = CommandLine{.text = u"cat ~/"_s, .integrated = true},
-            .directory = u"/home/dev"_s,
-            .sources = CommandCompletion::Source::Paths,
-        };
-        QTRY_VERIFY(!completion.complete(session, req).pending);
-        QVERIFY(completion.complete(session, req).candidates.isEmpty());
+        for (const auto& [typed, cwd] : std::array<std::pair<QString, QString>, 2>{{
+                 {u"cat ~/"_s, u"/home/dev"_s},
+                 {u"cat "_s, QString()},
+             }}) {
+            const CommandCompletion::Request req{
+                .commandLine = CommandLine{.text = typed, .integrated = true},
+                .directory = cwd,
+                .sources = CommandCompletion::Source::Paths,
+            };
+            QTRY_VERIFY(!completion.complete(session, req).pending);
+            QVERIFY2(completion.complete(session, req).candidates.isEmpty(), qPrintable(typed));
+        }
     }
 
     void blocksDisallowedDynamicCommandsAndDegradesRemoteToLocalHistory()
@@ -906,6 +1112,109 @@ private slots:
         QVERIFY(QFile::setPermissions(dir.path(), QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
 #endif
         lockFile.close();
+    }
+
+    void externalQueryRunsOnlyWhenSetAndMergesCandidates()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        CommandCompletion completion(dir.path(), 100, [] { return utcAt(10'000); });
+        QSignalSpy updatedSpy(&completion, &CommandCompletion::updated);
+
+        const auto session = completion.addSession({
+            .host = [] { return u"ssh:dev@box:22"_s; },
+            .paneId = u"pane-42"_s,
+        });
+
+        const CommandCompletion::Request req{
+            .commandLine = CommandLine{.text = u"deploy pr"_s, .integrated = true},
+            .textAfterCursor = u" --dry"_s,
+            .directory = u"/srv/app"_s,
+            .sources = CommandCompletion::Source::Lua,
+        };
+        // Zero work when no external query is registered.
+        const auto noProvider = completion.complete(session, req);
+        QVERIFY(!noProvider.pending);
+        QVERIFY(noProvider.candidates.isEmpty());
+
+        int calls = 0;
+        CommandCompletion::ExternalRequest seenReq;
+        std::stop_token seenStop;
+        std::function<void(QList<CommandCompletion::ExternalCandidate>, bool)> deliver;
+        completion.setExternalQuery([&](const CommandCompletion::ExternalRequest& extReq,
+                                        const std::stop_token& stop,
+                                        std::function<void(QList<CommandCompletion::ExternalCandidate>, bool)> done) {
+            ++calls;
+            seenReq = extReq;
+            seenStop = stop;
+            deliver = std::move(done);
+            return true;
+        });
+
+        // Excluded when Source::Lua is off (without touching externalQuery).
+        const CommandCompletion::Request specOnlyReq{
+            .commandLine = CommandLine{.text = u"deploy pr"_s, .integrated = true},
+            .directory = u"/srv/app"_s,
+            .sources = CommandCompletion::Source::Specs,
+        };
+        QTRY_VERIFY(!completion.complete(session, specOnlyReq).pending);
+        QCOMPARE(calls, 0);
+        updatedSpy.clear();
+
+        const auto pending = completion.complete(session, req);
+        QVERIFY(pending.pending);
+        QCOMPARE(calls, 1);
+        QCOMPARE(seenReq.line, u"deploy pr --dry"_s);
+        QCOMPARE(seenReq.cursor, qsizetype(9));
+        QCOMPARE(seenReq.directory, u"/srv/app"_s);
+        QCOMPARE(seenReq.host, u"ssh:dev@box:22"_s);
+        QCOMPARE(seenReq.paneId, u"pane-42"_s);
+        QVERIFY(bool(deliver));
+
+        // Incremental delivery (done=false) surfaces fast candidates immediately while remaining pending.
+        deliver({
+            {.kind = CommandCompletion::Candidate::Kind::Value, .text = u"production"_s, .detail = u"env"_s},
+        }, false);
+        QTRY_COMPARE(updatedSpy.count(), 1);
+        const auto partial = completion.complete(session, req);
+        QVERIFY(partial.pending);
+        QCOMPARE(calls, 1);
+        QCOMPARE(textsOf(partial.candidates), QStringList{u"production"_s});
+
+        // Final delivery (done=true) completes the query with all providers merged.
+        deliver({
+            {.kind = CommandCompletion::Candidate::Kind::Value, .text = u"production"_s, .detail = u"env"_s},
+            {.kind = CommandCompletion::Candidate::Kind::Subcommand, .text = u"preview-1"_s, .insertText = u"preview-1 --yes"_s,
+             .detail = u"ephemeral"_s, .replaceStart = 7},
+            {.kind = CommandCompletion::Candidate::Kind::Value, .text = u"staging"_s, .detail = u"does not match pr"_s},
+        }, true);
+        QTRY_COMPARE(updatedSpy.count(), 2);
+
+        const auto merged = completion.complete(session, req);
+        QVERIFY(!merged.pending);
+        QCOMPARE(calls, 1); // Cached for identical line+cursor+dir.
+        QCOMPARE(textsOf(merged.candidates), (QStringList{u"production"_s, u"preview-1"_s}));
+        QCOMPARE(merged.candidates.at(0).matchRanges, (QList<muxora::FuzzyRange>{{0, 2}}));
+        QCOMPARE(applyCandidate(u"deploy pr"_s, merged.candidates.at(0)), u"deploy production"_s);
+        QCOMPARE(applyCandidate(u"deploy pr"_s, merged.candidates.at(1)), u"deploy preview-1 --yes"_s);
+
+        // cancelPending cancels an in-flight external query.
+        deliver = {};
+        QVERIFY(completion.complete(session, {
+            .commandLine = CommandLine{.text = u"deploy st"_s, .integrated = true},
+            .directory = u"/srv/app"_s,
+            .sources = CommandCompletion::Source::Lua,
+        }).pending);
+        QVERIFY(seenStop.stop_possible() && !seenStop.stop_requested());
+        completion.cancelPending(session);
+        QVERIFY(seenStop.stop_requested());
+
+        // Clearing external query invalidates cache and stops calling it.
+        completion.setExternalQuery({});
+        const auto afterClear = completion.complete(session, req);
+        QVERIFY(!afterClear.pending);
+        QVERIFY(afterClear.candidates.isEmpty());
+        QCOMPARE(calls, 2);
     }
 };
 

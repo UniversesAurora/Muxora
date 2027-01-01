@@ -9,7 +9,7 @@
 - 程序用同步输出（mode 2026）憋着画面时，`frame()` 停在上一个完整画面，最多一秒。
 - 按键默认用传统编码，和 xterm 一致；程序协商了 Kitty 键盘协议、`modifyOtherKeys` 或 Windows 控制台的按键记录后才用新的。
 - `setListener()` 给出程序写的原始字节，以及一行行写完的文字（光标离开那一行才算写完），日志和按内容触发的功能用它。不用时没有开销。
-- Shell 输出语义提示符（`OSC 133`）时，`commandLine()` 按需从屏幕读出正在输入的命令行和起点；没有集成时可按手动方式读出光标所在行左侧的文字。
+- Shell 输出语义提示符（`OSC 133`）时，`commandLine()` 按需从屏幕读出正在输入的命令行和起点；没有集成时可按手动方式读出光标所在行左侧的文字，`cursorRowLine()` 读出当前行的左侧文字，`localEcho()` 报告 ANSI 本地回显模式。
 - `SharedTerminal` 在内容不再变化后把看不见的历史分小步压缩，读到时自动还原；它所在的线程要有事件循环。直接用 `Terminal` 的，自己在空闲时调用 `compressHistory()`。
 - 图片（Kitty、Sixel 和 iTerm2 图片协议）只在 `Options::imageBytes` 不为零时接收，否则忽略并告诉程序不支持；要解码 PNG 和其他图片文件，先用 `setImageDecoder()` 给出解码函数。像素不变时前后两个 `Frame` 里是同一个 `Image`。
 - 剪贴板只能写不能读，写之前问宿主；不回报标题，防止程序借它伪造输入。

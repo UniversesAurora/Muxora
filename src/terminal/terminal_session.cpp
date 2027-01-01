@@ -94,8 +94,11 @@ TerminalSession::TerminalSession(const terminal_core::Options& options, Connect 
         using Kind = terminal_core::CommandMark::Kind;
         const auto now = std::chrono::steady_clock::now();
         std::optional<FinishedCommand> finished;
+        int conn = 0;
+        bool redactActivity = false;
         {
             const std::lock_guard lock(postedMutex_);
+            conn = connection_.load(std::memory_order_acquire);
             // A shell may show its next prompt without saying that the command ended.
             if (mark.kind == Kind::CommandEnd || mark.kind == Kind::PromptStart)
                 finished = std::exchange(runningCommand_, std::nullopt);
@@ -109,8 +112,9 @@ TerminalSession::TerminalSession(const terminal_core::Options& options, Connect 
             if (mark.kind == Kind::OutputStart) {
                 const bool echoOff = typedPrintable_.exchange(false) && mark.screenCommandEmpty;
                 const bool sensitive = echoOff || looksLikePasswordPrompt(mark.prompt);
+                redactActivity = sensitive;
                 runningCommand_ = FinishedCommand{
-                    .command = mark.commandLine,
+                    .command = sensitive ? QString() : mark.commandLine,
                     .directory = currentDirectory_,
                     .broadcast = broadcasting_,
                     .sensitive = sensitive,
@@ -118,9 +122,19 @@ TerminalSession::TerminalSession(const terminal_core::Options& options, Connect 
                 commandStart_ = now;
             }
         }
-        if (finished)
-            QMetaObject::invokeMethod(this, [this, command = std::move(*finished)] { emit commandFinished(command); }, Qt::QueuedConnection);
-        changeActivity([&](TerminalActivity& activity) { activity.commandMark(mark, now); });
+        if (finished) {
+            QMetaObject::invokeMethod(this, [this, conn, command = std::move(*finished)] {
+                if (conn == connection_.load(std::memory_order_acquire))
+                    emit commandFinished(command);
+            }, Qt::QueuedConnection);
+        }
+        if (redactActivity) {
+            terminal_core::CommandMark redacted = mark;
+            redacted.commandLine.clear();
+            changeActivity([&](TerminalActivity& activity) { activity.commandMark(redacted, now); });
+        } else {
+            changeActivity([&](TerminalActivity& activity) { activity.commandMark(mark, now); });
+        }
     };
     events.notification = [this](const QString& title, const QString& body) {
         changeActivity([&](TerminalActivity& activity) { activity.notified(title, body); });
@@ -483,11 +497,20 @@ bool TerminalSession::acceptsInput() const
     return running_ && !retrying_ && transferring_.load() == ActiveTransfer::None;
 }
 
-std::optional<terminal_core::CommandLine> TerminalSession::commandLine(bool manual) const
+bool TerminalSession::sendSecret(QByteArrayView bytes)
 {
-    if (!acceptsInput() || connecting_ || broadcasting_)
-        return std::nullopt;
-    return terminal_->access([manual](const Terminal& terminal) { return terminal.commandLine(manual); });
+    if (!acceptsInput() || connecting_ || broadcasting_ || bytes.isEmpty())
+        return false;
+    typedPrintable_ = true;
+    const bool ok = pass(bytes);
+    if (!ok)
+        emit inputRefused();
+    terminal_->access([](Terminal& terminal) {
+        terminal.scrollToBottom();
+        terminal.clearSelection();
+    });
+    terminal_->notifyChanged();
+    return ok;
 }
 
 QString TerminalSession::reportedDirectory() const

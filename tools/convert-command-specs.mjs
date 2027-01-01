@@ -227,23 +227,15 @@ function commandForAnyWords(script) {
 
 // Audited direct-argv read-only commands allowed in bundled specs.
 // Shell pipelines and commands that may mutate state (such as `uv run`) are excluded.
-// Kept in sync with CommandCompletion::allowedDynamicCommands() in src/completion/command_completion.cpp.
-const ALLOWED_READONLY_COMMANDS = new Set([
-    JSON.stringify(["docker-compose", "config", "--profiles"]),
-    JSON.stringify(["docker-compose", "config", "--services"]),
-    JSON.stringify(["git", "--no-optional-locks", "tag", "--list", "--sort=-committerdate"]),
-    JSON.stringify(["go", "tool"]),
-    JSON.stringify(["kubectl", "api-resources", "-o", "name"]),
-    JSON.stringify(["kubectl", "config", "get-clusters"]),
-    JSON.stringify(["kubectl", "config", "get-contexts", "-o", "name"]),
-    JSON.stringify(["kubectl", "get", "clusterroles", "-o", "custom-columns=:.metadata.name"]),
-    JSON.stringify(["kubectl", "get", "deployments", "-o", "custom-columns=:.metadata.name"]),
-    JSON.stringify(["kubectl", "get", "nodes", "-o", "custom-columns=:.metadata.name"]),
-    JSON.stringify(["kubectl", "get", "pods", "--field-selector=status.phase=Running", "-o", "name"]),
-    JSON.stringify(["kubectl", "get", "roles", "-o", "custom-columns=:.metadata.name"]),
-    JSON.stringify(["rustc", "--print", "target-list"]),
-    JSON.stringify(["sysctl", "-A", "-N"]),
-]);
+// Shared with CommandCompletion::allowedDynamicCommands() via src/completion/allowed_dynamic_commands.json.
+const ALLOWED_READONLY_COMMANDS = new Set(
+    JSON.parse(
+        fs.readFileSync(
+            path.join(REPOSITORY, "src", "completion", "allowed_dynamic_commands.json"),
+            "utf8",
+        ),
+    ).map((command) => JSON.stringify(command)),
+);
 
 function extractCommand(script) {
     let command = null;

@@ -3083,6 +3083,10 @@ This ends these programs.</source>
         <translation>搜索，或输入 user@host:port、telnet://host:port、raw://host:port…</translation>
     </message>
     <message>
+        <source>Saved password</source>
+        <translation>已保存的密码</translation>
+    </message>
+    <message>
         <source>Skip all</source>
         <translation>全部跳过</translation>
     </message>
@@ -4865,6 +4869,34 @@ They are kept in %2</source>
         <translation>脚本最多可以有 %1 个终端订阅。</translation>
     </message>
     <message>
+        <source>terminal.add_completion_provider expects { complete, commands?, pattern?, timeout_ms? }.</source>
+        <translation>terminal.add_completion_provider 需要参数 { complete, commands?, pattern?, timeout_ms? }。</translation>
+    </message>
+    <message>
+        <source>Scripts can register at most %1 terminal completion providers.</source>
+        <translation>脚本最多可以注册 %1 个终端补全提供者。</translation>
+    </message>
+    <message>
+        <source>Completion command names must be non-empty strings.</source>
+        <translation>补全命令名称必须是非空字符串。</translation>
+    </message>
+    <message>
+        <source>Too many command names in completion provider.</source>
+        <translation>补全提供者中的命令名称过多。</translation>
+    </message>
+    <message>
+        <source>Completion commands must be a string or string list.</source>
+        <translation>补全 commands 参数必须是字符串或字符串列表。</translation>
+    </message>
+    <message>
+        <source>Completion pattern must be a string.</source>
+        <translation>补全 pattern 参数必须是字符串。</translation>
+    </message>
+    <message>
+        <source>Completion timeout_ms must be between %1 and %2.</source>
+        <translation>补全 timeout_ms 必须在 %1 到 %2 之间。</translation>
+    </message>
+    <message>
         <source>Source window no longer exists.</source>
         <translation>来源窗口已不存在。</translation>
     </message>
@@ -5091,6 +5123,26 @@ They are kept in %2</source>
     <message>
         <source>Autocomplete sources</source>
         <translation>补全来源</translation>
+    </message>
+    <message>
+        <source>Shell integration for autocomplete</source>
+        <translation>补全的 Shell 集成</translation>
+    </message>
+    <message>
+        <source>Detect uses existing OSC 133 marks. Inject starts bash, zsh and fish with an inline integration script (changing how the shell starts, without modifying user files). Off ignores shell integration and uses Ctrl+Space only.</source>
+        <translation>“检测”使用已有的 OSC 133 标记；“自动注入”以内联集成脚本启动 bash、zsh 和 fish（会改变 shell 启动方式，但不修改用户文件）；“关闭”忽略 Shell 集成，仅使用 Ctrl+Space 手动补全。</translation>
+    </message>
+    <message>
+        <source>Detect existing integration</source>
+        <translation>检测已有集成</translation>
+    </message>
+    <message>
+        <source>Inject automatically</source>
+        <translation>自动注入</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>关闭</translation>
     </message>
     <message>
         <source>Recorded commands per host</source>

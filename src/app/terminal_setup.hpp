@@ -52,8 +52,8 @@ public:
     [[nodiscard]] TerminalPane* createPane(terminal_core::Options options, TerminalSession::Connect connectTo,
                                            window_system::PaneId pane, const std::function<Description()>& describe,
                                            bool deferStart = false);
-    // Whether shells are to report their directory.
-    [[nodiscard]] bool integratesShells(const QJsonObject& own) const;
+    // Whether shells are to report their directory, optionally including autocomplete shell injection.
+    [[nodiscard]] bool integratesShells(const QJsonObject& own, bool withAutocomplete = true) const;
     // For servers, as in TERM; empty when nothing is chosen.
     [[nodiscard]] QString terminalType(const QJsonObject& own) const;
     // Tells the user which of the settings of one terminal cannot be used.

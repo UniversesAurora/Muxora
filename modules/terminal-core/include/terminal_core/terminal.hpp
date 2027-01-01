@@ -379,12 +379,19 @@ public:
     [[nodiscard]] QString title() const;
     [[nodiscard]] QString workingDirectory() const;
     [[nodiscard]] bool alternateScreen() const;
+    // True when ANSI SRM (mode 12) is reset so the terminal echoes locally.
+    [[nodiscard]] bool localEcho() const;
     // None while a command runs, on the other screen, while selecting and
     // while marking. Without the shell's integration, `manual` takes the text
     // left of the cursor on its row.
     [[nodiscard]] std::optional<CommandLine> commandLine(bool manual = false) const;
     // Input text to the right of the cursor on the active command line (trailing blanks stripped).
     [[nodiscard]] QString commandLineAfterCursor(bool manual = false) const;
+    // Cursor's row text left of the cursor without consulting OSC 133; none on alternate screen,
+    // while selecting, or while marking.
+    [[nodiscard]] std::optional<CommandLine> cursorRowLine() const;
+    // Cursor's row text right of the cursor (trailing blanks stripped) without consulting OSC 133.
+    [[nodiscard]] QString cursorRowAfterCursor() const;
     // Prompt text before the current command input, or before the cursor on a non-integrated row.
     [[nodiscard]] QString promptText(bool manual = false) const;
     void clearCommandLine();

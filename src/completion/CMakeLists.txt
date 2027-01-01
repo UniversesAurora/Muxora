@@ -7,6 +7,7 @@ add_library(MuxoraCompletion STATIC
     shell_history.cpp shell_history.hpp)
 file(GLOB muxora_command_specs CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "specs/*.json")
 qt_add_resources(MuxoraCompletion muxora_command_specs PREFIX "/muxora/command_specs" BASE specs FILES ${muxora_command_specs})
+qt_add_resources(MuxoraCompletion muxora_completion_data PREFIX "/muxora/completion" FILES allowed_dynamic_commands.json)
 target_compile_features(MuxoraCompletion PUBLIC cxx_std_20)
 target_include_directories(MuxoraCompletion PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(MuxoraCompletion PUBLIC MuxoraCommon MuxoraFiles TerminalCore::Core Qt6::Core)

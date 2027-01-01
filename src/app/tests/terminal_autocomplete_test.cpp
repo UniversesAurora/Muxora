@@ -3,6 +3,7 @@
 // suppression rules, slow echo safety and history commands in a real workspace.
 #include "terminal_autocomplete.hpp"
 #include "completion/command_history.hpp"
+#include "terminal/session_log.hpp"
 #include "tests/page_items.hpp"
 
 #include "terminal/terminal_pane.hpp"
@@ -12,6 +13,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QInputMethodEvent>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QQuickWindow>
@@ -156,6 +158,8 @@ private slots:
         listDirectoryHandler_ = {};
         fetchRemoteHistoryHandler_ = {};
         commandHandler_ = {};
+        hostCredentials_.clear();
+        credentialsEnabled_ = false;
         makeSessionCalls_ = 0;
         shellState_.reset();
         pane_ = nullptr;
@@ -166,7 +170,7 @@ private slots:
         autocomplete_ = std::make_unique<TerminalAutocomplete>(
             *manager_, *workspace_, QuickWorkspace::engine(), historyDir_->path());
         autocomplete_->registerProvider(u"terminal.ssh"_s, [this](TerminalPane*, PaneId) {
-            return TerminalAutocomplete::PaneBinding{
+            TerminalAutocomplete::PaneBinding binding{
                 .ownSettings = ownSettings_,
                 .host = hostName_,
                 .makeSession = [this]() -> CommandCompletion::Session {
@@ -194,6 +198,24 @@ private slots:
                     };
                 },
             };
+            if (credentialsEnabled_) {
+                binding.listCredentials = [this]() -> QList<TerminalAutocomplete::SavedCredential> {
+                    QList<TerminalAutocomplete::SavedCredential> out;
+                    for (const StoredCredential& c : hostCredentials_.value(hostName_))
+                        out.append(c.meta);
+                    return out;
+                };
+                binding.sendCredential = [this](const QString& id) -> bool {
+                    if (!pane_)
+                        return false;
+                    for (const StoredCredential& c : hostCredentials_.value(hostName_)) {
+                        if (c.meta.id == id)
+                            return pane_->session().sendSecret(c.secret.toUtf8());
+                    }
+                    return false;
+                };
+            }
+            return binding;
         });
 
         workspace_->setContentFactory([this](const TabOptions&, PaneId paneId) {
@@ -299,6 +321,7 @@ private slots:
     {
         setSetting(u"terminal.autocomplete.enabled"_s, true);
         setSetting(u"terminal.autocomplete.inlineHint"_s, true);
+        setSetting(u"terminal.autocomplete.sources"_s, QJsonArray{u"history"_s});
         recordCommand(u"git status"_s, u"/work"_s, 0);
         recordCommand(u"git stash"_s, u"/work"_s, 0);
         QTRY_VERIFY(makeSessionCalls_ >= 1);
@@ -445,6 +468,63 @@ private slots:
         QTest::keyClick(pane_->window(), Qt::Key_Tab);
         QTRY_VERIFY(!popup());
         QVERIFY(shellState_->line == u"git status" || shellState_->line == u"git stash");
+
+        // Accepting while echo is deferred blocks immediate Ctrl+Space re-open/re-accept
+        // until the accepted text has actually echoed back.
+        emitPrompt(u"/work"_s);
+        typeText(u"git st"_s);
+        QTRY_VERIFY(popup() && popup()->isVisible());
+        const QString expectedAccepted = popup()->property("rows").toList().first().toMap().value(u"text"_s).toString();
+        shellState_->deferEcho = true;
+        shellState_->received.clear();
+        QTest::keyClick(pane_->window(), Qt::Key_Tab);
+        QTRY_VERIFY(!popup());
+        const QByteArray firstSent = shellState_->received;
+        QVERIFY(!firstSent.isEmpty());
+
+        // Before echo arrives, manual Ctrl+Space must not reopen and re-accept on stale `git st`.
+        QTest::keyClick(pane_->window(), Qt::Key_Space, Qt::ControlModifier);
+        QTest::qWait(60);
+        QVERIFY(!popup());
+        QCOMPARE(shellState_->line, expectedAccepted);
+
+        // Once the acceptance echo arrives, the line matches and manual open works again.
+        shellState_->flushEcho();
+        shellState_->deferEcho = false;
+        QTRY_VERIFY(pane_->session().terminal()->access([&](const terminal_core::Terminal& t) {
+            const auto cl = t.commandLine(false);
+            return cl && cl->text == expectedAccepted;
+        }));
+    }
+
+    void imePreeditDismissesCandidatesAndResumesOnCommit()
+    {
+        setSetting(u"terminal.autocomplete.enabled"_s, true);
+        setSetting(u"terminal.autocomplete.inlineHint"_s, true);
+        setSetting(u"terminal.autocomplete.sources"_s, QJsonArray{u"history"_s});
+        recordCommand(u"git status"_s, u"/work"_s, 0);
+
+        shellState_->echo = true;
+        emitPrompt(u"/work"_s);
+        typeText(u"git s"_s);
+        QTRY_VERIFY(popup() && popup()->isVisible());
+        QTRY_VERIFY(hint() && hint()->isVisible());
+
+        // Entering IME preedit immediately closes popup and inline hint and blocks reopening.
+        QInputMethodEvent preedit(u"ti"_s, {});
+        QCoreApplication::sendEvent(&pane_->view(), &preedit);
+        QTRY_VERIFY(!popup());
+        QVERIFY(!hint());
+        QTest::keyClick(pane_->window(), Qt::Key_Space, Qt::ControlModifier);
+        QTest::qWait(60);
+        QVERIFY(!popup());
+
+        // Committing the IME text clears preedit and resumes autocomplete after echo.
+        QInputMethodEvent commit;
+        commit.setCommitString(u"t"_s);
+        QCoreApplication::sendEvent(&pane_->view(), &commit);
+        QTRY_VERIFY(popup() && popup()->isVisible());
+        QCOMPARE(popup()->property("rows").toList().first().toMap().value(u"text"_s).toString(), u"git status"_s);
     }
 
     void midWordAndBeforeClosingQuoteDoNotOpenOrCorrupt()
@@ -733,8 +813,17 @@ private slots:
             QTest::qWait(60);
             QVERIFY2(!popup(), qPrintable(prefix));
         }
-        // Flush a normal command to guarantee disk history file is written, then inspect disk contents.
+        // Record a normal command, flush history cleanly before reading files on Windows
+        // (polling a file while JsonFileWriter replaces it can trigger a sharing violation).
         recordCommand(u"normal-visible-cmd"_s, u"/work"_s, 0);
+        emitPrompt(u"/work"_s);
+        shellState_->callbacks.received("normal-vis");
+        QTest::keyClick(pane_->window(), Qt::Key_Space, Qt::ControlModifier);
+        QTRY_VERIFY(popup() && popup()->isVisible());
+        QSignalSpy releasedSpy(autocomplete_.get(), &TerminalAutocomplete::released);
+        ownSettings_.insert(u"terminal.autocomplete.enabled"_s, false);
+        autocomplete_->refreshSettings();
+        QCOMPARE(releasedSpy.count(), 1);
         QTRY_VERIFY(readAllHistoryFiles(historyDir_->path()).contains("normal-visible-cmd"));
         const QByteArray onDisk = readAllHistoryFiles(historyDir_->path());
         QVERIFY(!onDisk.contains("pw-prompt-secret"));
@@ -857,6 +946,308 @@ private slots:
         QVERIFY(!popup());
     }
 
+    void shellIntegrationOffIgnoresOsc133AndUsesManualOnly()
+    {
+        {
+            CommandHistory seed(historyDir_->path());
+            QVERIFY(seed.record(hostName_, {.command = u"git status"_s, .directory = u"/work"_s}));
+        }
+        bool listedDirectory = false;
+        listDirectoryHandler_ = [&](const QString&, const QString&, const std::stop_token&, auto done) {
+            listedDirectory = true;
+            done({.entries = {{.name = u"git-notes.txt"_s, .isDirectory = false}}});
+        };
+        setSetting(u"terminal.autocomplete.enabled"_s, true);
+        setSetting(u"terminal.autocomplete.inlineHint"_s, true);
+        setSetting(u"terminal.autocomplete.shellIntegration"_s, u"off"_s);
+
+        // Even with OSC 133 prompt marks, Off suppresses auto-popup, inline hint and history recording.
+        shellState_->echo = true;
+        emitPrompt(u"/work"_s);
+        typeText(u"git st"_s);
+        QTest::qWait(150);
+        QVERIFY(!popup());
+        QVERIFY(!hint());
+
+        // Finished OSC 133 command must not be recorded when shellIntegration is Off.
+        recordCommand(u"never-recorded-when-off"_s, u"/work"_s, 0);
+        QTest::qWait(60);
+        QVERIFY(!readAllHistoryFiles(historyDir_->path()).contains("never-recorded-when-off"));
+
+        // Manual Ctrl+Space still works using the cursor row without listing paths or specs.
+        emitPrompt(u"/work"_s);
+        shellState_->line = u"git st"_s;
+        shellState_->callbacks.received("git st");
+        QTest::keyClick(pane_->window(), Qt::Key_Space, Qt::ControlModifier);
+        QTRY_VERIFY(popup() && popup()->isVisible());
+        const QVariantList rows = popup()->property("rows").toList();
+        QCOMPARE(rows.size(), 1);
+        QCOMPARE(rows.first().toMap().value(u"text"_s).toString(), u"git status"_s);
+        QVERIFY(!listedDirectory);
+        QTest::keyClick(pane_->window(), Qt::Key_Escape);
+        QTRY_VERIFY(!popup());
+
+        // While an OSC 133 command is running (between 133;C and 133;D), Off must not open
+        // ordinary history completion even on manual Ctrl+Space.
+        emitPrompt(u"/work"_s);
+        shellState_->callbacks.received("sleep 10\x1b]133;C\x07git st");
+        verifyKeyBytes(Qt::Key_Space, Qt::ControlModifier, QByteArray("\0", 1));
+        QVERIFY(!popup());
+
+        // Off must also disable automatic password popups while still allowing manual Ctrl+Space.
+        credentialsEnabled_ = true;
+        hostCredentials_[hostName_] = {{{u"password/dev@box:22"_s, u"dev@box"_s, u"Saved password"_s}, u"OffModeSecret"_s}};
+        autocomplete_->syncPane(pane_, paneId_);
+        shellState_->callbacks.received("\r\nPassword: ");
+        QTest::qWait(220);
+        QVERIFY(!popup());
+        QTest::keyClick(pane_->window(), Qt::Key_Space, Qt::ControlModifier);
+        QTRY_VERIFY(popup() && popup()->isVisible());
+        QCOMPARE(popup()->property("rows").toList().first().toMap().value(u"text"_s).toString(), u"dev@box"_s);
+    }
+
+    void passwordPromptNeverAutoSendsAndHidesPlaintextFromUiAndLogs()
+    {
+        const QString firstSecret = u"VaultPass-Alpha-7419!"_s;
+        const QString secondSecret = u"VaultPass-Beta-8520!"_s;
+        credentialsEnabled_ = true;
+        hostCredentials_[hostName_] = {
+            {{u"password/dev@box:22"_s, u"dev@box"_s, u"Saved password"_s}, firstSecret},
+            {{u"password/root@box:22"_s, u"root@box"_s, u"Saved password"_s}, secondSecret},
+        };
+        setSetting(u"terminal.autocomplete.enabled"_s, true);
+        setSetting(u"terminal.autocomplete.inlineHint"_s, true);
+        autocomplete_->syncPane(pane_, paneId_);
+
+        // Capture all Qt logs to verify plaintext never reaches debug/info/warning output.
+        static QStringList* capturedLogsPtr = nullptr;
+        QStringList capturedLogs;
+        capturedLogsPtr = &capturedLogs;
+        const QtMessageHandler prevHandler = qInstallMessageHandler([](QtMsgType, const QMessageLogContext&, const QString& msg) {
+            if (capturedLogsPtr)
+                capturedLogsPtr->append(msg);
+        });
+        const auto restoreHandler = qScopeGuard([prevHandler] {
+            qInstallMessageHandler(prevHandler);
+            capturedLogsPtr = nullptr;
+        });
+
+        // Start text session log first.
+        QTemporaryDir logDir;
+        QVERIFY(logDir.isValid());
+        const QString textLogPath = logDir.filePath(u"session-text.log"_s);
+        QString logErr;
+        QVERIFY2(pane_->session().startLog({.path = textLogPath, .raw = false}, &logErr), qPrintable(logErr));
+
+        // Simulate `sudo` printing a password prompt after 133;C.
+        emitPrompt(u"/work"_s);
+        shellState_->callbacks.received("sudo ls\r\n\x1b]133;C\x07[sudo] password for dev: ");
+        QTRY_VERIFY(popup() && popup()->isVisible());
+        QVERIFY(!hint());
+
+        // Popup must list credential names only; plaintext must never appear anywhere in UI rows.
+        const QVariantList rows = popup()->property("rows").toList();
+        QCOMPARE(rows.size(), 2);
+        QCOMPARE(rows.at(0).toMap().value(u"text"_s).toString(), u"dev@box"_s);
+        QCOMPARE(rows.at(0).toMap().value(u"symbol"_s).toString(), u"key"_s);
+        QCOMPARE(rows.at(1).toMap().value(u"text"_s).toString(), u"root@box"_s);
+        for (const QVariant& item : rows) {
+            const QVariantMap map = item.toMap();
+            for (auto it = map.cbegin(); it != map.cend(); ++it) {
+                const QString value = it.value().toString();
+                QVERIFY(!value.contains(firstSecret));
+                QVERIFY(!value.contains(secondSecret));
+            }
+        }
+
+        // Never auto-sends: waiting, Esc, Enter, typing, or losing focus must not send the secret.
+        shellState_->received.clear();
+        QTest::qWait(200);
+        QVERIFY(shellState_->received.isEmpty());
+
+        QTest::keyClick(pane_->window(), Qt::Key_Escape);
+        QTRY_VERIFY(!popup());
+        QVERIFY(shellState_->received.isEmpty());
+
+        QTest::keyClick(pane_->window(), Qt::Key_Space, Qt::ControlModifier);
+        QTRY_VERIFY(popup() && popup()->isVisible());
+        QTest::keyClick(pane_->window(), Qt::Key_Return);
+        QTRY_VERIFY(!popup());
+        QCOMPARE(shellState_->received, "\r"_ba);
+
+        shellState_->received.clear();
+        QTest::keyClick(pane_->window(), Qt::Key_Space, Qt::ControlModifier);
+        QTRY_VERIFY(popup() && popup()->isVisible());
+        typeText(u"z"_s);
+        QTRY_VERIFY(!popup());
+        QCOMPARE(shellState_->received, "z"_ba);
+
+        shellState_->received.clear();
+        shellState_->callbacks.received("\r\n[sudo] password for dev: ");
+        QTRY_VERIFY(popup() && popup()->isVisible());
+        QFocusEvent focusOut(QEvent::FocusOut);
+        QCoreApplication::sendEvent(&pane_->view(), &focusOut);
+        QTRY_VERIFY(!popup());
+        QVERIFY(shellState_->received.isEmpty());
+        pane_->view().forceActiveFocus();
+
+        // Nothing is chosen in a list that came by itself: Tab belongs to the program.
+        shellState_->callbacks.received("\r\n[sudo] password for dev: ");
+        QTRY_VERIFY(popup() && popup()->isVisible());
+        verifyKeyBytes(Qt::Key_Tab, Qt::NoModifier, "\t"_ba);
+        QTRY_VERIFY(!popup());
+
+        // A chosen one is written by Tab, without Enter.
+        shellState_->callbacks.received("\r\n[sudo] password for dev: ");
+        QTRY_VERIFY(popup() && popup()->isVisible());
+        QTest::keyClick(pane_->window(), Qt::Key_Down);
+        shellState_->received.clear();
+        QTest::keyClick(pane_->window(), Qt::Key_Tab);
+        QTRY_VERIFY(!popup());
+        QVERIFY(shellState_->received == firstSecret.toUtf8());
+        QVERIFY(!shellState_->received.contains('\r'));
+        QTest::qWait(200);
+        QVERIFY(!popup());
+
+        // Switch to raw session log and verify explicit click selection on second credential.
+        pane_->session().stopLog();
+        const QString rawLogPath = logDir.filePath(u"session-raw.log"_s);
+        QVERIFY2(pane_->session().startLog({.path = rawLogPath, .raw = true}, &logErr), qPrintable(logErr));
+
+        shellState_->callbacks.received("\r\nPassword: ");
+        QTRY_VERIFY(popup() && popup()->isVisible());
+        QQuickItem* row1 = nullptr;
+        QTRY_VERIFY((row1 = itemNamed(popup(), u"TerminalAutocompleteRow/1"_s)) && row1->width() > 0 && row1->height() > 0);
+        QVERIFY(QQuickTest::qWaitForPolish(pane_->window()));
+        shellState_->received.clear();
+        const QPoint center = row1->mapToScene(QPointF(row1->width() / 2, row1->height() / 2)).toPoint();
+        QTest::mouseClick(pane_->window(), Qt::LeftButton, Qt::NoModifier, center);
+        QTRY_VERIFY(!popup());
+        QVERIFY(shellState_->received == secondSecret.toUtf8());
+
+        // Flush logs and verify zero plaintext leakage across session logs, history files, and Qt logs.
+        shellState_->callbacks.received("\r\n\x1b]133;D;0\x07");
+        pane_->session().stopLog();
+        const auto readBytes = [](const QString& path) {
+            QFile f(path);
+            return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+        };
+        const QByteArray textLog = readBytes(textLogPath);
+        const QByteArray rawLog = readBytes(rawLogPath);
+        QVERIFY(textLog.contains("[sudo] password for dev:"));
+        QVERIFY(rawLog.contains("Password:"));
+        const QByteArray historyFiles = readAllHistoryFiles(historyDir_->path());
+        const QString allQtLogs = capturedLogs.join(u'\n');
+        for (const QString& secret : {firstSecret, secondSecret}) {
+            const QByteArray secretUtf8 = secret.toUtf8();
+            QVERIFY(!textLog.contains(secretUtf8));
+            QVERIFY(!rawLog.contains(secretUtf8));
+            QVERIFY(!historyFiles.contains(secretUtf8));
+            QVERIFY(!allQtLogs.contains(secret));
+        }
+    }
+
+    void passwordPromptDoesNotListCredentialsFromOtherHost()
+    {
+        const QString hostA = u"ssh:alice@host-a:22"_s;
+        const QString hostB = u"ssh:bob@host-b:22"_s;
+        const QString secretA = u"HostA-Only-Secret-111"_s;
+        const QString secretB = u"HostB-Only-Secret-222"_s;
+        credentialsEnabled_ = true;
+        hostCredentials_[hostA] = {{{u"password/alice@host-a:22"_s, u"alice@host-a"_s, u"Saved password"_s}, secretA}};
+        setSetting(u"terminal.autocomplete.enabled"_s, true);
+
+        // On Host B (no saved credentials), even a prompt naming Host A must not list Host A's credential.
+        hostName_ = hostB;
+        autocomplete_->syncPane(pane_, paneId_);
+        shellState_->callbacks.received("\r\nalice@host-a's password: ");
+        QTest::qWait(220);
+        QVERIFY(!popup());
+        verifyKeyBytes(Qt::Key_Space, Qt::ControlModifier, QByteArray("\0", 1));
+        QVERIFY(!popup());
+
+        // ssh from Host B to another server: what is saved for Host B is not meant for it.
+        hostCredentials_[hostB] = {{{u"password/bob@host-b:22"_s, u"bob@host-b"_s, u"Saved password"_s}, secretB}};
+        shellState_->callbacks.received("\r\nalice@host-a's password: ");
+        QTest::qWait(220);
+        QVERIFY(!popup());
+        verifyKeyBytes(Qt::Key_Space, Qt::ControlModifier, QByteArray("\0", 1));
+        QVERIFY(!popup());
+
+        // Only what belongs to Host B appears.
+        shellState_->callbacks.received("\r\nPassword: ");
+        QTRY_VERIFY(popup() && popup()->isVisible());
+        const QVariantList rows = popup()->property("rows").toList();
+        QCOMPARE(rows.size(), 1);
+        QCOMPARE(rows.first().toMap().value(u"text"_s).toString(), u"bob@host-b"_s);
+        QTest::keyClick(pane_->window(), Qt::Key_Escape);
+        QTRY_VERIFY(!popup());
+
+        // If the host changes while a password popup is open, accepting refuses to send.
+        hostName_ = hostA;
+        autocomplete_->syncPane(pane_, paneId_);
+        shellState_->callbacks.received("\r\nPassword: ");
+        QTRY_VERIFY(popup() && popup()->isVisible());
+        QCOMPARE(popup()->property("rows").toList().first().toMap().value(u"text"_s).toString(), u"alice@host-a"_s);
+        QTest::keyClick(pane_->window(), Qt::Key_Down);
+        hostName_ = hostB;
+        shellState_->received.clear();
+        QTest::keyClick(pane_->window(), Qt::Key_Tab);
+        QTRY_VERIFY(!popup());
+        QVERIFY(shellState_->received.isEmpty());
+    }
+
+    void passwordPromptSuppressesWhenEchoIsOn()
+    {
+        credentialsEnabled_ = true;
+        hostCredentials_[hostName_] = {{{u"password/dev@box:22"_s, u"dev@box"_s, u"Saved password"_s}, u"EchoGuard-Secret"_s}};
+        setSetting(u"terminal.autocomplete.enabled"_s, true);
+        autocomplete_->syncPane(pane_, paneId_);
+
+        // 1. Active OSC 133 shell prompt (echo is on at normal shell prompts).
+        shellState_->callbacks.received("\r\n\x1b]133;A\x07[sudo] password for dev: \x1b]133;B\x07");
+        QTest::qWait(220);
+        QVERIFY(!popup());
+        verifyKeyBytes(Qt::Key_Space, Qt::ControlModifier, QByteArray("\0", 1));
+        QVERIFY(!popup());
+
+        // 2. ANSI local echo mode (SRM reset = local echo on) suppresses listing; turning it off allows it.
+        shellState_->callbacks.received("\x1b]133;C\x07\x1b[12l\r\nPassword: ");
+        QTest::qWait(220);
+        QVERIFY(!popup());
+        verifyKeyBytes(Qt::Key_Space, Qt::ControlModifier, QByteArray("\0", 1));
+        QVERIFY(!popup());
+
+        shellState_->callbacks.received("\x1b[12h\r\nPassword: ");
+        QTRY_VERIFY(popup() && popup()->isVisible());
+        QTest::keyClick(pane_->window(), Qt::Key_Escape);
+        QTRY_VERIFY(!popup());
+
+        // 3. Observed echoed typing on the current row (e.g. user typing into `cat` with echo on).
+        shellState_->echo = true;
+        shellState_->callbacks.received("\r\n");
+        typeText(u"password: "_s);
+        QTest::qWait(220);
+        QVERIFY(!popup());
+        verifyKeyBytes(Qt::Key_Space, Qt::ControlModifier, QByteArray("\0", 1));
+        QVERIFY(!popup());
+        shellState_->echo = false;
+
+        // 4. Non-integrated line with shell prompt prefix (`$ echo password: `).
+        shellState_->callbacks.received("\r\ndev@box:~$ echo password: ");
+        QTest::qWait(220);
+        QVERIFY(!popup());
+        verifyKeyBytes(Qt::Key_Space, Qt::ControlModifier, QByteArray("\0", 1));
+        QVERIFY(!popup());
+
+        // 5. Text after cursor suppresses listing.
+        shellState_->callbacks.received("\r\nPassword: abc\x1b[3D");
+        QTest::qWait(220);
+        QVERIFY(!popup());
+        verifyKeyBytes(Qt::Key_Space, Qt::ControlModifier, QByteArray("\0", 1));
+        QVERIFY(!popup());
+    }
+
 private:
     void setSetting(const QString& id, const QJsonValue& value)
     {
@@ -908,6 +1299,12 @@ private:
     CommandCompletion::ListDirectory listDirectoryHandler_;
     CommandCompletion::FetchRemoteHistory fetchRemoteHistoryHandler_;
     CommandCompletion::RunCommand commandHandler_;
+    struct StoredCredential {
+        TerminalAutocomplete::SavedCredential meta;
+        QString secret;
+    };
+    QHash<QString, QList<StoredCredential>> hostCredentials_;
+    bool credentialsEnabled_ = false;
     int makeSessionCalls_ = 0;
     WindowId window_;
     PaneId paneId_;

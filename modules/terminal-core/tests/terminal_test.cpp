@@ -187,6 +187,8 @@ private slots:
     void commandLineFollowsResize_data();
     void commandLineFollowsResize();
     void hidesCommandLineWhileMarkingSelectingOrReset();
+    void reportsLocalEchoMode();
+    void readsCursorRowDuringRunningCommandAndHidesInModalStates();
     void capturesExecutedCommandLine_data();
     void capturesExecutedCommandLine();
     void tellsWhereACommandWrote_data();
@@ -2027,6 +2029,53 @@ void TerminalTest::hidesCommandLineWhileMarkingSelectingOrReset()
     QVERIFY(terminal.commandLine().has_value());
     terminal.reset();
     QCOMPARE(terminal.commandLine(), std::nullopt);
+}
+
+void TerminalTest::reportsLocalEchoMode()
+{
+    Terminal terminal(screen(20, 4));
+    QVERIFY(!terminal.localEcho());
+    terminal.write("\x1b[12l"); // SRM reset: local echo on.
+    QVERIFY(terminal.localEcho());
+    terminal.write("\x1b[12h"); // SRM set: local echo off.
+    QVERIFY(!terminal.localEcho());
+    terminal.write("\x1b[12l");
+    QVERIFY(terminal.localEcho());
+    terminal.reset();
+    QVERIFY(!terminal.localEcho());
+}
+
+void TerminalTest::readsCursorRowDuringRunningCommandAndHidesInModalStates()
+{
+    Terminal terminal(screen(40, 4));
+    terminal.write("\x1b]133;A\x07$ \x1b]133;B\x07sudo ls\r\n\x1b]133;C\x07[sudo] password for dev: ");
+    QCOMPARE(terminal.commandLine(false), std::nullopt);
+    QCOMPARE(terminal.cursorRowLine(), (CommandLine{u"[sudo] password for dev: "_s, {0, 1}, false}));
+    QCOMPARE(terminal.cursorRowAfterCursor(), QString());
+
+    // Moving cursor left exposes trailing text on the cursor row.
+    terminal.write("ab\x1b[2D");
+    QCOMPARE(terminal.cursorRowLine(), (CommandLine{u"[sudo] password for dev: "_s, {0, 1}, false}));
+    QCOMPARE(terminal.cursorRowAfterCursor(), u"ab"_s);
+
+    // Selection, mark mode and alternate screen all suppress cursorRowLine().
+    terminal.pressSelection({1, 5}, 1'000, 0);
+    terminal.dragSelection({30, 5});
+    terminal.releaseSelection();
+    QCOMPARE(terminal.cursorRowLine(), std::nullopt);
+    QCOMPARE(terminal.cursorRowAfterCursor(), QString());
+    terminal.clearSelection();
+
+    terminal.startMarking();
+    QCOMPARE(terminal.cursorRowLine(), std::nullopt);
+    QCOMPARE(terminal.cursorRowAfterCursor(), QString());
+    terminal.stopMarking();
+
+    terminal.write("\x1b[?1049hPassword: ");
+    QCOMPARE(terminal.cursorRowLine(), std::nullopt);
+    QCOMPARE(terminal.cursorRowAfterCursor(), QString());
+    terminal.write("\x1b[?1049l");
+    QVERIFY(terminal.cursorRowLine().has_value());
 }
 
 void TerminalTest::capturesExecutedCommandLine_data()

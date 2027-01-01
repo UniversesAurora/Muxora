@@ -28,10 +28,28 @@ class TerminalAutocomplete final : public QObject {
     Q_OBJECT
 
 public:
+    enum class ShellIntegrationMode : quint8 {
+        Detect,
+        Inject,
+        Off,
+    };
+
+    struct SavedCredential {
+        QString id;    // Opaque store key for the current host only (never contains plaintext).
+        QString label; // Display name shown in the popup.
+        QString detail;
+
+        friend bool operator==(const SavedCredential&, const SavedCredential&) = default;
+    };
+
     struct PaneBinding {
         QJsonObject ownSettings;
         QString host; // Empty when this terminal does not support autocomplete (e.g. Telnet, serial, CMD).
         std::function<CommandCompletion::Session()> makeSession;
+        // Lists saved credential names for this pane's current host only (no plaintext).
+        std::function<QList<SavedCredential>()> listCredentials;
+        // Reads the secret directly from the credential store for this pane's current host and writes it to the terminal.
+        std::function<bool(const QString& credentialId)> sendCredential;
     };
     using Provider = std::function<PaneBinding(TerminalPane* pane, window_system::PaneId paneId)>;
 
@@ -45,6 +63,10 @@ public:
     ~TerminalAutocomplete() override;
 
     void registerProvider(const QString& contentType, Provider provider);
+    // Installs or clears the optional Lua completion provider query hook; empty incurs zero overhead.
+    void setLuaCompletionQuery(CommandCompletion::QueryExternal query);
+    // True when autocomplete is enabled for `own` and requests inline shell integration injection.
+    [[nodiscard]] bool injectsShellIntegration(const QJsonObject& own) const;
     // Attaches only when autocomplete is enabled for this pane; allocates nothing otherwise.
     void syncPane(TerminalPane* pane, window_system::PaneId paneId);
     void refreshSettings();
@@ -61,6 +83,8 @@ private:
         bool enabled = false;
         bool manualOnly = false;
         bool inlineHint = false;
+        bool passwordSource = false;
+        ShellIntegrationMode shellIntegration = ShellIntegrationMode::Detect;
         CommandCompletion::Sources sources;
 
         friend bool operator==(const PaneSettings&, const PaneSettings&) = default;
@@ -84,6 +108,7 @@ private:
     bool destroying_ = false;
     int loadedHistoryLimit_ = 0;
     QHash<QString, Provider> providers_;
+    CommandCompletion::QueryExternal luaQuery_;
     std::unique_ptr<CommandCompletion> completion_;
     std::unordered_map<TerminalPane*, std::unique_ptr<TerminalAutocompletePane>> active_;
 };

@@ -83,22 +83,30 @@ private slots:
     void excludesCommandLineWhenSessionCannotAcceptCompletion()
     {
         Harness h;
-        QCOMPARE(h.session->commandLine(), std::nullopt);
-        QCOMPARE(h.session->commandLine(true), std::nullopt);
+        const auto readCommandLine = [&](bool manual = false) -> std::optional<terminal_core::CommandLine> {
+            if (!h.session->acceptsInput() || h.session->connecting() || h.session->broadcasting())
+                return std::nullopt;
+            return h.session->terminal()->access([&](const terminal_core::Terminal& t) {
+                return t.commandLine(manual);
+            });
+        };
+        QCOMPARE(readCommandLine(), std::nullopt);
+        QCOMPARE(readCommandLine(true), std::nullopt);
 
         // Progress text before the remote shell opens is not an editable command line.
         h.session->start({80, 24, 8, 16});
         h.program->callbacks.progress(u"Connecting…"_s);
-        QCOMPARE(h.session->commandLine(true), std::nullopt);
+        QVERIFY(h.session->connecting());
+        QCOMPARE(readCommandLine(true), std::nullopt);
 
         h.program->callbacks.opened();
         h.program->callbacks.received("\x1b]133;A\x07$ \x1b]133;B\x07git st");
-        QCOMPARE(h.session->commandLine(), (terminal_core::CommandLine{u"git st"_s, {2, 0}, true}));
+        QCOMPARE(readCommandLine(), (terminal_core::CommandLine{u"git st"_s, {2, 0}, true}));
 
         // Broadcasting input disables completion, and the command says so.
         h.session->setBroadcasting(true);
-        QCOMPARE(h.session->commandLine(), std::nullopt);
-        QCOMPARE(h.session->commandLine(true), std::nullopt);
+        QCOMPARE(readCommandLine(), std::nullopt);
+        QCOMPARE(readCommandLine(true), std::nullopt);
         h.program->callbacks.received("\r\n\x1b]133;C\x07\x1b]133;D;0\x07");
         QCoreApplication::processEvents();
         QCOMPARE(h.finished.size(), 1);
@@ -107,13 +115,15 @@ private slots:
 
         // ZMODEM transfer suspends command-line input until cancelled or finished.
         h.program->callbacks.received("\x1b]133;A\x07$ \x1b]133;B\x07sz a.bin\r\nrz\r**\x18" "B00000000000000\r\x8a\x11");
-        QCOMPARE(h.session->commandLine(), std::nullopt);
-        QCOMPARE(h.session->commandLine(true), std::nullopt);
+        QVERIFY(!h.session->acceptsInput());
+        QCOMPARE(readCommandLine(), std::nullopt);
+        QCOMPARE(readCommandLine(true), std::nullopt);
 
         // Disconnecting clears command-line availability.
         h.session->hangUp();
-        QCOMPARE(h.session->commandLine(), std::nullopt);
-        QCOMPARE(h.session->commandLine(true), std::nullopt);
+        QVERIFY(!h.session->acceptsInput());
+        QCOMPARE(readCommandLine(), std::nullopt);
+        QCOMPARE(readCommandLine(true), std::nullopt);
     }
 
     void recordsFinishedCommandsWithPreExecutionDirectoryAndExitCode()
@@ -149,7 +159,7 @@ private slots:
         h.program->callbacks.ended({std::nullopt, u"Connection lost"_s, TransportEnd::Network::Lost});
         QCoreApplication::processEvents();
         QVERIFY(h.session->retrying());
-        QCOMPARE(h.session->commandLine(), std::nullopt);
+        QVERIFY(!h.session->acceptsInput());
 
         // Reconnect immediately; the new shell's initial 133;D;0 must not record `sleep 300` as succeeded.
         h.startAndOpen();
@@ -207,30 +217,60 @@ private slots:
     void marksSensitiveFinishedCommandsOnPasswordPromptAndEchoOff()
     {
         Harness h;
+        h.session->setActivityOptions({.longCommand = std::chrono::seconds(0)});
         h.startAndOpen();
 
-        // 1. Password prompt with explicit 133;C cmdline_url command text is marked sensitive.
+        // 1. Password prompt with explicit 133;C cmdline_url command text is marked sensitive
+        //    and redacted from both commandFinished and TerminalActivity notices.
         h.program->callbacks.received(
             "\x1b]133;A\x07[sudo] password for dev: \x1b]133;B\x07\x1b]133;C;cmdline_url=my-secret\x07\r\n\x1b]133;D;0\x07");
+        QCoreApplication::processEvents();
+        QVERIFY(!h.session->activity().notice().isEmpty());
+        QVERIFY(!h.session->activity().notice().contains(u"my-secret"_s));
 
         // 2. Normal prompt where printable input was sent without being echoed on screen (echo off).
         h.program->callbacks.received("\x1b]133;A\x07$ \x1b]133;B\x07");
         h.session->terminal()->access([](terminal_core::Terminal& t) { t.sendText(u"hunter2"_s); });
         h.program->callbacks.received("\x1b]133;C;cmdline_url=hunter2\x07\r\n\x1b]133;D;0\x07");
+        QCoreApplication::processEvents();
+        QVERIFY(!h.session->activity().notice().isEmpty());
+        QVERIFY(!h.session->activity().notice().contains(u"hunter2"_s));
 
-        // 3. Normal echoed command is not marked sensitive.
+        // 3. Normal echoed command is not marked sensitive and keeps its text.
         h.program->callbacks.received("\x1b]133;A\x07$ \x1b]133;B\x07");
         h.session->terminal()->access([](terminal_core::Terminal& t) { t.sendText(u"ls"_s); });
         h.program->callbacks.received("ls\r\n\x1b]133;C\x07\x1b]133;D;0\x07");
         QCoreApplication::processEvents();
+        QVERIFY(h.session->activity().notice().contains(u"ls"_s));
 
         QCOMPARE(h.finished.size(), 3);
-        QCOMPARE(h.finished.at(0).command, u"my-secret"_s);
+        QVERIFY(h.finished.at(0).command.isEmpty());
         QVERIFY(h.finished.at(0).sensitive);
-        QCOMPARE(h.finished.at(1).command, u"hunter2"_s);
+        QCOMPARE(h.finished.at(0).exitCode, 0);
+        QVERIFY(h.finished.at(1).command.isEmpty());
         QVERIFY(h.finished.at(1).sensitive);
+        QCOMPARE(h.finished.at(1).exitCode, 0);
         QCOMPARE(h.finished.at(2).command, u"ls"_s);
         QVERIFY(!h.finished.at(2).sensitive);
+    }
+
+    void discardsStaleQueuedCommandFinishedAfterRestart()
+    {
+        Harness h;
+        h.startAndOpen();
+
+        // Queue commandFinished on connection 1 without draining the main-thread event queue yet.
+        h.program->callbacks.received(runCommand("stale-old-conn", 0));
+
+        // Restart into connection 2 before the queued event runs, then complete a new command.
+        h.session->restart({80, 24, 8, 16});
+        h.program->callbacks.opened();
+        h.program->callbacks.received(runCommand("fresh-new-conn", 0));
+        QCoreApplication::processEvents();
+
+        QCOMPARE(h.finished, (QList<FinishedCommand>{
+            {u"fresh-new-conn"_s, QString(), 0},
+        }));
     }
 };
 

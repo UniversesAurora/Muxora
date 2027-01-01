@@ -31,7 +31,7 @@
 补全必须准确知道命令行从哪里开始、用户已经输入了什么，否则会在 `vim`、密码提示或程序的交互输入里乱弹。按可靠程度分三级：
 
 1. **有 Shell 集成（OSC 133）**：提示符结束（`OSC 133;B`）到命令执行（`OSC 133;C`）之间的输入就是命令行。终端核心只记住起点（随滚动和改窗口大小移动），要用时才从屏幕读出起点到光标之间的文字；右侧提示符和有标记的续行提示符不算在内。`OSC 7` 给出当前目录。用户自己装了集成脚本（Windows Terminal、VS Code、iTerm2 的脚本都输出这些序列）时直接使用。cmd 报告不了命令何时开始执行，所以只能识别正在输入的，不能记进历史。
-2. **自动注入（可选，默认关闭）**：仅对 bash、zsh 和 fish。连接时不发普通的 `shell` 请求，而是用 `exec` 请求启动用户自己的登录 shell，并通过命令参数内联加载一小段集成脚本（例如 bash 的 `--rcfile` 指向进程替换）；**不在远端写任何文件**。启动失败或检测到其他 shell 时退回普通 shell。这一选项在会话设置中可见，并说明它会改变 shell 的启动方式。
+2. **自动注入（可选，默认关闭）**：仅对 bash、zsh 和 fish（复用 Muxora 现有的本地和远端 Shell 集成脚本）。远端连接时不发普通的 `shell` 请求，而是用 `exec` 请求启动用户自己的登录 shell：bash 通过 `ENV=/dev/fd/3` 内联加载（跳过不支持的环境与 macOS 自带 bash），fish 在确认支持 `-C` 后通过 `-l -C` 内联加载（两者均不写文件，fish 已自带 `mark-prompt` 时只补充 `OSC 7`）；zsh 没有登录 shell 的内联初始化参数，使用启动后立即自删的临时 `ZDOTDIR`，不修改用户原有配置文件。启动失败、服务器拒绝 `exec` 或检测到其他 shell 时退回普通登录 shell（SSH 退回普通 `shell` 通道），不断开连接也不阻止打开终端。这一选项（`terminal.autocomplete.shellIntegration`）在会话设置中可见，并说明它会改变 shell 的启动方式；设为 `off` 时，即使终端收到了 `OSC 133` 标记，补全也忽略集成、只响应手动触发。
 3. **没有集成**：不自动弹出。用户可以按快捷键（默认 `Ctrl+Space`）手动打开，此时用光标所在行、光标左侧的文字作为输入，只提供历史和片段，不推断参数。
 
 下列情况一律不弹出、也不记录输入：备用屏幕（`vim`、`htop`、`less` 等全屏程序）、有命令正在运行（`133;C` 之后、`133;D` 之前）、鼠标选择或复制模式中、广播输入中。
@@ -45,7 +45,7 @@
 | 路径 | 当前目录（或已输入的路径前缀所在目录）下的条目 | 优先复用已打开的 SFTP 通道列目录，没有时开一个 `exec` 通道执行只读命令；每次最多 500 项，结果按目录缓存 30 秒；本地终端直接读文件系统（WSL 走 `\\wsl$` 路径换算，见 [本地终端设计](local-terminal-design.md)） |
 | 命令规格 | 常用命令（`git`、`docker`、`systemctl`、`kubectl`、`apt`、`ssh` 等）的子命令、选项和参数说明 | 由 `tools/convert-command-specs.mjs` 生成按命令名拆分的 JSON（`src/completion/specs/`），编入程序资源，第一次用到某个命令时才由 `src/completion/command_specs.hpp` 读入；保留文件、文件夹模板和按行输出候选的固定只读命令（例如 `kubectl get` 的资源名、`git` 的标签），只读命令由调用方经本地进程或 `exec` 通道获取 |
 | 片段 | 用户保存的命令片段（会话管理器的“快速命令”） | 按名称或内容匹配 |
-| 密码提示 | 检测到 `password:`、`[sudo] password for` 等提示时，列出该主机已保存的凭据名称 | 只显示名称，选中后由凭据库直接把密码写入终端，Muxora 界面和日志中不出现明文；绝不自动发送 |
+| 密码提示 | 检测到 `password:`、`[sudo] password for` 等提示且终端当前未回显时，列出该主机已保存的凭据名称 | 只显示名称，选中后由凭据库直接把密码写入终端（不自动发送回车），Muxora 界面、命令历史和日志中不出现明文；绝不自动发送；自动弹出时不预先选中，要先按 `↓` 或用鼠标点，免得顺手按 `Tab` 就发了出去；回显开启时、更换主机后，以及在这台主机上用 ssh 再连别的机器时不列出 |
 | Lua 扩展 | 脚本注册自己的建议来源 | 见 §3.6 |
 
 ### 3.3 排序
@@ -68,7 +68,7 @@
 
 ### 3.6 Lua 扩展
 
-[Lua 扩展 API](lua-extension-api-design.md) 增加 `muxora.terminal.add_completion_provider(spec)`：脚本声明适用的命令名或匹配条件，收到当前命令行、光标位置、目录和主机，返回候选列表（文字、说明、类型）。补全回调有超时，超时的结果丢弃，不阻塞弹窗。
+[Lua 扩展 API](lua-extension-api-design.md) 增加 `muxora.terminal.add_completion_provider(spec)`：脚本声明 `complete` 回调及可选的 `commands`（命令名或列表）、`pattern`（正则）和 `timeout_ms`（10–5000 ms，默认 500 ms），收到当前命令行（`line`）、光标偏移（`cursor`）、目录（`cwd`）、主机（`host`）和窗格 ID（`pane`），返回候选列表（字符串或含 `text`、`insert`、`description`、`kind`、`replace_start` 的表）。返回的 ID 可用 `muxora.terminal.off(id)` 注销，脚本卸载、重载或停止时自动清除；未注册任何提供者时零开销。补全回调有超时且出错或超时不阻塞输入与弹窗，超时的结果丢弃。
 
 ### 3.7 加载与内存
 
@@ -88,7 +88,7 @@ bash、zsh、fish（WSL、Git Bash 中）按同样方式工作，Shell 集成通
 | `terminal.autocomplete.enabled` | `false` | 总开关；会话设置中可单独覆盖 |
 | `terminal.autocomplete.trigger` | `auto` | `auto`／`manual` |
 | `terminal.autocomplete.inlineHint` | `false` | 灰色行内提示 |
-| `terminal.autocomplete.sources` | 全部 | 历史、远端历史、路径、命令规格、片段、密码提示，可逐项关闭 |
+| `terminal.autocomplete.sources` | 全部 | 历史、远端历史、路径、命令规格、片段、密码提示、Lua 扩展，可逐项关闭 |
 | `terminal.autocomplete.shellIntegration` | `detect` | `detect`（只使用已有集成）／`inject`（自动注入，§3.1）／`off` |
 | `terminal.autocomplete.historyLimit` | 5000 | 每台主机的 Muxora 历史条数 |
 

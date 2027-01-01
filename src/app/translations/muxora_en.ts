@@ -3093,6 +3093,10 @@ This ends these programs.</translation>
         <translation>Search, or type user@host:port, telnet://host:port or raw://host:port…</translation>
     </message>
     <message>
+        <source>Saved password</source>
+        <translation>Saved password</translation>
+    </message>
+    <message>
         <source>Skip all</source>
         <translation>Skip all</translation>
     </message>
@@ -4881,6 +4885,34 @@ They are kept in %2</translation>
         <translation>Scripts can have at most %1 terminal subscriptions.</translation>
     </message>
     <message>
+        <source>terminal.add_completion_provider expects { complete, commands?, pattern?, timeout_ms? }.</source>
+        <translation>terminal.add_completion_provider expects { complete, commands?, pattern?, timeout_ms? }.</translation>
+    </message>
+    <message>
+        <source>Scripts can register at most %1 terminal completion providers.</source>
+        <translation>Scripts can register at most %1 terminal completion providers.</translation>
+    </message>
+    <message>
+        <source>Completion command names must be non-empty strings.</source>
+        <translation>Completion command names must be non-empty strings.</translation>
+    </message>
+    <message>
+        <source>Too many command names in completion provider.</source>
+        <translation>Too many command names in completion provider.</translation>
+    </message>
+    <message>
+        <source>Completion commands must be a string or string list.</source>
+        <translation>Completion commands must be a string or string list.</translation>
+    </message>
+    <message>
+        <source>Completion pattern must be a string.</source>
+        <translation>Completion pattern must be a string.</translation>
+    </message>
+    <message>
+        <source>Completion timeout_ms must be between %1 and %2.</source>
+        <translation>Completion timeout_ms must be between %1 and %2.</translation>
+    </message>
+    <message>
         <source>Source window no longer exists.</source>
         <translation>Source window no longer exists.</translation>
     </message>
@@ -5107,6 +5139,26 @@ They are kept in %2</translation>
     <message>
         <source>Autocomplete sources</source>
         <translation>Autocomplete sources</translation>
+    </message>
+    <message>
+        <source>Shell integration for autocomplete</source>
+        <translation>Shell integration for autocomplete</translation>
+    </message>
+    <message>
+        <source>Detect uses existing OSC 133 marks. Inject starts bash, zsh and fish with an inline integration script (changing how the shell starts, without modifying user files). Off ignores shell integration and uses Ctrl+Space only.</source>
+        <translation>Detect uses existing OSC 133 marks. Inject starts bash, zsh and fish with an inline integration script (changing how the shell starts, without modifying user files). Off ignores shell integration and uses Ctrl+Space only.</translation>
+    </message>
+    <message>
+        <source>Detect existing integration</source>
+        <translation>Detect existing integration</translation>
+    </message>
+    <message>
+        <source>Inject automatically</source>
+        <translation>Inject automatically</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Off</translation>
     </message>
     <message>
         <source>Recorded commands per host</source>
