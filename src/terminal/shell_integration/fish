@@ -1,0 +1,39 @@
+if status is-interactive; and not functions -q __muxora_cwd
+    function __muxora_cwd --on-event fish_prompt
+        set -l p (string replace -a -- '%' '%25' "$PWD")
+        builtin printf '\e]7;file://%s%s\e\\' "$hostname" "$p"
+    end
+    if not status test-feature mark-prompt 2>/dev/null
+        function __muxora_set_status
+            return $argv[1]
+        end
+        function __muxora_precmd --on-event fish_prompt
+            builtin printf '\e]133;A\e\\'
+        end
+        function __muxora_preexec --on-event fish_preexec
+            builtin printf '\e]133;C\e\\'
+        end
+        function __muxora_postexec --on-event fish_postexec
+            builtin printf '\e]133;D;%s\e\\' "$status"
+        end
+        function __muxora_cancel --on-event fish_cancel --on-event fish_posterror
+            builtin printf '\e]133;D\e\\'
+        end
+        function __muxora_wrap --on-event fish_prompt
+            functions -e __muxora_wrap
+            if functions -q fish_prompt
+                functions -c fish_prompt __muxora_orig_prompt
+            else
+                function __muxora_orig_prompt
+                    echo -n (whoami)@(prompt_hostname)' '(prompt_pwd)'> '
+                end
+            end
+            function fish_prompt
+                set -l code $status
+                __muxora_set_status $code
+                __muxora_orig_prompt
+                builtin printf '\e]133;B\e\\'
+            end
+        end
+    end
+end

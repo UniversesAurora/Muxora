@@ -17,14 +17,20 @@ QString file(const QString& name)
     return QString::fromUtf8(file.readAll());
 }
 
-} // namespace
-
-QString unixShellScript()
+QString unixShellScript(bool withTransfer)
 {
     return file(u"start.sh"_s)
         .replace(u"@bashrc@\n"_s, file(u"bashrc"_s))
         .replace(u"@zshenv@\n"_s, file(u"zshenv"_s))
-        .replace(u"@transfer@\n"_s, file(u"transfer"_s));
+        .replace(u"@fish@\n"_s, file(u"fish"_s))
+        .replace(u"@transfer@\n"_s, withTransfer ? file(u"transfer"_s) : QString());
+}
+
+} // namespace
+
+QString unixShellScript()
+{
+    return unixShellScript(true);
 }
 
 RemoteShell remoteShell(const RemoteShellOptions& options)
@@ -37,10 +43,13 @@ RemoteShell remoteShell(const RemoteShellOptions& options)
         return u'\'' + (usable ? text.replace(u'\'', u"'\\''"_s) : QString()) + u'\'';
     };
     // The directory last, as it can have any name, also one of these.
+    // SSH sessions do not use the WSL file-transfer shim (`MUXORA_FILES`), and
+    // non-reporting sessions exec the login shell directly from remote.sh.
     QString script = file(u"remote.sh"_s).replace(u"@mark@"_s, mark).replace(u"@asks@"_s, options.asksForVariables ? u"1"_s : QString())
                          .replace(u"@session@"_s, quoted(options.tmuxSession)).replace(u"@missing@"_s, quoted(options.withoutTmux))
-                         .replace(u"@reports@"_s, options.reports ? u"1"_s : QString()).replace(u"@directory@"_s, quoted(options.directory))
-        + unixShellScript();
+                         .replace(u"@reports@"_s, options.reports ? u"1"_s : QString()).replace(u"@directory@"_s, quoted(options.directory));
+    if (options.reports)
+        script += unixShellScript(false);
     // The server hands the command to the user's shell, whichever that is. So
     // it has nothing that shells read differently: as in kitty, characters
     // that are special in quotes are replaced by others until sh has it. Not

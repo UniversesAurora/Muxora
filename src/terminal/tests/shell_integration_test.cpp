@@ -400,6 +400,133 @@ private slots:
         QCOMPARE(program.commandLine, command);
         QVERIFY(program.environment == before);
     }
+
+    void fishIntegrationScriptAvoidsRemoteTranslatedControlChars()
+    {
+        const QString script = unixShellScript();
+        QVERIFY(script.contains(u"*/fish|fish)"_s));
+        QVERIFY(script.contains(u"__muxora_cwd"_s));
+        QVERIFY(!script.contains(u"@fish@"_s));
+        for (const QChar forbidden : {QChar('\v'), QChar('\f'), QChar('\a'), QChar('\b')})
+            QVERIFY(!script.contains(forbidden));
+
+        const RemoteShell remote = remoteShell({.reports = true});
+        QVERIFY(remote.command.contains("__muxora_cwd"));
+    }
+
+    void startsFishInlineAndFallsBackWhenFlagUnsupported_data()
+    {
+        QTest::addColumn<int>("mode");
+        QTest::newRow("inline -C without temp files") << 0;
+        QTest::newRow("unsupported -C falls back to plain login") << 1;
+        QTest::newRow("supports -C without -N falls back without running config twice") << 2;
+    }
+
+    void startsFishInlineAndFallsBackWhenFlagUnsupported()
+    {
+        QFETCH(int, mode);
+        const auto profiles = detectProfiles(SystemProbe());
+        const auto bash = std::ranges::find(profiles, u"git-bash"_s, &TerminalProfile::id);
+        if (bash == profiles.end())
+            QSKIP("Git Bash is not installed here.");
+
+        const QTemporaryDir home;
+        const QTemporaryDir tmp;
+        QVERIFY(home.isValid() && tmp.isValid());
+        QVERIFY(QDir(home.path()).mkpath(u"bin"_s));
+        const QString fakeFish = home.filePath(u"bin/fish"_s);
+        const QString configRuns = home.filePath(u"config-runs.log"_s);
+        QFile scriptFile(fakeFish);
+        QVERIFY(scriptFile.open(QIODevice::WriteOnly));
+        if (mode == 0) {
+            scriptFile.write(
+                "#!/bin/sh\n"
+                "if [ \"$1\" = -N ] && [ \"$2\" = -C ]; then exit 0; fi\n"
+                "if [ \"$1\" = -l ] && [ \"$2\" = -C ]; then\n"
+                "  printf 'INLINE_OK:%s\\n' \"$3\"\n"
+                "  exit 0\n"
+                "fi\n"
+                "printf 'UNEXPECTED:%s\\n' \"$*\"\n"
+                "exit 1\n");
+        } else if (mode == 1) {
+            scriptFile.write(
+                "#!/bin/sh\n"
+                "for arg in \"$@\"; do\n"
+                "  if [ \"$arg\" = -C ]; then exit 1; fi\n"
+                "done\n"
+                "printf 'FALLBACK_LOGIN:%s\\n' \"$*\"\n");
+        } else {
+            // Simulates fish that rejects -N while accepting -C (loading user config whenever -N is absent).
+            scriptFile.write(
+                "#!/bin/sh\n"
+                "for arg in \"$@\"; do\n"
+                "  if [ \"$arg\" = -N ]; then exit 1; fi\n"
+                "done\n"
+                "printf 'run\\n' >> \"$HOME/config-runs.log\"\n"
+                "printf 'FALLBACK_LOGIN:%s\\n' \"$*\"\n");
+        }
+        scriptFile.close();
+
+        const RemoteShell shell = remoteShell({.reports = true});
+        QProcess process;
+        process.setProcessChannelMode(QProcess::MergedChannels);
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert(u"SHELL"_s, fakeFish);
+        env.insert(u"HOME"_s, home.path());
+        env.insert(u"TMPDIR"_s, tmp.path());
+        process.setProcessEnvironment(env);
+        process.start(QProcess::splitCommand(bash->commandLine).first(),
+                      {u"-c"_s, u"eval \"$0\""_s, QString::fromUtf8(shell.command)});
+        process.closeWriteChannel();
+        QVERIFY(process.waitForFinished(15'000));
+        const QByteArray output = process.readAllStandardOutput();
+        if (mode == 0) {
+            QVERIFY2(output.contains("INLINE_OK:"), output.constData());
+            QVERIFY2(output.contains("__muxora_cwd"), output.constData());
+            QVERIFY2(output.contains("mark-prompt"), output.constData());
+        } else {
+            QVERIFY2(output.contains("FALLBACK_LOGIN:-l"), output.constData());
+            if (mode == 2) {
+                QFile runs(configRuns);
+                QVERIFY(runs.open(QIODevice::ReadOnly));
+                QCOMPARE(runs.readAll().count('\n'), 1);
+            }
+        }
+        QVERIFY(QDir(tmp.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot).isEmpty());
+    }
+
+    void zshFallsBackCleanlyWhenTempDirCreationFails()
+    {
+        const auto profiles = detectProfiles(SystemProbe());
+        const auto bash = std::ranges::find(profiles, u"git-bash"_s, &TerminalProfile::id);
+        if (bash == profiles.end())
+            QSKIP("Git Bash is not installed here.");
+
+        const QTemporaryDir home;
+        QVERIFY(home.isValid());
+        QVERIFY(QDir(home.path()).mkpath(u"bin"_s));
+        QFile fakeZsh(home.filePath(u"bin/zsh"_s));
+        QVERIFY(fakeZsh.open(QIODevice::WriteOnly));
+        fakeZsh.write("#!/bin/sh\nprintf 'ZSH_OK:%s|ZDOT=%s|ORIG=%s\\n' \"$*\" \"$ZDOTDIR\" \"$MUXORA_ZDOTDIR\"\n");
+        fakeZsh.close();
+
+        const RemoteShell shell = remoteShell({.reports = true});
+        QProcess process;
+        process.setProcessChannelMode(QProcess::MergedChannels);
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert(u"SHELL"_s, home.filePath(u"bin/zsh"_s));
+        env.insert(u"HOME"_s, home.path());
+        env.insert(u"ZDOTDIR"_s, u"/orig/zdot"_s);
+        // Unwritable/missing TMPDIR makes mktemp -d fail so start.sh must fall back to a plain login shell.
+        env.insert(u"TMPDIR"_s, home.filePath(u"no-such-tmp-dir/sub"_s));
+        process.setProcessEnvironment(env);
+        process.start(QProcess::splitCommand(bash->commandLine).first(),
+                      {u"-c"_s, u"eval \"$0\""_s, QString::fromUtf8(shell.command)});
+        process.closeWriteChannel();
+        QVERIFY(process.waitForFinished(15'000));
+        const QByteArray output = process.readAllStandardOutput();
+        QVERIFY2(output.contains("ZSH_OK:-l|ZDOT=/orig/zdot|ORIG="), output.constData());
+    }
 };
 
 QTEST_GUILESS_MAIN(ShellIntegrationTest)
