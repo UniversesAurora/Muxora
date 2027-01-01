@@ -5468,6 +5468,10 @@ They are kept in %2</translation>
         <translation>%1 file</translation>
     </message>
     <message>
+        <source>No file or folder was given.</source>
+        <translation>No file or folder was given.</translation>
+    </message>
+    <message>
         <source>The destination path is empty.</source>
         <translation>The destination path is empty.</translation>
     </message>

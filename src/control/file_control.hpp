@@ -39,6 +39,8 @@ struct FileSlice {
     std::optional<qint64> nextLine;
     std::optional<qint64> lineLength;
     std::optional<qint64> nextColumn;
+    std::optional<qint64> cutLine; // One so long that only its beginning was looked at.
+    bool damaged = false;          // Not all of it is UTF-8.
 };
 [[nodiscard]] std::optional<FileSlice> readFileLines(const FilePlace& place, FileSystem& files, const QString& path,
                                                      const FilePath& current, qint64 fromLine, qint64 maxLines,
@@ -68,6 +70,7 @@ struct FileMatches {
     QString mimeType;
     QList<FileMatch> matches;
     std::optional<qint64> nextLine;
+    std::optional<qint64> cutLine; // The first so long that only its beginning was looked at.
 };
 
 struct FileSearch {

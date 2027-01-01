@@ -233,7 +233,7 @@
   {
     "name": "file_write",
     "title": "Write or edit a text file",
-    "description": "Writes a whole text file, or replaces one unique piece of text in an existing file. Refuses to replace a whole existing file unless overwrite is true. Writes to a temporary file beside it first and keeps permissions.",
+    "description": "Writes a whole text file, or replaces one unique piece of text in an existing file. Refuses to replace a whole existing file unless overwrite is true. Writes to a temporary file beside it first and keeps permissions; links, and files of other owners on servers, are written directly.",
     "inputSchema": {
       "type": "object",
       "properties": {

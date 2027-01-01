@@ -58,8 +58,9 @@ using namespace Qt::StringLiterals;
 
 class FileChannel {
 public:
-    FileChannel(ssh_session session, ssh_channel channel, const SshTestServer::Accepts& accepts, std::atomic<int>& count)
-        : channel_(channel), sftp_(sftp_server_new(session, channel)), accepts_(accepts), count_(count)
+    FileChannel(ssh_session session, ssh_channel channel, const SshTestServer::Accepts& accepts, std::atomic<int>& count,
+                std::atomic<bool>& silent, const std::atomic<quint64>& silentFrom)
+        : channel_(channel), sftp_(sftp_server_new(session, channel)), accepts_(accepts), count_(count), silent_(silent), silentFrom_(silentFrom)
     {
         callbacks_.userdata = this;
         // libssh shows the entire unread buffer. Leave it there for
@@ -100,8 +101,13 @@ public:
                 ssh_channel_close(channel_);
                 return;
             }
-            answer(message);
+            if (message->type == SSH_FXP_WRITE && message->offset >= silentFrom_)
+                silent_ = true;
+            else
+                answer(message);
             sftp_client_message_free(message);
+            if (silent_)
+                return;
         }
     }
 
@@ -357,6 +363,8 @@ private:
     sftp_session sftp_;
     const SshTestServer::Accepts& accepts_;
     std::atomic<int>& count_;
+    std::atomic<bool>& silent_;
+    const std::atomic<quint64>& silentFrom_;
     ssh_channel_callbacks_struct callbacks_{};
     int ready_ = 0;
     LocalFiles files_;
@@ -593,7 +601,7 @@ private:
         case SSH_CHANNEL_REQUEST_SUBSYSTEM:
             if (accepts_.files.isEmpty() || QByteArray(ssh_message_channel_request_subsystem(message)) != "sftp")
                 return false;
-            shell.files = std::make_unique<FileChannel>(session_, shell.channel, accepts_, server_.filesOpen_);
+            shell.files = std::make_unique<FileChannel>(session_, shell.channel, accepts_, server_.filesOpen_, server_.silent_, server_.silentFrom_);
             break;
         case SSH_CHANNEL_REQUEST_EXEC:
             if (accepts_.execRequests)
@@ -632,7 +640,7 @@ private:
             }
             if (!accepts_.files.isEmpty() && accepts_.commands != Commands::Run
                 && QByteArray(ssh_message_channel_request_command(message)) == "sftp-server") {
-                shell.files = std::make_unique<FileChannel>(session_, shell.channel, accepts_, server_.filesOpen_);
+                shell.files = std::make_unique<FileChannel>(session_, shell.channel, accepts_, server_.filesOpen_, server_.silent_, server_.silentFrom_);
                 break;
             }
             if (accepts_.commands == Commands::Refuse)

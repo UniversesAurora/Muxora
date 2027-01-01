@@ -63,11 +63,8 @@ FileCopy::Result FileCopy::run(FileSystem& source, FileSystem& target, const Opt
     if (sourceInfo->kind != FileInfo::Kind::File)
         return Result::Skipped;
     if (const Result result = settle(target, &inPlace, error); result != Result::Done) {
-        if (result == Result::Skipped && part && part->file != to) {
-            FileError none;
-            target.remove(part->file, false, &none);
-            part.reset();
-        }
+        if (result == Result::Skipped)
+            discard(target);
         return result;
     }
     if (targetInfo && &source == &target) {
@@ -82,6 +79,15 @@ FileCopy::Result FileCopy::run(FileSystem& source, FileSystem& target, const Opt
         }
     }
     return move(source, target, inPlace, options, stop, error);
+}
+
+void FileCopy::discard(FileSystem& target)
+{
+    if (!part || part->file == to)
+        return;
+    FileError none;
+    target.remove(part->file, false, &none);
+    part.reset();
 }
 
 // Whether and where to write. Done: go on.

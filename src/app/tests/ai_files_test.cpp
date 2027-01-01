@@ -421,6 +421,13 @@ private slots:
         QCOMPARE(part3.facts()["next_line"_L1].toInteger(), 2);
         QCOMPARE(part1.text() + part2.text() + part3.text(), longLine + u'\n');
 
+        // One whose break no longer fits is whole all the same.
+        const QString full = longLine.first(mostAiText - 1);
+        const auto exact = program_->ask(u"file_read"_s, {{u"place"_s, place}, {u"path"_s, stageFile(onServer, u"full.txt"_s, full.toUtf8() + "\r\nlast")}});
+        QCOMPARE(exact.text(), full);
+        QVERIFY(!exact.facts().contains("next_column"_L1));
+        QCOMPARE(exact.facts()["next_line"_L1].toInteger(), 2);
+
         // A long line after a short header line is shown in part rather than dropped.
         const QString secondLine = longLine.first(25'000);
         const QString prefixed = stageFile(onServer, u"header_bundle.js"_s, "/* header */\n"_ba + secondLine.toUtf8());
@@ -452,6 +459,9 @@ private slots:
         QVERIFY(program_->call(u"file_change"_s, {{u"place"_s, u"box"_s}, {u"what"_s, u"chmod"_s}, {u"path"_s, u"/run.sh"_s}, {u"permissions"_s, u"750"_s}}).second);
         QVERIFY(program_->call(u"file_write"_s, {{u"place"_s, u"box"_s}, {u"path"_s, u"/run.sh"_s}, {u"old_text"_s, u"echo 2"_s}, {u"text"_s, u"echo two"_s}}).second);
         QCOMPARE(read(u"server/run.sh"_s), "echo 1\necho two\necho 1\n");
+        put(u"server/marked.txt"_s, "\xef\xbb\xbf" "one\r\ntwo\r\nthree\r\n");
+        QVERIFY(program_->call(u"file_write"_s, {{u"place"_s, u"box"_s}, {u"path"_s, u"/marked.txt"_s}, {u"old_text"_s, u"one\ntwo"_s}, {u"text"_s, u"1\n2"_s}}).second);
+        QCOMPARE(read(u"server/marked.txt"_s), "\xef\xbb\xbf" "1\r\n2\r\nthree\r\n");
         QVERIFY(program_->call(u"file_write"_s, {{u"place"_s, u"box"_s}, {u"path"_s, u"/run.sh"_s}, {u"text"_s, u"#!/bin/sh\n"_s}, {u"overwrite"_s, true}}).second);
         QCOMPARE(read(u"server/run.sh"_s), "#!/bin/sh\n");
         const QJsonArray afterWrite = program_->read(u"file_list"_s, {{u"place"_s, u"box"_s}, {u"path"_s, u"/"_s}})["files"_L1].toArray();
@@ -527,22 +537,26 @@ private slots:
         QVERIFY(!denied.second && denied.first.contains("permit"_L1));
         QCOMPARE(read(u"server/readonly.txt"_s), "keep");
 
-        const int before = sftpRequests_.load();
-        std::atomic<bool> froze = false;
-        std::jthread trap([this, before, &froze](const std::stop_token& stop) {
-            while (!stop.stop_requested() && sftpRequests_.load() <= before + 6)
-                std::this_thread::yield();
-            if (!stop.stop_requested()) {
-                server_->stopAnswering();
-                froze = true;
-            }
-        });
-        const int call = program_->start(u"file_write"_s, {{u"place"_s, u"box"_s}, {u"path"_s, u"/a.txt"_s}, {u"text"_s, QString(512 * 1024, u'x')}, {u"overwrite"_s, true}});
-        QTRY_VERIFY(froze.load());
-        trap.join();
-        server_.reset();
-        QVERIFY(!program_->reply(call).ok);
+        QVERIFY(!writesUntilTheServerIsGone());
         QCOMPARE(read(u"server/a.txt"_s), "from the server\nsecond line\n");
+    }
+
+    // A new file in its place would not belong to them, so it is written itself.
+    void keepsTheFileOfSomebodyElseWhenWritingFails()
+    {
+        logIntoServer();
+        FileError error;
+        QVERIFY(ssh_->existingFiles(u"box"_s)->setOwner(FilePath{"/a.txt"}, u"7"_s, u"7"_s, &error));
+        QVERIFY(!writesUntilTheServerIsGone());
+        QVERIFY(QFileInfo::exists(directory_->filePath(u"server/a.txt"_s)));
+    }
+
+    void changesNothingWithoutAPath()
+    {
+        logIntoServer();
+        for (const QString& path : {u""_s, u"  "_s})
+            QVERIFY(!program_->call(u"file_change"_s, {{u"place"_s, u"box"_s}, {u"what"_s, u"delete"_s}, {u"path"_s, path}}).second);
+        QCOMPARE(read(u"server/docs/readme.md"_s), "# Docs\n");
     }
 
     void endsALoginWhenTheUserTurnsItOff()
@@ -574,6 +588,15 @@ private slots:
     }
 
 private:
+    bool writesUntilTheServerIsGone()
+    {
+        server_->stopAnsweringWritesFrom(128 * 1024);
+        const int call = program_->start(u"file_write"_s, {{u"place"_s, u"box"_s}, {u"path"_s, u"/a.txt"_s}, {u"text"_s, QString(512 * 1024, u'x')}, {u"overwrite"_s, true}});
+        [&] { QTRY_VERIFY(server_->silent()); }();
+        server_.reset();
+        return program_->reply(call).ok;
+    }
+
     void logIntoServer()
     {
         if (program_->read(u"file_list"_s, {{u"place"_s, u"box"_s}, {u"path"_s, u"/"_s}}).contains("asks_user"_L1)) {

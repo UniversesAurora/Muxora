@@ -5451,6 +5451,10 @@ They are kept in %2</source>
         <translation>%1 文件</translation>
     </message>
     <message>
+        <source>No file or folder was given.</source>
+        <translation>没有指定文件或文件夹。</translation>
+    </message>
+    <message>
         <source>The destination path is empty.</source>
         <translation>目标路径不能为空。</translation>
     </message>

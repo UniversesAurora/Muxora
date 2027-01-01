@@ -18,7 +18,6 @@ using namespace Qt::StringLiterals;
 namespace muxora {
 namespace {
 
-constexpr qsizetype maxDirectoryEntries = 10'000;
 constexpr qsizetype sniffSize = 8 * 1024;
 constexpr size_t bufferSize = 64 * 1024;
 constexpr qsizetype maxLineBytes = 16 * 1024 * 1024;
@@ -66,16 +65,17 @@ public:
         return count >= 0;
     }
 
-    // With its line break; empty at the end of the file. What a line has
-    // beyond maxLineBytes is left out.
+    // With its line break; empty at the end of the file. Of a line longer than
+    // maxLineBytes the beginning.
     bool next(QByteArray* line, const std::stop_token& stop, FileError* error)
     {
         line->clear();
+        cut_ = false;
         for (;;) {
             const qsizetype end = ready().indexOf('\n');
             const QByteArrayView part = end < 0 ? ready() : ready().first(end + 1);
-            if (line->size() + part.size() <= maxLineBytes)
-                line->append(part);
+            line->append(part.first(std::min(part.size(), maxLineBytes - line->size())));
+            cut_ = cut_ || (line->size() == maxLineBytes && part.size() > 0);
             from_ += part.size();
             if (end >= 0)
                 return true;
@@ -86,11 +86,15 @@ public:
         }
     }
 
+    // Whether the last line had more.
+    [[nodiscard]] bool wasCut() const { return cut_; }
+
 private:
     std::unique_ptr<FileReader> reader_;
     std::vector<char> buffer_;
     qsizetype from_ = 0;
     qsizetype to_ = 0;
+    bool cut_ = false;
 };
 
 struct Tail {
@@ -188,7 +192,7 @@ QStringView partOf(QStringView line, qsizetype from, qsizetype most)
     QStringView part = line.sliced(std::min(from, line.size()));
     if (part.size() > most) {
         part.truncate(most);
-        if (part.endsWith(u'\n') || (!part.isEmpty() && part.back().isHighSurrogate()))
+        if (!part.isEmpty() && part.back().isHighSurrogate())
             part.chop(1);
     }
     return part;
@@ -236,8 +240,6 @@ std::optional<DirectorySlice> listDirectory(const FilePlace& place, FileSystem& 
                     continue;
             }
             matched.append(info);
-            if (matched.size() >= maxDirectoryEntries)
-                return false;
         }
         return !stop.stop_requested();
     }, error);
@@ -266,6 +268,7 @@ std::optional<FileSlice> readFileLines(const FilePlace& place, FileSystem& files
     FileSlice slice{.file = open->file, .fileSize = open->size, .binary = !open->binaryType.isEmpty(), .fromEnd = fromLine < 0,
                     .mimeType = open->binaryType, .firstLine = open->wanted, .lastLine = open->wanted - 1, .column = column};
     QByteArray bytes;
+    bool full = false;
     for (qint64 line = open->line; line != 0 && !slice.binary; ++line) { // From the end, -1 is the last.
         if (!open->lines.next(&bytes, stop, error))
             return {};
@@ -273,29 +276,36 @@ std::optional<FileSlice> readFileLines(const FilePlace& place, FileSystem& files
             break;
         if (line < open->wanted)
             continue;
-        if (line - open->wanted == maxLines || slice.nextColumn) {
+        if (line - open->wanted == maxLines || full) {
             slice.nextLine = line;
             break;
         }
         const QString text = QString::fromUtf8(bytes);
         const qsizetype from = line == open->wanted ? qsizetype(std::min<qint64>(column, text.size())) : 0;
         const qsizetype room = maxChars - slice.text.size();
+        const qsizetype length = lengthWithoutBreak(text);
         if (text.size() - from <= room) {
             slice.text += QStringView(text).sliced(from);
+        } else if (length - from <= room) { // Without its break, so nothing can follow.
+            slice.text += QStringView(text).first(length).sliced(from);
+            full = true;
         } else {
-            const qsizetype length = lengthWithoutBreak(text);
-            const QStringView part = partOf(text, from, room);
+            const QStringView part = partOf(QStringView(text).first(length), from, room);
             // Only one that does not fit into any answer is given in parts.
             if (part.isEmpty() || (line > open->wanted && length <= maxChars)) {
                 slice.nextLine = line;
                 break;
             }
+            full = true;
             slice.text += part;
             slice.column = from;
             slice.lineLength = length;
             slice.nextColumn = from + part.size();
         }
         slice.lastLine = line;
+        if (open->lines.wasCut())
+            slice.cutLine = line;
+        slice.damaged = slice.damaged || !bytes.isValidUtf8();
     }
     return slice;
 }
@@ -327,6 +337,8 @@ std::optional<FileMatches> findFileLines(const FilePlace& place, FileSystem& fil
             continue;
         QString text = QString::fromUtf8(bytes);
         text.truncate(lengthWithoutBreak(text));
+        if (open->lines.wasCut() && !found.cutLine)
+            found.cutLine = line;
         const bool full = found.matches.size() == search.most || used >= search.maxChars;
         if (full && !found.nextLine)
             found.nextLine = line;
@@ -367,10 +379,10 @@ bool writeBytes(FileSystem& target, const FilePath& to, QByteArrayView bytes, bo
     const FileCopy::Result result = copy.run(local, target, {.keepTimes = false}, stop, error);
     if (result == FileCopy::Result::Done)
         return true;
-    if (copy.part) {
-        FileError ignored;
-        target.remove(copy.part->file, false, &ignored);
-    }
+    const bool direct = copy.part && copy.part->file == to;
+    copy.discard(target);
+    if (direct)
+        error->text += u" It had to be written directly, not replaced by a new one, so it may be incomplete now."_s;
     if (result == FileCopy::Result::Exists)
         *error = {FileError::Kind::Exists, u"The file already exists. Pass overwrite: true to replace it, or old_text to edit part of it."_s};
     return false;
@@ -424,24 +436,25 @@ bool replaceInTextFile(FileSystem& files, const FilePath& path, const QString& o
         return false;
     }
 
-    QString content = QString::fromUtf8(raw), needle = oldText, replacement = newText;
-    qsizetype at = content.indexOf(needle);
-    if (at < 0 && content.contains(u"\r\n"_s) && !oldText.contains(u"\r\n"_s) && oldText.contains(u'\n')) {
-        needle = QString(oldText).replace(u"\n"_s, u"\r\n"_s);
-        at = content.indexOf(needle);
-        if (at >= 0 && !newText.contains(u"\r\n"_s))
-            replacement = QString(newText).replace(u"\n"_s, u"\r\n"_s);
+    // As bytes, so that all the rest stays as it is, such as a mark at the beginning.
+    QByteArray needle = oldText.toUtf8(), replacement = newText.toUtf8();
+    qsizetype at = raw.indexOf(needle);
+    if (at < 0 && raw.contains("\r\n") && !needle.contains("\r\n") && needle.contains('\n')) {
+        needle.replace("\n", "\r\n");
+        at = raw.indexOf(needle);
+        if (at >= 0 && !replacement.contains("\r\n"))
+            replacement.replace("\n", "\r\n");
     }
     if (at < 0) {
         *error = {FileError::Kind::NotFound, u"old_text was not found in the file."_s};
         return false;
     }
-    if (content.indexOf(needle, at + 1) >= 0) {
+    if (raw.indexOf(needle, at + 1) >= 0) {
         *error = {FileError::Kind::Other, u"old_text appears more than once in the file. Include more surrounding text."_s};
         return false;
     }
-    content.replace(at, needle.size(), replacement);
-    return writeBytes(files, path, content.toUtf8(), true, stop, error);
+    raw.replace(at, needle.size(), replacement);
+    return writeBytes(files, path, raw, true, stop, error);
 }
 
 std::optional<FilePath> moveEntry(const FilePlace& place, FileSystem& files, const FilePath& from, const QString& to,

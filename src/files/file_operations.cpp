@@ -187,6 +187,11 @@ std::optional<FilePath> resolvePath(const FilePlace& place, FileSystem& files, c
 std::optional<FilePath> resolveEntry(const FilePlace& place, FileSystem& files, const QString& text,
                                      const FilePath& current, FileError* error)
 {
+    // Elsewhere no text means the current folder. Here it would be deleted.
+    if (text.trimmed().isEmpty()) {
+        *error = {FileError::Kind::NotFound, QCoreApplication::translate("Muxora", "No file or folder was given.")};
+        return {};
+    }
     auto path = typedPath(place, files, text, current, error);
     if (!path)
         return {};

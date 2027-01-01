@@ -45,6 +45,10 @@ struct FileCopy {
     // `source` and `target` are for Exists.
     Result run(FileSystem& source, FileSystem& target, const Options& options, const std::stop_token& stop, FileError* error);
 
+    // When it is not to go on: removes what it has written, unless that is the
+    // target itself, as for links and files of other owners.
+    void discard(FileSystem& target);
+
     std::optional<FileInfo> sourceInfo; // Known once it has begun.
     std::optional<FileInfo> targetInfo; // Of the file that is in the way.
 

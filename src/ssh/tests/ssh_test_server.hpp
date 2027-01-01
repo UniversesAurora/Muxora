@@ -4,6 +4,7 @@
 #include <QStringList>
 #include <atomic>
 #include <functional>
+#include <limits>
 #include <mutex>
 #include <optional>
 #include <thread>
@@ -53,11 +54,14 @@ public:
     // Hangs up on who has not logged in yet.
     void giveUpOnLogins() { ++givenUp_; }
     void stopAnswering() { silent_ = true; } // About files.
+    void stopAnsweringWritesFrom(quint64 offset) { silentFrom_ = offset; }
+    [[nodiscard]] bool silent() const { return silent_; }
     void reset()
     {
         logins_ = 0;
         authRequests_ = 0;
         silent_ = false;
+        silentFrom_ = std::numeric_limits<quint64>::max();
         givenUp_ = 0;
         checks_ = 0;
     }
@@ -79,6 +83,7 @@ private:
     std::atomic<int> forwards_ = 0;
     std::atomic<int> filesOpen_ = 0;
     std::atomic<bool> silent_ = false;
+    std::atomic<quint64> silentFrom_ = std::numeric_limits<quint64>::max();
     std::atomic<int> givenUp_ = 0;
     std::atomic<int> checks_ = 0;
     std::vector<std::thread> connections_;
