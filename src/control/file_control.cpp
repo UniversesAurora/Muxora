@@ -4,8 +4,6 @@
 #include "files/file_operations.hpp"
 #include "files/local_files.hpp"
 
-#include <window_system/window_manager.hpp>
-
 #include <QMimeDatabase>
 #include <QPointer>
 #include <QTemporaryFile>
@@ -488,9 +486,20 @@ DeleteOutcome deleteEntry(const FilePlace& place, FileSystem& files, const FileP
     return removeTree(files, path, stop, error) ? DeleteOutcome::RemovedPermanently : DeleteOutcome::Failed;
 }
 
-FileRunner::FileRunner(window_system::WindowManager& windows, QObject* parent) : QObject(parent), windows_(windows) {}
+FileRunner::FileRunner(std::function<QString(const QString& place)> question, QObject* parent)
+    : QObject(parent), question_(std::move(question))
+{
+}
 
-FileRunner::~FileRunner() { clear(); }
+FileRunner::~FileRunner()
+{
+    // The application ends, so nobody else needs them either.
+    for (const Place& entry : std::as_const(places_)) {
+        if (entry.files)
+            entry.files->abort();
+    }
+    clear();
+}
 
 void FileRunner::clear()
 {
@@ -498,13 +507,7 @@ void FileRunner::clear()
     if (idle_)
         idle_->stop();
     emit stopping();
-    for (const Place& entry : std::as_const(places_)) {
-        if (entry.files)
-            entry.files->abort();
-    }
     places_.clear();
-    if (pool_)
-        pool_->waitForDone();
     running_ = 0;
 }
 
@@ -513,13 +516,9 @@ void FileRunner::submit(QObject& owner, std::shared_ptr<FilePlace> place,
                         std::function<void(const QString& asksUser, const FileError& error)> done)
 {
     const QString id = place->id();
-    Place& kept = places_[id];
-    kept.place = place;
-    if (!kept.asking.isEmpty()) {
-        if (running_ == 0)
-            armIdle();
-        return done(kept.asking, {});
-    }
+    if (const QString question = question_(id); !question.isEmpty())
+        return done(question, {});
+    places_[id].place = place;
 
     if (!pool_) {
         pool_ = std::make_unique<QThreadPool>();
@@ -543,19 +542,14 @@ void FileRunner::submit(QObject& owner, std::shared_ptr<FilePlace> place,
         if (!job->answered)
             job->stop.request_stop();
     });
-    if (place->isServer()) {
-        connect(&windows_, &window_system::WindowManager::userAsked, scope,
-                [this, id, job, scope = QPointer(scope), guard, done](const QString& title) {
-            if (job->answered || !job->opening.load())
-                return;
-            job->answered = true;
-            job->skipWork.store(true);
-            places_[id].asking = title;
-            delete scope;
-            if (guard)
-                done(title, {});
-        });
-    }
+    connect(this, &FileRunner::placeAsks, scope, [this, id, job, guard, done](const QString& asking) {
+        if (asking != id || job->answered || !job->opening.load())
+            return;
+        job->answered = true;
+        job->skipWork.store(true);
+        if (guard)
+            done(question_(id), {});
+    });
 
     const QPointer self(this);
     const QPointer scopeGuard(scope);
@@ -576,7 +570,6 @@ void FileRunner::submit(QObject& owner, std::shared_ptr<FilePlace> place,
             if (!self || generation != self->generation_)
                 return;
             if (const auto it = self->places_.find(id); it != self->places_.end()) {
-                it->asking.clear();
                 if (files && error.kind != FileError::Kind::Lost)
                     it->files = std::move(files);
                 else if (error.kind == FileError::Kind::Lost)

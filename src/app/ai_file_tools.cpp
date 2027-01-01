@@ -464,12 +464,21 @@ QString stateName(TransferQueue::State state)
     return u"waiting"_s;
 }
 
-QJsonObject describeTransfer(const TransferQueue::Status& status, FilesSetup& filesSetup, const QString& askedTitle = {})
+QString loginQuestion(const TransferQueue::Status& status, const FilesSetup& files)
+{
+    const QString source = files.questionAbout(status.source);
+    return source.isEmpty() ? files.questionAbout(status.target) : source;
+}
+
+QJsonObject describeTransfer(const TransferQueue::Status& status, FilesSetup& filesSetup)
 {
     TransferQueue& queue = filesSetup.transfers();
     const auto sourcePlace = filesSetup.place(status.source);
     QJsonObject shown{{u"id"_s, qint64(status.id)},
                       {u"state"_s, stateName(status.state)},
+    using State = TransferQueue::State;
+    if (status.state == State::Done || status.state == State::Failed || status.state == State::Paused)
+        return {};
                       {u"from_place"_s, status.source},
                       {u"to_place"_s, status.target},
                       {u"from"_s, sourcePlace ? sourcePlace->text(status.from) : status.from.text()},
@@ -499,8 +508,8 @@ QJsonObject describeTransfer(const TransferQueue::Status& status, FilesSetup& fi
         const auto question = queue.question();
         const QString which = question && question->id == status.id ? u" for \"%1\""_s.arg(question->toText) : QString();
         shown.insert("asks_user"_L1, u"A file exists at the destination%1; Muxora asks on the screen what to do."_s.arg(which));
-    } else if (!askedTitle.isEmpty()) {
-        shown.insert("asks_user"_L1, openDialogText(askedTitle));
+    } else if (const QString question = loginQuestion(status, filesSetup); !question.isEmpty()) {
+        shown.insert("asks_user"_L1, openDialogText(question));
     }
     return shown;
 }
@@ -538,14 +547,10 @@ void startTransfer(const AiCall& call, AiAnswer& answer, const Services& service
                     return resolvePath(*place, files, toText, current, false, error);
                 },
                 [&answer, services, source, target, fromPaths = std::move(fromPaths), whenExists, mask](const FilePath& toPath) {
-                    QString asked;
-                    const auto conn = QObject::connect(&services.windows, &WindowManager::userAsked, &services.windows,
-                                                       [&asked](const QString& title) { asked = title; });
                     const quint64 id = services.files.transfers().add(
                         {.source = source.place, .target = target.place, .from = fromPaths, .to = toPath,
                          .whenExists = whenExists, .keepTimes = services.windows.settings().value(u"files.keepTimes"_s).toBool(), .mask = mask});
-                    QObject::disconnect(conn);
-                    answer.give(describeTransfer(*services.files.transfers().status(id), services.files, asked));
+                    answer.give(describeTransfer(*services.files.transfers().status(id), services.files));
                 });
         });
 }
@@ -581,19 +586,20 @@ void listTransfers(const AiCall& call, AiAnswer& answer, const Services& service
         const auto status = transfers.status(id);
         using State = TransferQueue::State;
         return !status || status->state == State::Done || status->state == State::Failed
-            || status->state == State::Asking || status->state == State::Paused || transfers.allPaused();
+            || status->state == State::Asking || status->state == State::Paused || transfers.allPaused()
+            || !loginQuestion(*status, services.files).isEmpty();
     };
     if (stopped())
         return answer.give(describeTransfer(*queue.status(id), services.files));
 
     const auto done = std::make_shared<bool>(false);
-    const auto finish = [&answer, services, id, done](bool timedOut, const QString& askedTitle = {}) {
+    const auto finish = [&answer, services, id, done](bool timedOut) {
         if (std::exchange(*done, true))
             return;
         const auto now = services.files.transfers().status(id);
         if (!now)
             return answer.give(QJsonObject{{u"id"_s, qint64(id)}, {u"state"_s, u"cancelled"_s}});
-        QJsonObject facts = describeTransfer(*now, services.files, askedTitle);
+        QJsonObject facts = describeTransfer(*now, services.files);
         if (timedOut && now->state != TransferQueue::State::Done && now->state != TransferQueue::State::Failed)
             facts.insert("result"_L1, u"still running; call transfer_list with id and wait again to wait on"_s);
         answer.give(facts);
@@ -608,7 +614,7 @@ void listTransfers(const AiCall& call, AiAnswer& answer, const Services& service
     });
     QObject::connect(&queue, &TransferQueue::questionChanged, &answer, check);
     QObject::connect(&queue, &TransferQueue::changed, &answer, check);
-    QObject::connect(&services.windows, &WindowManager::userAsked, &answer, [finish](const QString& title) { finish(false, title); });
+    QObject::connect(&services.files, &FilesSetup::placeAsks, &answer, check);
     QTimer::singleShot(std::chrono::seconds(std::clamp(call.arguments["seconds"_L1].toInt(usualSeconds), 1, int(mostAiTime.count()))),
                        &answer, [finish] { finish(true); });
 }
@@ -617,7 +623,8 @@ void listTransfers(const AiCall& call, AiAnswer& answer, const Services& service
 
 void addFileTools(AiAccess& access, WindowManager& windows, const QuickWorkspace& workspace, FilesSetup& files)
 {
-    auto* runner = new FileRunner(windows, &access);
+    auto* runner = new FileRunner([&files](const QString& place) { return files.questionAbout(place); }, &access);
+    QObject::connect(&files, &FilesSetup::placeAsks, runner, &FileRunner::placeAsks);
     QObject::connect(&windows.settings(), &SettingsRegistry::changed, runner, [&windows, runner](const QStringList& ids) {
         if (ids.contains(u"ai.access"_s) && windows.settings().value(u"ai.access"_s) == "off"_L1)
             runner->clear();

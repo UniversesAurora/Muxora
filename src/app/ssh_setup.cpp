@@ -858,9 +858,9 @@ std::shared_ptr<FilePlace> SshSetup::files(const QString& reference)
         return nullptr;
     const auto server = catalog_.find(reference);
     const auto held = std::make_shared<LoginSecrets::Held>();
-    const auto ask = [self = QPointer(this), held](bool onlyKnown) {
+    const auto ask = [self = QPointer(this), held, reference](bool onlyKnown) {
         return [=](const SshQuestion& question, const SshReply& reply) {
-            askLater(self, {{}, {}, question, reply, held, onlyKnown});
+            askLater(self, {{}, {}, question, reply, held, onlyKnown, 0, reference});
         };
     };
     const auto place = std::make_shared<ServerFiles>(reference, filesOf(*server), ServerFiles::Questions{
@@ -1081,8 +1081,23 @@ void SshSetup::ask(Question question)
     }
     if (!question.pane.isNull())
         emit loginWaits(question.pane);
+    const QString files = question.files;
     questions_.push_back(std::move(question));
     askNext();
+    if (!filesQuestion(files).isEmpty())
+        emit filesAsk(files);
+}
+
+QString SshSetup::filesQuestion(const QString& reference) const
+{
+    if (reference.isEmpty())
+        return {};
+    if (turn_ && turn_->dialog && turn_->files == reference)
+        return turn_->title;
+    const auto waiting = std::ranges::find_if(questions_, [&](const Question& question) {
+        return question.files == reference && !question.question.over.stop_requested();
+    });
+    return waiting == questions_.end() ? QString() : waiting->question.title;
 }
 
 bool SshSetup::answers(const Question& question)
@@ -1230,7 +1245,7 @@ void SshSetup::askNext()
             continue;
         }
         const std::stop_token login = next.question.over;
-        turn_ = {login, dialog};
+        turn_ = {login, dialog, next.files, next.question.title};
         turnEnds_.emplace(login, [self = QPointer(this), login] {
             QMetaObject::invokeMethod(qApp, [self, login] {
                 if (self)

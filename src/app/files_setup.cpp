@@ -204,6 +204,7 @@ FilesSetup::FilesSetup(WindowManager& windows, QuickWorkspace& workspace, SshSet
     connect(&transfers_, &TransferQueue::changed, this, &FilesSetup::showProgress);
     connect(&transfers_, &TransferQueue::questionChanged, this, &FilesSetup::askAboutExisting);
     connect(&transfers_, &TransferQueue::finished, this, &FilesSetup::transferFinished);
+    connect(&ssh_, &SshSetup::filesAsk, this, &FilesSetup::placeAsks);
     connect(&edits_, &RemoteEdits::ready, this, [this](quint64 id, const QString& file) { show(file, asText_.value(id)); });
     connect(&edits_, &RemoteEdits::changed, this, &FilesSetup::editChanged);
 
@@ -325,6 +326,11 @@ QQuickItem* FilesSetup::createComparison(const QVariantMap& state, PaneId pane)
     QQuickItem* item = createPage(engine_, u"ComparePage"_s, {{u"comparison"_s, QVariant::fromValue<QObject*>(page)}});
     page->setParent(item);
     return item;
+}
+
+QString FilesSetup::questionAbout(const QString& place) const
+{
+    return ssh_.filesQuestion(place);
 }
 
 std::shared_ptr<FilePlace> FilesSetup::place(const QString& id)

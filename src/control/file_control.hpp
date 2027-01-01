@@ -14,10 +14,6 @@
 #include <optional>
 #include <stop_token>
 
-namespace window_system {
-class WindowManager;
-}
-
 namespace muxora {
 
 struct DirectorySlice {
@@ -98,17 +94,18 @@ enum class DeleteOutcome : quint8 { Failed, Trashed, RemovedPermanently };
 [[nodiscard]] DeleteOutcome deleteEntry(const FilePlace& place, FileSystem& files, const FilePath& path,
                                         const std::stop_token& stop, FileError* error);
 
-// Runs blocking file calls off the GUI thread. When opening a server asks the
-// user to log in on the screen, answers at once without stopping the login and
-// keeps the resulting connection for the next call.
+// Runs blocking file calls off the GUI thread. When the user has to log in to
+// a server on the screen first, answers at once without stopping the login, and
+// keeps the connection for the next call.
 class FileRunner final : public QObject {
     Q_OBJECT
 
 public:
-    explicit FileRunner(window_system::WindowManager& windows, QObject* parent = nullptr);
+    // `question`: what the user is asked now about this place; empty when nothing.
+    explicit FileRunner(std::function<QString(const QString& place)> question, QObject* parent = nullptr);
     ~FileRunner() override;
 
-    void clear();
+    void clear(); // Without waiting: what runs may need this thread to end.
 
     template <typename T>
     void run(QObject& owner, std::shared_ptr<FilePlace> place,
@@ -122,13 +119,13 @@ public:
     }
 
 signals:
+    void placeAsks(const QString& place); // For others to emit, when there is a question now.
     void stopping();
 
 private:
     struct Place {
         std::shared_ptr<FilePlace> place;
         std::shared_ptr<FileSystem> files;
-        QString asking;
     };
 
     void submit(QObject& owner, std::shared_ptr<FilePlace> place,
@@ -136,7 +133,7 @@ private:
                 std::function<void(const QString& asksUser, const FileError& error)> done);
     void armIdle();
 
-    window_system::WindowManager& windows_;
+    std::function<QString(const QString& place)> question_;
     std::unique_ptr<QThreadPool> pool_;
     QTimer* idle_ = nullptr;
     QHash<QString, Place> places_;

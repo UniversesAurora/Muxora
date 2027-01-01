@@ -28,6 +28,8 @@ public:
     [[nodiscard]] QQuickItem* create(const window_system::TabOptions& options, window_system::PaneId pane);
     [[nodiscard]] TransferQueue& transfers() { return transfers_; }
     [[nodiscard]] std::shared_ptr<FilePlace> place(const QString& id);
+    // What the user is asked now before it can be reached; empty when nothing.
+    [[nodiscard]] QString questionAbout(const QString& place) const;
     void refresh(const QString& place, const std::optional<FilePath>& folder = {}, const FileBrowser* except = nullptr);
 
     // Those of this computer, as Windows names them.
@@ -35,6 +37,9 @@ public:
 
     // For the end of the program. Transfers can go on after the next start.
     void stop();
+
+signals:
+    void placeAsks(const QString& place);
 
 private:
     [[nodiscard]] QVariantList places() const;

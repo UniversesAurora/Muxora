@@ -66,6 +66,8 @@ public:
     [[nodiscard]] bool hasFiles(const QString& reference) const;
     // The files of the server; null when there are none by this reference.
     [[nodiscard]] std::shared_ptr<FilePlace> files(const QString& reference);
+    // What the user is asked now before the files of this server can be reached; empty when nothing.
+    [[nodiscard]] QString filesQuestion(const QString& reference) const;
     // Already-open SFTP file system for this server, or null without opening one.
     [[nodiscard]] std::shared_ptr<FileSystem> existingFiles(const QString& reference) const;
     void setAutocomplete(TerminalAutocomplete* autocomplete);
@@ -92,6 +94,7 @@ signals:
     // The login of this terminal goes on once the user has answered, or
     // somebody else has logged in.
     void loginWaits(window_system::PaneId pane);
+    void filesAsk(const QString& reference); // Now there is a filesQuestion().
     void systemChanged(const QString& reference);
     void recentChanged();
     void sessionsSortOrderChanged(const QString& order);
@@ -105,6 +108,7 @@ private:
         std::shared_ptr<LoginSecrets::Held> held; // By the terminal or the tunnel.
         bool onlyKnown = false; // No for an answer rather than ask the user.
         quint64 loginId = 0; // Of a terminal attempt; skipped when <= skipThrough_.
+        QString files;       // Of which server they are for, if they are.
     };
     // Those used last that are still there.
     [[nodiscard]] QStringList recentServers() const;
@@ -164,6 +168,8 @@ private:
     struct Turn {
         std::stop_token login;
         quint64 dialog = 0; // None: the user has answered.
+        QString files;
+        QString title;
     };
     std::optional<Turn> turn_;
     std::optional<std::stop_callback<std::function<void()>>> turnEnds_;

@@ -545,6 +545,34 @@ private slots:
         QCOMPARE(read(u"server/a.txt"_s), "from the server\nsecond line\n");
     }
 
+    void endsALoginWhenTheUserTurnsItOff()
+    {
+        QVERIFY(program_->read(u"file_list"_s, {{u"place"_s, u"box"_s}, {u"path"_s, u"/"_s}}).contains("asks_user"_L1));
+        QVERIFY(dialogNamed(u"SshQuestionDialog"_s));
+        QVERIFY(windows_->settings().setValue(u"ai.access"_s, u"off"_s));
+        QTRY_VERIFY(!dialogNamed(u"SshQuestionDialog"_s));
+    }
+
+    void leavesTheConnectionOfTheFilesPage()
+    {
+        logIntoServer();
+        const TabId tab = openFilesTab(u"box"_s);
+        QTRY_VERIFY(hasRow(tab, u"a.txt"_s));
+        const auto shared = ssh_->existingFiles(u"box"_s);
+        QVERIFY(windows_->settings().setValue(u"ai.access"_s, u"off"_s));
+        QTRY_VERIFY(!program_->call(u"state_read"_s).second);
+        QCOMPARE(ssh_->existingFiles(u"box"_s), shared);
+    }
+
+    void waitsOnWhileTheUserIsAskedSomethingElse()
+    {
+        logIntoServer();
+        const int call = program_->start(u"file_write"_s, {{u"place"_s, u"box"_s}, {u"path"_s, u"/new.txt"_s}, {u"text"_s, u"new"_s}});
+        QVERIFY(windows_->openDialog(window_, {.name = u"Other"_s, .title = u"Something else"_s}) != 0);
+        QVERIFY(!program_->reply(call).facts().contains("asks_user"_L1));
+        QCOMPARE(read(u"server/new.txt"_s), "new");
+    }
+
 private:
     void logIntoServer()
     {
