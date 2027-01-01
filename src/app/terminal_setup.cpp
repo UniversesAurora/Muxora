@@ -1,6 +1,7 @@
 #include "terminal_setup.hpp"
 
 #include "common/background_jobs.hpp"
+#include "control/session_control.hpp"
 #include "file_chooser.hpp"
 #include "file_icon_provider.hpp"
 #include "files/local_files.hpp"
@@ -973,16 +974,8 @@ QString TerminalSetup::tabTitle(const Description& description, const QString& t
 
 bool TerminalSetup::open(const CommandContext& context, const QString& id)
 {
-    const TerminalProfile* profile = profiles_.find(id);
-    QVariantMap state{{profileKey, id}};
-    if (const QString directory = context.args.value(directoryKey).toString(); !directory.isEmpty())
-        state.insert(directoryKey, directory);
-    const TabId tab = profile ? windows_.addTab(context.window, {profile->name, contentType, state}, context.group) : TabId{};
-    if (tab.isNull())
-        return false;
-    if (!profile->color.isEmpty() && windows_.tabColorPreset(profile->color))
-        windows_.setTabColor(tab, profile->color);
-    return true;
+    const auto prepared = localTerminalTab(profiles_, id, context.args.value(directoryKey).toString());
+    return prepared && !addTerminalTab(windows_, context.window, *prepared, context.group).isNull();
 }
 
 bool TerminalSetup::isPendingProfile(const QString& profile) const

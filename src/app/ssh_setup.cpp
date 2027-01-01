@@ -4,6 +4,7 @@
 #include "common/json_file.hpp"
 #include "common/shell_quote.hpp"
 #include "config_sync.hpp"
+#include "control/session_control.hpp"
 #include "devices/serial_transport.hpp"
 #include "files/local_files.hpp"
 #include "files_page.hpp"
@@ -644,23 +645,15 @@ bool SshSetup::open(const QString& reference, const QString& directory)
 
 bool SshSetup::openIn(WindowId window, const QString& reference, const QString& directory)
 {
-    const auto server = catalog_.find(reference);
-    if (!server) {
+    const auto prepared = remoteTerminalTab(catalog_, reference, directory);
+    if (!prepared) {
         if (const QString alias = catalog_.configuredHost(reference); !alias.isEmpty())
             windows_.setStatus(window, QCoreApplication::translate("Muxora", "This host cannot be connected to: %1").arg(alias));
         return false;
     }
-    QVariantMap state{{targetKey, reference}};
-    const bool sshServer = std::holds_alternative<SshTarget>(server->target);
-    if (!directory.isEmpty() && sshServer)
-        state.insert(TerminalSetup::directoryKey, directory);
-    const TabId tab = windows_.addTab(window, {server->name, terminalType, state});
-    if (tab.isNull())
+    if (addTerminalTab(windows_, window, *prepared).isNull())
         return false;
-    const QString color = catalog_.effectiveColor(reference);
-    if (!color.isEmpty() && windows_.tabColorPreset(color))
-        windows_.setTabColor(tab, color);
-    if (!directory.isEmpty() && !sshServer)
+    if (!directory.isEmpty() && !prepared->takesDirectory)
         windows_.setStatus(window, QCoreApplication::translate("Muxora", "Starting in a folder only works for local and SSH terminals."));
     remember(reference);
     return true;

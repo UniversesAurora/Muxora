@@ -1,5 +1,6 @@
 #pragma once
 
+#include "sessions/app_session_store.hpp"
 #include "sessions/ssh_config/ssh_config_writer.hpp"
 
 #include <window_system/window_manager.hpp>
@@ -41,6 +42,15 @@ public:
     void remove(const QString& host);
     void undo(); // What was written last, also by ConfigSync.
 
+    enum class Outcome : quint8 { Written, AskingUser, Failed };
+    struct SaveResult {
+        Outcome outcome = Outcome::Failed;
+        QString error = {};
+    };
+    // Empty `existingHost` adds a new host; otherwise writes only what changed.
+    SaveResult saveHost(const QString& existingHost, const AppSessionStore::Session& session);
+    SaveResult removeHost(const QString& host);
+
 signals:
     void renamed(const QString& from, const QString& to);
 
@@ -56,16 +66,21 @@ private:
 
     [[nodiscard]] ssh::Documents read() const;
     [[nodiscard]] ssh::HostInspection inspect(const QString& host, const ssh::Documents& docs) const;
+    [[nodiscard]] bool stillX11WithoutOwn(const QString& host, const ssh::Documents& docs) const;
     [[nodiscard]] ssh::WriteOptions options() const;
     void openFileAtLine(const QString& file, int line);
     // Asks until it is clear what to write.
-    void propose(const Change& change);
-    void askAboutOthers(const Change& change, const ssh::Plan& plan);
-    void askToMove(const Change& change, const ssh::Plan& plan);
-    void askWhereToRename(const Change& change, const ssh::Plan& plan);
-    void confirm(const ssh::Documents& before, const ssh::Plan& plan, bool ask, const std::function<ssh::Result()>& write, const std::function<void()>& written);
+    SaveResult propose(const Change& change);
+    SaveResult askAboutOthers(const Change& change, const ssh::Plan& plan);
+    SaveResult askToMove(const Change& change, const ssh::Plan& plan);
+    SaveResult askWhereToRename(const Change& change, const ssh::Plan& plan);
+    SaveResult confirm(const ssh::Documents& before, const ssh::Plan& plan, bool ask, const std::function<ssh::Result()>& write,
+                       const std::function<void()>& written);
+    SaveResult writeNow(const std::function<ssh::Result()>& write, const std::function<void()>& written);
+    SaveResult askDialog(window_system::DialogRequest request);
     quint64 open(window_system::DialogRequest request);
     void tell(const QString& problem);
+    void tellIfFailed(const SaveResult& result);
 
     window_system::WindowManager& windows_;
     SessionCatalog& catalog_;

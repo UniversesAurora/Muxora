@@ -70,24 +70,6 @@ std::optional<int> port(const QVariantMap& values, int usual, QString* problem)
     return number ? std::optional(port) : std::nullopt;
 }
 
-bool inheritedX11Forwarding(const ssh::Documents& docs, const QString& host)
-{
-    if (host.isEmpty())
-        return false;
-    return session_options::parseFlag(QString::fromUtf8(ssh::analyze(docs, host, "ForwardX11").value)).value_or(false);
-}
-
-bool effectiveX11Forwarding(const Session& session, const ssh::Documents& docs)
-{
-    const QJsonArray values = session.options.value(x11Option).toArray();
-    if (!values.isEmpty()) {
-        if (const auto parsed = session_options::parseFlag(values.first().toString()))
-            return *parsed;
-    }
-    const auto* ssh = std::get_if<SshTarget>(&session.target);
-    return ssh ? inheritedX11Forwarding(docs, ssh->host) : false;
-}
-
 void readSsh(Session& session, const QVariantMap& values, const QJsonObject& beforeOptions, bool effectiveX11,
              const ssh::Documents& docs, QString* problem)
 {
@@ -100,15 +82,7 @@ void readSsh(Session& session, const QVariantMap& values, const QJsonObject& bef
     session.target = target;
     if (const auto options = session_options::read(values.value(optionsField).toString(), problem)) {
         session.options = *options;
-        const bool wanted = values.value(x11Field).toBool();
-        if (wanted == effectiveX11) {
-            if (beforeOptions.contains(x11Option))
-                session.options.insert(x11Option, beforeOptions.value(x11Option));
-        } else if (wanted) {
-            session.options.insert(x11Option, QJsonArray{u"yes"_s});
-        } else if (inheritedX11Forwarding(docs, target.host)) {
-            session.options.insert(x11Option, QJsonArray{u"no"_s});
-        }
+        session_options::applyX11(session.options, beforeOptions, values.value(x11Field).toBool(), effectiveX11, docs, target.host);
     }
     if (values.contains(aliasField)) {
         session.synced = values.value(syncedField).toBool();
@@ -279,7 +253,7 @@ void editSession(WindowManager& windows, SessionCatalog& catalog, const Session&
 {
     const bool isNew = session.id.isEmpty();
     const ssh::Documents docs = ssh::Documents::read(catalog.configFile());
-    const bool effectiveX11 = effectiveX11Forwarding(session, docs);
+    const bool effectiveX11 = session_options::effectiveX11(session, docs);
     DialogRequest request;
     request.name = u"SessionDialog"_s;
     request.title = isNew ? QCoreApplication::translate("Muxora", "New session") : QCoreApplication::translate("Muxora", "Edit the session");
@@ -300,9 +274,7 @@ void editSession(WindowManager& windows, SessionCatalog& catalog, const Session&
     request.problem = [session, effectiveX11, docs, complete, catalog = QPointer(&catalog)](const QVariantMap& values) {
         QString problem;
         const Session now = entered(session, values, effectiveX11, docs, &problem);
-        const auto taken = [&](const Session& other) { return other.id != session.id && other.alias.compare(now.alias, Qt::CaseInsensitive) == 0; };
-        if (catalog && !now.alias.isEmpty() && now.alias != session.alias
-            && (std::ranges::any_of(catalog->sessions().sessions(), taken) || catalog->hosts().names().contains(now.alias, Qt::CaseInsensitive)))
+        if (catalog && !now.alias.isEmpty() && now.alias != session.alias && catalog->aliasTaken(now.alias, session.id))
             problem = QCoreApplication::translate("Muxora", "ssh already knows another host by this name: %1").arg(now.alias);
         if (problem.isEmpty() && complete(values) && !AppSessionStore::valid(now.name, now.target))
             problem = invalid(kindOf(values));

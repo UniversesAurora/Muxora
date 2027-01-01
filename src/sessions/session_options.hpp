@@ -5,6 +5,9 @@
 namespace muxora {
 
 class SshConfig;
+namespace ssh {
+struct Documents;
+}
 
 // The OpenSSH directives that a session keeps besides its address: an array
 // for each keyword, with the values as they are written in a configuration.
@@ -21,6 +24,11 @@ namespace session_options {
 // Whether a yes/no/true/false SSH option value (handling quotes and case) is enabled;
 // empty when missing or not a recognized boolean flag.
 [[nodiscard]] std::optional<bool> parseFlag(const QString& value);
+// Whether ForwardX11 is enabled for `host` in `docs`, or in `session` (falling back to `docs`).
+[[nodiscard]] bool inheritedX11(const ssh::Documents& docs, const QString& host);
+[[nodiscard]] bool effectiveX11(const AppSessionStore::Session& session, const ssh::Documents& docs);
+void applyX11(QJsonObject& options, const QJsonObject& before, bool wanted, bool effectiveBefore,
+              const ssh::Documents& docs, const QString& host);
 
 // As in a configuration, one line each.
 [[nodiscard]] QStringList lines(const QJsonObject& options);

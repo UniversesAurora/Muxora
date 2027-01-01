@@ -5687,6 +5687,18 @@ They are kept in %2</translation>
         <source>Run a command of Muxora</source>
         <translation>Run a command of Muxora</translation>
     </message>
+    <message>
+        <source>Open a terminal or connect to a server</source>
+        <translation>Open a terminal or connect to a server</translation>
+    </message>
+    <message>
+        <source>Create or change a session</source>
+        <translation>Create or change a session</translation>
+    </message>
+    <message>
+        <source>Delete a session</source>
+        <translation>Delete a session</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

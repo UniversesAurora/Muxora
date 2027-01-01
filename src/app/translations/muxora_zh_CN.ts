@@ -5670,6 +5670,18 @@ They are kept in %2</source>
         <source>Run a command of Muxora</source>
         <translation>执行 Muxora 的命令</translation>
     </message>
+    <message>
+        <source>Open a terminal or connect to a server</source>
+        <translation>打开终端或连接服务器</translation>
+    </message>
+    <message>
+        <source>Create or change a session</source>
+        <translation>新建或修改会话</translation>
+    </message>
+    <message>
+        <source>Delete a session</source>
+        <translation>删除会话</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

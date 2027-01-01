@@ -49,9 +49,11 @@ public:
     [[nodiscard]] QQuickItem* create(const window_system::TabOptions& options, window_system::PaneId pane);
 
     [[nodiscard]] SessionCatalog& catalog() { return catalog_; }
+    [[nodiscard]] ConfigEditor& configEditor() { return configEditor_; }
     // Where files go before something is written to them.
     [[nodiscard]] QString configBackups() const { return stateDirectory_ + u"/ssh-config-backups"; }
     [[nodiscard]] Tunnels& tunnels() { return tunnels_; }
+    void remember(const QString& reference); // Among the recent ones, if the user wants that.
     // Opens a terminal in the window the user works with. For references see
     // SessionCatalog.
     // `directory`: where its shell starts, when it is known.
@@ -107,7 +109,6 @@ private:
     void setSessionsSortOrder(const QString& order);
     void offerRecent();
     [[nodiscard]] QString symbolOf(const QString& reference, const SessionCatalog::Server& server) const;
-    void remember(const QString& reference); // Among the recent ones, if the user wants that.
     void connectQuickly(window_system::WindowId window);
     void connectToPort(window_system::WindowId window, const QString& port); // Asks for its speed.
     [[nodiscard]] ServerFiles::Server filesOf(const SessionCatalog::Server& server) const;

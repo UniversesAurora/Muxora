@@ -1,5 +1,6 @@
 #include "session_options.hpp"
 
+#include "sessions/ssh_config/ssh_config_edit.hpp"
 #include "ssh/ssh_config.hpp"
 #include "ssh/ssh_config_document.hpp"
 #include "ssh/ssh_forward.hpp"
@@ -74,6 +75,42 @@ std::optional<bool> parseFlag(const QString& value)
     if (word == "no"_L1 || word == "false"_L1)
         return false;
     return std::nullopt;
+}
+
+bool inheritedX11(const ssh::Documents& docs, const QString& host)
+{
+    if (host.isEmpty())
+        return false;
+    return parseFlag(QString::fromUtf8(ssh::analyze(docs, host, "ForwardX11").value)).value_or(false);
+}
+
+bool effectiveX11(const AppSessionStore::Session& session, const ssh::Documents& docs)
+{
+    const QJsonArray values = session.options.value("ForwardX11"_L1).toArray();
+    if (!values.isEmpty()) {
+        if (const auto parsed = parseFlag(values.first().toString()))
+            return *parsed;
+    }
+    const auto* sshTarget = std::get_if<SshTarget>(&session.target);
+    return sshTarget ? inheritedX11(docs, sshTarget->host) : false;
+}
+
+void applyX11(QJsonObject& options, const QJsonObject& before, bool wanted, bool effectiveBefore,
+              const ssh::Documents& docs, const QString& host)
+{
+    const auto x11 = u"ForwardX11"_s;
+    if (wanted == effectiveBefore) {
+        if (before.contains(x11))
+            options.insert(x11, before.value(x11));
+        else
+            options.remove(x11);
+    } else if (wanted) {
+        options.insert(x11, QJsonArray{u"yes"_s});
+    } else if (inheritedX11(docs, host)) {
+        options.insert(x11, QJsonArray{u"no"_s});
+    } else {
+        options.remove(x11);
+    }
 }
 
 QStringList lines(const QJsonObject& options)

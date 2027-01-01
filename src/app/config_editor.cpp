@@ -74,32 +74,6 @@ QString originText(const ssh::EffectiveOption& option)
         .arg(blockText(option.blockHeader));
 }
 
-// Expands OpenSSH HostName static tokens (%% and %h/%n); flags any remaining
-// dynamic token such as %r or %p so callers do not present it as resolved.
-QString expandStaticHostName(const QString& raw, const QString& alias, bool* hasDynamicTokens)
-{
-    QString result;
-    result.reserve(raw.size());
-    for (qsizetype i = 0; i < raw.size(); ++i) {
-        if (raw[i] != u'%' || i + 1 >= raw.size()) {
-            result += raw[i];
-            continue;
-        }
-        const QChar next = raw[++i];
-        if (next == u'%') {
-            result += u'%';
-        } else if (next == u'h' || next == u'n') {
-            result += alias;
-        } else {
-            if (hasDynamicTokens)
-                *hasDynamicTokens = true;
-            result += u'%';
-            result += next;
-        }
-    }
-    return result;
-}
-
 bool x11From(const ssh::HostInspection& inspection)
 {
     for (const ssh::EffectiveOption& opt : inspection.options) {
@@ -287,6 +261,40 @@ QString patternsProblem(const QJsonValue& value)
         ? QString() : QCoreApplication::translate("Muxora", "Each has to be a text.");
 }
 
+// The one that ssh reads first comes first.
+QStringList writableFiles(const ssh::Documents& docs, const QStringList& protectedList)
+{
+    QStringList files = docs.files.keys();
+    files.removeOne(docs.root);
+    files.prepend(docs.root);
+    files.removeIf([&](const QString& path) { return ssh::protectedFile(docs, path, protectedList); });
+    return files;
+}
+
+ssh::AddHost newHost(const QString& name, const QString& file, const QVariantMap& fields, QString* problem)
+{
+    ssh::AddHost add{.alias = name, .file = file};
+    const Values values = entered(fields, {}, false, false, problem);
+    for (const QString& keyword : single + session_options::keywords()) {
+        if (values.contains(keyword))
+            add.options << option(keyword, values[keyword]);
+    }
+    return add;
+}
+
+QList<ssh::Operation> changedOptions(const QString& host, const QVariantMap& fields, const Values& before, bool effectiveX11,
+                                     bool stillX11WhenRemoved, QString* problem)
+{
+    const Values now = entered(fields, before, effectiveX11, stillX11WhenRemoved, problem);
+    const bool toggledX11 = fields.value(x11Field).toBool() != effectiveX11;
+    QList<ssh::Operation> result;
+    for (const QString& keyword : single + session_options::keywords()) {
+        if (now.value(keyword) != before.value(keyword) || (keyword == x11Field && toggledX11))
+            result << ssh::SetOption{host, option(keyword, now.value(keyword))};
+    }
+    return result;
+}
+
 } // namespace
 
 void ConfigEditor::declareSettings(SettingsRegistry& settings)
@@ -449,7 +457,7 @@ void ConfigEditor::details(const QString& host)
     }
     bool dynamicHost = false;
     const QString effectiveHost = firstByKey.contains("hostname")
-        ? expandStaticHostName(firstByKey["hostname"].words.value(0), host, &dynamicHost)
+        ? ssh::expandStaticHostName(firstByKey["hostname"].words.value(0), host, &dynamicHost)
         : host;
     const QString effectiveUser = firstByKey.contains("user")
         ? firstByKey["user"].words.value(0)
@@ -660,10 +668,31 @@ void ConfigEditor::tell(const QString& problem)
     windows_.setStatus(windows_.context().window, problem);
 }
 
+void ConfigEditor::tellIfFailed(const SaveResult& result)
+{
+    if (result.outcome == Outcome::Failed && !result.error.isEmpty())
+        tell(result.error);
+}
+
+ConfigEditor::SaveResult ConfigEditor::askDialog(DialogRequest request)
+{
+    return open(std::move(request)) != 0 ? SaveResult{Outcome::AskingUser} : SaveResult{Outcome::Failed};
+}
+
 quint64 ConfigEditor::open(DialogRequest request)
 {
     request.minimumSize = request.minimumSize.expandedTo(QSize(460, 0));
     return windows_.openDialog(windows_.context().window, std::move(request));
+}
+
+bool ConfigEditor::stillX11WithoutOwn(const QString& host, const ssh::Documents& docs) const
+{
+    ssh::Documents withoutOwn = docs;
+    if (const auto removed = ssh::plan(docs, {ssh::RemoveOption{host, "ForwardX11"}}); removed.issue == ssh::Issue::None) {
+        for (auto it = removed.changes.cbegin(); it != removed.changes.cend(); ++it)
+            withoutOwn.files.insert(it.key(), ssh::Document::parse(it.value()));
+    }
+    return x11From(inspect(host, withoutOwn));
 }
 
 void ConfigEditor::create()
@@ -675,13 +704,8 @@ void ConfigEditor::create()
     request.text = QCoreApplication::translate("Muxora", "What you leave empty comes from the rest of the configuration, or else is as usual.");
     request.fields = {{nameField, QCoreApplication::translate("Muxora", "Name"), DialogField::Kind::Text, QString()}};
     DialogField file{.id = fileField, .label = QCoreApplication::translate("Muxora", "File"), .kind = DialogField::Kind::Choice};
-    QStringList files = docs.files.keys();
-    files.removeOne(docs.root);
-    files.prepend(docs.root);
-    for (const QString& path : std::as_const(files)) {
-        if (!ssh::protectedFile(docs, path, options().protectedFiles))
-            file.choices << QPair(native(path), QVariant(path));
-    }
+    for (const QString& path : writableFiles(docs, options().protectedFiles))
+        file.choices << QPair(native(path), QVariant(path));
     if (file.choices.isEmpty()) {
         tell(QCoreApplication::translate("Muxora", "Muxora does not write to this file: %1").arg(native(docs.root)));
         return;
@@ -692,13 +716,7 @@ void ConfigEditor::create()
     request.fields << fieldsFor({}, false);
     request.acceptText = QCoreApplication::translate("Muxora", "Save");
     const auto adding = [file = file.value.toString()](const QVariantMap& fields, QString* problem) {
-        ssh::AddHost add{.alias = fields.value(nameField).toString().trimmed(), .file = fields.value(fileField, file).toString()};
-        const Values values = entered(fields, {}, false, false, problem);
-        for (const QString& keyword : single + session_options::keywords()) {
-            if (values.contains(keyword))
-                add.options << option(keyword, values[keyword]);
-        }
-        return add;
+        return newHost(fields.value(nameField).toString().trimmed(), fields.value(fileField, file).toString(), fields, problem);
     };
     request.acceptable = [](const QVariantMap& fields) { return !fields.value(nameField).toString().trimmed().isEmpty(); };
     const QStringList protectedList = options().protectedFiles;
@@ -710,7 +728,7 @@ void ConfigEditor::create()
     request.accepted = [self = QPointer(this), docs, adding](const QVariantMap& fields) {
         QString problem;
         if (self)
-            self->propose({docs, {adding(fields, &problem)}});
+            self->tellIfFailed(self->propose({docs, {adding(fields, &problem)}}));
     };
     open(std::move(request));
 }
@@ -727,12 +745,7 @@ void ConfigEditor::edit(const QString& host)
     const Values before = valuesOf(ssh::ownOptions(docs, host), &others);
     const ssh::HostInspection inspection = inspect(host, docs);
     const bool effectiveX11 = x11From(inspection);
-    ssh::Documents withoutOwnX11 = docs;
-    if (const auto removed = ssh::plan(docs, {ssh::RemoveOption{host, "ForwardX11"}}); removed.issue == ssh::Issue::None) {
-        for (auto it = removed.changes.cbegin(); it != removed.changes.cend(); ++it)
-            withoutOwnX11.files.insert(it.key(), ssh::Document::parse(it.value()));
-    }
-    const bool stillX11WhenRemoved = x11From(inspect(host, withoutOwnX11));
+    const bool stillX11WhenRemoved = stillX11WithoutOwn(host, docs);
     DialogRequest request;
     request.name = u"HostDialog"_s;
     request.title = host;
@@ -744,14 +757,7 @@ void ConfigEditor::edit(const QString& host)
     request.fields = fieldsFor(before, effectiveX11, inspection.options);
     request.acceptText = QCoreApplication::translate("Muxora", "Save");
     const auto changes = [host, before, effectiveX11, stillX11WhenRemoved](const QVariantMap& fields, QString* problem) {
-        const Values now = entered(fields, before, effectiveX11, stillX11WhenRemoved, problem);
-        const bool toggledX11 = fields.value(x11Field).toBool() != effectiveX11;
-        QList<ssh::Operation> result;
-        for (const QString& keyword : single + session_options::keywords()) {
-            if (now.value(keyword) != before.value(keyword) || (keyword == x11Field && toggledX11))
-                result << ssh::SetOption{host, option(keyword, now.value(keyword))};
-        }
-        return result;
+        return changedOptions(host, fields, before, effectiveX11, stillX11WhenRemoved, problem);
     };
     request.problem = [docs, protectedList, changes](const QVariantMap& fields) {
         QString problem;
@@ -761,7 +767,7 @@ void ConfigEditor::edit(const QString& host)
     request.accepted = [self = QPointer(this), docs, changes](const QVariantMap& fields) {
         QString problem;
         if (self)
-            self->propose({docs, changes(fields, &problem)});
+            self->tellIfFailed(self->propose({docs, changes(fields, &problem)}));
     };
     open(std::move(request));
 }
@@ -790,36 +796,94 @@ void ConfigEditor::rename(const QString& host)
         if (!self)
             return;
         const auto rename = renaming(fields);
-        self->propose({.before = docs, .operations = {rename}, .written = [self, host, to = rename.to] {
+        self->tellIfFailed(self->propose({.before = docs, .operations = {rename}, .written = [self, host, to = rename.to] {
             if (!self->read().aliases.contains(host)) // Else another block still has it.
                 emit self->renamed(host, to);
-        }});
+        }}));
     };
     open(std::move(request));
 }
 
 void ConfigEditor::remove(const QString& host)
 {
-    propose({.before = read(), .operations = {ssh::RemoveHost{host, -1}}, .shown = true});
+    tellIfFailed(removeHost(host));
 }
 
-void ConfigEditor::propose(const Change& change)
+ConfigEditor::SaveResult ConfigEditor::saveHost(const QString& existingHost, const AppSessionStore::Session& session)
+{
+    const ssh::Documents docs = read();
+    const QStringList protectedList = options().protectedFiles;
+    const auto& target = std::get<SshTarget>(session.target);
+    QJsonObject further = session.options;
+    const QJsonArray x11 = further.take(x11Field).toArray();
+
+    QVariantMap fields{
+        {single[0], target.host},
+        {single[1], target.user},
+        {portField, target.port > 0 ? QString::number(target.port) : QString()},
+        {jumpsField, target.jumps ? target.jumps->join(u',') : QString()},
+        {x11Field, x11.first().toString() == u"yes"},
+        {optionsField, session_options::lines(further).join(u'\n')},
+    };
+    QString problem;
+
+    if (existingHost.isEmpty()) {
+        const QStringList files = writableFiles(docs, protectedList);
+        if (files.isEmpty())
+            return {Outcome::Failed, QCoreApplication::translate("Muxora", "Muxora does not write to this file: %1").arg(native(docs.root))};
+        const ssh::AddHost add = newHost(session.name, files.first(), fields, &problem);
+        return problem.isEmpty() ? propose({.before = docs, .operations = {add}}) : SaveResult{Outcome::Failed, problem};
+    }
+
+    if (!docs.aliases.contains(existingHost))
+        return {Outcome::Failed, QCoreApplication::translate("Muxora", "This host is not in the OpenSSH configuration any more.")};
+    if (const QString file = ssh::protectedHost(docs, existingHost, protectedList); !file.isEmpty())
+        return {Outcome::Failed, QCoreApplication::translate("Muxora", "Muxora does not write to this file: %1").arg(native(file))};
+
+    QStringList others;
+    const Values before = valuesOf(ssh::ownOptions(docs, existingHost), &others);
+    const bool effectiveX11 = x11From(inspect(existingHost, docs));
+    if (x11.isEmpty())
+        fields[x11Field] = effectiveX11;
+    if (target.jumps && target.jumps->isEmpty() && before.value(jumpsField).value(0).trimmed() == u"none")
+        fields[jumpsField] = u"none"_s;
+    QList<ssh::Operation> operations = changedOptions(existingHost, fields, before, effectiveX11, stillX11WithoutOwn(existingHost, docs), &problem);
+    if (!problem.isEmpty())
+        return {Outcome::Failed, problem};
+    std::function<void()> written;
+    if (session.name != existingHost) {
+        operations << ssh::RenameHost{existingHost, session.name};
+        written = [self = QPointer(this), existingHost, to = session.name] {
+            if (self && !self->read().aliases.contains(existingHost)) // Else another block still has it.
+                emit self->renamed(existingHost, to);
+        };
+    }
+    return propose({.before = docs, .operations = std::move(operations), .written = std::move(written)});
+}
+
+ConfigEditor::SaveResult ConfigEditor::removeHost(const QString& host)
+{
+    return propose({.before = read(), .operations = {ssh::RemoveHost{host, -1}}, .shown = true});
+}
+
+ConfigEditor::SaveResult ConfigEditor::propose(const Change& change)
 {
     const ssh::Plan plan = ssh::plan(change.before, change.operations, options().protectedFiles);
     if (const QString problem = problemOf(change.before, plan); !problem.isEmpty())
-        tell(problem);
-    else if (!plan.shared.isEmpty() && !change.together)
-        askAboutOthers(change, plan);
-    else if (plan.issue == ssh::Issue::NeedsMove)
-        askToMove(change, plan);
-    else if (plan.issue == ssh::Issue::ChooseScope)
-        askWhereToRename(change, plan);
-    else if (!plan.changes.isEmpty())
-        confirm(change.before, plan, change.shown || windows_.settings().value(confirmWrites).toBool(),
-                [this, change] { return ssh::write(change.before, change.operations, options()); }, change.written);
+        return {Outcome::Failed, problem};
+    if (!plan.shared.isEmpty() && !change.together)
+        return askAboutOthers(change, plan);
+    if (plan.issue == ssh::Issue::NeedsMove)
+        return askToMove(change, plan);
+    if (plan.issue == ssh::Issue::ChooseScope)
+        return askWhereToRename(change, plan);
+    if (plan.changes.isEmpty())
+        return {Outcome::Written};
+    return confirm(change.before, plan, change.shown || windows_.settings().value(confirmWrites).toBool(),
+                   [this, change] { return ssh::write(change.before, change.operations, options()); }, change.written);
 }
 
-void ConfigEditor::askAboutOthers(const Change& change, const ssh::Plan& plan)
+ConfigEditor::SaveResult ConfigEditor::askAboutOthers(const Change& change, const ssh::Plan& plan)
 {
     QList<ssh::Operation> splits;
     QSet<qsizetype> known;
@@ -848,12 +912,12 @@ void ConfigEditor::askAboutOthers(const Change& change, const ssh::Plan& plan)
         next.together = values.value(choiceField).toBool();
         if (!next.together)
             next.operations = splits + next.operations;
-        self->propose(next);
+        self->tellIfFailed(self->propose(next));
     };
-    open(std::move(request));
+    return askDialog(std::move(request));
 }
 
-void ConfigEditor::askToMove(const Change& change, const ssh::Plan& plan)
+ConfigEditor::SaveResult ConfigEditor::askToMove(const Change& change, const ssh::Plan& plan)
 {
     const auto* set = std::get_if<ssh::SetOption>(&change.operations[plan.failed]);
     DialogRequest request;
@@ -867,12 +931,12 @@ void ConfigEditor::askToMove(const Change& change, const ssh::Plan& plan)
             return;
         Change next = change;
         next.operations.insert(at, move);
-        self->propose(next);
+        self->tellIfFailed(self->propose(next));
     };
-    open(std::move(request));
+    return askDialog(std::move(request));
 }
 
-void ConfigEditor::askWhereToRename(const Change& change, const ssh::Plan& plan)
+ConfigEditor::SaveResult ConfigEditor::askWhereToRename(const Change& change, const ssh::Plan& plan)
 {
     DialogRequest request;
     request.name = u"RenameScopeDialog"_s;
@@ -882,59 +946,54 @@ void ConfigEditor::askWhereToRename(const Change& change, const ssh::Plan& plan)
                        .choices = {{QCoreApplication::translate("Muxora", "In all of them"), -1}}}};
     for (qsizetype i = 0; i < plan.occurrences.size(); ++i)
         request.fields.first().choices << QPair(QCoreApplication::translate("Muxora", "Only here: %1").arg(placeText(plan.occurrences[i])), QVariant(int(i)));
-    request.accepted = [self = QPointer(this), change](const QVariantMap& values) {
+    request.accepted = [self = QPointer(this), change, failed = plan.failed](const QVariantMap& values) {
         if (!self)
             return;
         Change next = change;
         const int only = values.value(choiceField).toInt();
-        auto& rename = std::get<ssh::RenameHost>(next.operations.first());
+        auto& rename = std::get<ssh::RenameHost>(next.operations[failed >= 0 ? failed : 0]);
         rename.scope = only < 0 ? ssh::Scope::All : ssh::Scope::One;
         rename.occurrence = std::max(only, 0);
-        self->propose(next);
+        self->tellIfFailed(self->propose(next));
     };
-    open(std::move(request));
+    return askDialog(std::move(request));
 }
 
-void ConfigEditor::confirm(const ssh::Documents& before, const ssh::Plan& plan, bool ask, const std::function<ssh::Result()>& write,
-                           const std::function<void()>& written)
+ConfigEditor::SaveResult ConfigEditor::writeNow(const std::function<ssh::Result()>& write, const std::function<void()>& written)
 {
-    const auto proceed = [self = QPointer(this), write, written](const QVariantMap&) {
-        if (!self)
-            return;
-        if (!allowed(self->windows_.settings())) { // The user has just turned it off.
-            self->tell(QCoreApplication::translate("Muxora", "Nothing was written, as changing the OpenSSH configuration is turned off."));
-            return;
-        }
-        QDir().mkpath(QFileInfo(self->catalog_.configFile()).absolutePath());
-        const ssh::Result result = write();
-        const bool done = result.status == ssh::Status::Written || (result.status == ssh::Status::BackupFailed && !result.written.isEmpty());
-        if (done && written)
+    if (!allowed(windows_.settings())) // The user has just turned it off.
+        return {Outcome::Failed, QCoreApplication::translate("Muxora", "Nothing was written, as changing the OpenSSH configuration is turned off.")};
+    QDir().mkpath(QFileInfo(catalog_.configFile()).absolutePath());
+    const ssh::Result result = write();
+    if (result.status == ssh::Status::Written || (result.status == ssh::Status::BackupFailed && !result.written.isEmpty())) {
+        if (written)
             written();
-        switch (result.status) {
-        case ssh::Status::Written:
-            break;
-        case ssh::Status::Conflict:
-            self->tell(conflictText(result.conflicts));
-            break;
-        case ssh::Status::Blocked:
-            self->tell(QCoreApplication::translate("Muxora", "Nothing was written, as the configuration has changed meanwhile."));
-            break;
-        case ssh::Status::BackupFailed:
-            self->tell(done ? QCoreApplication::translate("Muxora", "Old backups cannot be deleted in %1.").arg(native(self->backups_))
-                            : QCoreApplication::translate("Muxora", "Nothing was written, as there can be no backup in %1.").arg(native(self->backups_)));
-            break;
-        case ssh::Status::ReplaceFailed:
-            self->tell(QCoreApplication::translate("Muxora", "The OpenSSH configuration cannot be written. It is as it was."));
-            break;
-        case ssh::Status::RestoreFailed:
-            self->tell(QCoreApplication::translate("Muxora", "Only a part of the OpenSSH configuration could be written. What was in it before is in %1.").arg(native(self->backups_)));
-            break;
-        }
-    };
-    if (!ask) {
-        proceed({});
-        return;
+        if (result.status == ssh::Status::BackupFailed)
+            tell(QCoreApplication::translate("Muxora", "Old backups cannot be deleted in %1.").arg(native(backups_)));
+        return {Outcome::Written};
     }
+    switch (result.status) {
+    case ssh::Status::Written:
+        return {Outcome::Written};
+    case ssh::Status::Conflict:
+        return {Outcome::Failed, conflictText(result.conflicts)};
+    case ssh::Status::Blocked:
+        return {Outcome::Failed, QCoreApplication::translate("Muxora", "Nothing was written, as the configuration has changed meanwhile.")};
+    case ssh::Status::BackupFailed:
+        return {Outcome::Failed, QCoreApplication::translate("Muxora", "Nothing was written, as there can be no backup in %1.").arg(native(backups_))};
+    case ssh::Status::ReplaceFailed:
+        return {Outcome::Failed, QCoreApplication::translate("Muxora", "The OpenSSH configuration cannot be written. It is as it was.")};
+    case ssh::Status::RestoreFailed:
+        return {Outcome::Failed, QCoreApplication::translate("Muxora", "Only a part of the OpenSSH configuration could be written. What was in it before is in %1.").arg(native(backups_))};
+    }
+    return {Outcome::Failed};
+}
+
+ConfigEditor::SaveResult ConfigEditor::confirm(const ssh::Documents& before, const ssh::Plan& plan, bool ask,
+                                               const std::function<ssh::Result()>& write, const std::function<void()>& written)
+{
+    if (!ask)
+        return writeNow(write, written);
     DialogRequest request;
     request.name = u"ConfigChangesDialog"_s;
     request.title = QCoreApplication::translate("Muxora", "Change the OpenSSH configuration?");
@@ -957,8 +1016,11 @@ void ConfigEditor::confirm(const ssh::Documents& before, const ssh::Plan& plan, 
     }
     request.acceptText = QCoreApplication::translate("Muxora", "Write");
     request.minimumSize = QSize(560, 360);
-    request.accepted = proceed;
-    open(std::move(request));
+    request.accepted = [self = QPointer(this), write, written](const QVariantMap&) {
+        if (self)
+            self->tellIfFailed(self->writeNow(write, written));
+    };
+    return askDialog(std::move(request));
 }
 
 void ConfigEditor::undo()
@@ -972,14 +1034,14 @@ void ConfigEditor::undo()
         return;
     }
     // Always shown: others may have changed the file since.
-    confirm(docs, plan, true, [this, docs, bytes = plan.changes] { return ssh::replace(docs, bytes, options()); }, [this, docs] {
+    tellIfFailed(confirm(docs, plan, true, [this, docs, bytes = plan.changes] { return ssh::replace(docs, bytes, options()); }, [this, docs] {
         // One write renames at most one host.
         QStringList from = docs.aliases, to = read().aliases;
         from.removeIf([&](const QString& name) { return to.contains(name); });
         to.removeIf([&](const QString& name) { return docs.aliases.contains(name); });
         if (from.size() == 1 && to.size() == 1)
             emit renamed(from.first(), to.first());
-    });
+    }));
 }
 
 } // namespace muxora

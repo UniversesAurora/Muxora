@@ -77,6 +77,67 @@
     "annotations": {"readOnlyHint": false, "destructiveHint": true, "openWorldHint": true}
   },
   {
+    "name": "session_list",
+    "title": "List sessions, OpenSSH hosts and local terminals",
+    "description": "Lists saved sessions, hosts from the OpenSSH configuration and local terminal profiles, each with the reference that session_open, session_save and session_delete take. Never gives passwords or private keys. Give reference to read all settings of one item.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {"type": "string", "description": "Words to find in the name, folder, kind, address or command."},
+        "reference": {"type": "string", "description": "Reference of one item from session_list, to read all its settings instead."}
+      },
+      "additionalProperties": false
+    },
+    "annotations": {"readOnlyHint": true, "openWorldHint": false}
+  },
+  {
+    "name": "session_open",
+    "title": "Open a session, server or local terminal",
+    "description": "Opens a saved session, OpenSSH host or local terminal profile by its reference from session_list, or an address such as \"user@host:22\", \"telnet://host:23\", \"raw://host:port\" or \"serial://COM3:115200\". Waits until it connects, fails or asks the user to log in, and gives the new pane's id and status.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "reference": {"type": "string", "description": "Reference from session_list, saved session name, OpenSSH host, local profile id, or address."},
+        "place": {"type": "string", "enum": ["tab", "window", "left", "right", "up", "down"], "description": "\"tab\" (default), \"window\", or a side of the target pane to split."},
+        "target": {"type": "string", "description": "Id of the window, group, tab or pane to open in or beside. Without it: the terminal you are running in, else what the user is looking at."},
+        "directory": {"type": "string", "description": "Starting directory for a local or SSH terminal."},
+        "seconds": {"type": "integer", "description": "How long to wait at most: 30 by default, 50 at most."}
+      },
+      "required": ["reference"],
+      "additionalProperties": false
+    },
+    "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": true}
+  },
+  {
+    "name": "session_save",
+    "title": "Create or update a session",
+    "description": "Creates a session (without reference) or changes only the given fields of an existing one (with reference). Passwords and key passphrases cannot be saved here; the user enters them in the window. Changing OpenSSH hosts requires ssh.config.allowEditing.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "reference": {"type": "string", "description": "Reference from session_list to update. Without it: creates a new session (or OpenSSH host when kind is \"ssh_config\")."},
+        "session": {"type": "object", "description": "Fields to set, as session_list with reference gives them (null resets a field to its default): name, kind (\"ssh\", \"telnet\", \"raw\", \"serial\", \"ssh_config\"), folder (with /), favorite, color, icon, settings; host, port, user, jumps (array), proxy, forwardX11, options (array of lines), alias, synced; for serial: serialPort, baudRate, dataBits, parity, stopBits, flowControl."}
+      },
+      "required": ["session"],
+      "additionalProperties": false
+    },
+    "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false}
+  },
+  {
+    "name": "session_delete",
+    "title": "Delete a session",
+    "description": "Deletes a saved session (restorable from Deleted sessions), or an OpenSSH host when ssh.config.allowEditing is on.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "reference": {"type": "string", "description": "Reference from session_list of the session or OpenSSH host to delete."}
+      },
+      "required": ["reference"],
+      "additionalProperties": false
+    },
+    "annotations": {"readOnlyHint": false, "destructiveHint": true, "openWorldHint": false}
+  },
+  {
     "name": "command_list",
     "title": "Find commands of Muxora",
     "description": "Finds commands: everything in the menus, toolbars and command palette of Muxora, such as splitting panes, moving tabs or changing the view. Gives their ids and arguments for command_run, and for those that switch something whether it is on. Titles are in the language of the user's interface, ids in English, so search with English words that could be in an id, or with words of the user's language.",

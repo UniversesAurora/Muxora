@@ -105,6 +105,17 @@ QString SessionCatalog::configuredHost(const QString& reference) const
     return hosts_.names().contains(alias) ? alias : QString();
 }
 
+bool SessionCatalog::aliasTaken(const QString& alias, const QString& ignoreSessionId) const
+{
+    if (alias.isEmpty())
+        return false;
+    if (hosts_.names().contains(alias, Qt::CaseInsensitive))
+        return true;
+    return std::ranges::any_of(sessions_.sessions(), [&](const AppSessionStore::Session& other) {
+        return other.id != ignoreSessionId && other.alias.compare(alias, Qt::CaseInsensitive) == 0;
+    });
+}
+
 QString SessionCatalog::hostKeyFor(const QString& reference) const
 {
     if (!reference.startsWith(hostPrefix))

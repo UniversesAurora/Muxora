@@ -870,4 +870,28 @@ Plan plan(Documents docs, const QList<Operation>& operations, const QStringList&
     return editor.result;
 }
 
+QString expandStaticHostName(const QString& raw, const QString& alias, bool* hasDynamicTokens)
+{
+    QString result;
+    result.reserve(raw.size());
+    for (qsizetype i = 0; i < raw.size(); ++i) {
+        if (raw[i] != u'%' || i + 1 >= raw.size()) {
+            result += raw[i];
+            continue;
+        }
+        const QChar next = raw[++i];
+        if (next == u'%') {
+            result += u'%';
+        } else if (next == u'h' || next == u'n') {
+            result += alias;
+        } else {
+            if (hasDynamicTokens)
+                *hasDynamicTokens = true;
+            result += u'%';
+            result += next;
+        }
+    }
+    return result;
+}
+
 } // namespace muxora::ssh

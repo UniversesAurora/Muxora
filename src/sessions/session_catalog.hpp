@@ -27,6 +27,7 @@ public:
     SessionCatalog(const QString& userDirectory, const QString& sshDirectory, QObject* parent = nullptr);
 
     [[nodiscard]] AppSessionStore& sessions() { return sessions_; }
+    [[nodiscard]] const AppSessionStore& sessions() const { return sessions_; }
     [[nodiscard]] SessionKeys& keys() { return keys_; }
     // That of OpenSSH, and the one in it that has the sessions made here for
     // others to use, while the user wants that. Its hosts are not in hosts().
@@ -57,6 +58,8 @@ public:
     [[nodiscard]] static bool keepsIcon(const QString& reference);
     // The alias, if the reference is to exactly one of the SSH configuration.
     [[nodiscard]] QString configuredHost(const QString& reference) const;
+    // Whether another session or an OpenSSH host already uses `alias`.
+    [[nodiscard]] bool aliasTaken(const QString& alias, const QString& ignoreSessionId = {}) const;
     // Effective tag color ID (including ancestor folder color for app sessions).
     [[nodiscard]] QString effectiveColor(const QString& reference) const;
     // Empty for the usual one.

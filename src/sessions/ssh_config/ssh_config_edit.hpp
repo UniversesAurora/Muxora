@@ -68,6 +68,10 @@ struct HostInspection {
 [[nodiscard]] HostInspection inspectHost(const Documents& docs, const QString& alias,
                                          const Documents* systemDocs = nullptr);
 
+// Expands OpenSSH HostName static tokens (%% and %h/%n); flags any remaining
+// dynamic token such as %r or %p so callers do not present it as resolved.
+[[nodiscard]] QString expandStaticHostName(const QString& raw, const QString& alias, bool* hasDynamicTokens = nullptr);
+
 struct Option {
     QByteArray keyword;
     QList<QByteArray> values; // One SSH right-hand side per directive, including any quotes.
