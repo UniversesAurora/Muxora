@@ -575,7 +575,7 @@ TabRow TabDrag::carriedRow(const QVector<TabId>& tabs) const
     auto row = found == rows.end() ? TabRow{} : *found;
     row.pinned = false;
     row.count = int(tabs.size());
-    if (folder_.isNull()) row.folder = {};
+    if (folder_.isNull()) row.folder = QUuid{};
     return row;
 }
 

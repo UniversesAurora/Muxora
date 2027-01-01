@@ -52,7 +52,7 @@ QString SystemProbe::executionAliasTarget(const QString& path) const
     CloseHandle(file);
     if (!read || alias.tag != IO_REPARSE_TAG_APPEXECLINK || alias.version != 3 || size <= offsetof(Alias, names))
         return {};
-    return QStringView(alias.names, qsizetype(size - offsetof(Alias, names)) / 2).split(u'\0').value(2).toString();
+    return QStringView(alias.names, qsizetype(size - offsetof(Alias, names)) / 2).split(QChar(u'\0')).value(2).toString();
 }
 
 QStringList SystemProbe::directories(const QString& path) const

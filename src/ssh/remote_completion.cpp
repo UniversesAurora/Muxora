@@ -785,7 +785,7 @@ void RemoteCompletion::State::listDirectory(const QString& host,
 {
     if (!done)
         return;
-    if (directory.contains(u'\0') || workingDirectory.contains(u'\0')) {
+    if (directory.contains(QChar(u'\0')) || workingDirectory.contains(QChar(u'\0'))) {
         done({.ok = false});
         return;
     }
