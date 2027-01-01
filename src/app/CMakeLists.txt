@@ -241,26 +241,22 @@ if(BUILD_TESTING)
     window_system_add_desktop_test(muxora.config-sync muxora-config-sync-test desktop
         -o ${CMAKE_CURRENT_BINARY_DIR}/config-sync-results.txt,txt)
 
-    foreach(name IN ITEMS files ssh)
-        set(target muxora-${name}-setup-test)
-        qt_add_executable(${target} tests/${name}_setup_test.cpp tests/page_items.hpp ../ssh/tests/ssh_test_server.cpp ../ssh/tests/ssh_test_server.hpp)
-        target_link_libraries(${target} PRIVATE MuxoraWorkspaceContent ssh ws2_32 Qt6::Test Qt6::QuickTest WindowSystemTestEnvironment)
-        target_compile_definitions(${target} PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+    add_library(MuxoraAppTestServer OBJECT ../ssh/tests/ssh_test_server.cpp ../ssh/tests/ssh_test_server.hpp)
+    target_link_libraries(MuxoraAppTestServer PUBLIC MuxoraWorkspaceContent ssh ws2_32)
+    target_compile_definitions(MuxoraAppTestServer PUBLIC WIN32_LEAN_AND_MEAN NOMINMAX)
+
+    foreach(suite IN ITEMS file-details files-bookmarks files-page files-panes files-setup files-tree files-view
+                           keys-page session-editing session-restore sessions-page ssh-setup tunnels-page)
+        string(REPLACE "-" "_" source "${suite}")
+        set(target muxora-${suite}-test)
+        qt_add_executable(${target} tests/${source}_test.cpp tests/page_items.hpp tests/files_workspace.hpp tests/ssh_workspace.hpp)
+        target_link_libraries(${target} PRIVATE MuxoraAppTestServer Qt6::Test Qt6::QuickTest WindowSystemTestEnvironment)
         set_target_properties(${target} PROPERTIES AUTOMOC ON)
         muxora_deploy_terminal(${target})
         muxora_deploy_ssh(${target})
-        window_system_add_desktop_test(muxora.${name}-setup ${target} desktop
-            -o ${CMAKE_CURRENT_BINARY_DIR}/${name}-setup-results.txt,txt)
+        window_system_add_desktop_test(muxora.${suite} ${target} desktop
+            -o ${CMAKE_CURRENT_BINARY_DIR}/${suite}-results.txt,txt)
     endforeach()
-
-    qt_add_executable(muxora-file-details-test tests/file_details_test.cpp tests/page_items.hpp ../ssh/tests/ssh_test_server.cpp ../ssh/tests/ssh_test_server.hpp)
-    target_link_libraries(muxora-file-details-test PRIVATE MuxoraWorkspaceContent ssh ws2_32 Qt6::Test Qt6::QuickTest WindowSystemTestEnvironment)
-    target_compile_definitions(muxora-file-details-test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
-    set_target_properties(muxora-file-details-test PROPERTIES AUTOMOC ON)
-    muxora_deploy_terminal(muxora-file-details-test)
-    muxora_deploy_ssh(muxora-file-details-test)
-    window_system_add_desktop_test(muxora.file-details muxora-file-details-test desktop
-        -o ${CMAKE_CURRENT_BINARY_DIR}/file-details-results.txt,txt)
 
     qt_add_executable(muxora-startup-fonts-test tests/startup_fonts_test.cpp)
     target_link_libraries(muxora-startup-fonts-test PRIVATE Qt6::Gui Qt6::Test WindowSystemTestEnvironment)

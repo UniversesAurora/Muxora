@@ -53,6 +53,14 @@ public:
     // Hangs up on who has not logged in yet.
     void giveUpOnLogins() { ++givenUp_; }
     void stopAnswering() { silent_ = true; } // About files.
+    void reset()
+    {
+        logins_ = 0;
+        authRequests_ = 0;
+        silent_ = false;
+        givenUp_ = 0;
+        checks_ = 0;
+    }
     // Whether the other end is still there, which it asks at times. The answer
     // to that takes a moment.
     [[nodiscard]] int checks() const { return checks_; }
