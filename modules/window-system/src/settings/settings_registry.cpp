@@ -57,6 +57,13 @@ void SettingsRegistry::remove(const QString& id)
     emit definitionsChanged();
 }
 
+void SettingsRegistry::addAction(const SettingAction& action)
+{
+    Q_ASSERT(!find(action.id) && std::ranges::find(actions_, action.id, &SettingAction::id) == actions_.end());
+    actions_ << action;
+    emit definitionsChanged();
+}
+
 void SettingsRegistry::setChoices(const QString& id, const QVector<SettingDefinition::Choice>& choices)
 {
     const auto setting = std::ranges::find(definitions_, id, &SettingDefinition::id);

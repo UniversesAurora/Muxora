@@ -239,7 +239,9 @@ Page {
                     required property var modelData
                     page: root.page
                     setting: modelData
-                    onMenuRequested: (globalPos, anchorRect, byKeyboard) => menu.openFor(modelData.setting, globalPos, anchorRect, byKeyboard)
+                    onMenuRequested: (globalPos, anchorRect, byKeyboard) => {
+                        if (modelData.kind !== "action") menu.openFor(modelData.setting, globalPos, anchorRect, byKeyboard)
+                    }
                 }
             }
         }

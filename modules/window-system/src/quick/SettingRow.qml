@@ -17,7 +17,7 @@ CardRow {
 
     objectName: "SettingRow/" + setting.id
     title: setting.title
-    detail: setting.description
+    detail: setting.kind === "action" ? value : setting.description
 
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier)) {
@@ -50,12 +50,13 @@ CardRow {
 
     Loader {
         id: control
-        readonly property var kinds: ({ toggle: toggle, choice: choice, text: line, slider: slider, json: json, color: color })
+        readonly property var kinds: ({ toggle: toggle, choice: choice, text: line, slider: slider, json: json, color: color, action: action })
         enabled: root.page.editable[root.setting.setting] === true
         sourceComponent: kinds[root.setting.kind] ?? number
         onLoaded: {
             item.objectName = "SettingControl/" + root.setting.id
-            if (root.setting.kind !== "slider") item.Accessible.name = root.title
+            if (root.setting.kind === "action") item.Accessible.description = root.title
+            else if (root.setting.kind !== "slider") item.Accessible.name = root.title
         }
     }
     Component {
@@ -126,6 +127,13 @@ CardRow {
                 onMoved: root.write(Math.round(value))
             }
             Number { Accessible.name: root.title }
+        }
+    }
+    Component {
+        id: action
+        Button {
+            text: root.setting.button
+            onClicked: root.page.run(root.setting.setting)
         }
     }
     Component {

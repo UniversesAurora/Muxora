@@ -17,9 +17,10 @@ struct TabAppearance;
 // presentation. The control follows the kind (settings design §3): a switch,
 // a pop-up button, a number box with an optional unit, a text field, a slider
 // over the common part of a number's range next to a number box for all of
-// it, a button that opens a JSON text, or a row of colors.
+// it, a button that opens a JSON text, a row of colors, or a button that does
+// something.
 struct SettingDescription {
-    enum class Kind { Toggle, Choice, Integer, Real, Text, IntegerSlider, Json, Color };
+    enum class Kind { Toggle, Choice, Integer, Real, Text, IntegerSlider, Json, Color, Action };
     struct Choice {
         QString label;
         QVariant value;
@@ -38,6 +39,8 @@ struct SettingDescription {
     int sliderMaximum = 0;   // IntegerSlider: the slider covers 0 to this.
     int maximumLength = 0;   // Text: 0 for no limit.
     QString placeholder;     // Text
+    QString button;          // Action: its text. read gives what the row explains.
+    std::function<void()> run; // Action
     std::function<QVariant()> read;
     // Applies a value from the control; false leaves the setting as it was.
     std::function<bool(const QVariant&)> write;

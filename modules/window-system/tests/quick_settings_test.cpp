@@ -829,6 +829,23 @@ private slots:
         QTRY_VERIFY(!namedItem(page, QStringLiteral("SettingRow/") + id));
     }
 
+    void anActionRunsAndTellsWhatItChanged()
+    {
+        SettingsFixture f;
+        int runs = 0;
+        const auto id = QStringLiteral("user.agent");
+        f.manager->settings().addAction({.category = QStringLiteral("application"), .id = id, .title = QStringLiteral("Agent"),
+            .description = [&runs] { return runs ? QStringLiteral("Running") : QStringLiteral("Stopped"); },
+            .button = QStringLiteral("Start"), .run = [&runs] { ++runs; }});
+        auto* page = f.open(); QVERIFY(page);
+        openSetting(pageModel(page), id);
+        auto* row = namedItem(page, QStringLiteral("SettingRow/") + id); QVERIFY(row);
+        QCOMPARE(row->property("detail").toString(), QStringLiteral("Stopped"));
+        QTest::mouseClick(page->window(), Qt::LeftButton, Qt::NoModifier, centre(controlOf(page, id)));
+        QTRY_COMPARE(row->property("detail").toString(), QStringLiteral("Running"));
+        QCOMPARE(runs, 1);
+    }
+
     void settingNotificationsMayCloseThePageOrTheHost_data()
     {
         QTest::addColumn<QString>("setting"); QTest::addColumn<bool>("host");

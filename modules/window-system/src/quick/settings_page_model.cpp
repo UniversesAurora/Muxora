@@ -27,13 +27,13 @@ QVariantMap describe(const SettingDescription& setting, int index)
     QVariantList choices;
     for (const auto& choice : setting.choices)
         choices.append(QVariantMap{{"label", choice.label}, {"value", choice.value}, {"color", choice.color}});
-    static const char* kinds[] = {"toggle", "choice", "integer", "real", "text", "slider", "json", "color"};
+    static const char* kinds[] = {"toggle", "choice", "integer", "real", "text", "slider", "json", "color", "action"};
     // What a JSON text may hold is explained where it is written.
     return {{"setting", index}, {"id", setting.id}, {"title", setting.title},
         {"description", setting.kind == SettingDescription::Kind::Json ? QString() : setting.description},
         {"kind", kinds[int(setting.kind)]}, {"choices", choices}, {"minimum", setting.minimum}, {"maximum", setting.maximum},
         {"step", setting.step}, {"decimals", setting.decimals}, {"suffix", setting.suffix},
-        {"sliderMaximum", setting.sliderMaximum}, {"maximumLength", setting.maximumLength}, {"placeholder", setting.placeholder}};
+        {"sliderMaximum", setting.sliderMaximum}, {"maximumLength", setting.maximumLength}, {"placeholder", setting.placeholder}, {"button", setting.button}};
 }
 
 } // namespace
@@ -178,6 +178,12 @@ void SettingsPageModel::write(int setting, const QVariant& value)
         // The write may change other settings; their controls follow.
         if (self) refresh();
     }, Qt::QueuedConnection);
+}
+
+void SettingsPageModel::run(int setting)
+{
+    settings_.at(setting).run();
+    refresh();
 }
 
 void SettingsPageModel::edit(int setting)

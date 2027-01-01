@@ -65,6 +65,7 @@ public:
 
     // A control's value for one setting, by its index in the settings.
     Q_INVOKABLE void write(int setting, const QVariant& value);
+    Q_INVOKABLE void run(int setting); // An action.
     // Opens the text of a JSON setting in a dialog.
     Q_INVOKABLE void edit(int setting);
     Q_INVOKABLE bool isDefault(int setting) const;

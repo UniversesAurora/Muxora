@@ -55,6 +55,16 @@ struct SettingDefinition {
     bool userOnly = false;           // Not for WindowManager::changeSettings().
 };
 
+// A row of the settings page that does something instead of having a value.
+struct SettingAction {
+    QString category;
+    QString id;
+    QString title;
+    std::function<QString()> description; // Read again whenever a setting changes, and after run().
+    QString button;
+    std::function<void()> run;
+};
+
 // The settings of the host and their values. The settings page lists them,
 // and whoever uses one follows changed(). It reads and writes no files.
 class SettingsRegistry final : public QObject {
@@ -68,11 +78,14 @@ public:
     void add(const SettingDefinition& definition);
     // Its value is kept for when it is declared again.
     void remove(const QString& id);
+    // The id is new among the settings and actions. It comes after the settings of its category.
+    void addAction(const SettingAction& action);
     // For choices that come and go.
     void setChoices(const QString& id, const QVector<SettingDefinition::Choice>& choices);
 
     [[nodiscard]] const QVector<SettingCategory>& categories() const { return categories_; }
     [[nodiscard]] const QVector<SettingDefinition>& definitions() const { return definitions_; }
+    [[nodiscard]] const QVector<SettingAction>& actions() const { return actions_; }
     // Null when nobody declared it.
     [[nodiscard]] const SettingDefinition* find(const QString& id) const;
 
@@ -103,6 +116,7 @@ signals:
 private:
     QVector<SettingCategory> categories_;
     QVector<SettingDefinition> definitions_;
+    QVector<SettingAction> actions_;
     QJsonObject values_; // Of all definitions.
     QJsonObject undeclared_; // Values of settings that may be declared later.
 };
