@@ -56,6 +56,8 @@ pwsh tools/package.ps1
 
 `tools/verify.ps1` 是发布前的完整验证：翻译检查、Debug 和 Release 测试、模块独立构建、安装后的 C++ 和 Lua 外部宿主、部署程序的启动、退出和恢复。`-ReleaseOnly` 省去 Debug。
 
+GitHub Actions 工作流通过 `.github/actions/setup/action.yml` 安装 Qt 6.12 并缓存 vcpkg 二进制包：`.github/workflows/ci.yml` 检查文档与未用文件、构建 Debug 并跑 `model` 和 `widget` 层测试及 `clang-tidy`；`.github/workflows/nightly.yml` 并行跑 `Asan` 的 `model`、`widget` 层和 `tools/verify.ps1 -ReleaseOnly`。触发方式见 [6.6 持续集成](plan/phase-6-engineering.md#66-持续集成)。
+
 ## 测量性能
 
 - `pwsh tools/bench.ps1 -Name <名字> -Scenario <场景>`：大量标签下的布局操作，结果在 `out/test-results/bench-<名字>.json`。

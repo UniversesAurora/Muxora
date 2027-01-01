@@ -6,13 +6,13 @@
 
 ## 6.6 持续集成
 
-**目标**：`.github/workflows/ci.yml` 构建并跑 `model`、`widget` 层，正式发布前只能手动启动，开始发布时改回每次推送都跑。除此之外，再查静态问题和内存错误，每日跑 `desktop` 层和部署夹具。
+**目标**：完善 `.github/workflows/ci.yml` 和 `.github/workflows/nightly.yml` 的托管运行验证，并在开始正式发布时开启自动触发。当前两者均只保留 `workflow_dispatch` 手动启动，工作流内容见 [开发环境](../development.md#部署和打包)。
 
-**实现**：
+**剩下的事**：
 
-1. aqtinstall 出了支持 Qt 6.12 的正式版后，`ci.yml` 改用正式版，不再指定它主分支的提交。
-2. 按 [格式和静态检查](../code.md#格式和静态检查) 跑 `clang-tidy`，再用 `-Configuration Asan` 跑一遍 `model`、`widget` 层。太慢就放进每日工作流。
-3. 每日工作流 `.github/workflows/nightly.yml`：全量 `ctest`、`tools/verify.ps1` 的独立模块与外部宿主部分、`-Package` 加部署夹具。桌面层在托管 runner 上可能因没有交互桌面而失败；如果失败原因是环境，结果单独标注，不与代码失败混在一起。
+1. aqtinstall 出了支持 Qt 6.12 的正式版后，`.github/actions/setup/action.yml` 改用正式版，不再指定它主分支的提交。
+2. 清完现有的 `clang-tidy` 告警后把告警设为失败（例如 `.clang-tidy` 的 `WarningsAsErrors`），让新引入的告警能拦住 `ci.yml`。
+3. 在 GitHub 托管 runner 上实际跑通 `ci.yml` 和 `nightly.yml`，核对桌面层与部署夹具的结果。如果因为那里没有交互桌面而失败，把它和代码的失败分开报告；开始正式发布时，`ci.yml` 改回推送和拉取请求自动运行，`nightly.yml` 加上每日定时运行。
 
 ---
 

@@ -1,0 +1,52 @@
+name: Nightly
+
+# Only by hand until the first release.
+on:
+  workflow_dispatch:
+
+# Only the newest state counts.
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  asan:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - name: Build and test with AddressSanitizer
+        run: ./tools/build.ps1 -Configuration Asan -QtRoot $env:QT_ROOT_DIR -Test -TestLabel 'model|widget'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: asan-test-results
+          path: |
+            out/test-results
+            out/build/dev-asan/**/*-results.txt
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - name: Verify release, standalone module, external hosts and deployment
+        run: ./tools/verify.ps1 -QtRoot $env:QT_ROOT_DIR -ReleaseOnly
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: nightly-test-results
+          path: |
+            out/test-results
+            out/build/**/*-results.txt

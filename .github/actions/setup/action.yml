@@ -1,0 +1,19 @@
+name: Set up Qt and vcpkg
+description: Installs Qt 6.12 and restores the vcpkg archive cache.
+
+runs:
+  using: composite
+  steps:
+    - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+      with:
+        version: 6.12.0
+        arch: win64_msvc2022_64
+        modules: qtshadertools qtserialport
+        tools: tools_cmake tools_ninja
+        cache: true
+        # The last release (3.3.0) does not know the folders of Qt 6.11 and later.
+        aqtsource: git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/AppData/Local/vcpkg/archives
+        key: vcpkg-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'third_party/vcpkg-ports/**') }}
