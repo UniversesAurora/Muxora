@@ -108,6 +108,7 @@ struct ScriptRuntime::Private {
         QObject::connect(thread, &QThread::finished, thread, &QObject::deleteLater);
         QObject::connect(worker, &detail::ScriptWorker::jobFinished, owner,
                          [this](quint64 id, ScriptResult result, quint64 bytes) {
+                             statistics->clearJobCancelled(id);
                              statistics->pending.fetch_sub(1, std::memory_order_release);
                              statistics->queuedBytes.fetch_sub(bytes, std::memory_order_release);
                              const QPointer<ScriptRuntime> guard(this->owner);
@@ -303,7 +304,7 @@ quint64 ScriptRuntime::execute(const QString &source, const QString &name, QVari
     return d->submit(std::move(job));
 }
 
-quint64 ScriptRuntime::invoke(QString callbackId, QVariantMap context, QVariant event) {
+quint64 ScriptRuntime::invoke(QString callbackId, QVariantMap context, QVariant event, int timeoutMs) {
     d->requireOwnerThread();
     d->ensureLoaded();
     const auto id = ++d->nextJob;
@@ -311,6 +312,7 @@ quint64 ScriptRuntime::invoke(QString callbackId, QVariantMap context, QVariant 
         return d->reject(id, QCoreApplication::translate("LuaRuntime", "Invalid Lua callback ID"));
     detail::ScriptJob job;
     job.id = id;
+    job.timeoutMs = qMax(0, timeoutMs);
     job.callbackId = std::move(callbackId);
     try {
         job.retainedBytes = static_cast<quint64>(job.callbackId.size() * sizeof(QChar)) +
@@ -321,6 +323,17 @@ quint64 ScriptRuntime::invoke(QString callbackId, QVariantMap context, QVariant 
     job.context = std::move(context);
     job.event = std::move(event);
     return d->submit(std::move(job));
+}
+
+void ScriptRuntime::cancelJob(quint64 jobId) {
+    d->requireOwnerThread();
+    if (!d->worker || jobId == 0)
+        return;
+    d->statistics->markJobCancelled(jobId);
+    auto *worker = d->worker;
+    QMetaObject::invokeMethod(worker, [worker, jobId] { worker->cancelJob(jobId); }, Qt::QueuedConnection);
+    if (d->pendingHostCalls.removeOne(jobId))
+        emit hostCallCancelled(jobId);
 }
 
 void ScriptRuntime::releaseCallback(QString callbackId) {
@@ -339,6 +352,7 @@ void ScriptRuntime::reset() {
     const auto generation = d->statistics->generation.fetch_add(1, std::memory_order_acq_rel) + 1;
     d->pendingReset = generation;
     d->statistics->cancellation.fetch_add(1, std::memory_order_acq_rel);
+    d->statistics->clearAllCancelledJobs();
     auto *worker = d->worker;
     QMetaObject::invokeMethod(
         worker, [worker, generation] { worker->reset(generation); }, Qt::QueuedConnection);

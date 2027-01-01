@@ -40,7 +40,9 @@ int buildTraceback(lua_State *state) {
     return 1;
 }
 
-ScriptResult failure(QString message) { return {false, {}, std::move(message)}; }
+ScriptResult failure(QString message, bool cancelled = false) {
+    return {false, {}, std::move(message), ScriptResult::ReplyMode::Immediate, cancelled};
+}
 
 // Private upvalues preserve protected-call semantics and forward host yields
 // through every user coroutine. Stops remain sticky even after caught errors.
@@ -121,13 +123,14 @@ void *ScriptWorker::allocate(void *user, void *pointer, size_t oldSize, size_t n
 
 bool ScriptWorker::stale(const ScriptJob &job) const {
     return shutdown_ || statistics_->stopping.load(std::memory_order_acquire) || job.generation != statistics_->generation.load(std::memory_order_acquire) ||
-           job.cancellation != statistics_->cancellation.load(std::memory_order_acquire);
+           job.cancellation != statistics_->cancellation.load(std::memory_order_acquire) || statistics_->isJobCancelled(job.id);
 }
 
-void ScriptWorker::setAbort(QString message) {
+void ScriptWorker::setAbort(QString message, bool perJobCancel) {
     if (!active_ || active_->aborted)
         return;
     active_->aborted = true;
+    active_->abortCancelled = perJobCancel;
     active_->abortReason = std::move(message);
 }
 
@@ -136,8 +139,10 @@ bool ScriptWorker::checkCurrentStop() {
         return false;
     if (!active_)
         return true;
-    if (stale(active_->job))
-        setAbort(QCoreApplication::translate("LuaRuntime", "Lua task was cancelled"));
+    const bool jobCancelled = statistics_->isJobCancelled(active_->job.id);
+    const bool timedOut = active_->executionDeadlineMs > 0 && executionClock() >= active_->executionDeadlineMs;
+    if (stale(active_->job) || timedOut)
+        setAbort(QCoreApplication::translate("LuaRuntime", "Lua task was cancelled"), jobCancelled || timedOut);
     return !active_->aborted;
 }
 
@@ -421,7 +426,8 @@ void ScriptWorker::closeState() {
 
 void ScriptWorker::enqueue(ScriptJob job) {
     if (stale(job)) {
-        finishQueued(job, QCoreApplication::translate("LuaRuntime", "Lua task was cancelled"));
+        deliver(job, failure(QCoreApplication::translate("LuaRuntime", "Lua task was cancelled"),
+                             statistics_->isJobCancelled(job.id)));
         return;
     }
     queue_.enqueue(std::move(job));
@@ -447,9 +453,11 @@ void ScriptWorker::pump() {
     while (!resumable_.empty()) {
         auto next = std::move(resumable_.front());
         resumable_.pop_front();
-        if (stale(next->job)) {
+        const bool jobCancelled = statistics_->isJobCancelled(next->job.id)
+            || (next->executionDeadlineMs > 0 && executionClock() >= next->executionDeadlineMs);
+        if (stale(next->job) || jobCancelled) {
             finishJob(std::move(next),
-                      failure(QCoreApplication::translate("LuaRuntime", "Lua task was cancelled")));
+                      failure(QCoreApplication::translate("LuaRuntime", "Lua task was cancelled"), jobCancelled));
             continue;
         }
         active_ = std::move(next);
@@ -460,7 +468,8 @@ void ScriptWorker::pump() {
         return;
     ScriptJob job = queue_.dequeue();
     if (stale(job)) {
-        finishQueued(job, QCoreApplication::translate("LuaRuntime", "Lua task was cancelled"));
+        deliver(job, failure(QCoreApplication::translate("LuaRuntime", "Lua task was cancelled"),
+                             statistics_->isJobCancelled(job.id)));
         schedulePump();
         return;
     }
@@ -470,6 +479,8 @@ void ScriptWorker::pump() {
         return;
     }
     active_ = std::make_unique<ActiveJob>();
+    if (job.timeoutMs > 0)
+        active_->executionDeadlineMs = executionClock() + job.timeoutMs;
     active_->job = std::move(job);
     lua_pushcfunction(state_, prepare);
     statistics_->executionStarted.store(executionClock(), std::memory_order_release);
@@ -520,7 +531,7 @@ void ScriptWorker::resume(int arguments) {
     if (!active_)
         return;
     if (!checkCurrentStop()) {
-        finish(failure(active_->abortReason));
+        finish(failure(active_->abortReason, active_->abortCancelled));
         schedulePump();
         return;
     }
@@ -531,13 +542,16 @@ void ScriptWorker::resume(int arguments) {
     statistics_->executionStarted.store(0, std::memory_order_release);
     checkCurrentStop();
     if (active_->aborted) {
-        finish(failure(active_->abortReason));
+        finish(failure(active_->abortReason, active_->abortCancelled));
     } else if (status == LUA_YIELD && active_->awaitingHost && results == 1 &&
                lua_touserdata(active_->coroutine, -1) == &hostYieldMarker) {
         lua_pop(active_->coroutine, results);
         auto suspended = std::move(active_);
         auto request = std::move(suspended->pendingRequest);
-        suspended->deadlineMs = executionClock() + limits_.hostReplyTimeoutMs;
+        const qint64 hostLimit = executionClock() + limits_.hostReplyTimeoutMs;
+        suspended->deadlineMs = suspended->executionDeadlineMs > 0
+            ? qMin(hostLimit, suspended->executionDeadlineMs)
+            : hostLimit;
         const auto id = suspended->job.id;
         const auto generation = suspended->job.generation;
         const auto cancellation = suspended->job.cancellation;
@@ -591,8 +605,12 @@ void ScriptWorker::expireHostDeadlines() {
     const qint64 now = executionClock();
     for (auto next = suspended_.begin(); next != suspended_.end();) {
         const auto &[id, entry] = *next++;
-        if (entry->deadlineMs && entry->deadlineMs <= now)
-            finishJob(takeSuspended(id), failure(QCoreApplication::translate("LuaRuntime", "Lua host operation timed out")));
+        if (entry->deadlineMs && entry->deadlineMs <= now) {
+            const bool jobTimedOut = entry->executionDeadlineMs > 0 && entry->executionDeadlineMs <= now;
+            finishJob(takeSuspended(id),
+                      jobTimedOut ? failure(QCoreApplication::translate("LuaRuntime", "Lua task was cancelled"), true)
+                                  : failure(QCoreApplication::translate("LuaRuntime", "Lua host operation timed out")));
+        }
     }
     updateHostDeadline();
 }
@@ -632,7 +650,7 @@ void ScriptWorker::setHostInteractive(quint64 job, quint64 generation, quint64 c
     const auto it = suspended_.find(job);
     if (it == suspended_.end() || it->second->job.generation != generation || it->second->job.cancellation != cancellation)
         return;
-    it->second->deadlineMs = 0;
+    it->second->deadlineMs = it->second->executionDeadlineMs;
     updateHostDeadline();
 }
 
@@ -826,6 +844,7 @@ void ScriptWorker::deliver(const ScriptJob &job, ScriptResult result) {
     if (!result.ok)
         result.values.clear();
     result.error = result.error.left(limits_.maximumLogMessageBytes);
+    statistics_->clearJobCancelled(job.id);
     emit jobFinished(job.id, std::move(result), outputBytes);
 }
 
@@ -858,6 +877,39 @@ void ScriptWorker::cancel() {
     }
     queue_ = std::move(retained);
     schedulePump();
+}
+
+void ScriptWorker::cancelJob(quint64 jobId) {
+    const auto cancelledMessage = QCoreApplication::translate("LuaRuntime", "Lua task was cancelled");
+    if (auto suspended = takeSuspended(jobId)) {
+        updateHostDeadline();
+        finishJob(std::move(suspended), failure(cancelledMessage, true));
+        schedulePump();
+        return;
+    }
+    for (auto it = resumable_.begin(); it != resumable_.end(); ++it) {
+        if ((*it)->job.id == jobId) {
+            auto entry = std::move(*it);
+            resumable_.erase(it);
+            finishJob(std::move(entry), failure(cancelledMessage, true));
+            schedulePump();
+            return;
+        }
+    }
+    QQueue<ScriptJob> retained;
+    bool removed = false;
+    while (!queue_.isEmpty()) {
+        auto job = queue_.dequeue();
+        if (!removed && job.id == jobId) {
+            removed = true;
+            deliver(job, failure(cancelledMessage, true));
+        } else {
+            retained.enqueue(std::move(job));
+        }
+    }
+    queue_ = std::move(retained);
+    if (removed)
+        schedulePump();
 }
 
 void ScriptWorker::reset(quint64 generation) {

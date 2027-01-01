@@ -27,6 +27,7 @@ struct ScriptResult {
     QVariantList values;
     QString error;
     ReplyMode mode = ReplyMode::Immediate;
+    bool cancelled = false;
 
     [[nodiscard]] static ScriptResult deferred() {
         return {false, {}, {}, ReplyMode::Deferred};
@@ -83,7 +84,10 @@ class ScriptRuntime final : public QObject {
     quint64 execute(const QString &source, const QString &name = {}, QVariantMap context = {});
     // _callback(function) retains the function until releaseCallback()/reset().
     // Invocations pass the context as argument 1 and the event as argument 2.
-    quint64 invoke(QString callbackId, QVariantMap context = {}, QVariant event = {});
+    // A positive timeoutMs aborts this job alone via the VM hook once elapsed.
+    quint64 invoke(QString callbackId, QVariantMap context = {}, QVariant event = {}, int timeoutMs = 0);
+    // Cooperatively cancels one running, queued or suspended job without affecting others.
+    void cancelJob(quint64 jobId);
     void releaseCallback(QString callbackId);
     // Reset cancels outstanding jobs, invalidates callback IDs, and drops the
     // complete VM. Hosts may execute their bootstrap after resetFinished().
