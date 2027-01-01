@@ -50,4 +50,16 @@ bool LoginSecrets::saved(const QString& name) const
     return store_->read(name, &error).has_value();
 }
 
+QStringList LoginSecrets::listSaved(const QString& prefix) const
+{
+    QString error;
+    return store_->list(prefix, &error);
+}
+
+std::optional<QString> LoginSecrets::readSaved(const QString& name) const
+{
+    QString error;
+    return store_->read(name, &error);
+}
+
 } // namespace muxora

@@ -18,13 +18,37 @@ std::optional<QString> SystemSecretStore::read(const QString& name, QString* err
 {
     CREDENTIALW* found = nullptr;
     if (!CredReadW(target(name).c_str(), CRED_TYPE_GENERIC, 0, &found)) {
-        if (const DWORD code = GetLastError(); code != ERROR_NOT_FOUND)
+        if (const DWORD code = GetLastError(); code != ERROR_NOT_FOUND && error)
             *error = qt_error_string(int(code));
         return {};
     }
     const QString secret = QString::fromUtf8(reinterpret_cast<const char*>(found->CredentialBlob), found->CredentialBlobSize);
     CredFree(found);
     return secret;
+}
+
+QStringList SystemSecretStore::list(const QString& prefix, QString* error) const
+{
+    const std::wstring filter = target(prefix) + L"*";
+    DWORD count = 0;
+    CREDENTIALW** credentials = nullptr;
+    if (!CredEnumerateW(filter.c_str(), 0, &count, &credentials)) {
+        if (const DWORD code = GetLastError(); code != ERROR_NOT_FOUND && error)
+            *error = qt_error_string(int(code));
+        return {};
+    }
+    QStringList names;
+    names.reserve(qsizetype(count));
+    const QString rootPrefix = QStringLiteral("Muxora/");
+    for (DWORD i = 0; i < count; ++i) {
+        if (!credentials[i] || !credentials[i]->TargetName)
+            continue;
+        const QString full = QString::fromWCharArray(credentials[i]->TargetName);
+        if (full.startsWith(rootPrefix))
+            names.append(full.sliced(rootPrefix.size()));
+    }
+    CredFree(credentials);
+    return names;
 }
 
 bool SystemSecretStore::write(const QString& name, const QString& secret, QString* error)

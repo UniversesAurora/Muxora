@@ -27,6 +27,10 @@ public:
     bool accept(const QString& name, const QString& secret, QString* error);
 
     [[nodiscard]] bool saved(const QString& name) const;
+    // Saved credential names starting with `prefix` without reading secret values.
+    [[nodiscard]] QStringList listSaved(const QString& prefix) const;
+    // Reads a saved secret directly from the store without caching it in memory.
+    [[nodiscard]] std::optional<QString> readSaved(const QString& name) const;
 
 private:
     void know(const QString& name, const QString& secret, Held& held);

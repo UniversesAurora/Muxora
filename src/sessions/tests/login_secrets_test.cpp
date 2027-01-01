@@ -15,6 +15,15 @@ public:
     {
         return kept_.contains(name) ? std::optional(kept_[name]) : std::nullopt;
     }
+    [[nodiscard]] QStringList list(const QString& prefix, QString*) const override
+    {
+        QStringList result;
+        for (auto it = kept_.cbegin(); it != kept_.cend(); ++it) {
+            if (it.key().startsWith(prefix))
+                result.append(it.key());
+        }
+        return result;
+    }
     bool write(const QString& name, const QString& secret, QString*) override
     {
         kept_[name] = secret;
@@ -83,6 +92,25 @@ private slots:
         secrets_->hold(u"a"_s, u"once"_s, false, held);
         QVERIFY(secrets_->accept(u"a"_s, u"once"_s, &error));
         QVERIFY(kept_.isEmpty());
+    }
+
+    void listsAndReadsSavedSecretsWithoutPopulatingCache()
+    {
+        kept_[u"password/alice@box:22"_s] = u"pw-a"_s;
+        kept_[u"password/bob@box:22"_s] = u"pw-b"_s;
+        kept_[u"passphrase/id_ed25519"_s] = u"pp-1"_s;
+
+        QStringList listed = secrets_->listSaved(u"password/"_s);
+        listed.sort();
+        QCOMPARE(listed, (QStringList{u"password/alice@box:22"_s, u"password/bob@box:22"_s}));
+        QCOMPARE(secrets_->readSaved(u"password/alice@box:22"_s), u"pw-a"_s);
+        QCOMPARE(secrets_->readSaved(u"password/missing@box:22"_s), std::nullopt);
+
+        // readSaved() must not cache the secret in memory.
+        kept_.remove(u"password/alice@box:22"_s);
+        LoginSecrets::Held held;
+        QCOMPARE(secrets_->readSaved(u"password/alice@box:22"_s), std::nullopt);
+        QCOMPARE(secrets_->find(u"password/alice@box:22"_s, held), std::nullopt);
     }
 
 private:

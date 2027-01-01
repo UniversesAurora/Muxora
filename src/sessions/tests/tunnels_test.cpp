@@ -28,6 +28,15 @@ public:
         }
         return known_.contains(name) ? std::optional(known_[name]) : std::nullopt;
     }
+    [[nodiscard]] QStringList list(const QString& prefix, QString*) const override
+    {
+        QStringList result;
+        for (auto it = known_.cbegin(); it != known_.cend(); ++it) {
+            if (it.key().startsWith(prefix))
+                result.append(it.key());
+        }
+        return result;
+    }
     bool write(const QString& name, const QString& secret, QString* error) override
     {
         if (failWrite) {
