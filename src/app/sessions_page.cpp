@@ -900,6 +900,7 @@ void SessionsPage::addCommands(WindowManager& windows, SessionCatalog& catalog, 
                                 .contextMenus = {{ContextMenuTarget::Pane, std::move(path), contentType, order++, startsGroup}},
                                 .visible = kindMatches});
     };
+    // The line above one that is not shown goes to the next that is.
     add(u"sessions.open"_s, QCoreApplication::translate("Muxora", "Connect"), {Kind::Session, Kind::Host}, &SessionsPage::activate);
     add(u"sessions.openInWindow"_s, QCoreApplication::translate("Muxora", "Connect in new window"), {Kind::Session, Kind::Host}, &SessionsPage::openInWindow);
     add(u"sessions.openLocal"_s, QCoreApplication::translate("Muxora", "Open"), {Kind::Local}, &SessionsPage::activate);
@@ -908,7 +909,7 @@ void SessionsPage::addCommands(WindowManager& windows, SessionCatalog& catalog, 
     add(u"sessions.hostDetails"_s, QCoreApplication::translate("Muxora", "Details…"), {Kind::Host}, &SessionsPage::hostDetails, true, true);
     add(u"sessions.edit"_s, QCoreApplication::translate("Muxora", "Edit…"), {Kind::Session, Kind::Host}, &SessionsPage::edit, false, false);
     add(u"sessions.renameHost"_s, QCoreApplication::translate("Muxora", "Rename host…"), {Kind::Host}, &SessionsPage::renameHost, false);
-    add(u"sessions.renameFolder"_s, QCoreApplication::translate("Muxora", "Rename folder…"), {Kind::Folder}, &SessionsPage::rename, true, true);
+    add(u"sessions.renameFolder"_s, QCoreApplication::translate("Muxora", "Rename folder…"), {Kind::Folder}, &SessionsPage::rename);
     add(u"sessions.settings"_s, QCoreApplication::translate("Muxora", "Settings…"), {Kind::Session, Kind::Host, Kind::Local}, &SessionsPage::openSettings);
     add(u"sessions.favorite"_s, QCoreApplication::translate("Muxora", "Toggle favorite"), {Kind::Session, Kind::Host}, &SessionsPage::toggleFavorite, true, true);
     const auto colorKinds = [at](const CommandContext& context) {
