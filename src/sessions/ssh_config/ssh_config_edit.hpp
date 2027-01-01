@@ -38,6 +38,36 @@ struct Analysis {
 
 Analysis analyze(const Documents& docs, const QString& alias, const QByteArray& keyword);
 
+struct EffectiveOption {
+    QByteArray keyword;     // As written on the option line.
+    QByteArray key;         // Canonical lower-case OpenSSH option name.
+    QByteArray value;       // Right-hand side as written.
+    QStringList words;      // Parsed unquoted argument tokens.
+    Location location;      // File, block header line (-1 if top of file), 0-based line index.
+    QByteArray blockHeader; // Trimmed Host header line; empty when top of file.
+    bool exact = false;     // True when the block explicitly names the alias.
+    bool operator==(const EffectiveOption&) const = default;
+};
+
+struct HostDefinition {
+    Location location;
+    QByteArray blockHeader; // Trimmed Host header line.
+    bool operator==(const HostDefinition&) const = default;
+};
+
+struct HostInspection {
+    QString alias;
+    QList<HostDefinition> definitions; // All Host blocks explicitly naming `alias`, in read order.
+    QList<EffectiveOption> options;    // Effective options in first-seen read order (no Match exec).
+    QList<MatchCondition> conditions;  // Match blocks encountered while walking the files.
+    QStringList unreadable;
+};
+
+// Static, side-effect-free evaluation of effective options and their sources
+// for `alias` (user config, optionally followed by system ssh_config).
+[[nodiscard]] HostInspection inspectHost(const Documents& docs, const QString& alias,
+                                         const Documents* systemDocs = nullptr);
+
 struct Option {
     QByteArray keyword;
     QList<QByteArray> values; // One SSH right-hand side per directive, including any quotes.

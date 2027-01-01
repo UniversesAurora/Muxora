@@ -368,6 +368,18 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>搜索名称或地址…</translation>
     </message>
     <message>
+        <source>Sort</source>
+        <translation>排序</translation>
+    </message>
+    <message>
+        <source>Default order</source>
+        <translation>默认顺序</translation>
+    </message>
+    <message>
+        <source>Recently used</source>
+        <translation>最近使用</translation>
+    </message>
+    <message>
         <source>No Results</source>
         <translation>没有结果</translation>
     </message>
@@ -382,6 +394,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>Read-only</source>
         <translation>只读</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>默认</translation>
     </message>
     <message>
         <source>The folders have changed meanwhile.</source>
@@ -1159,6 +1175,30 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>%1 第 %2 行</translation>
     </message>
     <message>
+        <source>top of file</source>
+        <translation>文件开头</translation>
+    </message>
+    <message>
+        <source>%1, line %2 (%3)</source>
+        <translation>%1，第 %2 行（%3）</translation>
+    </message>
+    <message>
+        <source>%1 %2 — from %3</source>
+        <translation>%1 %2 — 来自 %3</translation>
+    </message>
+    <message>
+        <source>Current: %1 %2 — from %3</source>
+        <translation>当前：%1 %2 — 来自 %3</translation>
+    </message>
+    <message>
+        <source>From %1</source>
+        <translation>来自 %1</translation>
+    </message>
+    <message>
+        <source>Current: %1 — from %2</source>
+        <translation>当前：%1 — 来自 %2</translation>
+    </message>
+    <message>
         <source>%1 was removed</source>
         <translation>%1 已被移除</translation>
     </message>
@@ -1217,6 +1257,112 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>They are written once you have seen them. Deleting and undoing are always shown.</source>
         <translation>修改会先显示出来，看过之后才写入。删除和撤销总是先显示。</translation>
+    </message>
+    <message>
+        <source>%1 (unexpanded tokens)</source>
+        <translation>%1（含未展开占位符）</translation>
+    </message>
+    <message>
+        <source>HostName %1  —  default</source>
+        <translation>HostName %1  —  默认</translation>
+    </message>
+    <message>
+        <source>User %1  —  default</source>
+        <translation>User %1  —  默认</translation>
+    </message>
+    <message>
+        <source>Port %1  —  default</source>
+        <translation>Port %1  —  默认</translation>
+    </message>
+    <message>
+        <source>%1 %2  —  %3</source>
+        <translation>%1 %2  —  %3</translation>
+    </message>
+    <message>
+        <source>Defined in:</source>
+        <translation>定义位置：</translation>
+    </message>
+    <message>
+        <source>  %1 (%2)</source>
+        <translation>  %1（%2）</translation>
+    </message>
+    <message>
+        <source>Match blocks (not evaluated statically; run ssh -G to see what OpenSSH applies):</source>
+        <translation>Match 块（不静态求值；运行 ssh -G 可查看 OpenSSH 实际采用的配置）：</translation>
+    </message>
+    <message>
+        <source>Unreadable files:</source>
+        <translation>无法读取的文件：</translation>
+    </message>
+    <message>
+        <source>Not defined in configuration</source>
+        <translation>配置中未定义</translation>
+    </message>
+    <message numerus="yes">
+        <source> (+%n more)</source>
+        <translation>
+            <numerusform>（另有 %n 处）</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Run ssh -G</source>
+        <translation>运行 ssh -G</translation>
+    </message>
+    <message>
+        <source>Source</source>
+        <translation>来源</translation>
+    </message>
+    <message>
+        <source>Open in editor</source>
+        <translation>在编辑器中打开</translation>
+    </message>
+    <message>
+        <source>Output of ssh -G</source>
+        <translation>ssh -G 输出</translation>
+    </message>
+    <message>
+        <source>Click “Run ssh -G” to query OpenSSH for the final effective configuration.</source>
+        <translation>点击“运行 ssh -G”让 OpenSSH 输出最终生效的配置。</translation>
+    </message>
+    <message>
+        <source>Cancelled.</source>
+        <translation>已取消。</translation>
+    </message>
+    <message>
+        <source>Running ssh -G…</source>
+        <translation>正在运行 ssh -G…</translation>
+    </message>
+    <message>
+        <source>Could not start %1: %2</source>
+        <translation>无法启动 %1：%2</translation>
+    </message>
+    <message>
+        <source>ssh -G failed (exit code %1).</source>
+        <translation>ssh -G 执行失败（退出码 %1）。</translation>
+    </message>
+    <message>
+        <source>(Output truncated.)</source>
+        <translation>（输出已截断。）</translation>
+    </message>
+    <message>
+        <source>(No output.)</source>
+        <translation>（无输出。）</translation>
+    </message>
+    <message>
+        <source>Timed out waiting for ssh -G.</source>
+        <translation>等待 ssh -G 超时。</translation>
+    </message>
+    <message>
+        <source>Alias</source>
+        <translation>别名</translation>
+    </message>
+    <message>
+        <source>Effective connection</source>
+        <translation>有效连接</translation>
+    </message>
+    <message>
+        <source>Effective configuration (static)</source>
+        <translation>有效配置（静态）</translation>
     </message>
     <message>
         <source>Only here: %1</source>
@@ -1527,6 +1673,34 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>无法监视这个目录的变化。</translation>
     </message>
     <message>
+        <source>Sort sessions</source>
+        <translation>会话排序</translation>
+    </message>
+    <message>
+        <source>Search for a sort order…</source>
+        <translation>搜索排序方式…</translation>
+    </message>
+    <message>
+        <source>Current</source>
+        <translation>当前</translation>
+    </message>
+    <message>
+        <source>Choose a tag color</source>
+        <translation>选择标签颜色</translation>
+    </message>
+    <message>
+        <source>Search for a color…</source>
+        <translation>搜索颜色…</translation>
+    </message>
+    <message>
+        <source>Default color</source>
+        <translation>默认颜色</translation>
+    </message>
+    <message>
+        <source>This host cannot be connected to: %1</source>
+        <translation>无法连接到此主机：%1</translation>
+    </message>
+    <message>
         <source>No folder</source>
         <translation>不放进文件夹</translation>
     </message>
@@ -1559,8 +1733,16 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>在新窗口中连接</translation>
     </message>
     <message>
+        <source>Open in new window</source>
+        <translation>在新窗口中打开</translation>
+    </message>
+    <message>
         <source>Connect all in folder</source>
         <translation>连接文件夹内全部会话</translation>
+    </message>
+    <message>
+        <source>Details…</source>
+        <translation>详情…</translation>
     </message>
     <message>
         <source>Edit…</source>
@@ -1575,8 +1757,32 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>重命名文件夹…</translation>
     </message>
     <message>
+        <source>Settings…</source>
+        <translation>设置…</translation>
+    </message>
+    <message>
+        <source>Toggle favorite</source>
+        <translation>收藏／取消收藏</translation>
+    </message>
+    <message>
+        <source>Tag color…</source>
+        <translation>标签颜色…</translation>
+    </message>
+    <message>
         <source>Change icon…</source>
         <translation>更改图标…</translation>
+    </message>
+    <message>
+        <source>Set as default</source>
+        <translation>设为默认</translation>
+    </message>
+    <message>
+        <source>Open starting folder</source>
+        <translation>打开起始目录</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>隐藏</translation>
     </message>
     <message>
         <source>Move to folder…</source>
@@ -1589,6 +1795,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
     <message>
         <source>New OpenSSH host…</source>
         <translation>新建 OpenSSH 主机…</translation>
+    </message>
+    <message>
+        <source>Sort sessions…</source>
+        <translation>排序方式…</translation>
     </message>
     <message>
         <source>Undo last OpenSSH configuration change…</source>
@@ -2615,6 +2825,14 @@ Ctrl+Shift+D     移到轻量浮窗
     <message>
         <source>Settings of %1 that are not valid: %2</source>
         <translation>%1 的这些设置无效：%2</translation>
+    </message>
+    <message>
+        <source>Settings — %1</source>
+        <translation>设置 — %1</translation>
+    </message>
+    <message>
+        <source>This folder does not exist: %1</source>
+        <translation>该文件夹不存在：%1</translation>
     </message>
     <message>
         <source>Windows cannot reach %1.</source>
@@ -5227,6 +5445,10 @@ They are kept in %2</source>
     <message>
         <source>vswhere output could not be read.</source>
         <translation>无法读取 vswhere 的输出。</translation>
+    </message>
+    <message>
+        <source>No folder is configured for user settings.</source>
+        <translation>未配置用户设置目录。</translation>
     </message>
 </context>
 <context>

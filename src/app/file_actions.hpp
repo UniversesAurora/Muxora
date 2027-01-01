@@ -39,4 +39,14 @@ struct WayWhenExists {
 [[nodiscard]] QString editorsProblem(const QJsonValue& value);
 [[nodiscard]] QString editorCommandFor(const QString& fileName, const QJsonArray& editors, const QString& fallback);
 
+struct EditorLaunch {
+    QString program;
+    QStringList arguments;
+    bool operator==(const EditorLaunch&) const = default;
+};
+// Builds program + arguments for opening `file` (and optionally 1-based `line`)
+// with `command`, falling back to `defaultProgram` when `command` is empty.
+[[nodiscard]] EditorLaunch editorLaunchFor(const QString& command, const QString& defaultProgram,
+                                           const QString& file, int line = 0);
+
 } // namespace muxora

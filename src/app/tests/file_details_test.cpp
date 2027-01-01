@@ -108,6 +108,33 @@ private slots:
         QCOMPARE(editorCommandFor(u"main.cpp"_s, rules, u"fallback"_s), u"fallback"_s);
     }
 
+    // Prevents Open-in-editor from passing broken line-number flags to Notepad
+    // or misformatting arguments for common editors and {file}/{line} templates.
+    void editorLaunchForFormatsLineNumbersAndPlaceholders()
+    {
+        const QString file = u"C:/work/config"_s;
+        const QString native = QDir::toNativeSeparators(file);
+
+        QCOMPARE(editorLaunchFor(u"code"_s, {}, file, 12),
+                 (EditorLaunch{u"code"_s, {u"--goto"_s, native + u":12"_s}}));
+        QCOMPARE(editorLaunchFor(u"\"C:/Program Files/Notepad++/notepad++.exe\""_s, {}, file, 7),
+                 (EditorLaunch{u"C:/Program Files/Notepad++/notepad++.exe"_s, {u"-n7"_s, native}}));
+        QCOMPARE(editorLaunchFor(u"subl"_s, {}, file, 3),
+                 (EditorLaunch{u"subl"_s, {native + u":3"_s}}));
+        QCOMPARE(editorLaunchFor(u"nvim.exe"_s, {}, file, 9),
+                 (EditorLaunch{u"nvim.exe"_s, {u"+9"_s, native}}));
+        QCOMPARE(editorLaunchFor(u"kate"_s, {}, file, 5),
+                 (EditorLaunch{u"kate"_s, {u"-l"_s, u"5"_s, native}}));
+        QCOMPARE(editorLaunchFor(u"clion64.exe"_s, {}, file, 18),
+                 (EditorLaunch{u"clion64.exe"_s, {u"--line"_s, u"18"_s, native}}));
+        QCOMPARE(editorLaunchFor(u"notepad.exe"_s, {}, file, 12),
+                 (EditorLaunch{u"notepad.exe"_s, {native}}));
+        QCOMPARE(editorLaunchFor(u"cmd.exe /c open.cmd {file} {line}"_s, {}, file, 4),
+                 (EditorLaunch{u"cmd.exe"_s, {u"/c"_s, u"open.cmd"_s, native, u"4"_s}}));
+        QCOMPARE(editorLaunchFor({}, u"notepad.exe"_s, file, 0),
+                 (EditorLaunch{u"notepad.exe"_s, {native}}));
+    }
+
     // Search mask treats plain text without mask metacharacters as substring match
     // for both files and folders, while preserving explicit mask syntax.
     void searchMaskTreatsPlainTextAsSubstringAndParsesMasks()

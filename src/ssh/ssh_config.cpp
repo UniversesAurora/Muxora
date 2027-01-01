@@ -34,11 +34,6 @@ const QMap<QByteArray, QByteArray> renamed{
 };
 const QSet<QByteArray> addsUp{"identityfile", "certificatefile", "localforward", "remoteforward", "dynamicforward", "sendenv"};
 
-QString localUser()
-{
-    return qEnvironmentVariable("USERNAME", qEnvironmentVariable("USER"));
-}
-
 // With * and ?, which are all that ssh knows.
 bool matches(const QString& text, const QString& pattern, Qt::CaseSensitivity sensitivity)
 {
@@ -287,7 +282,7 @@ private:
                 else if (criterion == "user"_L1)
                     holds = isAny(config_.user());
                 else if (criterion == "localuser"_L1)
-                    holds = isAny(localUser());
+                    holds = isAny(SshConfig::localUser());
                 else if (criterion == "tagged"_L1)
                     holds = isAny(config_.value("tag"));
                 else if (criterion == "sessiontype"_L1)
@@ -339,10 +334,20 @@ QString SshConfig::userDirectory()
     return QDir::homePath() + u"/.ssh"_s;
 }
 
-bool SshConfig::isMultiValueOption(const QByteArray& keyword)
+QString SshConfig::localUser()
+{
+    return qEnvironmentVariable("USERNAME", qEnvironmentVariable("USER"));
+}
+
+QByteArray SshConfig::canonicalOption(const QByteArray& keyword)
 {
     const QByteArray lower = keyword.toLower();
-    return addsUp.contains(renamed.value(lower, lower));
+    return renamed.value(lower, lower);
+}
+
+bool SshConfig::isMultiValueOption(const QByteArray& keyword)
+{
+    return addsUp.contains(canonicalOption(keyword));
 }
 
 SshConfig SshConfig::resolve(const SshTarget& target, const std::stop_token& stop, Lookup lookup)

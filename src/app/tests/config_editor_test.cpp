@@ -12,9 +12,14 @@
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSignalSpy>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
 
 using namespace Qt::StringLiterals;
 using namespace muxora;
@@ -357,6 +362,310 @@ private slots:
         QVERIFY(diff.contains(u"Port 24"_s));
         accept(u"ConfigChangesDialog"_s);
         QCOMPARE(read(), "Host box\nHost box\n");
+    }
+
+    // Prevents read-only host details from being blocked when editing is
+    // disabled or on protected files, from misreporting option origins, or
+    // from passing the wrong file/line to "Open in editor".
+    void detailsShowsEffectiveSourcesEvenWhenEditingDisallowedAndOpensInEditor()
+    {
+        QVERIFY(QDir(directory_->path()).mkpath(u"made"_s));
+        write("# header\n# note\nHost box\n  HostName 10.0.0.5\n", u"made/hosts"_s);
+        write("Include made/*\nHost *\n  User shared\n  Port 2200\n");
+        QVERIFY(manager_->settings().setValue(u"ssh.config.allowEditing"_s, false));
+        QVERIFY(manager_->settings().setValue(u"ssh.config.protectedFiles"_s, QJsonArray{directory_->filePath(u"made/*"_s)}));
+
+        const QString marker = QDir::toNativeSeparators(directory_->filePath(u"opened.txt"_s));
+        const QString script = QDir::toNativeSeparators(directory_->filePath(u"record_editor.cmd"_s));
+        write(("@>\"" + marker + "\" echo %~1^|%~2\r\n").toUtf8(), u"record_editor.cmd"_s);
+        manager_->settings().addCategory({u"files"_s, u"Files"_s});
+        manager_->settings().add({.category = u"files"_s, .id = u"files.editor"_s, .title = u"Editor"_s,
+                                  .kind = SettingDefinition::Kind::Text, .defaultValue = QString()});
+        QVERIFY(manager_->settings().setValue(u"files.editor"_s, u"cmd.exe /c \"%1\" {file} {line}"_s.arg(script)));
+
+        editor_->details(u"box"_s);
+        QQuickWindow* details = nullptr;
+        QTRY_VERIFY((details = dialog(u"HostDetailsDialog"_s)));
+        QCOMPARE(itemNamed(details->contentItem(), u"alias"_s)->property("text").toString(), u"box"_s);
+        const QString sourceText = itemNamed(details->contentItem(), u"source"_s)->property("text").toString();
+        QVERIFY(sourceText.contains(u"hosts"_s));
+        QVERIFY(sourceText.contains(u"3"_s));
+        QCOMPARE(itemNamed(details->contentItem(), u"connection"_s)->property("text").toString(), u"shared@10.0.0.5:2200"_s);
+        const QString optionsText = itemNamed(details->contentItem(), u"options"_s)->property("text").toString();
+        QVERIFY(optionsText.contains(u"HostName 10.0.0.5"_s));
+        QVERIFY(optionsText.contains(u"Host box"_s));
+        QVERIFY(optionsText.contains(u"User shared"_s));
+        QVERIFY(optionsText.contains(u"Host *"_s));
+
+        auto* openBtn = itemNamed(details->contentItem(), u"sourceAction"_s);
+        QVERIFY(openBtn);
+        clickItem(openBtn);
+        QTRY_VERIFY(!read(u"opened.txt"_s).trimmed().isEmpty());
+        const QString recorded = QString::fromUtf8(read(u"opened.txt"_s)).trimmed();
+        QCOMPARE(recorded, QDir::toNativeSeparators(directory_->filePath(u"made/hosts"_s)) + u"|3"_s);
+        QTest::keyClick(details, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog(u"HostDetailsDialog"_s));
+
+        // Static effective connection strips quotes, expands static %h/%% tokens,
+        // and flags unresolved dynamic tokens such as %r.
+        write("Host quoted\n  HostName \"%h.example.org\"\n  User \"quoted_user\"\n"
+              "Host dyn\n  HostName \"%r.example.org\"\n  User ops\n");
+        editor_->details(u"quoted"_s);
+        QTRY_VERIFY((details = dialog(u"HostDetailsDialog"_s)));
+        QCOMPARE(itemNamed(details->contentItem(), u"connection"_s)->property("text").toString(),
+                 u"quoted_user@quoted.example.org:22"_s);
+        QTest::keyClick(details, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog(u"HostDetailsDialog"_s));
+
+        editor_->details(u"dyn"_s);
+        QTRY_VERIFY((details = dialog(u"HostDetailsDialog"_s)));
+        const QString dynConn = itemNamed(details->contentItem(), u"connection"_s)->property("text").toString();
+        QVERIFY2(dynConn.contains(u"ops@%r.example.org:22"_s) && dynConn.contains(u"unexpanded tokens"_s),
+                 qPrintable(dynConn));
+        QTest::keyClick(details, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog(u"HostDetailsDialog"_s));
+    }
+
+    // Prevents the host edit dialog from hiding or misattributing per-field,
+    // multi-value, or system-config option origins and inherited X11 state.
+    void editShowsSourceFileAndBlockForEffectiveValues()
+    {
+        QVERIFY(QDir(directory_->path()).mkpath(u"conf.d"_s));
+        write("Host box\n  IdentityFile ~/.ssh/first_key\n", u"conf.d/extra.conf"_s);
+        write("Include conf.d/*\nHost box\n  HostName 10.0.0.5\n  IdentityFile ~/.ssh/second_key\n"
+              "Host *\n  User ops\n  Port 2222\n  ForwardX11 yes\n  ServerAliveInterval 60\n");
+        editor_->edit(u"box"_s);
+        QQuickWindow* hostDialog = nullptr;
+        QTRY_VERIFY((hostDialog = dialog(u"HostDialog"_s)));
+
+        const auto rowDetail = [&](const QString& id) {
+            auto* row = itemNamed(hostDialog->contentItem(), u"DialogRow/"_s + id);
+            return row ? row->property("detail").toString() : QString();
+        };
+        const QString hostDetail = rowDetail(u"HostName"_s);
+        QVERIFY2(hostDetail.contains(u"config"_s) && hostDetail.contains(u"Host box"_s) && !hostDetail.contains(u"Host *"_s),
+                 qPrintable(hostDetail));
+        const QString userDetail = rowDetail(u"User"_s);
+        QVERIFY2(userDetail.contains(u"ops"_s) && userDetail.contains(u"Host *"_s) && !userDetail.contains(u"Host box"_s),
+                 qPrintable(userDetail));
+        const QString portDetail = rowDetail(u"Port"_s);
+        QVERIFY2(portDetail.contains(u"2222"_s) && portDetail.contains(u"Host *"_s), qPrintable(portDetail));
+        const QString x11Detail = rowDetail(u"ForwardX11"_s);
+        QVERIFY2(x11Detail.contains(u"yes"_s) && x11Detail.contains(u"Host *"_s), qPrintable(x11Detail));
+
+        auto* optionsDetailItem = itemNamed(hostDialog->contentItem(), u"optionsDetail"_s);
+        QVERIFY(optionsDetailItem);
+        const QString optionsDetail = optionsDetailItem->property("text").toString();
+        QVERIFY2(optionsDetail.contains(u"IdentityFile ~/.ssh/first_key"_s) && optionsDetail.contains(u"extra.conf"_s),
+                 qPrintable(optionsDetail));
+        QVERIFY2(optionsDetail.contains(u"IdentityFile ~/.ssh/second_key"_s) && optionsDetail.contains(u"config"_s),
+                 qPrintable(optionsDetail));
+        QVERIFY2(optionsDetail.contains(u"ServerAliveInterval 60"_s) && optionsDetail.contains(u"Host *"_s),
+                 qPrintable(optionsDetail));
+        QTest::keyClick(hostDialog, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog(u"HostDialog"_s));
+
+        // System ssh_config inheritance: ForwardX11 yes in system ssh_config starts
+        // checked in edit() and unchecking writes explicit ForwardX11 no to user config.
+        write("Host sysbox\n  HostName 10.0.0.9\n");
+        write("Host *\n  ForwardX11 yes\n", u"ssh_config"_s);
+        ConfigEditor sysEditor(*manager_, *catalog_, directory_->filePath(u"backups"_s), nullptr,
+                               u"ssh"_s, std::chrono::seconds(10), directory_->filePath(u"ssh_config"_s));
+        sysEditor.edit(u"sysbox"_s);
+        QTRY_VERIFY((hostDialog = dialog(u"HostDialog"_s)) && hostDialog->activeFocusItem());
+        auto* x11Row = itemNamed(hostDialog->contentItem(), u"DialogRow/ForwardX11"_s);
+        QVERIFY(x11Row && x11Row->property("detail").toString().contains(u"ssh_config"_s));
+        auto* x11Check = itemNamed(hostDialog->contentItem(), u"ForwardX11"_s);
+        QVERIFY(x11Check && x11Check->property("checked").toBool());
+        x11Check->forceActiveFocus();
+        QTest::keyClick(hostDialog, Qt::Key_Space);
+        QTRY_VERIFY(!x11Check->property("checked").toBool());
+        accept(u"HostDialog"_s);
+        accept(u"ConfigChangesDialog"_s);
+        QCOMPARE(read(), "Host sysbox\n  HostName 10.0.0.9\n  ForwardX11 no\n");
+    }
+
+    // Prevents ssh -G from treating aliases starting with '-' as options, or
+    // leaving child/grandchild processes behind on cancel, timeout, dialog close,
+    // or editor destruction.
+    void sshGPassesDoubleDashForLeadingDashAliasAndSupportsCancelAndTimeout()
+    {
+        write("Host -weird\n  HostName 10.9.8.7\n  User dashuser\n  Port 2202\n"
+              "Host box\n  HostName 10.9.8.7\n  User dashuser\n  Port 2202\n");
+
+        // 1. Fake ssh script verifies exact arguments including "-- -weird" and manual execution.
+        const QString echoScript = QDir::toNativeSeparators(directory_->filePath(u"echo_ssh.cmd"_s));
+        write("@echo ARGS:%*\r\n", u"echo_ssh.cmd"_s);
+        ConfigEditor echoEditor(*manager_, *catalog_, directory_->filePath(u"backups"_s), nullptr, echoScript, std::chrono::seconds(5));
+        echoEditor.details(u"-weird"_s);
+        QQuickWindow* details = nullptr;
+        QTRY_VERIFY((details = dialog(u"HostDetailsDialog"_s)));
+        auto* sshGField = itemNamed(details->contentItem(), u"sshG"_s);
+        auto* sshGBtn = itemNamed(details->contentItem(), u"sshGAction"_s);
+        QVERIFY(sshGField && sshGBtn);
+        QVERIFY(!sshGField->property("text").toString().contains(u"ARGS:"_s)); // Not run automatically.
+        clickItem(sshGBtn);
+        QTRY_VERIFY(sshGField->property("text").toString().contains(u"ARGS:"_s));
+        const QString echoed = sshGField->property("text").toString();
+        QVERIFY(echoed.contains(u"-G"_s));
+        QVERIFY(echoed.contains(u"-- -weird"_s));
+        QTest::keyClick(details, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog(u"HostDetailsDialog"_s));
+
+        // 2. Real ssh -G (when installed): normal alias resolves from the temp config,
+        // and leading-dash alias finishes cleanly without hanging or breaking UI state.
+        if (!QStandardPaths::findExecutable(u"ssh"_s).isEmpty()) {
+            editor_->details(u"box"_s);
+            QTRY_VERIFY((details = dialog(u"HostDetailsDialog"_s)));
+            sshGField = itemNamed(details->contentItem(), u"sshG"_s);
+            sshGBtn = itemNamed(details->contentItem(), u"sshGAction"_s);
+            QVERIFY(sshGField && sshGBtn);
+            clickItem(sshGBtn);
+            QTRY_VERIFY(sshGField->property("text").toString().contains(u"hostname 10.9.8.7"_s));
+            QVERIFY(sshGField->property("text").toString().contains(u"user dashuser"_s));
+            QVERIFY(sshGField->property("text").toString().contains(u"port 2202"_s));
+            QTest::keyClick(details, Qt::Key_Escape);
+            QTRY_VERIFY(!dialog(u"HostDetailsDialog"_s));
+
+            editor_->details(u"-weird"_s);
+            QTRY_VERIFY((details = dialog(u"HostDetailsDialog"_s)));
+            sshGField = itemNamed(details->contentItem(), u"sshG"_s);
+            sshGBtn = itemNamed(details->contentItem(), u"sshGAction"_s);
+            QVERIFY(sshGField && sshGBtn);
+            clickItem(sshGBtn);
+            QTRY_VERIFY(sshGBtn->property("text").toString() == u"Run ssh -G"_s
+                        && !sshGField->property("text").toString().startsWith(u"Click "_s)
+                        && !sshGField->property("text").toString().startsWith(u"Running "_s));
+            QTest::keyClick(details, Qt::Key_Escape);
+            QTRY_VERIFY(!dialog(u"HostDetailsDialog"_s));
+        }
+
+#ifdef Q_OS_WIN
+        // Spawns a child PowerShell process and a grandchild cmd/ping process,
+        // writes both PIDs atomically, and waits so tests can prove the whole
+        // process tree exits on cancel, timeout, dialog close, and destruction.
+        const auto writeSleeper = [&](const QString& scriptName, const QString& pidName) {
+            const QString pidPath = QDir::toNativeSeparators(directory_->filePath(pidName));
+            const QString tmpPath = pidPath + u".tmp"_s;
+            const QString cmd =
+                QStringLiteral("@powershell.exe -NoProfile -NonInteractive -Command \""
+                               "$c = Start-Process -FilePath cmd.exe -ArgumentList '/c','ping -n 30 127.0.0.1 >nul' -WindowStyle Hidden -PassThru; "
+                               "Set-Content -LiteralPath '%1' -Value (\\\"$PID,$($c.Id)\\\"); "
+                               "Move-Item -LiteralPath '%1' -Destination '%2' -Force; "
+                               "Wait-Process -Id $c.Id\"\r\n")
+                    .arg(tmpPath, pidPath);
+            write(cmd.toUtf8(), scriptName);
+            return QDir::toNativeSeparators(directory_->filePath(scriptName));
+        };
+        const auto openTrackedTree = [&](const QString& pidName, QList<HANDLE>& handles) {
+            handles.clear();
+            QList<DWORD> pids;
+            QTRY_VERIFY_WITH_TIMEOUT(([&] {
+                const QByteArray raw = read(pidName).trimmed();
+                const QList<QByteArray> parts = raw.split(',');
+                if (parts.size() != 2)
+                    return false;
+                bool ok1 = false, ok2 = false;
+                const DWORD p1 = parts[0].toULong(&ok1);
+                const DWORD p2 = parts[1].toULong(&ok2);
+                if (!ok1 || !ok2 || p1 == 0 || p2 == 0)
+                    return false;
+                pids = {p1, p2};
+                return true;
+            }()), 10000);
+            for (const DWORD pid : pids) {
+                HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, pid);
+                QVERIFY(h != nullptr);
+                QCOMPARE(WaitForSingleObject(h, 0), DWORD(WAIT_TIMEOUT));
+                handles << h;
+            }
+        };
+        const auto verifyTreeExited = [](QList<HANDLE>& handles) {
+            const auto closeAll = qScopeGuard([&] {
+                for (HANDLE h : handles)
+                    CloseHandle(h);
+                handles.clear();
+            });
+            for (HANDLE h : handles)
+                QTRY_COMPARE_WITH_TIMEOUT(WaitForSingleObject(h, 0), DWORD(WAIT_OBJECT_0), 5000);
+        };
+
+        // 3. Cancel stops both direct process and grandchild.
+        {
+            const QString script = writeSleeper(u"slow_cancel.cmd"_s, u"pids_cancel.txt"_s);
+            ConfigEditor cancelEditor(*manager_, *catalog_, directory_->filePath(u"backups"_s), nullptr, script, std::chrono::seconds(15));
+            cancelEditor.details(u"-weird"_s);
+            QTRY_VERIFY((details = dialog(u"HostDetailsDialog"_s)));
+            sshGField = itemNamed(details->contentItem(), u"sshG"_s);
+            sshGBtn = itemNamed(details->contentItem(), u"sshGAction"_s);
+            clickItem(sshGBtn);
+            QTRY_COMPARE(sshGBtn->property("text").toString(), u"Cancel"_s);
+            QList<HANDLE> handles;
+            openTrackedTree(u"pids_cancel.txt"_s, handles);
+            QVERIFY(!handles.isEmpty());
+            clickItem(sshGBtn);
+            QTRY_COMPARE(sshGBtn->property("text").toString(), u"Run ssh -G"_s);
+            QVERIFY(sshGField->property("text").toString().contains(u"Cancelled"_s));
+            verifyTreeExited(handles);
+            QTest::keyClick(details, Qt::Key_Escape);
+            QTRY_VERIFY(!dialog(u"HostDetailsDialog"_s));
+        }
+
+        // 4. Timeout stops both direct process and grandchild and restores the button.
+        {
+            const QString script = writeSleeper(u"slow_timeout.cmd"_s, u"pids_timeout.txt"_s);
+            ConfigEditor timeoutEditor(*manager_, *catalog_, directory_->filePath(u"backups"_s), nullptr, script, std::chrono::milliseconds(3000));
+            timeoutEditor.details(u"-weird"_s);
+            QTRY_VERIFY((details = dialog(u"HostDetailsDialog"_s)));
+            sshGField = itemNamed(details->contentItem(), u"sshG"_s);
+            sshGBtn = itemNamed(details->contentItem(), u"sshGAction"_s);
+            clickItem(sshGBtn);
+            QList<HANDLE> handles;
+            openTrackedTree(u"pids_timeout.txt"_s, handles);
+            QVERIFY(!handles.isEmpty());
+            QTRY_VERIFY_WITH_TIMEOUT(sshGField->property("text").toString().contains(u"Timed out"_s), 8000);
+            QCOMPARE(sshGBtn->property("text").toString(), u"Run ssh -G"_s);
+            verifyTreeExited(handles);
+            QTest::keyClick(details, Qt::Key_Escape);
+            QTRY_VERIFY(!dialog(u"HostDetailsDialog"_s));
+        }
+
+        // 5. Closing the details dialog mid-run kills the whole process tree.
+        {
+            const QString script = writeSleeper(u"slow_close.cmd"_s, u"pids_close.txt"_s);
+            ConfigEditor closeEditor(*manager_, *catalog_, directory_->filePath(u"backups"_s), nullptr, script, std::chrono::seconds(15));
+            closeEditor.details(u"-weird"_s);
+            QTRY_VERIFY((details = dialog(u"HostDetailsDialog"_s)));
+            sshGBtn = itemNamed(details->contentItem(), u"sshGAction"_s);
+            clickItem(sshGBtn);
+            QList<HANDLE> handles;
+            openTrackedTree(u"pids_close.txt"_s, handles);
+            QVERIFY(!handles.isEmpty());
+            QTest::keyClick(details, Qt::Key_Escape);
+            QTRY_VERIFY(!dialog(u"HostDetailsDialog"_s));
+            verifyTreeExited(handles);
+        }
+
+        // 6. Destroying ConfigEditor mid-run kills the whole process tree.
+        {
+            const QString script = writeSleeper(u"slow_destroy.cmd"_s, u"pids_destroy.txt"_s);
+            auto destroyEditor = std::make_unique<ConfigEditor>(
+                *manager_, *catalog_, directory_->filePath(u"backups"_s), nullptr, script, std::chrono::seconds(15));
+            destroyEditor->details(u"-weird"_s);
+            QTRY_VERIFY((details = dialog(u"HostDetailsDialog"_s)));
+            sshGBtn = itemNamed(details->contentItem(), u"sshGAction"_s);
+            clickItem(sshGBtn);
+            QList<HANDLE> handles;
+            openTrackedTree(u"pids_destroy.txt"_s, handles);
+            QVERIFY(!handles.isEmpty());
+            destroyEditor.reset();
+            verifyTreeExited(handles);
+            if (auto* stillOpen = dialog(u"HostDetailsDialog"_s)) {
+                QTest::keyClick(stillOpen, Qt::Key_Escape);
+                QTRY_VERIFY(!dialog(u"HostDetailsDialog"_s));
+            }
+        }
+#endif
     }
 
 private:

@@ -1,16 +1,24 @@
 #include "config_editor.hpp"
 
 #include "common/line_diff.hpp"
+#include "file_actions.hpp"
+#include "process_tree.hpp"
 #include "sessions/session_catalog.hpp"
 #include "sessions/session_options.hpp"
+#include "ssh/ssh_config.hpp"
+#include "text_editor.hpp"
 
 #include <window_system/settings_registry.hpp>
 
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonArray>
 #include <QPointer>
+#include <QProcess>
+#include <QTimer>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
@@ -33,6 +41,11 @@ const auto x11Field = u"ForwardX11"_s;
 const auto commandOption = u"ProxyCommand"_s;
 const auto optionsField = u"options"_s;
 const auto choiceField = u"choice"_s;
+const auto aliasField = u"alias"_s;
+const auto sourceField = u"source"_s;
+const auto connectionField = u"connection"_s;
+const auto sshGField = u"sshG"_s;
+constexpr qsizetype maxSshGOutputBytes = 1024 * 1024;
 // Those with a field of their own, which has their name.
 const QStringList single{u"HostName"_s, u"User"_s, portField, jumpsField};
 
@@ -41,6 +54,59 @@ using Values = QMap<QString, QStringList>; // As written, by keyword.
 QString native(const QString& path)
 {
     return QDir::toNativeSeparators(path);
+}
+
+QString placeText(const ssh::Location& place)
+{
+    return QCoreApplication::translate("Muxora", "%1, line %2").arg(native(place.file)).arg(place.line + 1);
+}
+
+QString blockText(const QByteArray& header)
+{
+    return header.isEmpty() ? QCoreApplication::translate("Muxora", "top of file") : QString::fromUtf8(header);
+}
+
+QString originText(const ssh::EffectiveOption& option)
+{
+    return QCoreApplication::translate("Muxora", "%1, line %2 (%3)")
+        .arg(native(option.location.file))
+        .arg(option.location.line + 1)
+        .arg(blockText(option.blockHeader));
+}
+
+// Expands OpenSSH HostName static tokens (%% and %h/%n); flags any remaining
+// dynamic token such as %r or %p so callers do not present it as resolved.
+QString expandStaticHostName(const QString& raw, const QString& alias, bool* hasDynamicTokens)
+{
+    QString result;
+    result.reserve(raw.size());
+    for (qsizetype i = 0; i < raw.size(); ++i) {
+        if (raw[i] != u'%' || i + 1 >= raw.size()) {
+            result += raw[i];
+            continue;
+        }
+        const QChar next = raw[++i];
+        if (next == u'%') {
+            result += u'%';
+        } else if (next == u'h' || next == u'n') {
+            result += alias;
+        } else {
+            if (hasDynamicTokens)
+                *hasDynamicTokens = true;
+            result += u'%';
+            result += next;
+        }
+    }
+    return result;
+}
+
+bool x11From(const ssh::HostInspection& inspection)
+{
+    for (const ssh::EffectiveOption& opt : inspection.options) {
+        if (opt.key == "forwardx11")
+            return session_options::parseFlag(opt.words.value(0)).value_or(false);
+    }
+    return false;
 }
 
 // Of what the user can change here. The rest is in `others`.
@@ -106,7 +172,8 @@ ssh::Option option(const QString& keyword, const QStringList& values)
     return result;
 }
 
-QVector<DialogField> fieldsFor(const Values& values, bool forwardX11)
+QVector<DialogField> fieldsFor(const Values& values, bool forwardX11,
+                               const QList<ssh::EffectiveOption>& effectiveOptions = {})
 {
     QStringList further;
     for (auto it = values.begin(); it != values.end(); ++it) {
@@ -115,21 +182,49 @@ QVector<DialogField> fieldsFor(const Values& values, bool forwardX11)
         for (const QString& value : *it)
             further << it.key() + u' ' + value;
     }
-    const auto text = [&](const QString& keyword, const QString& label) {
-        return DialogField{keyword, label, DialogField::Kind::Text, values.value(keyword).value(0)};
+    QHash<QByteArray, ssh::EffectiveOption> effective;
+    QStringList otherOrigins;
+    for (const ssh::EffectiveOption& opt : effectiveOptions) {
+        if (!effective.contains(opt.key))
+            effective.insert(opt.key, opt);
+        if (opt.key != "hostname" && opt.key != "user" && opt.key != "port"
+            && opt.key != "proxyjump" && opt.key != "proxycommand" && opt.key != "forwardx11") {
+            otherOrigins << QCoreApplication::translate("Muxora", "%1 %2 — from %3")
+                                .arg(QString::fromUtf8(opt.keyword), QString::fromUtf8(opt.value), originText(opt));
+        }
+    }
+    const auto detailFor = [&](const QByteArray& key, const QByteArray& altKey = {}) -> QString {
+        auto it = effective.constFind(key);
+        const bool isAlt = it == effective.cend() && !altKey.isEmpty();
+        if (isAlt)
+            it = effective.constFind(altKey);
+        if (it == effective.cend())
+            return {};
+        const ssh::EffectiveOption& opt = *it;
+        const QString where = originText(opt);
+        if (isAlt)
+            return QCoreApplication::translate("Muxora", "Current: %1 %2 — from %3")
+                .arg(QString::fromUtf8(opt.keyword), QString::fromUtf8(opt.value), where);
+        return opt.exact
+            ? QCoreApplication::translate("Muxora", "From %1").arg(where)
+            : QCoreApplication::translate("Muxora", "Current: %1 — from %2").arg(QString::fromUtf8(opt.value), where);
     };
+    const auto text = [&](const QString& keyword, const QString& label, const QByteArray& altKey = {}) {
+        DialogField field{keyword, label, DialogField::Kind::Text, values.value(keyword).value(0)};
+        field.detail = detailFor(keyword.toLower().toUtf8(), altKey);
+        return field;
+    };
+    DialogField x11{x11Field, QCoreApplication::translate("Muxora", "X11 forwarding"), DialogField::Kind::Check, forwardX11};
+    x11.detail = detailFor("forwardx11");
+    DialogField options{optionsField, QCoreApplication::translate("Muxora", "Further options as in an OpenSSH configuration, one in each line"),
+                        DialogField::Kind::Lines, further.join(u'\n')};
+    options.detail = otherOrigins.join(u'\n');
     return {text(single[0], QCoreApplication::translate("Muxora", "Address")),
             text(single[1], QCoreApplication::translate("Muxora", "User")),
             text(portField, QCoreApplication::translate("Muxora", "Port")),
-            text(jumpsField, QCoreApplication::translate("Muxora", "Through these servers (user@host:port, separated by commas; none for directly)")),
-            {x11Field, QCoreApplication::translate("Muxora", "X11 forwarding"), DialogField::Kind::Check, forwardX11},
-            {optionsField, QCoreApplication::translate("Muxora", "Further options as in an OpenSSH configuration, one in each line"),
-             DialogField::Kind::Lines, further.join(u'\n')}};
-}
-
-QString placeText(const ssh::Location& place)
-{
-    return QCoreApplication::translate("Muxora", "%1, line %2").arg(native(place.file)).arg(place.line + 1);
+            text(jumpsField, QCoreApplication::translate("Muxora", "Through these servers (user@host:port, separated by commas; none for directly)"), "proxycommand"),
+            std::move(x11),
+            std::move(options)};
 }
 
 QString conflictText(const QList<ssh::Conflict>& conflicts)
@@ -238,14 +333,314 @@ ssh::WriteOptions ConfigEditor::options(const SettingsRegistry& settings, const 
     return {backupDirectory, settings.value(backupCount).toInt(), QDateTime::currentDateTimeUtc(), files};
 }
 
-ConfigEditor::ConfigEditor(WindowManager& windows, SessionCatalog& catalog, const QString& backupDirectory, QObject* parent)
-    : QObject(parent), windows_(windows), catalog_(catalog), backups_(backupDirectory)
+struct ConfigEditor::SshGProcess {
+    QPointer<WindowManager> windows;
+    quint64 dialogId = 0;
+    QPointer<QProcess> process;
+    QPointer<QTimer> timer;
+    std::unique_ptr<ProcessTree> tree;
+    QByteArray stdoutData;
+    QByteArray stderrData;
+    bool truncated = false;
+
+    void setField(const QString& value, const std::optional<QString>& actionText = {}) const
+    {
+        if (windows && dialogId)
+            windows->setDialogField(dialogId, sshGField, value, actionText);
+    }
+
+    void stop()
+    {
+        if (timer) {
+            timer->stop();
+            timer->deleteLater();
+            timer.clear();
+        }
+        if (tree) {
+            tree->terminate();
+            tree.reset();
+        }
+        if (process) {
+            QProcess* running = process;
+            process.clear();
+            running->disconnect();
+            running->setParent(nullptr);
+            if (running->state() != QProcess::NotRunning) {
+                running->kill();
+                if (running->waitForFinished(1000))
+                    running->deleteLater();
+                else
+                    QObject::connect(running, &QProcess::finished, running, &QObject::deleteLater);
+            } else {
+                running->deleteLater();
+            }
+        }
+    }
+};
+
+ConfigEditor::ConfigEditor(WindowManager& windows, SessionCatalog& catalog, const QString& backupDirectory,
+                           QObject* parent, QString sshProgram, std::chrono::milliseconds sshTimeout,
+                           QString systemConfigFile)
+    : QObject(parent)
+    , windows_(windows)
+    , catalog_(catalog)
+    , backups_(backupDirectory)
+    , sshProgram_(std::move(sshProgram))
+    , sshTimeout_(sshTimeout)
+    , systemConfigFile_(std::move(systemConfigFile))
 {
+}
+
+ConfigEditor::~ConfigEditor()
+{
+    for (const auto& weak : activeQueries_) {
+        if (const auto query = weak.lock())
+            query->stop();
+    }
 }
 
 ssh::Documents ConfigEditor::read() const
 {
     return ssh::Documents::read(catalog_.configFile());
+}
+
+ssh::HostInspection ConfigEditor::inspect(const QString& host, const ssh::Documents& docs) const
+{
+    const QString sysFile = !systemConfigFile_.isEmpty()
+        ? systemConfigFile_
+        : (catalog_.usesSystemConfig() ? SshConfig::systemDirectory() + u"/ssh_config"_s : QString());
+    if (sysFile.isEmpty())
+        return ssh::inspectHost(docs, host);
+    const ssh::Documents systemDocs = ssh::Documents::read(sysFile);
+    return ssh::inspectHost(docs, host, &systemDocs);
+}
+
+void ConfigEditor::openFileAtLine(const QString& file, int line)
+{
+    const SettingsRegistry& settings = windows_.settings();
+    const QJsonArray editors = settings.find(u"files.editors"_s) ? settings.value(u"files.editors"_s).toArray() : QJsonArray();
+    const QString fallback = settings.find(u"files.editor"_s) ? settings.value(u"files.editor"_s).toString() : QString();
+    const QString command = editorCommandFor(QFileInfo(file).fileName(), editors, fallback);
+    const EditorLaunch launch = editorLaunchFor(command, textEditor(), file, line);
+    if (launch.program.isEmpty() || !QProcess::startDetached(launch.program, launch.arguments))
+        tell(QCoreApplication::translate("Muxora", "The editor could not be started: %1").arg(launch.program));
+}
+
+void ConfigEditor::openInEditor(const QString& host)
+{
+    const ssh::Documents docs = read();
+    const auto definitions = ssh::analyze(docs, host, {}).definitions;
+    if (definitions.isEmpty()) {
+        tell(QCoreApplication::translate("Muxora", "This host is not in the OpenSSH configuration any more."));
+        return;
+    }
+    const ssh::Location& first = definitions.first();
+    openFileAtLine(first.file, int(first.line) + 1);
+}
+
+void ConfigEditor::details(const QString& host)
+{
+    const ssh::Documents docs = read();
+    const ssh::HostInspection inspection = inspect(host, docs);
+    QHash<QByteArray, ssh::EffectiveOption> firstByKey;
+    for (const ssh::EffectiveOption& opt : inspection.options) {
+        if (!firstByKey.contains(opt.key))
+            firstByKey.insert(opt.key, opt);
+    }
+    bool dynamicHost = false;
+    const QString effectiveHost = firstByKey.contains("hostname")
+        ? expandStaticHostName(firstByKey["hostname"].words.value(0), host, &dynamicHost)
+        : host;
+    const QString effectiveUser = firstByKey.contains("user")
+        ? firstByKey["user"].words.value(0)
+        : SshConfig::localUser();
+    const QString effectivePort = firstByKey.contains("port")
+        ? firstByKey["port"].words.value(0)
+        : u"22"_s;
+    QString connection = effectiveUser.isEmpty()
+        ? u"%1:%2"_s.arg(effectiveHost, effectivePort)
+        : u"%1@%2:%3"_s.arg(effectiveUser, effectiveHost, effectivePort);
+    if (dynamicHost)
+        connection = QCoreApplication::translate("Muxora", "%1 (unexpanded tokens)").arg(connection);
+
+    QStringList optionLines;
+    if (!firstByKey.contains("hostname"))
+        optionLines << QCoreApplication::translate("Muxora", "HostName %1  —  default").arg(effectiveHost);
+    if (!firstByKey.contains("user") && !effectiveUser.isEmpty())
+        optionLines << QCoreApplication::translate("Muxora", "User %1  —  default").arg(effectiveUser);
+    if (!firstByKey.contains("port"))
+        optionLines << QCoreApplication::translate("Muxora", "Port %1  —  default").arg(effectivePort);
+    for (const ssh::EffectiveOption& opt : inspection.options) {
+        optionLines << QCoreApplication::translate("Muxora", "%1 %2  —  %3")
+                           .arg(QString::fromUtf8(opt.keyword), QString::fromUtf8(opt.value), originText(opt));
+    }
+    if (inspection.definitions.size() > 1) {
+        optionLines << QString() << QCoreApplication::translate("Muxora", "Defined in:");
+        for (const ssh::HostDefinition& def : inspection.definitions)
+            optionLines << QCoreApplication::translate("Muxora", "  %1 (%2)").arg(placeText(def.location), blockText(def.blockHeader));
+    }
+    if (!inspection.conditions.isEmpty()) {
+        optionLines << QString()
+                    << QCoreApplication::translate("Muxora", "Match blocks (not evaluated statically; run ssh -G to see what OpenSSH applies):");
+        for (const ssh::MatchCondition& cond : inspection.conditions)
+            optionLines << u"  %1: %2"_s.arg(placeText(cond.location), QString::fromUtf8(cond.raw));
+    }
+    if (!inspection.unreadable.isEmpty()) {
+        optionLines << QString() << QCoreApplication::translate("Muxora", "Unreadable files:");
+        for (const QString& file : inspection.unreadable)
+            optionLines << u"  "_s + native(file);
+    }
+
+    QString sourceValue;
+    if (inspection.definitions.isEmpty()) {
+        sourceValue = QCoreApplication::translate("Muxora", "Not defined in configuration");
+    } else {
+        sourceValue = placeText(inspection.definitions.first().location);
+        if (inspection.definitions.size() > 1)
+            sourceValue += QCoreApplication::translate("Muxora", " (+%n more)", nullptr, int(inspection.definitions.size() - 1));
+    }
+
+    const auto state = std::make_shared<SshGProcess>();
+    state->windows = &windows_;
+    activeQueries_.removeIf([](const auto& weak) { return weak.expired(); });
+    activeQueries_.append(state);
+
+    const QString runLabel = QCoreApplication::translate("Muxora", "Run ssh -G");
+    const QString cancelLabel = QCoreApplication::translate("Muxora", "Cancel");
+
+    DialogField sourceFieldItem{.id = sourceField, .label = QCoreApplication::translate("Muxora", "Source"),
+                                .kind = DialogField::Kind::Info, .value = sourceValue};
+    if (!inspection.definitions.isEmpty()) {
+        const ssh::Location firstDef = inspection.definitions.first().location;
+        sourceFieldItem.actionText = QCoreApplication::translate("Muxora", "Open in editor");
+        sourceFieldItem.action = [self = QPointer(this), firstDef](const QVariantMap&) {
+            if (self)
+                self->openFileAtLine(firstDef.file, int(firstDef.line) + 1);
+        };
+    }
+
+    DialogField sshGFieldItem{
+        .id = sshGField,
+        .label = QCoreApplication::translate("Muxora", "Output of ssh -G"),
+        .kind = DialogField::Kind::Lines,
+        .value = QCoreApplication::translate("Muxora", "Click “Run ssh -G” to query OpenSSH for the final effective configuration."),
+        .readOnly = true,
+        .actionText = runLabel,
+        .action = [self = QPointer(this), state, host, runLabel, cancelLabel](const QVariantMap&) {
+            if (!self)
+                return;
+            if (state->process) {
+                state->stop();
+                state->setField(QCoreApplication::translate("Muxora", "Cancelled."), runLabel);
+                return;
+            }
+            state->stdoutData.clear();
+            state->stderrData.clear();
+            state->truncated = false;
+            state->setField(QCoreApplication::translate("Muxora", "Running ssh -G…"), cancelLabel);
+
+            auto* proc = new QProcess(self);
+            QString treeError;
+            auto tree = attachProcessTree(*proc, &treeError);
+            if (!tree) {
+                proc->deleteLater();
+                state->setField(QCoreApplication::translate("Muxora", "Could not start %1: %2").arg(self->sshProgram_, treeError), runLabel);
+                return;
+            }
+            state->process = proc;
+            state->tree = std::move(tree);
+            proc->setStandardInputFile(QProcess::nullDevice());
+            const auto appendBounded = [state](QByteArray& target, const QByteArray& chunk) {
+                const qsizetype remaining = maxSshGOutputBytes - (state->stdoutData.size() + state->stderrData.size());
+                if (remaining <= 0) {
+                    state->truncated = true;
+                    return;
+                }
+                if (chunk.size() > remaining) {
+                    target.append(chunk.left(remaining));
+                    state->truncated = true;
+                } else {
+                    target.append(chunk);
+                }
+            };
+            QObject::connect(proc, &QProcess::readyReadStandardOutput, self, [proc, appendBounded, state] {
+                appendBounded(state->stdoutData, proc->readAllStandardOutput());
+            });
+            QObject::connect(proc, &QProcess::readyReadStandardError, self, [proc, appendBounded, state] {
+                appendBounded(state->stderrData, proc->readAllStandardError());
+            });
+            QObject::connect(proc, &QProcess::errorOccurred, self, [proc, state, runLabel, program = self->sshProgram_](QProcess::ProcessError error) {
+                if (state->process != proc || error != QProcess::FailedToStart)
+                    return;
+                const QString detail = proc->errorString();
+                state->stop();
+                state->setField(QCoreApplication::translate("Muxora", "Could not start %1: %2").arg(program, detail), runLabel);
+            });
+            QObject::connect(proc, &QProcess::finished, self, [proc, state, appendBounded, runLabel](int exitCode, QProcess::ExitStatus exitStatus) {
+                if (state->process != proc)
+                    return;
+                appendBounded(state->stdoutData, proc->readAllStandardOutput());
+                appendBounded(state->stderrData, proc->readAllStandardError());
+                state->stop();
+                QString text = QString::fromUtf8(state->stdoutData).trimmed();
+                const QString err = QString::fromUtf8(state->stderrData).trimmed();
+                if (exitStatus != QProcess::NormalExit || exitCode != 0) {
+                    QStringList parts{QCoreApplication::translate("Muxora", "ssh -G failed (exit code %1).").arg(exitCode)};
+                    if (!err.isEmpty())
+                        parts << err;
+                    if (!text.isEmpty())
+                        parts << text;
+                    text = parts.join(u'\n');
+                } else {
+                    if (!err.isEmpty())
+                        text = text.isEmpty() ? err : text + u"\n\n"_s + err;
+                    if (state->truncated)
+                        text += u"\n\n"_s + QCoreApplication::translate("Muxora", "(Output truncated.)");
+                    if (text.isEmpty())
+                        text = QCoreApplication::translate("Muxora", "(No output.)");
+                }
+                state->setField(text, runLabel);
+            });
+
+            auto* timer = new QTimer(self);
+            state->timer = timer;
+            timer->setSingleShot(true);
+            QObject::connect(timer, &QTimer::timeout, self, [state, runLabel] {
+                if (!state->process)
+                    return;
+                state->stop();
+                state->setField(QCoreApplication::translate("Muxora", "Timed out waiting for ssh -G."), runLabel);
+            });
+            timer->start(int(self->sshTimeout_.count()));
+
+            QStringList args{u"-G"_s};
+            if (!self->catalog_.usesSystemConfig())
+                args << u"-F"_s << native(self->catalog_.configFile());
+            // Terminate options before the alias so names starting with '-' are never parsed as flags.
+            args << u"--"_s << host;
+            proc->start(self->sshProgram_, args);
+        },
+    };
+
+    DialogRequest request;
+    request.name = u"HostDetailsDialog"_s;
+    request.title = host;
+    request.fields = {
+        {.id = aliasField, .label = QCoreApplication::translate("Muxora", "Alias"), .kind = DialogField::Kind::Info, .value = host},
+        std::move(sourceFieldItem),
+        {.id = connectionField, .label = QCoreApplication::translate("Muxora", "Effective connection"), .kind = DialogField::Kind::Info, .value = connection},
+        {.id = optionsField, .label = QCoreApplication::translate("Muxora", "Effective configuration (static)"),
+         .kind = DialogField::Kind::Lines, .value = optionLines.join(u'\n'), .readOnly = true},
+        std::move(sshGFieldItem),
+    };
+    request.acceptText = QCoreApplication::translate("Muxora", "Close");
+    request.cancellable = false;
+    request.minimumSize = QSize(580, 480);
+    request.finished = [state] {
+        state->dialogId = 0;
+        state->stop();
+    };
+    state->dialogId = open(std::move(request));
 }
 
 ssh::WriteOptions ConfigEditor::options() const
@@ -265,10 +660,10 @@ void ConfigEditor::tell(const QString& problem)
     windows_.setStatus(windows_.context().window, problem);
 }
 
-void ConfigEditor::open(DialogRequest request)
+quint64 ConfigEditor::open(DialogRequest request)
 {
     request.minimumSize = request.minimumSize.expandedTo(QSize(460, 0));
-    windows_.openDialog(windows_.context().window, std::move(request));
+    return windows_.openDialog(windows_.context().window, std::move(request));
 }
 
 void ConfigEditor::create()
@@ -330,24 +725,23 @@ void ConfigEditor::edit(const QString& host)
     }
     QStringList others;
     const Values before = valuesOf(ssh::ownOptions(docs, host), &others);
-    const bool effectiveX11 = session_options::parseFlag(
-        QString::fromUtf8(ssh::analyze(docs, host, "ForwardX11").value)).value_or(false);
+    const ssh::HostInspection inspection = inspect(host, docs);
+    const bool effectiveX11 = x11From(inspection);
     ssh::Documents withoutOwnX11 = docs;
     if (const auto removed = ssh::plan(docs, {ssh::RemoveOption{host, "ForwardX11"}}); removed.issue == ssh::Issue::None) {
         for (auto it = removed.changes.cbegin(); it != removed.changes.cend(); ++it)
             withoutOwnX11.files.insert(it.key(), ssh::Document::parse(it.value()));
     }
-    const bool stillX11WhenRemoved = session_options::parseFlag(
-        QString::fromUtf8(ssh::analyze(withoutOwnX11, host, "ForwardX11").value)).value_or(false);
+    const bool stillX11WhenRemoved = x11From(inspect(host, withoutOwnX11));
     DialogRequest request;
     request.name = u"HostDialog"_s;
     request.title = host;
     request.text = QCoreApplication::translate("Muxora", "What you leave empty comes from the rest of the configuration, or else is as usual.");
     if (const auto place = ssh::analyze(docs, host, {}).target; !place.file.isEmpty())
-        request.text += u"\n"_s + QCoreApplication::translate("Muxora", "This is from %1.").arg(native(place.file));
+        request.text += u"\n"_s + QCoreApplication::translate("Muxora", "This is from %1.").arg(placeText(place));
     if (!others.isEmpty())
         request.text += u"\n"_s + QCoreApplication::translate("Muxora", "It also has these options, which stay as they are: %1").arg(others.join(u", "_s));
-    request.fields = fieldsFor(before, effectiveX11);
+    request.fields = fieldsFor(before, effectiveX11, inspection.options);
     request.acceptText = QCoreApplication::translate("Muxora", "Save");
     const auto changes = [host, before, effectiveX11, stillX11WhenRemoved](const QVariantMap& fields, QString* problem) {
         const Values now = entered(fields, before, effectiveX11, stillX11WhenRemoved, problem);

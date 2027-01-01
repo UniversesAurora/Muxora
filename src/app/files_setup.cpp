@@ -650,12 +650,9 @@ void FilesSetup::show(const QString& file, bool asText)
     }
     const QString command = editorCommandFor(QFileInfo(file).fileName(), windows_.settings().value(editors).toArray(),
                                              windows_.settings().value(editor).toString());
-    QStringList arguments = QProcess::splitCommand(command);
-    if (arguments.isEmpty())
-        arguments = {textEditor()};
-    const QString program = arguments.takeFirst();
-    if (!QProcess::startDetached(program, arguments << QDir::toNativeSeparators(file)))
-        tell(QCoreApplication::translate("Muxora", "The editor could not be started: %1").arg(program));
+    const EditorLaunch launch = editorLaunchFor(command, textEditor(), file);
+    if (launch.program.isEmpty() || !QProcess::startDetached(launch.program, launch.arguments))
+        tell(QCoreApplication::translate("Muxora", "The editor could not be started: %1").arg(launch.program));
 }
 
 void FilesSetup::editChanged(quint64 id)

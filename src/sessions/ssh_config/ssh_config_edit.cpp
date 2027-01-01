@@ -209,6 +209,81 @@ Analysis analyze(const Documents& docs, const QString& alias, const QByteArray& 
     return a;
 }
 
+HostInspection inspectHost(const Documents& docs, const QString& alias, const Documents* systemDocs)
+{
+    HostInspection result{.alias = alias};
+    QSet<QByteArray> seenSingle;
+    QSet<QPair<QByteArray, QByteArray>> seenMulti;
+    const auto walk = [&](const Documents& currentDocs) {
+        result.unreadable << currentDocs.unreadable;
+        if (currentDocs.root.isEmpty())
+            return;
+        QSet<QString> reading;
+        const auto visit = [&](auto&& self, const QString& file, const QByteArray& inheritedHeader, bool inheritedExact) -> void {
+            if (reading.contains(file))
+                return;
+            const auto found = currentDocs.files.constFind(file);
+            if (found == currentDocs.files.cend())
+                return;
+            reading.insert(file);
+            bool active = true;
+            bool exact = inheritedExact;
+            QByteArray header = inheritedHeader;
+            const auto& lines = found->lines;
+            for (qsizetype i = 0; i < lines.size(); ++i) {
+                const auto& line = lines[i];
+                const Location here{file, line.block, i};
+                if (line.kind == Kind::Match) {
+                    active = exact = false;
+                    header.clear();
+                    result.conditions << MatchCondition{here, line.raw.trimmed()};
+                } else if (line.kind == Kind::Host) {
+                    active = matches(line, alias);
+                    exact = active && std::ranges::any_of(line.args, [&](const Token& t) { return t.text == alias; });
+                    header = line.raw.trimmed();
+                    if (exact)
+                        result.definitions << HostDefinition{here, header};
+                } else if (active && line.kind == Kind::Include) {
+                    for (const auto& token : line.args) {
+                        for (const auto& child : currentDocs.includes.value(token.text))
+                            self(self, child, header, exact);
+                    }
+                } else if (active && line.kind == Kind::Option && !line.args.isEmpty()) {
+                    const QByteArray key = SshConfig::canonicalOption(line.key);
+                    const QByteArray value = line.value();
+                    if (SshConfig::isMultiValueOption(key)) {
+                        const QPair<QByteArray, QByteArray> entry{key, value};
+                        if (seenMulti.contains(entry))
+                            continue;
+                        seenMulti.insert(entry);
+                    } else {
+                        if (seenSingle.contains(key))
+                            continue;
+                        seenSingle.insert(key);
+                        // OpenSSH ignores ProxyCommand once ProxyJump is set and vice versa.
+                        if (key == "proxyjump")
+                            seenSingle.insert("proxycommand");
+                        else if (key == "proxycommand")
+                            seenSingle.insert("proxyjump");
+                    }
+                    QStringList words;
+                    words.reserve(line.args.size());
+                    for (const Token& arg : line.args)
+                        words << arg.text;
+                    result.options << EffectiveOption{line.keyword, key, value, std::move(words), here, header, exact};
+                }
+            }
+            reading.remove(file);
+        };
+        visit(visit, currentDocs.root, {}, false);
+    };
+    walk(docs);
+    if (systemDocs)
+        walk(*systemDocs);
+    result.unreadable.removeDuplicates();
+    return result;
+}
+
 QList<Option> ownOptions(const Documents& docs, const QString& alias)
 {
     QList<Option> result;

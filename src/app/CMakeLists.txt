@@ -35,7 +35,7 @@ target_compile_features(MuxoraWorkspaceHost PRIVATE cxx_std_20)
 qt_add_library(MuxoraWorkspaceContent STATIC
     agent_control.cpp agent_control.hpp beep.cpp beep.hpp compare_page.cpp compare_page.hpp compose_bar.cpp compose_bar.hpp compose_strip.cpp compose_strip.hpp config_editor.cpp config_editor.hpp config_sync.cpp config_sync.hpp device_connections.cpp device_connections.hpp dropdown_terminal.cpp dropdown_terminal.hpp dropdown_window.hpp file_actions.cpp file_actions.hpp file_chooser.cpp file_chooser.hpp file_icon.hpp file_icon_provider.cpp file_icon_provider.hpp file_properties.cpp file_properties.hpp file_search_page.cpp file_search_page.hpp files_page.cpp files_page.hpp files_panes.cpp files_setup.cpp files_setup.hpp icon_picker.cpp icon_picker.hpp keys_page.cpp keys_page.hpp remote_systems.cpp remote_systems.hpp session_dialog.cpp session_dialog.hpp session_restore.cpp session_restore.hpp sessions_page.cpp sessions_page.hpp
     ssh_setup.cpp ssh_setup.hpp startup_options.cpp startup_options.hpp startup_requests.cpp startup_requests.hpp table_state.cpp table_state.hpp terminal_attention.cpp terminal_attention.hpp terminal_autocomplete.cpp terminal_autocomplete.hpp terminal_backgrounds.cpp terminal_backgrounds.hpp terminal_commands.cpp terminal_commands.hpp
-    terminal_find.cpp terminal_find.hpp terminal_histories.cpp terminal_histories.hpp terminal_marks.cpp terminal_marks.hpp terminal_scroll_bar.cpp terminal_scroll_bar.hpp terminal_setup.cpp terminal_setup.hpp terminal_text.cpp terminal_text.hpp text_editor.hpp
+    terminal_find.cpp terminal_find.hpp terminal_histories.cpp terminal_histories.hpp terminal_marks.cpp terminal_marks.hpp terminal_scroll_bar.cpp terminal_scroll_bar.hpp terminal_setup.cpp terminal_setup.hpp terminal_text.cpp terminal_text.hpp process_tree.hpp text_editor.hpp
     transfers_page.cpp transfers_page.hpp tunnels_page.cpp tunnels_page.hpp)
 set_target_properties(MuxoraWorkspaceContent PROPERTIES AUTOMOC ON)
 target_compile_features(MuxoraWorkspaceContent PUBLIC cxx_std_20)
@@ -43,7 +43,7 @@ target_include_directories(MuxoraWorkspaceContent PUBLIC ${CMAKE_CURRENT_SOURCE_
 target_link_libraries(MuxoraWorkspaceContent PUBLIC MuxoraWorkspaceHost MuxoraWorkspaceHostplugin MuxoraTerminal MuxoraDevices MuxoraSsh MuxoraSessions MuxoraFiles GlassUi::GlassUi
     PRIVATE MuxoraAgent MuxoraX11 Qt6::GuiPrivate)
 if(WIN32)
-    target_sources(MuxoraWorkspaceContent PRIVATE ../platform/windows/dropdown_window.cpp ../platform/windows/file_icon.cpp ../platform/windows/login_command.cpp ../platform/windows/system_notifications.cpp ../platform/windows/text_editor.cpp)
+    target_sources(MuxoraWorkspaceContent PRIVATE ../platform/windows/dropdown_window.cpp ../platform/windows/file_icon.cpp ../platform/windows/login_command.cpp ../platform/windows/process_tree.cpp ../platform/windows/system_notifications.cpp ../platform/windows/text_editor.cpp)
     target_link_libraries(MuxoraWorkspaceContent PRIVATE gdi32 ole32 shell32 shlwapi user32 windowsapp winmm)
 endif()
 

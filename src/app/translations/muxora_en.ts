@@ -368,6 +368,18 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Search for a name or an address…</translation>
     </message>
     <message>
+        <source>Sort</source>
+        <translation>Sort</translation>
+    </message>
+    <message>
+        <source>Default order</source>
+        <translation>Default order</translation>
+    </message>
+    <message>
+        <source>Recently used</source>
+        <translation>Recently used</translation>
+    </message>
+    <message>
         <source>No Results</source>
         <translation>No Results</translation>
     </message>
@@ -382,6 +394,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>Read-only</source>
         <translation>Read-only</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Default</translation>
     </message>
     <message>
         <source>The folders have changed meanwhile.</source>
@@ -1166,6 +1182,30 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>%1, line %2</translation>
     </message>
     <message>
+        <source>top of file</source>
+        <translation>top of file</translation>
+    </message>
+    <message>
+        <source>%1, line %2 (%3)</source>
+        <translation>%1, line %2 (%3)</translation>
+    </message>
+    <message>
+        <source>%1 %2 — from %3</source>
+        <translation>%1 %2 — from %3</translation>
+    </message>
+    <message>
+        <source>Current: %1 %2 — from %3</source>
+        <translation>Current: %1 %2 — from %3</translation>
+    </message>
+    <message>
+        <source>From %1</source>
+        <translation>From %1</translation>
+    </message>
+    <message>
+        <source>Current: %1 — from %2</source>
+        <translation>Current: %1 — from %2</translation>
+    </message>
+    <message>
         <source>%1 was removed</source>
         <translation>%1 was removed</translation>
     </message>
@@ -1224,6 +1264,113 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>They are written once you have seen them. Deleting and undoing are always shown.</source>
         <translation>They are written once you have seen them. Deleting and undoing are always shown.</translation>
+    </message>
+    <message>
+        <source>%1 (unexpanded tokens)</source>
+        <translation>%1 (unexpanded tokens)</translation>
+    </message>
+    <message>
+        <source>HostName %1  —  default</source>
+        <translation>HostName %1  —  default</translation>
+    </message>
+    <message>
+        <source>User %1  —  default</source>
+        <translation>User %1  —  default</translation>
+    </message>
+    <message>
+        <source>Port %1  —  default</source>
+        <translation>Port %1  —  default</translation>
+    </message>
+    <message>
+        <source>%1 %2  —  %3</source>
+        <translation>%1 %2  —  %3</translation>
+    </message>
+    <message>
+        <source>Defined in:</source>
+        <translation>Defined in:</translation>
+    </message>
+    <message>
+        <source>  %1 (%2)</source>
+        <translation>  %1 (%2)</translation>
+    </message>
+    <message>
+        <source>Match blocks (not evaluated statically; run ssh -G to see what OpenSSH applies):</source>
+        <translation>Match blocks (not evaluated statically; run ssh -G to see what OpenSSH applies):</translation>
+    </message>
+    <message>
+        <source>Unreadable files:</source>
+        <translation>Unreadable files:</translation>
+    </message>
+    <message>
+        <source>Not defined in configuration</source>
+        <translation>Not defined in configuration</translation>
+    </message>
+    <message numerus="yes">
+        <source> (+%n more)</source>
+        <translation>
+            <numerusform> (+%n more)</numerusform>
+            <numerusform> (+%n more)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Run ssh -G</source>
+        <translation>Run ssh -G</translation>
+    </message>
+    <message>
+        <source>Source</source>
+        <translation>Source</translation>
+    </message>
+    <message>
+        <source>Open in editor</source>
+        <translation>Open in editor</translation>
+    </message>
+    <message>
+        <source>Output of ssh -G</source>
+        <translation>Output of ssh -G</translation>
+    </message>
+    <message>
+        <source>Click “Run ssh -G” to query OpenSSH for the final effective configuration.</source>
+        <translation>Click “Run ssh -G” to query OpenSSH for the final effective configuration.</translation>
+    </message>
+    <message>
+        <source>Cancelled.</source>
+        <translation>Cancelled.</translation>
+    </message>
+    <message>
+        <source>Running ssh -G…</source>
+        <translation>Running ssh -G…</translation>
+    </message>
+    <message>
+        <source>Could not start %1: %2</source>
+        <translation>Could not start %1: %2</translation>
+    </message>
+    <message>
+        <source>ssh -G failed (exit code %1).</source>
+        <translation>ssh -G failed (exit code %1).</translation>
+    </message>
+    <message>
+        <source>(Output truncated.)</source>
+        <translation>(Output truncated.)</translation>
+    </message>
+    <message>
+        <source>(No output.)</source>
+        <translation>(No output.)</translation>
+    </message>
+    <message>
+        <source>Timed out waiting for ssh -G.</source>
+        <translation>Timed out waiting for ssh -G.</translation>
+    </message>
+    <message>
+        <source>Alias</source>
+        <translation>Alias</translation>
+    </message>
+    <message>
+        <source>Effective connection</source>
+        <translation>Effective connection</translation>
+    </message>
+    <message>
+        <source>Effective configuration (static)</source>
+        <translation>Effective configuration (static)</translation>
     </message>
     <message>
         <source>Only here: %1</source>
@@ -1536,6 +1683,34 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Changes in this folder cannot be noticed.</translation>
     </message>
     <message>
+        <source>Sort sessions</source>
+        <translation>Sort sessions</translation>
+    </message>
+    <message>
+        <source>Search for a sort order…</source>
+        <translation>Search for a sort order…</translation>
+    </message>
+    <message>
+        <source>Current</source>
+        <translation>Current</translation>
+    </message>
+    <message>
+        <source>Choose a tag color</source>
+        <translation>Choose a tag color</translation>
+    </message>
+    <message>
+        <source>Search for a color…</source>
+        <translation>Search for a color…</translation>
+    </message>
+    <message>
+        <source>Default color</source>
+        <translation>Default color</translation>
+    </message>
+    <message>
+        <source>This host cannot be connected to: %1</source>
+        <translation>This host cannot be connected to: %1</translation>
+    </message>
+    <message>
         <source>No folder</source>
         <translation>No folder</translation>
     </message>
@@ -1568,8 +1743,16 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Connect in new window</translation>
     </message>
     <message>
+        <source>Open in new window</source>
+        <translation>Open in new window</translation>
+    </message>
+    <message>
         <source>Connect all in folder</source>
         <translation>Connect all in folder</translation>
+    </message>
+    <message>
+        <source>Details…</source>
+        <translation>Details…</translation>
     </message>
     <message>
         <source>Edit…</source>
@@ -1584,8 +1767,32 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Rename folder…</translation>
     </message>
     <message>
+        <source>Settings…</source>
+        <translation>Settings…</translation>
+    </message>
+    <message>
+        <source>Toggle favorite</source>
+        <translation>Toggle favorite</translation>
+    </message>
+    <message>
+        <source>Tag color…</source>
+        <translation>Tag color…</translation>
+    </message>
+    <message>
         <source>Change icon…</source>
         <translation>Change icon…</translation>
+    </message>
+    <message>
+        <source>Set as default</source>
+        <translation>Set as default</translation>
+    </message>
+    <message>
+        <source>Open starting folder</source>
+        <translation>Open starting folder</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>Hide</translation>
     </message>
     <message>
         <source>Move to folder…</source>
@@ -1598,6 +1805,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
     <message>
         <source>New OpenSSH host…</source>
         <translation>New OpenSSH host…</translation>
+    </message>
+    <message>
+        <source>Sort sessions…</source>
+        <translation>Sort sessions…</translation>
     </message>
     <message>
         <source>Undo last OpenSSH configuration change…</source>
@@ -2624,6 +2835,14 @@ Ctrl+Shift+D     Move to floating window
     <message>
         <source>Settings of %1 that are not valid: %2</source>
         <translation>Settings of %1 that are not valid: %2</translation>
+    </message>
+    <message>
+        <source>Settings — %1</source>
+        <translation>Settings — %1</translation>
+    </message>
+    <message>
+        <source>This folder does not exist: %1</source>
+        <translation>This folder does not exist: %1</translation>
     </message>
     <message>
         <source>Windows cannot reach %1.</source>
@@ -5243,6 +5462,10 @@ They are kept in %2</translation>
     <message>
         <source>vswhere output could not be read.</source>
         <translation>vswhere output could not be read.</translation>
+    </message>
+    <message>
+        <source>No folder is configured for user settings.</source>
+        <translation>No folder is configured for user settings.</translation>
     </message>
 </context>
 <context>

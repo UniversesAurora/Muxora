@@ -7,6 +7,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QFileInfo>
 #include <QJsonObject>
 #include <QPointer>
 #include <QProcess>
@@ -426,6 +427,70 @@ QString editorCommandFor(const QString& fileName, const QJsonArray& editors, con
             return command;
     }
     return fallback;
+}
+
+EditorLaunch editorLaunchFor(const QString& command, const QString& defaultProgram, const QString& file, int line)
+{
+    QStringList arguments = QProcess::splitCommand(command);
+    if (arguments.isEmpty()) {
+        if (defaultProgram.isEmpty())
+            return {};
+        arguments = {defaultProgram};
+    }
+    const QString program = arguments.takeFirst();
+    const QString nativeFile = QDir::toNativeSeparators(file);
+    const QString lineText = QString::number(line > 0 ? line : 1);
+
+    bool hasFilePlaceholder = false;
+    bool hasLinePlaceholder = false;
+    for (QString& arg : arguments) {
+        if (arg.contains(u"{file}"_s)) {
+            arg.replace(u"{file}"_s, nativeFile);
+            hasFilePlaceholder = true;
+        }
+        if (arg.contains(u"{line}"_s)) {
+            arg.replace(u"{line}"_s, lineText);
+            hasLinePlaceholder = true;
+        }
+    }
+    if (hasFilePlaceholder || hasLinePlaceholder) {
+        if (!hasFilePlaceholder)
+            arguments << nativeFile;
+        return {program, arguments};
+    }
+    if (line <= 0) {
+        arguments << nativeFile;
+        return {program, arguments};
+    }
+
+    QString name = QFileInfo(program).fileName().toLower();
+    for (const QLatin1StringView ext : {".exe"_L1, ".cmd"_L1, ".bat"_L1}) {
+        if (name.endsWith(ext)) {
+            name.chop(ext.size());
+            break;
+        }
+    }
+    if (name == "code"_L1 || name == "code-insiders"_L1 || name == "codium"_L1 || name == "cursor"_L1
+        || name == "windsurf"_L1 || name == "agy"_L1 || name == "antigravity"_L1) {
+        arguments << u"--goto"_s << u"%1:%2"_s.arg(nativeFile, lineText);
+    } else if (name == "notepad++"_L1) {
+        arguments << u"-n%1"_s.arg(lineText) << nativeFile;
+    } else if (name == "subl"_L1 || name == "sublime_text"_L1 || name == "zed"_L1 || name == "hx"_L1 || name == "helix"_L1) {
+        arguments << u"%1:%2"_s.arg(nativeFile, lineText);
+    } else if (name == "vim"_L1 || name == "nvim"_L1 || name == "gvim"_L1 || name == "vi"_L1
+               || name == "nano"_L1 || name == "emacs"_L1 || name == "emacsclient"_L1 || name == "emacsclientw"_L1) {
+        arguments << u"+%1"_s.arg(lineText) << nativeFile;
+    } else if (name == "kate"_L1 || name == "kwrite"_L1) {
+        arguments << u"-l"_s << lineText << nativeFile;
+    } else if (name == "idea"_L1 || name == "idea64"_L1 || name == "clion"_L1 || name == "clion64"_L1
+               || name == "pycharm"_L1 || name == "pycharm64"_L1 || name == "webstorm"_L1 || name == "webstorm64"_L1
+               || name == "goland"_L1 || name == "goland64"_L1 || name == "rider"_L1 || name == "rider64"_L1
+               || name == "phpstorm"_L1 || name == "phpstorm64"_L1 || name == "rubymine"_L1 || name == "rubymine64"_L1) {
+        arguments << u"--line"_s << lineText << nativeFile;
+    } else {
+        arguments << nativeFile;
+    }
+    return {program, arguments};
 }
 
 } // namespace muxora

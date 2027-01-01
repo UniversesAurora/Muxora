@@ -23,6 +23,8 @@ public:
     [[nodiscard]] static QString systemDirectory();
     // Holds the user's configuration, unless the target names another one.
     [[nodiscard]] static QString userDirectory();
+    // Default user name on this computer when no User option applies.
+    [[nodiscard]] static QString localUser();
 
     // Where to connect to, and as whom.
     [[nodiscard]] QString host() const { return host_; }
@@ -31,6 +33,7 @@ public:
 
     // Of the options by their names in lower case. Those given more than once
     // that add up, like identityfile, have several lines.
+    [[nodiscard]] static QByteArray canonicalOption(const QByteArray& keyword);
     [[nodiscard]] static bool isMultiValueOption(const QByteArray& keyword);
     [[nodiscard]] QList<QStringList> lines(const QByteArray& option) const { return options_.value(option); }
     [[nodiscard]] QStringList words(const QByteArray& option) const { return options_.value(option).value(0); }

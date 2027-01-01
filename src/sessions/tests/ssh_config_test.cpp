@@ -533,6 +533,119 @@ private slots:
         QCOMPARE(load(path), latest);
         QCOMPARE(backups(path, opts.backupDirectory).size(), 1);
     }
+
+    // Prevents static host inspection from misreporting effective option values,
+    // first-value-wins/ProxyJump shadowing, multi-value accumulation, or
+    // file/block provenance across Include files and system ssh_config.
+    void inspectsHostEffectiveOptionsAndSources()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QVERIFY(QDir(dir.path()).mkpath(u"conf.d"_s));
+        const QString root = dir.filePath(u"config"_s);
+        const QString inc = dir.filePath(u"conf.d/dev.conf"_s);
+        const QString sys = dir.filePath(u"ssh_config"_s);
+        save(inc,
+             "# included\n"
+             "Host dev\n"
+             "  HostName 10.0.0.10\n"
+             "  IdentityFile ~/.ssh/dev_ed25519\n");
+        save(root,
+             "ServerAliveInterval 60\n"
+             "Include conf.d/*\n"
+             "Match exec \"echo should-not-run\"\n"
+             "  User ignored\n"
+             "Host dev alias2\n"
+             "  HostName 10.0.0.99\n"
+             "  Port 2222\n"
+             "  ProxyJump bastion\n"
+             "  ProxyCommand should-be-ignored\n"
+             "  IdentityFile2 ~/.ssh/second_key\n"
+             "Host *\n"
+             "  User deploy\n"
+             "  ForwardX11 yes\n");
+        save(sys,
+             "Host *\n"
+             "  Port 9999\n"
+             "  Compression yes\n");
+
+        const Documents userDocs = Documents::read(root);
+        const Documents systemDocs = Documents::read(sys);
+        const HostInspection info = inspectHost(userDocs, dev, &systemDocs);
+
+        QCOMPARE(info.alias, dev);
+        QCOMPARE(info.definitions.size(), 2);
+        QCOMPARE(info.definitions[0].location.file, inc);
+        QCOMPARE(info.definitions[0].location.line, 1);
+        QCOMPARE(info.definitions[0].blockHeader, QByteArray("Host dev"));
+        QCOMPARE(info.definitions[1].location.file, root);
+        QCOMPARE(info.definitions[1].location.line, 4);
+        QCOMPARE(info.definitions[1].blockHeader, QByteArray("Host dev alias2"));
+
+        QCOMPARE(info.conditions.size(), 1);
+        QVERIFY(info.conditions[0].raw.contains("Match exec"));
+
+        const auto findAll = [&](const QByteArray& key) {
+            QList<EffectiveOption> matches;
+            for (const auto& opt : info.options) {
+                if (opt.key == key)
+                    matches << opt;
+            }
+            return matches;
+        };
+
+        // Top-of-file option has empty blockHeader.
+        const auto alive = findAll("serveraliveinterval");
+        QCOMPARE(alive.size(), 1);
+        QCOMPARE(alive[0].value, QByteArray("60"));
+        QCOMPARE(alive[0].location.file, root);
+        QCOMPARE(alive[0].location.line, 0);
+        QVERIFY(alive[0].blockHeader.isEmpty());
+
+        // Included Host dev wins over later Host dev alias2.
+        const auto hostName = findAll("hostname");
+        QCOMPARE(hostName.size(), 1);
+        QCOMPARE(hostName[0].value, QByteArray("10.0.0.10"));
+        QCOMPARE(hostName[0].location.file, inc);
+        QCOMPARE(hostName[0].blockHeader, QByteArray("Host dev"));
+        QVERIFY(hostName[0].exact);
+
+        // ProxyJump shadows later ProxyCommand.
+        QCOMPARE(findAll("proxyjump").size(), 1);
+        QCOMPARE(findAll("proxyjump")[0].value, QByteArray("bastion"));
+        QCOMPARE(findAll("proxycommand").size(), 0);
+
+        // IdentityFile accumulates across Include + IdentityFile2 rename.
+        const auto ids = findAll("identityfile");
+        QCOMPARE(ids.size(), 2);
+        QCOMPARE(ids[0].value, QByteArray("~/.ssh/dev_ed25519"));
+        QCOMPARE(ids[1].value, QByteArray("~/.ssh/second_key"));
+
+        // Wildcard Host * provides User (not shadowed by skipped Match exec).
+        const auto user = findAll("user");
+        QCOMPARE(user.size(), 1);
+        QCOMPARE(user[0].value, QByteArray("deploy"));
+        QCOMPARE(user[0].blockHeader, QByteArray("Host *"));
+        QVERIFY(!user[0].exact);
+
+        // System config fills unset options (Compression) without overriding user Port.
+        const auto portOpt = findAll("port");
+        QCOMPARE(portOpt.size(), 1);
+        QCOMPARE(portOpt[0].value, QByteArray("2222"));
+        const auto comp = findAll("compression");
+        QCOMPARE(comp.size(), 1);
+        QCOMPARE(comp[0].value, QByteArray("yes"));
+        QCOMPARE(comp[0].location.file, sys);
+
+        // Quoted values keep raw value for display while exposing unquoted parsed words.
+        save(root, "Host quoted\n  HostName \"%h.example.org\"\n  User \"quoted user\"\n");
+        const HostInspection quotedInfo = inspectHost(Documents::read(root), u"quoted"_s);
+        QCOMPARE(quotedInfo.options.size(), 2);
+        QCOMPARE(quotedInfo.options[0].value, QByteArray("\"%h.example.org\""));
+        QCOMPARE(quotedInfo.options[0].words, QStringList{u"%h.example.org"_s});
+        QCOMPARE(quotedInfo.options[1].value, QByteArray("\"quoted user\""));
+        QCOMPARE(quotedInfo.options[1].words, QStringList{u"quoted user"_s});
+    }
 };
 
 QTEST_GUILESS_MAIN(SshConfigTest)

@@ -5,6 +5,8 @@
 #include <window_system/window_manager.hpp>
 
 #include <QObject>
+#include <chrono>
+#include <memory>
 
 namespace muxora {
 
@@ -18,7 +20,11 @@ class ConfigEditor final : public QObject {
 
 public:
     // Before it writes to a file it puts what was in it into `backupDirectory`.
-    ConfigEditor(window_system::WindowManager& windows, SessionCatalog& catalog, const QString& backupDirectory, QObject* parent = nullptr);
+    ConfigEditor(window_system::WindowManager& windows, SessionCatalog& catalog, const QString& backupDirectory,
+                 QObject* parent = nullptr, QString sshProgram = QStringLiteral("ssh"),
+                 std::chrono::milliseconds sshTimeout = std::chrono::seconds(10),
+                 QString systemConfigFile = {});
+    ~ConfigEditor() override;
 
     static void declareSettings(window_system::SettingsRegistry& settings);
     [[nodiscard]] static bool allowed(const window_system::SettingsRegistry& settings);
@@ -28,6 +34,8 @@ public:
     [[nodiscard]] QHash<QString, QString> protectedHosts() const;
 
     void create();
+    void details(const QString& host);
+    void openInEditor(const QString& host);
     void edit(const QString& host);
     void rename(const QString& host);
     void remove(const QString& host);
@@ -37,6 +45,7 @@ signals:
     void renamed(const QString& from, const QString& to);
 
 private:
+    struct SshGProcess;
     struct Change {
         ssh::Documents before; // As the user knows it.
         QList<ssh::Operation> operations;
@@ -46,19 +55,25 @@ private:
     };
 
     [[nodiscard]] ssh::Documents read() const;
+    [[nodiscard]] ssh::HostInspection inspect(const QString& host, const ssh::Documents& docs) const;
     [[nodiscard]] ssh::WriteOptions options() const;
+    void openFileAtLine(const QString& file, int line);
     // Asks until it is clear what to write.
     void propose(const Change& change);
     void askAboutOthers(const Change& change, const ssh::Plan& plan);
     void askToMove(const Change& change, const ssh::Plan& plan);
     void askWhereToRename(const Change& change, const ssh::Plan& plan);
     void confirm(const ssh::Documents& before, const ssh::Plan& plan, bool ask, const std::function<ssh::Result()>& write, const std::function<void()>& written);
-    void open(window_system::DialogRequest request);
+    quint64 open(window_system::DialogRequest request);
     void tell(const QString& problem);
 
     window_system::WindowManager& windows_;
     SessionCatalog& catalog_;
     QString backups_;
+    QString sshProgram_;
+    std::chrono::milliseconds sshTimeout_;
+    QString systemConfigFile_;
+    QList<std::weak_ptr<SshGProcess>> activeQueries_;
 };
 
 } // namespace muxora
