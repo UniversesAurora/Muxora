@@ -8,6 +8,8 @@
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 
+#include <QMap>
+
 using namespace std::chrono_literals;
 using namespace Qt::StringLiterals;
 using namespace window_system;
@@ -125,6 +127,30 @@ void addCommand(const ShellState& shell, QJsonObject& facts)
     facts.insert("seconds"_L1, double(shell.command.durationMs) / 1000);
 }
 
+// The number and the text of each row of the screen.
+QMap<qint64, QString> rowsOf(Terminal& terminal)
+{
+    QMap<qint64, QString> rows;
+    const QStringList texts = terminal.rowTexts(0, terminal.cursor().row);
+    for (qsizetype row = 0; row < texts.size(); ++row)
+        rows.insert(terminal.numberOfRow(row), texts[row]);
+    return rows;
+}
+
+// The screen from the first row on that is different now: programs also write
+// above the cursor, as when they move through a list.
+QString readChanged(Terminal& terminal, const QMap<qint64, QString>& before, QJsonObject& facts)
+{
+    if (terminal.alternateScreen())
+        return readScreen(terminal, facts);
+    const qint64 last = terminal.cursor().row;
+    const qint64 top = terminal.numberOfRow(0);
+    qint64 first = 0;
+    while (first < last && before.value(top + first) == terminal.rowTexts(first, first).join(QString()))
+        ++first;
+    return read(terminal, first, last, top, facts);
+}
+
 // What has come of waiting, with the output.
 void tell(const Work& work, const TerminalWait::Result& result, const ShellState& before)
 {
@@ -233,20 +259,23 @@ void type(const Work& work, const AiCall& call)
     if (text.isEmpty() && !keys)
         throw AiError{u"Give text, keys or both."_s};
     TerminalSession& session = work.pane->session();
-    const QString asked = session.terminal()->access([](const Terminal& terminal) {
+    const ShellState shell = session.shell();
+    const auto [asked, rows] = session.terminal()->access([](Terminal& terminal) {
         const auto cursor = terminal.cursor();
-        return terminal.rowTexts(cursor.row, cursor.row, 0, cursor.column).join(QString());
+        return std::pair(terminal.rowTexts(cursor.row, cursor.row, 0, cursor.column).join(QString()), rowsOf(terminal));
     });
     if (!text.isEmpty() && looksLikePasswordPrompt(asked))
         throw AiError{u"It asks for a password there. Only the user may type that: ask them to."_s};
     if ((!text.isEmpty() && !typeText(*work.pane, text)) || (keys && !typeKeys(*work.pane, *keys)))
         throw AiError{u"The terminal takes no input now: it is not connected, or transfers a file. state_read shows its status."_s};
-    new TerminalWait(*work.pane, {.quiet = quietAfterKeys, .time = settleTime}, [work](const TerminalWait::Result& result) {
+    new TerminalWait(*work.pane, {.quiet = quietAfterKeys, .time = settleTime}, [work, shell, rows](const TerminalWait::Result& result) {
         if (!work.pane || result.end == End::Closed)
             return work.answer.fail(u"The terminal was closed."_s);
         QJsonObject facts = factsOf(work);
-        const QString screen = work.pane->session().terminal()->access([&](Terminal& terminal) { return readScreen(terminal, facts); });
-        work.answer.give(facts, screen);
+        if (const ShellState now = work.pane->session().shell(); now.ended > shell.ended)
+            addCommand(now, facts);
+        const QString changed = work.pane->session().terminal()->access([&](Terminal& terminal) { return readChanged(terminal, rows, facts); });
+        work.answer.give(facts, changed);
     }, &work.answer);
 }
 

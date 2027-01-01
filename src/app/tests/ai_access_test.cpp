@@ -125,6 +125,36 @@ private slots:
         QCOMPARE(windows_->model().panes(second).size(), 1);
     }
 
+    void tellsWhetherSomethingIsOn()
+    {
+        allow(u"full"_s);
+        AiProgram program(directory_->path());
+        const auto on = [&] { return program.read(u"command_list"_s, {{u"query"_s, u"statusBar.toggle"_s}})["commands"_L1][0]["on"_L1].toBool(); };
+        const bool before = on();
+        QVERIFY(program.call(u"command_run"_s, {{u"command"_s, u"window.statusBar.toggle"_s}}).second);
+        QCOMPARE(on(), !before);
+    }
+
+    void findsCommandsByMostOfTheWords()
+    {
+        allow(u"read"_s);
+        AiProgram program(directory_->path());
+        const QJsonObject found = program.read(u"command_list"_s, {{u"query"_s, u"tab.close nonsense"_s}});
+        QVERIFY(!found["note"_L1].toString().isEmpty());
+        QVERIFY(std::ranges::any_of(found["commands"_L1].toArray(), [](const QJsonValue& one) { return one["id"_L1] == "workspace.closeTab"_L1; }));
+        QVERIFY(program.read(u"command_list"_s, {{u"query"_s, u"nonsense"_s}})["commands"_L1].toArray().isEmpty());
+    }
+
+    void saysThatTheUserIsAsked()
+    {
+        allow(u"full"_s);
+        AiProgram program(directory_->path());
+        const QJsonObject rename{{u"command"_s, u"group.rename"_s}};
+        QVERIFY(program.read(u"command_run"_s, rename).contains("asks_user"_L1));
+        const QJsonObject done{{u"command"_s, u"group.rename"_s}, {u"arguments"_s, QJsonObject{{u"name"_s, u"servers"_s}}}};
+        QVERIFY(!program.read(u"command_run"_s, done).contains("asks_user"_L1));
+    }
+
     // With ids as state_read gives them.
     void givesCommandsTheirArguments()
     {

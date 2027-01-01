@@ -64,7 +64,7 @@
   {
     "name": "terminal_input",
     "title": "Type into a terminal",
-    "description": "Types text, then keys, into whatever runs in a terminal, to answer a question, use a full-screen program or stop something. Gives the screen after that. For commands at a prompt use terminal_run.",
+    "description": "Types text, then keys, into whatever runs in a terminal, to answer a question, use a full-screen program or stop something. Gives the screen after that, from the first row that changed. For commands at a prompt use terminal_run.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -79,11 +79,11 @@
   {
     "name": "command_list",
     "title": "Find commands of Muxora",
-    "description": "Finds commands: everything in the menus, toolbars and command palette of Muxora, such as splitting panes, moving tabs or changing the view. Gives their ids and arguments for command_run. Titles are in the language of the user's interface, ids in English, so search with English words that could be in an id, or with words of the user's language.",
+    "description": "Finds commands: everything in the menus, toolbars and command palette of Muxora, such as splitting panes, moving tabs or changing the view. Gives their ids and arguments for command_run, and for those that switch something whether it is on. Titles are in the language of the user's interface, ids in English, so search with English words that could be in an id, or with words of the user's language.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "query": {"type": "string", "description": "Words that all have to be in the id, title or category. Without it only the categories are listed."},
+        "query": {"type": "string", "description": "Words to find in the id, title, category and arguments. Without it only the categories are listed."},
         "target": {"type": "string", "description": "Id of the window, group, tab or pane that the commands would be for. It decides which are available now. Without it: the terminal you are running in, else what the user is looking at."}
       },
       "additionalProperties": false

@@ -201,12 +201,15 @@ private slots:
 
     void answersAQuestion()
     {
+        QVERIFY(run(u"echo before"_s).ok);
         const int running = program_->start(u"terminal_run"_s, {{u"command"_s, u"ask"_s}});
         QTRY_VERIFY(shown().contains("Continue?"_L1));
         const auto asked = program_->ask(u"terminal_wait"_s, {{u"text"_s, u"Continue\\?"_s}});
         QCOMPARE(asked.facts()["line"_L1].toString(), u"Continue?"_s);
         const auto typed = program_->ask(u"terminal_input"_s, {{u"text"_s, u"Yes"_s}, {u"keys"_s, QJsonArray{u"Enter"_s}}});
         QVERIFY2(typed.text().contains("answer: Yes"_L1), qPrintable(typed.texts.join(u'\n')));
+        QVERIFY2(!typed.text().contains("before"_L1), qPrintable(typed.text()));
+        QCOMPARE(typed.facts()["exit_code"_L1], 0);
         QCOMPARE(program_->reply(running).facts()["exit_code"_L1], 0);
     }
 

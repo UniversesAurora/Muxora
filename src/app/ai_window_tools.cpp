@@ -9,6 +9,7 @@
 
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QRegularExpression>
 #include <algorithm>
 
 using namespace Qt::StringLiterals;
@@ -121,7 +122,8 @@ QJsonObject readState(const WindowManager& windows, const QuickWorkspace& worksp
 QJsonObject listCommands(const AiCall& call, WindowManager& windows)
 {
     const QVector<Command> commands = windows.commands().commands();
-    const QStringList words = call.arguments["query"_L1].toString().split(u' ', Qt::SkipEmptyParts);
+    static const QRegularExpression separator(u"[\\s.]+"_s);
+    const QStringList words = call.arguments["query"_L1].toString().split(separator, Qt::SkipEmptyParts);
     if (words.isEmpty()) {
         QMap<QString, int> categories;
         for (const Command& command : commands)
@@ -131,12 +133,20 @@ QJsonObject listCommands(const AiCall& call, WindowManager& windows)
             counts.insert(category, count);
         return {{u"categories"_s, counts}};
     }
+    const auto matches = [&words](const Command& command) {
+        QString text = command.id + u' ' + command.title + u' ' + command.category;
+        for (const CommandArgument& argument : command.arguments)
+            text += u' ' + argument.name + u' ' + argument.values.join(u' ');
+        return std::ranges::count_if(words, [&](const QString& word) { return text.contains(word, Qt::CaseInsensitive); });
+    };
+    const auto most = matches(*std::ranges::max_element(commands, {}, matches));
+    if (most == 0)
+        return {{u"commands"_s, QJsonArray()}};
     const CommandContext target = targetOf(call, windows);
     QJsonArray found;
     qsizetype more = 0;
     for (const Command& command : commands) {
-        const QString text = command.id + u' ' + command.title + u' ' + command.category;
-        if (!std::ranges::all_of(words, [&](const QString& word) { return text.contains(word, Qt::CaseInsensitive); }))
+        if (matches(command) < most)
             continue;
         if (found.size() == mostCommands) {
             ++more;
@@ -144,6 +154,8 @@ QJsonObject listCommands(const AiCall& call, WindowManager& windows)
         }
         QJsonObject shown{{u"id"_s, command.id}, {u"title"_s, command.title}, {u"category"_s, command.category},
                           {u"available"_s, !command.enabled || command.enabled(target)}};
+        if (const auto on = windows.commandChecked(command.id, target))
+            shown.insert("on"_L1, *on);
         if (!command.shortcut.isEmpty())
             shown.insert("keys"_L1, command.shortcut.toString(QKeySequence::PortableText));
         QJsonArray arguments;
@@ -154,6 +166,8 @@ QJsonObject listCommands(const AiCall& call, WindowManager& windows)
         found.append(shown);
     }
     QJsonObject result{{u"commands"_s, found}};
+    if (most < words.size())
+        result.insert("note"_L1, u"None has all of these words. These have the most of them."_s);
     if (more > 0)
         result.insert("more"_L1, u"%1 others match. Use more words."_s.arg(more));
     return result;
@@ -180,7 +194,11 @@ QJsonObject runCommand(const AiCall& call, WindowManager& windows)
     }
     if (command->enabled && !command->enabled(target))
         throw AiError{u"\"%1\" is not available for this target now, or not with these arguments."_s.arg(id)};
-    if (!windows.executeInContext(id, target))
+    QString question;
+    const auto asked = QObject::connect(&windows, &WindowManager::userAsked, &windows, [&question](const QString& title) { question = title; });
+    const bool done = windows.executeInContext(id, target);
+    QObject::disconnect(asked);
+    if (!done && question.isNull())
         throw AiError{u"\"%1\" did nothing with this target and these arguments."_s.arg(id)};
     const CommandContext now = windows.context();
     QJsonObject active;
@@ -190,7 +208,10 @@ QJsonObject runCommand(const AiCall& call, WindowManager& windows)
         active.insert("tab"_L1, shortId(now.tab));
     if (!now.pane.isNull())
         active.insert("pane"_L1, shortId(now.pane));
-    return {{u"ran"_s, id}, {u"active"_s, active}};
+    QJsonObject result{{u"ran"_s, id}, {u"active"_s, active}};
+    if (!question.isNull())
+        result.insert("asks_user"_L1, u"\"%1\" is open on the screen now. Only the user can answer it."_s.arg(question));
+    return result;
 }
 
 } // namespace
