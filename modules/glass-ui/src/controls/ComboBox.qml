@@ -30,6 +30,10 @@ T.ComboBox {
     rightPadding: (flat ? 35.5 : 24) * GlassTheme.unit
     hoverEnabled: true
     readonly property bool lit: enabled && (popup.visible || mouse.pressed || hovered)
+    Accessible.description: displayText
+    Accessible.expandable: true
+    Accessible.expanded: popup.opened
+    Accessible.onPressAction: if (enabled) { if (popup.opened) popup.close(); else popup.open() }
 
     // The press that opened the list may go straight on to an entry, which the
     // release then takes. A click leaves the list open, and so does one by a
@@ -146,6 +150,9 @@ T.ComboBox {
         implicitWidth: title.implicitWidth
         implicitHeight: 24 * GlassTheme.unit
         hoverEnabled: true
+        Accessible.ignored: !control.popup.opened
+        Accessible.selected: control.currentIndex === entry.index
+        Accessible.onPressAction: click()
         background: MenuRow {
             lit: entry.lit
             checked: control.currentIndex === entry.index
@@ -162,6 +169,9 @@ T.ComboBox {
         }
     }
     popup: T.Popup {
+        id: popupList
+        Binding { target: list.parent?.Accessible ?? null; property: "role"; value: Accessible.PopupMenu }
+        Binding { target: list.parent?.Accessible ?? null; property: "ignored"; value: !popupList.opened }
         popupType: control.backdrop ? T.Popup.Item : T.Popup.Window
         // The choice that lies over the button. It stays there when another one
         // is made, while the list goes away.

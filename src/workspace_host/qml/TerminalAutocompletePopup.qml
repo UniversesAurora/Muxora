@@ -29,6 +29,7 @@ Item {
     readonly property bool openAbove: naturalHeight > spaceBelow && spaceAbove > spaceBelow
 
     objectName: "TerminalAutocompletePopup"
+    Accessible.role: Accessible.PopupMenu
     focus: false
     activeFocusOnTab: false
     visible: rows.length > 0 || notice.length > 0

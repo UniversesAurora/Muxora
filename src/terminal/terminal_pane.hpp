@@ -53,6 +53,7 @@ public:
 
     [[nodiscard]] TerminalSession& session() const { return *session_; }
     [[nodiscard]] terminal_view::TerminalView& view() const { return *view_; }
+    void setAccessibleName(const QString& name);
     [[nodiscard]] QVariantMap contextKeys() const;
     void setBackgroundArea(const QRectF& area);
     [[nodiscard]] const TerminalBehavior& behavior() const { return behavior_; }

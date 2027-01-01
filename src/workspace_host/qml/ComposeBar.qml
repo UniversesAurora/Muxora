@@ -135,6 +135,7 @@ FocusScope {
         editor.topPadding: 6 * root.unit
         editor.bottomPadding: 6 * root.unit
         placeholderText: qsTranslate("Muxora", "Write, then send with Enter")
+        editor.Accessible.name: placeholderText
         Component.onCompleted: editor.Keys.forwardTo = [keys]
     }
     // Before the editor takes them.

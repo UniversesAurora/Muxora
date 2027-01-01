@@ -211,6 +211,12 @@ Page {
             truncated: name.truncated || address.truncated
             tip: model.address ? model.name + "\n" + model.address : model.name
             Accessible.name: model.address ? model.name + ", " + model.address : model.name
+            Accessible.expandable: folder
+            Accessible.expanded: folder && model.open
+            function activate() {
+                list.currentIndex = row.index
+                root.sessions.activate()
+            }
             onDoubleClicked: root.sessions.activate()
             // Before the menu of the right button opens, for which Qt leaves no
             // room with a TapHandler.
@@ -230,6 +236,7 @@ Page {
                     visible: row.folder
                     width: 16 * root.unit
                     focusPolicy: Qt.NoFocus
+                    Accessible.ignored: true
                     enabled: root.sessions.filter === ""
                     checked: row.model.open
                     onClicked: {

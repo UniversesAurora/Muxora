@@ -912,9 +912,12 @@ TerminalPane* TerminalSetup::createPane(terminal_core::Options options, Terminal
         chooseFiles(QCoreApplication::translate("Muxora", "Files to send to %1").arg(description->name), workspace_.window(windowOf(pane)), item,
                     [item, transfer](const QStringList& chosen) { item->session().sendFiles(transfer, chosen); });
     });
+    item->setAccessibleName(description->name);
     const auto reported = std::make_shared<QString>();
-    const auto showTitle = [this, pane, description, reported] {
-        windows_.setPaneTitle(pane, tabTitle(*description, *reported, windows_.paneOptions(pane).state.value(directoryKey).toString()));
+    const auto showTitle = [this, item, pane, description, reported] {
+        const QString title = tabTitle(*description, *reported, windows_.paneOptions(pane).state.value(directoryKey).toString());
+        item->setAccessibleName(title);
+        windows_.setPaneTitle(pane, title);
     };
     const auto showSymbol = [this, pane, description] {
         windows_.setPaneSymbol(pane, description->symbol);

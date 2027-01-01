@@ -52,6 +52,7 @@ Item {
     }
 
     anchors.fill: parent
+    Accessible.ignored: leaving
     Accessible.role: Accessible.Dialog
     Accessible.name: panel.title
     z: 900
@@ -217,6 +218,7 @@ Item {
         PanelField {
             // The keys are for it, not for the shortcuts of the window.
             property bool windowSystemKeyCapture: !root.leaving
+            Accessible.ignored: root.leaving
             panel: root.panel
             width: root.wide
             height: root.high

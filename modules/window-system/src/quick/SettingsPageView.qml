@@ -217,6 +217,7 @@ Page {
             text: section.modelData.title
             font.weight: Font.Bold
             Accessible.role: Accessible.Heading
+            Accessible.name: text
         }
         Label {
             visible: text.length > 0

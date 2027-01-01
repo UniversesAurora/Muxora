@@ -102,6 +102,7 @@ Page {
             ComboBox {
                 objectName: "CompareBy"
                 enabled: !root.locked
+                Accessible.name: qsTranslate("Muxora", "Compare")
                 model: [qsTranslate("Muxora", "By time"), qsTranslate("Muxora", "By size"), qsTranslate("Muxora", "By time and size")]
                 currentIndex: root.comparison.by
                 onActivated: index => root.comparison.by = index

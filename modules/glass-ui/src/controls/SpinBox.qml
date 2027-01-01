@@ -51,8 +51,12 @@ T.SpinBox {
     }
     function selectAll() { contentItem.selectAll() }
     inputMethodHints: Qt.ImhFormattedNumbersOnly
+    Accessible.description: displayText
+    function accessibleIncreaseAction() { if (enabled) { increase(); valueModified() } }
+    function accessibleDecreaseAction() { if (enabled) { decrease(); valueModified() } }
 
     contentItem: TextInput {
+        Accessible.ignored: true
         Binding on text { value: control.displayText; when: !control.typing; restoreMode: Binding.RestoreNone }
         onTextEdited: {
             control.typing = true

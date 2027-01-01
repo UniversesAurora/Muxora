@@ -34,6 +34,7 @@ public:
 
     void setTerminal(std::shared_ptr<terminal_core::SharedTerminal> terminal);
     [[nodiscard]] const std::shared_ptr<terminal_core::SharedTerminal>& terminal() const { return terminal_; }
+    void setAccessibleName(const QString& name);
 
     // Others that get what is typed here too, each in the way its program
     // wants it.

@@ -12,6 +12,7 @@ TextField {
     leftPadding: 28 * GlassTheme.unit
     rightPadding: button.visible ? 26 * GlassTheme.unit : 10 * GlassTheme.unit
     placeholderText: qsTr("Search")
+    Accessible.name: placeholderText
     readonly property bool clearable: length > 0 && enabled && !readOnly
     Keys.onEscapePressed: event => {
         event.accepted = clearable

@@ -77,12 +77,14 @@ public:
 
     // One that only reads. Any other says what it does, for asking the user.
     void addTool(const QString& name, AiTool tool) { addTool(name, {}, std::move(tool)); }
-    void addTool(const QString& name, const QString& action, AiTool tool);
+    void addTool(const QString& name, const QString& action, AiTool tool,
+                 std::function<void(QJsonObject&)> describe = {});
 
 private:
     struct Tool {
         QString action;
         AiTool run;
+        std::function<void(QJsonObject&)> describe;
     };
 
     void apply();

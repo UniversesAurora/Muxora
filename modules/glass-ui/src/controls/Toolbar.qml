@@ -77,6 +77,8 @@ Item {
         font.pixelSize: (below.text ? 13 : 15) * GlassTheme.unit
         font.weight: Font.DemiBold
         opacity: 0.83
+        Accessible.role: text.length > 0 ? Accessible.Heading : Accessible.NoRole
+        Accessible.name: text
     }
     Label {
         id: below

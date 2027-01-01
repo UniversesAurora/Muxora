@@ -99,6 +99,9 @@ FocusScope {
             highlighted: ListView.isCurrentItem || list.dropIndex === index
             emphasized: list.activeFocus || list.dropIndex === index
             Accessible.name: model.name
+            Accessible.expandable: model.hasChildren
+            Accessible.expanded: model.open
+            Accessible.onToggleAction: if (model.hasChildren) root.files.tree.toggle(row.index)
             onClicked: {
                 list.forceActiveFocus(Qt.MouseFocusReason)
                 list.currentIndex = row.index
@@ -112,6 +115,7 @@ FocusScope {
                     visible: row.model.hasChildren
                     width: 16 * root.unit
                     focusPolicy: Qt.NoFocus
+                    Accessible.ignored: true
                     checkable: false
                     checked: row.model.open
                     onClicked: root.files.tree.toggle(row.index)

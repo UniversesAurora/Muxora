@@ -15,6 +15,7 @@ Row {
     readonly property bool own: !colors.some(color => color.value === value)
 
     spacing: 8 * GlassTheme.unit
+    Accessible.role: Accessible.Grouping
 
     component Dot: T.AbstractButton {
         id: dot

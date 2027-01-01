@@ -59,6 +59,7 @@ Item {
         anchors.bottomMargin: margin
         clip: true
         interactive: root.interactive
+        Accessible.ignored: !root.interactive
         boundsBehavior: Flickable.StopAtBounds
         acceptedButtons: Qt.NoButton // Of the mouse; a finger scrolls.
         model: root.panel.rows
@@ -88,6 +89,7 @@ Item {
             width: ListView.view.width
             height: list.rowHeight
             enabled: modelData.enabled
+            Accessible.ignored: !root.interactive
             Accessible.role: Accessible.ListItem
             Accessible.name: modelData.title
             Accessible.description: [modelData.detail, ...modelData.keys].filter(part => part).join(", ")

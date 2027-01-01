@@ -12,7 +12,6 @@ KeySequenceCapture {
     implicitWidth: 160 * unit
     implicitHeight: GlassTheme.heightOf(GlassTheme.Regular)
     Accessible.role: Accessible.EditableText
-    Accessible.description: displayText
 
     function empty() {
         sequence = ""

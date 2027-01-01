@@ -37,7 +37,9 @@ Loader {
     Component {
         id: line
         TextField {
+            // Qt blanks Accessible.name when passwordEdit is set.
             Accessible.name: root.field.label
+            Accessible.description: root.field.kind === "password" ? root.field.label : ""
             text: root.field.value ?? ""
             echoMode: root.field.kind === "password" ? TextInput.Password : TextInput.Normal
             onTextEdited: root.store(text)
@@ -113,7 +115,9 @@ Loader {
     Component {
         id: info
         Label {
+            Accessible.role: Accessible.StaticText
             Accessible.name: root.field.label
+            Accessible.description: text
             text: String(root.dialog.values[root.field.id] ?? "")
             color: GlassTheme.secondaryLabel
             horizontalAlignment: Text.AlignRight

@@ -31,9 +31,15 @@ T.MenuItem {
     height: implicitHeight
     padding: 0
     hoverEnabled: false // The menu itself follows the pointer.
+    Accessible.ignored: !(menu?.opened ?? true)
+    Accessible.expandable: subMenu !== null
+    Accessible.expanded: subMenu?.opened ?? false
     // All open menus wait for it to blink, and go together.
     onTriggered: {
-        if (subMenu) return
+        if (subMenu) {
+            (menu as MenuBase)?.openBranch(control)
+            return
+        }
         for (let open = menu as Menu; open; open = (open.parent as MenuItem)?.menu as Menu) open.chosen = control
     }
     // The keys only pass over what is disabled.

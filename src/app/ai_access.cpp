@@ -125,10 +125,10 @@ AiAccess::AiAccess(WindowManager& windows, const QuickWorkspace& workspace, QObj
     apply();
 }
 
-void AiAccess::addTool(const QString& name, const QString& action, AiTool tool)
+void AiAccess::addTool(const QString& name, const QString& action, AiTool tool, std::function<void(QJsonObject&)> describe)
 {
     Q_ASSERT(!mcpTool(name).isEmpty() && !tools_.contains(name) && onlyReads(mcpTool(name)) == action.isEmpty());
-    tools_.insert(name, {action, std::move(tool)});
+    tools_.insert(name, {action, std::move(tool), std::move(describe)});
 }
 
 void AiAccess::apply()
@@ -227,10 +227,13 @@ void AiAccess::ask(QLocalSocket* socket, const QString& name, const AiCall& call
     if (socket->property(allowedProperty).toStringList().contains(asked))
         return run(tool.run, call, answer);
 
+    QJsonObject arguments = call.arguments;
+    if (tool.describe)
+        tool.describe(arguments);
     QStringList given;
-    for (const QString& argument : call.arguments.keys()) {
+    for (const QString& argument : arguments.keys()) {
         if (argument != "target"_L1)
-            given << argument + u": "_s + asText(call.arguments[argument]);
+            given << argument + u": "_s + asText(arguments[argument]);
     }
     DialogRequest request;
     request.name = u"AiRequest"_s;

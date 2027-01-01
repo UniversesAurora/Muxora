@@ -60,7 +60,8 @@ set(muxora_script_service_sources
 
 set(muxora_ai_sources ai_access.cpp ai_access.hpp ai_connection.cpp ai_connection.hpp ai_file_tools.cpp ai_file_tools.hpp ai_script_tools.cpp ai_script_tools.hpp ai_search.hpp
     ai_session_tools.cpp ai_session_tools.hpp
-    ai_setting_tools.cpp ai_setting_tools.hpp ai_targets.cpp ai_targets.hpp ai_terminal_tools.cpp ai_terminal_tools.hpp ai_window_tools.cpp ai_window_tools.hpp)
+    ai_setting_tools.cpp ai_setting_tools.hpp ai_targets.cpp ai_targets.hpp ai_terminal_tools.cpp ai_terminal_tools.hpp
+    ai_ui_tools.cpp ai_ui_tools.hpp ai_window_tools.cpp ai_window_tools.hpp)
 
 qt_add_executable(muxora WIN32 main.cpp app_commands.cpp app_commands.hpp
     layout_file.cpp layout_file.hpp layout_store.cpp layout_store.hpp running_instance.cpp running_instance.hpp
@@ -355,7 +356,7 @@ if(BUILD_TESTING)
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=null")
 
     # From the request of an AI program to what the user sees.
-    foreach(part access files sessions settings terminals)
+    foreach(part access files sessions settings terminals ui)
         set(target muxora-ai-${part}-test)
         qt_add_executable(${target} tests/ai_${part}_test.cpp tests/ai_program.hpp ${muxora_ai_sources} running_instance.cpp running_instance.hpp)
         muxora_use_utf8_process_manifest(${target})
@@ -376,6 +377,10 @@ if(BUILD_TESTING)
         set_tests_properties(muxora.ai-${part} PROPERTIES LABELS widget
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=null")
     endforeach()
+    target_sources(muxora-ai-ui-test PRIVATE tests/page_items.hpp ../ssh/tests/ssh_test_server.cpp ../ssh/tests/ssh_test_server.hpp)
+    target_link_libraries(muxora-ai-ui-test PRIVATE ssh ws2_32)
+    target_compile_definitions(muxora-ai-ui-test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+    muxora_deploy_ssh(muxora-ai-ui-test)
 endif()
 
 # /utf-8: MSVC reads sources in the system code page unless told otherwise.

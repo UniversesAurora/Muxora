@@ -153,5 +153,6 @@
   {"file": "src/app/ai_setting_tools.cpp", "text": "*", "reason": "English for AI programs, which do not depend on the language of the interface."},
   {"file": "src/app/ai_targets.cpp", "text": "*", "reason": "English for AI programs, which do not depend on the language of the interface."},
   {"file": "src/app/ai_terminal_tools.cpp", "text": "*", "reason": "English for AI programs, which do not depend on the language of the interface."},
+  {"file": "src/app/ai_ui_tools.cpp", "text": "*", "reason": "English for AI programs, which do not depend on the language of the interface."},
   {"file": "src/app/ai_window_tools.cpp", "text": "*", "reason": "English for AI programs, which do not depend on the language of the interface."}
 ]

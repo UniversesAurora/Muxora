@@ -5714,6 +5714,14 @@ They are kept in %2</source>
         <source>Transfer files</source>
         <translation>传输文件</translation>
     </message>
+    <message>
+        <source>Use a control in a window</source>
+        <translation>操作窗口里的控件</translation>
+    </message>
+    <message>
+        <source>Notes</source>
+        <translation>草稿</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

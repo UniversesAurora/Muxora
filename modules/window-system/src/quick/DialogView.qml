@@ -8,6 +8,8 @@ import GlassUi
 Item {
     id: root
     required property DialogWindow dialog
+    Accessible.role: Accessible.Dialog
+    Accessible.name: dialog.title
     readonly property real unit: GlassTheme.unit
     readonly property real room: alert.active ? glass.room : sheet.room
     readonly property Item body: alert.active ? alert : form

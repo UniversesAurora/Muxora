@@ -332,5 +332,36 @@
       "additionalProperties": false
     },
     "annotations": {"readOnlyHint": true, "openWorldHint": false}
+  },
+  {
+    "name": "ui_read",
+    "title": "Read controls of a window",
+    "description": "Visible controls of a window and its open menus and dialogs, with ids such as \"e1\" for ui_act, their kind, name, value and state. Does not read the text of terminals or editors; use terminal_read for terminals.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "target": {"type": "string", "description": "Id of the window or of something in it. Without it: the terminal you are running in, else what the user is looking at."},
+        "under": {"type": "string", "description": "Control id from ui_read, to read only what is inside it."},
+        "find": {"type": "string", "description": "Words to find in control names, values and kinds."}
+      },
+      "additionalProperties": false
+    },
+    "annotations": {"readOnlyHint": true, "openWorldHint": false}
+  },
+  {
+    "name": "ui_act",
+    "title": "Use a control in a window",
+    "description": "Performs an accessible action or fills a value on a control from ui_read, without moving the user's mouse pointer.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "description": "Control id from ui_read, such as \"e12\"."},
+        "action": {"type": "string", "description": "\"press\" (default), \"toggle\", \"fill\", \"increase\", \"decrease\", \"scrollDown\", \"scrollUp\", \"scrollLeft\", \"scrollRight\", \"showMenu\", \"setFocus\", or another action shown on the control."},
+        "text": {"type": "string", "description": "For \"fill\": the text or number to enter."}
+      },
+      "required": ["id"],
+      "additionalProperties": false
+    },
+    "annotations": {"readOnlyHint": false, "destructiveHint": true, "openWorldHint": true}
   }
 ]

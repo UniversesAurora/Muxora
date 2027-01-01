@@ -7,6 +7,8 @@ import GlassUi
 // which item is current follows the pointer.
 T.Menu {
     id: root
+    Binding { target: root.contentItem?.parent?.Accessible ?? null; property: "name"; value: root.title }
+    Binding { target: root.contentItem?.parent?.Accessible ?? null; property: "ignored"; value: !root.opened }
     readonly property MenuPointer pointer: MenuPointer { menu: root }
     // How long the pointer waits on an item before its submenu opens; less than
     // 0 if it only opens with a click. On macOS a submenu is there 220 ms after

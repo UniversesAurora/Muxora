@@ -20,6 +20,8 @@ Page {
         T.ScrollBar.vertical: ScrollBar {}
         TextEdit {
             id: edit
+            Accessible.role: Accessible.Document
+            Accessible.name: qsTranslate("Muxora", "Notes")
             x: flick.margin
             y: flick.margin
             width: flick.width - 2 * flick.margin

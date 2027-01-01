@@ -20,6 +20,7 @@ T.Switch {
     spacing: 8 * GlassTheme.unit
     implicitWidth: trackWidth + (text ? spacing + implicitContentWidth : 0)
     implicitHeight: Math.max(trackHeight, implicitContentHeight)
+    Accessible.role: Accessible.Switch
 
     // The knob goes with the pointer from where it was taken.
     MouseArea {

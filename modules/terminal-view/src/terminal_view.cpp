@@ -3,10 +3,13 @@
 #include "link_finder.hpp"
 #include "terminal_node.hpp"
 
+#include <QAccessible>
 #include <QDeadlineTimer>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QInputMethod>
+#include <QMetaType>
+#include <QQmlEngine>
 #include <QQuickWindow>
 #include <QStyleHints>
 #include <algorithm>
@@ -78,6 +81,14 @@ std::shared_ptr<const terminal_core::Row> compositionRow(const QString& text, te
     return row;
 }
 
+// What "Accessible" is in QML; Qt has no public C++ type for it.
+QObject* accessibleAttached(QQuickItem* item)
+{
+    const auto type = QMetaType::fromName("QQuickAccessibleAttached*");
+    const auto* meta = type.isValid() ? type.metaObject() : nullptr;
+    return meta ? qmlAttachedPropertiesObject(item, qmlAttachedPropertiesFunction(item, meta), true) : nullptr;
+}
+
 } // namespace
 
 TerminalView::TerminalView(QQuickItem* parent)
@@ -95,6 +106,14 @@ TerminalView::TerminalView(QQuickItem* parent)
 }
 
 TerminalView::~TerminalView() = default;
+
+void TerminalView::setAccessibleName(const QString& name)
+{
+    if (QObject* accessible = accessibleAttached(this)) {
+        accessible->setProperty("role", int(QAccessible::Terminal));
+        accessible->setProperty("name", name);
+    }
+}
 
 void TerminalView::setTerminal(std::shared_ptr<SharedTerminal> terminal)
 {

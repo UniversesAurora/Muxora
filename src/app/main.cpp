@@ -6,6 +6,7 @@
 #include "ai_session_tools.hpp"
 #include "ai_setting_tools.hpp"
 #include "ai_terminal_tools.hpp"
+#include "ai_ui_tools.hpp"
 #include "ai_window_tools.hpp"
 #include "app_commands.hpp"
 #include "common/state_paths.hpp"
@@ -224,6 +225,7 @@ int main(int argc, char* argv[])
     muxora::addFileTools(ai, windows, workspace, files);
     muxora::addSettingTools(ai, windows);
     muxora::addScriptTools(ai, windows, *scripting.host());
+    muxora::addUiTools(ai, windows, workspace);
     QStringList aiCommand{QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/muxora-mcp.exe")};
     if (!explicitStateDirectory.isEmpty())
         aiCommand << "--state-dir" << QDir::toNativeSeparators(QDir(stateRoot).absolutePath());

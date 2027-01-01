@@ -130,4 +130,15 @@ void WheelScroll::moveTo(double place)
     left_ = at();
 }
 
+void WheelScroll::step(int pages)
+{
+    if (!view_)
+        return;
+    motion_.stop();
+    const double extent = orientation_ == Qt::Vertical ? view_->height() : view_->width();
+    moveTo(at() + pages * std::max(kLine, extent * 0.85));
+    if (view_->metaObject()->indexOfMethod("forceLayout()") >= 0)
+        QMetaObject::invokeMethod(view_, "forceLayout");
+}
+
 } // namespace glass_ui

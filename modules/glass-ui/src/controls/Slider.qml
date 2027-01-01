@@ -24,6 +24,8 @@ T.Slider {
 
     implicitWidth: 160 * GlassTheme.unit
     implicitHeight: 16 * GlassTheme.unit
+    function accessibleIncreaseAction() { if (enabled) { increase(); moved() } }
+    function accessibleDecreaseAction() { if (enabled) { decrease(); moved() } }
     // A press on the track takes the knob there at once, so the mouse is
     // handled here; the template keeps the keys and the wheel.
     MouseArea {

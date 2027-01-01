@@ -12,6 +12,7 @@ TextField {
     rightPadding: 24 * GlassTheme.unit
     font: ControlFont.sized(GlassTheme.baseFont, 20 * GlassTheme.unit)
     placeholderText: panel.placeholder
+    Accessible.name: panel.title || placeholderText
     background: null
     onTextChanged: panel.search(text)
     onAccepted: panel.accept()

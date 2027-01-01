@@ -59,6 +59,10 @@ T.MenuItem {
     height: implicitHeight
     padding: 0
     hoverEnabled: false // The menu itself follows the pointer.
+    Accessible.ignored: !(menu?.opened ?? true)
+    Accessible.expandable: subMenu !== null
+    Accessible.expanded: subMenu?.opened ?? false
+    onTriggered: if (subMenu) level?.openBranch(control)
     background: null
     contentItem: Item {
         opacity: control.taken ? 0 : control.level?.rowsShown ?? 1

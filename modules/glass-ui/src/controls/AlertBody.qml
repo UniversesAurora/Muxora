@@ -9,6 +9,7 @@ FocusScope {
     property string title
     property string message
     property var buttons: []
+    property bool open: true
     // Whether the first button can be pressed.
     property bool acceptable: true
     // Whether the first button deletes something; it may change meanwhile.
@@ -51,6 +52,9 @@ FocusScope {
             visible: text.length > 0
             text: root.message
             wrapMode: Text.Wrap
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+            Accessible.ignored: !root.open
         }
         Item { width: 1; height: fieldColumn.implicitHeight > 0 ? 12 * GlassTheme.unit : 0 }
         Column {
@@ -86,6 +90,7 @@ FocusScope {
                     y: place * 34 * GlassTheme.unit
                     objectName: modelData.name ?? ""
                     text: modelData.text
+                    Accessible.ignored: !root.open
                     highlighted: index === 0
                     enabled: index > 0 || root.acceptable
                     destructive: (index === 0 && root.destructive) || modelData.destructive === true

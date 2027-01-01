@@ -61,7 +61,9 @@ ToolGroup {
         // Those at the end go first as it gets narrower.
         opacity: Math.max(0, Math.min(1, (root.width - x) / width * 2 - 1))
         Accessible.role: Accessible.MenuItem
-        Accessible.name: name.title
+        Accessible.name: name.plainText
+        Accessible.expandable: true
+        Accessible.expanded: root.menu.opened === index
         Accessible.onPressAction: root.open(index)
         RoundRect {
             anchors.fill: parent
@@ -108,6 +110,8 @@ ToolGroup {
             opacity: Math.max(0, 1 - (root.width - root.least) / (50 * GlassTheme.unit))
             Accessible.role: Accessible.ButtonMenu
             Accessible.name: qsTranslate("WindowSystem", "Menu")
+            Accessible.expandable: true
+            Accessible.expanded: root.menu.opened >= 0
             Accessible.onPressAction: root.open(-1)
             RoundRect {
                 anchors.fill: parent

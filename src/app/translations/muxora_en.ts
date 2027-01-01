@@ -5731,6 +5731,14 @@ They are kept in %2</translation>
         <source>Transfer files</source>
         <translation>Transfer files</translation>
     </message>
+    <message>
+        <source>Use a control in a window</source>
+        <translation>Use a control in a window</translation>
+    </message>
+    <message>
+        <source>Notes</source>
+        <translation>Notes</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

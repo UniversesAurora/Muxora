@@ -25,15 +25,33 @@ T.ScrollBar {
     implicitHeight: 17 * GlassTheme.unit
     minimumSize: 26 * GlassTheme.unit / Math.max(26 * GlassTheme.unit, orientation === Qt.Vertical ? availableHeight : availableWidth)
     visible: policy !== T.ScrollBar.AlwaysOff && size < 1
+    Accessible.ignored: true
     // Keys scroll too, without a gesture.
     onPositionChanged: if (showsMoves) show()
     function show() { still.restart() }
     Timer { id: still; interval: 1 }
     WheelScroll {
+        id: wheel
         view: control.policy === T.ScrollBar.AlwaysOff ? null : control.parent
         orientation: control.orientation
         takesVertical: control.takesVertical
         still: GlassTheme.reduceMotion
+    }
+    Connections {
+        target: control.visible && control.vertical && control.position > 0.0001 ? wheel.view?.Accessible ?? null : null
+        function onScrollUpAction() { wheel.step(-1) }
+    }
+    Connections {
+        target: control.visible && control.vertical && control.position + control.size < 0.9999 ? wheel.view?.Accessible ?? null : null
+        function onScrollDownAction() { wheel.step(1) }
+    }
+    Connections {
+        target: control.visible && !control.vertical && control.position > 0.0001 ? wheel.view?.Accessible ?? null : null
+        function onScrollLeftAction() { wheel.step(-1) }
+    }
+    Connections {
+        target: control.visible && !control.vertical && control.position + control.size < 0.9999 ? wheel.view?.Accessible ?? null : null
+        function onScrollRightAction() { wheel.step(1) }
     }
 
     // Watches from what the bar lies in: Qt tells of two siblings that lie over

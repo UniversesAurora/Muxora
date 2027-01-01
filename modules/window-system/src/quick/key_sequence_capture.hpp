@@ -17,13 +17,15 @@ class KeySequenceCapture : public QQuickItem {
     QML_ELEMENT
     // Portable text, as bindings are saved.
     Q_PROPERTY(QString sequence READ sequence WRITE setSequence NOTIFY sequenceChanged)
-    // The keys as the platform names them.
+    // The keys as the platform names them; also what QAccessible reads and writes.
     Q_PROPERTY(QString displayText READ displayText NOTIFY sequenceChanged)
+    Q_PROPERTY(QString text READ displayText WRITE editText NOTIFY sequenceChanged)
 public:
     explicit KeySequenceCapture(QQuickItem* parent = nullptr);
 
     QString sequence() const { return sequence_.toString(QKeySequence::PortableText); }
     void setSequence(const QString& text);
+    void editText(const QString& text);
     QString displayText() const { return sequence_.toString(QKeySequence::NativeText); }
 
 signals:

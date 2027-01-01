@@ -20,6 +20,12 @@ void KeySequenceCapture::setSequence(const QString& text)
     emit sequenceChanged();
 }
 
+void KeySequenceCapture::editText(const QString& text)
+{
+    setSequence(text);
+    emit edited();
+}
+
 bool KeySequenceCapture::event(QEvent* event)
 {
     // Every key belongs to the recording, also those the window would take

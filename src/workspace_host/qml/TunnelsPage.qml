@@ -541,6 +541,7 @@ Page {
                                 id: secret
                                 objectName: "TunnelSecret"
                                 Accessible.name: qsTranslate("Muxora", "Password")
+                                Accessible.description: qsTranslate("Muxora", "Password")
                                 echoMode: TextInput.Password
                                 value: root.draft.secret ?? ""
                                 invalid: root.tunnels.problemField === "secret"

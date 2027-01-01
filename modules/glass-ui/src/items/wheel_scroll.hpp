@@ -29,6 +29,7 @@ public:
     QQuickItem* view() const;
     void setView(QQuickItem* view);
     void setStill(bool still) { motion_.setStill(still); }
+    Q_INVOKABLE void step(int pages);
 
 signals:
     void viewChanged();

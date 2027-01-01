@@ -110,6 +110,11 @@ TerminalPane::~TerminalPane()
     delete view_;
 }
 
+void TerminalPane::setAccessibleName(const QString& name)
+{
+    view_->setAccessibleName(name);
+}
+
 QVariantMap TerminalPane::contextKeys() const
 {
     using terminal_core::MarkSelection;

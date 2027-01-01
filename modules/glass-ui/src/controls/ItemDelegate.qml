@@ -28,6 +28,9 @@ T.ItemDelegate {
     rightInset: margin
     leftPadding: margin + 10 * GlassTheme.unit
     rightPadding: margin + 10 * GlassTheme.unit
+    Accessible.selected: highlighted
+    function activate() { click() }
+    Accessible.onPressAction: activate()
     ToolTip {
         visible: control.hovered && control.truncated && control.tip !== ""
         text: control.tip

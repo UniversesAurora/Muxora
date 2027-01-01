@@ -6,6 +6,8 @@ import QtQuick.Templates as T
 T.AbstractButton {
     id: control
     checkable: true
+    Accessible.expandable: true
+    Accessible.expanded: checked
     font: GlassTheme.fontOf(GlassTheme.Regular)
     implicitWidth: implicitContentWidth
     implicitHeight: Math.max(16 * GlassTheme.unit, implicitContentHeight)

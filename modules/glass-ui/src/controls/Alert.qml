@@ -8,6 +8,9 @@ import GlassUi
 //     buttons: [{ text: qsTr("Delete"), destructive: true }, { text: qsTr("Cancel"), cancel: true }]
 T.Popup {
     id: control
+    Binding { target: body.parent?.Accessible ?? null; property: "role"; value: Accessible.AlertMessage }
+    Binding { target: body.parent?.Accessible ?? null; property: "name"; value: control.title }
+    Binding { target: body.parent?.Accessible ?? null; property: "ignored"; value: !control.opened }
     property BackdropItem backdrop
     // Whether it is about its window alone: it then stands in the middle of
     // it like a sheet, and the window turns pale.
@@ -41,6 +44,7 @@ T.Popup {
     }
     contentItem: AlertBody {
         id: body
+        open: control.opened
         focus: true
         onChosen: index => {
             control.close()

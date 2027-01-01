@@ -41,6 +41,8 @@ DropMenuItem {
     lit: tileAction?.enabled ? Qt.rect(side + current * tileWidth + 2 * point, 10 * point - above, tileWidth - 4 * point, 48 * point) : Qt.rect(0, 0, 0, 0)
     implicitWidth: Math.ceil(actions.length * 64 * point)
     implicitHeight: 69 * point - above + (last ? 8 * point : 0)
+    Accessible.role: Accessible.Grouping
+    Accessible.name: ""
     onTriggered: tileAction?.trigger()
     Keys.onLeftPressed: event => event.accepted = step(-1)
     Keys.onRightPressed: event => event.accepted = step(1)
@@ -69,6 +71,11 @@ DropMenuItem {
                 y: -control.above
                 width: control.tileWidth
                 height: 68 * control.point
+                enabled: modelData.enabled
+                Accessible.ignored: !(control.menu?.opened ?? true)
+                Accessible.role: Accessible.Button
+                Accessible.name: modelData.text
+                function accessiblePressAction() { if (modelData.enabled) { control.current = index; control.click() } }
                 Symbol {
                     x: (parent.width - width) / 2
                     y: 24.5 * control.point - height / 2

@@ -64,6 +64,8 @@ FocusScope {
                 text: root.dialog.text
                 color: GlassTheme.secondaryLabel
                 wrapMode: Text.Wrap
+                Accessible.role: Accessible.StaticText
+                Accessible.name: text
             }
             Row {
                 spacing: 8 * root.unit
@@ -199,6 +201,8 @@ FocusScope {
         text: root.dialog.problem || root.dialog.note
         color: GlassTheme.secondaryLabel
         font: GlassTheme.fontOf(GlassTheme.Small)
+        Accessible.role: text.length > 0 ? Accessible.StaticText : Accessible.NoRole
+        Accessible.name: text
     }
     Row {
         id: buttons

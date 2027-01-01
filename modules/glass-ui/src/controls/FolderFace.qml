@@ -31,8 +31,10 @@ TabShell {
     Accessible.name: title || qsTr("Folder")
     Accessible.checkable: true
     Accessible.checked: !folded
-    Accessible.onPressAction: bar.folderClicked(tabId)
-    Accessible.onToggleAction: bar.folderClicked(tabId)
+    Accessible.expandable: true
+    Accessible.expanded: !folded
+    function accessiblePressAction() { bar.folderClicked(tabId) }
+    function accessibleToggleAction() { bar.folderClicked(tabId) }
     TapHandler {
         enabled: !folder.naming
         gesturePolicy: TapHandler.DragThreshold
