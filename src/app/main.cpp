@@ -1,5 +1,6 @@
 #include "agent_control.hpp"
 #include "ai_access.hpp"
+#include "ai_terminal_tools.hpp"
 #include "ai_window_tools.hpp"
 #include "app_commands.hpp"
 #include "common/state_paths.hpp"
@@ -200,5 +201,6 @@ int main(int argc, char* argv[])
     layout.start();
     muxora::AiAccess ai(windows.settings());
     muxora::addWindowTools(ai, windows, workspace);
+    muxora::addTerminalTools(ai, windows, workspace);
     return app.exec();
 }

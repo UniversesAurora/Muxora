@@ -110,7 +110,7 @@ DWORD attributesOf(const QString& path)
     return attributes == INVALID_FILE_ATTRIBUTES ? 0 : attributes;
 }
 
-LocalProgram programFor(const TerminalProfile& profile, const QString& directory, bool integrated, const QString& transferKey)
+LocalProgram programFor(const TerminalProfile& profile, const QString& directory, PaneId pane, bool integrated, const QString& transferKey)
 {
     LocalProgram program{profile.commandLine, QDir::homePath()};
     const ShellPaths paths(profile.commandLine, SystemProbe());
@@ -121,6 +121,8 @@ LocalProgram programFor(const TerminalProfile& profile, const QString& directory
     }
     program.environment.insert(u"TERM_PROGRAM"_s, u"Muxora"_s);
     program.environment.insert(u"COLORTERM"_s, u"truecolor"_s);
+    // So that muxora-mcp can tell where an AI program runs.
+    program.environment.insert(u"MUXORA_TERMINAL"_s, pane.toString(QUuid::WithoutBraces));
     for (const auto& [name, value] : profile.environment.asKeyValueRange()) {
         if (value.isEmpty())
             program.environment.remove(name);
@@ -129,7 +131,7 @@ LocalProgram programFor(const TerminalProfile& profile, const QString& directory
     }
     // The names of variables that WSL takes over.
     QStringList shared = program.environment.value(u"WSLENV"_s).split(u':', Qt::SkipEmptyParts);
-    shared << u"TERM_PROGRAM"_s << u"COLORTERM"_s;
+    shared << u"TERM_PROGRAM"_s << u"COLORTERM"_s << u"MUXORA_TERMINAL"_s;
     program.environment.insert(u"WSLENV"_s, shared.join(u':'));
     prepareShell(program, directory, integrated, transferKey);
     return program;
@@ -734,7 +736,7 @@ QQuickItem* TerminalSetup::create(const TabOptions& options, PaneId pane)
             return nullptr;
         }
         const bool integrated = integratesShells(profile->settings, !withoutCompletion(profile->commandLine));
-        LocalProgram program = programFor(*profile, windows_.paneOptions(pane).state.value(directoryKey).toString(), integrated, transferKey_);
+        LocalProgram program = programFor(*profile, windows_.paneOptions(pane).state.value(directoryKey).toString(), pane, integrated, transferKey_);
         for (const QString& variable : environment_ ? environment_() : QStringList())
             program.environment.insert(variable.section(u'=', 0, 0), variable.section(u'=', 1));
         paths->emplace(profile->commandLine, SystemProbe());

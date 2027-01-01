@@ -57,7 +57,7 @@ set(muxora_script_service_sources
     script_services/storage_service.cpp script_services/storage_service.hpp
     script_services/terminal_api.cpp script_services/terminal_api.hpp)
 
-set(muxora_ai_sources ai_access.cpp ai_access.hpp ai_targets.cpp ai_targets.hpp ai_window_tools.cpp ai_window_tools.hpp)
+set(muxora_ai_sources ai_access.cpp ai_access.hpp ai_targets.cpp ai_targets.hpp ai_terminal_tools.cpp ai_terminal_tools.hpp ai_window_tools.cpp ai_window_tools.hpp)
 
 qt_add_executable(muxora WIN32 main.cpp app_commands.cpp app_commands.hpp
     layout_file.cpp layout_file.hpp layout_store.cpp layout_store.hpp running_instance.cpp running_instance.hpp
@@ -337,19 +337,21 @@ if(BUILD_TESTING)
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=null")
 
     # From the request of an AI program to what the user sees.
-    qt_add_executable(muxora-ai-access-test tests/ai_access_test.cpp ${muxora_ai_sources} running_instance.cpp running_instance.hpp)
-    muxora_use_utf8_process_manifest(muxora-ai-access-test)
-    target_link_libraries(muxora-ai-access-test PRIVATE MuxoraWorkspaceContent MuxoraMcp Qt6::Network Qt6::Test WindowSystemTestEnvironment)
-    muxora_deploy_terminal(muxora-ai-access-test)
-    target_compile_features(muxora-ai-access-test PRIVATE cxx_std_20)
-    target_include_directories(muxora-ai-access-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/..)
-    target_compile_definitions(muxora-ai-access-test PRIVATE MUXORA_MCP_PATH="$<TARGET_FILE:muxora-mcp>")
-    add_dependencies(muxora-ai-access-test muxora-mcp)
-    set_target_properties(muxora-ai-access-test PROPERTIES AUTOMOC ON)
-    add_test(NAME muxora.ai-access COMMAND muxora-ai-access-test
-        -o ${CMAKE_CURRENT_BINARY_DIR}/ai-access-results.txt,txt)
-    set_tests_properties(muxora.ai-access PROPERTIES LABELS widget
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=null")
+    foreach(part access terminals)
+        set(target muxora-ai-${part}-test)
+        qt_add_executable(${target} tests/ai_${part}_test.cpp tests/ai_program.hpp ${muxora_ai_sources} running_instance.cpp running_instance.hpp)
+        muxora_use_utf8_process_manifest(${target})
+        target_link_libraries(${target} PRIVATE MuxoraWorkspaceContent MuxoraMcp Qt6::Network Qt6::Test WindowSystemTestEnvironment)
+        muxora_deploy_terminal(${target})
+        target_compile_features(${target} PRIVATE cxx_std_20)
+        target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/..)
+        target_compile_definitions(${target} PRIVATE MUXORA_MCP_PATH="$<TARGET_FILE:muxora-mcp>")
+        add_dependencies(${target} muxora-mcp)
+        set_target_properties(${target} PROPERTIES AUTOMOC ON)
+        add_test(NAME muxora.ai-${part} COMMAND ${target} -o ${CMAKE_CURRENT_BINARY_DIR}/ai-${part}-results.txt,txt)
+        set_tests_properties(muxora.ai-${part} PROPERTIES LABELS widget
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=null")
+    endforeach()
 endif()
 
 # /utf-8: MSVC reads sources in the system code page unless told otherwise.

@@ -1,4 +1,5 @@
 #include "ai_access.hpp"
+#include "ai_program.hpp"
 #include "ai_window_tools.hpp"
 #include "running_instance.hpp"
 
@@ -7,8 +8,6 @@
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 
-#include <QJsonDocument>
-#include <QProcess>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -17,61 +16,6 @@ using namespace muxora;
 using namespace window_system;
 
 namespace {
-
-// As an AI program has it: muxora-mcp on a pipe.
-class AiProgram {
-public:
-    explicit AiProgram(const QString& stateDirectory, PaneId terminal = {})
-    {
-        auto environment = QProcessEnvironment::systemEnvironment();
-        environment.insert(u"MUXORA_TERMINAL"_s, terminal.isNull() ? QString() : terminal.toString(QUuid::WithoutBraces));
-        process_.setProcessEnvironment(environment);
-        process_.start(QStringLiteral(MUXORA_MCP_PATH), {u"--state-dir"_s, stateDirectory});
-        send({{u"id"_s, 0}, {u"method"_s, u"initialize"_s},
-              {u"params"_s, QJsonObject{{u"protocolVersion"_s, u"2025-11-25"_s}, {u"clientInfo"_s, QJsonObject{{u"name"_s, u"test"_s}}}}}});
-    }
-    ~AiProgram()
-    {
-        process_.closeWriteChannel(); // It ends by that.
-        [this] { QTRY_COMPARE(process_.state(), QProcess::NotRunning); }();
-    }
-
-    // The result of a tool: its first text, which is an object unless it is an error.
-    std::pair<QString, bool> call(const QString& tool, const QJsonObject& arguments = {})
-    {
-        const int id = ++lastId_;
-        send({{u"id"_s, id}, {u"method"_s, u"tools/call"_s}, {u"params"_s, QJsonObject{{u"name"_s, tool}, {u"arguments"_s, arguments}}}});
-        // The application is this process, so events have to go on.
-        [&] { QTRY_VERIFY((receive(), results_.contains(id))); }();
-        const QJsonObject result = results_.take(id);
-        return {result["content"_L1][0]["text"_L1].toString(), !result["isError"_L1].toBool(true)};
-    }
-    QJsonObject read(const QString& tool, const QJsonObject& arguments = {})
-    {
-        const auto [text, ok] = call(tool, arguments);
-        if (!ok)
-            qWarning().noquote() << tool << "failed:" << text;
-        return ok ? QJsonDocument::fromJson(text.toUtf8()).object() : QJsonObject();
-    }
-
-private:
-    void send(QJsonObject message)
-    {
-        message.insert("jsonrpc"_L1, u"2.0"_s);
-        process_.write(QJsonDocument(message).toJson(QJsonDocument::Compact) + '\n');
-    }
-    void receive()
-    {
-        while (process_.canReadLine()) {
-            const QJsonObject message = QJsonDocument::fromJson(process_.readLine()).object();
-            results_.insert(message["id"_L1].toInt(), message["result"_L1].toObject());
-        }
-    }
-
-    QProcess process_;
-    QHash<int, QJsonObject> results_;
-    int lastId_ = 0;
-};
 
 // Of what state_read lists.
 QJsonObject activeOf(const QJsonValue& list)

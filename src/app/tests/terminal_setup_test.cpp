@@ -89,6 +89,8 @@ private slots:
         QTRY_VERIFY(text(tab_).contains(u"\n42"_s));
         type(tab_, u"echo [%TERM_PROGRAM%] [%COLORTERM%]"_s);
         QTRY_VERIFY(text(tab_).contains(u"\n[Muxora] [truecolor]"_s));
+        type(tab_, u"echo [%MUXORA_TERMINAL%]"_s);
+        QTRY_VERIFY(text(tab_).contains(u"\n[%1]"_s.arg(manager_->model().panes(tab_).first().toString(QUuid::WithoutBraces))));
     }
 
     void showsTheTextAgainAfterARestart()
