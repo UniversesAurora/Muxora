@@ -51,7 +51,7 @@ Codex 写的代码容易过度防御和膨胀，它当主导时写的代码也�
 | --- | --- | --- |
 | Claude：写代码、审查 | `claude-opus-5-6` | high |
 | Claude：特别耗用量又不难的，例如批量识别图片 | `sonnet` | medium |
-| agy：实现、调查 | `gemini-4-neon-xhigh` | 模型名里已含 |
+| agy：实现、调查 | `gemini-4-carbon-high` | 模型名里已含 |
 | Codex：审查一整块功能 | `gpt-6.3-astra` | 比较复杂的 high，一般的 medium |
 | Codex：审查方案 | `gpt-6.2-sol` | xhigh |
 
