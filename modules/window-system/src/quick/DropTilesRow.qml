@@ -18,5 +18,5 @@ Ui.DropTiles {
         onTriggered: entry.activate()
     }
     readonly property list<T.Action> places: [Tile { place: 0 }, Tile { place: 1 }, Tile { place: 2 }]
-    actions: places.slice(0, entry.tiles.length)
+    actions: places.filter(tile => (tile as Tile).entry)
 }

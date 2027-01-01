@@ -192,8 +192,8 @@ FocusScope {
                         title: qsTranslate("Muxora", "Sort by")
                         onAboutToShow: {
                             for (let i = 0; i < sortItems.count; ++i) {
-                                const item = sortItems.objectAt(i) as MenuItem
-                                if (item) ControlValue.set(item, "checked", view.currentSortRole === item.role)
+                                const column = sortItems.model[i] as TableColumn
+                                ControlValue.set(sortItems.objectAt(i), "checked", view.currentSortRole === column.role)
                             }
                             ControlValue.set(sortAscending, "checked", !view.browser.descending)
                             ControlValue.set(sortDescending, "checked", view.browser.descending)
@@ -203,7 +203,6 @@ FocusScope {
                             model: table.orderedColumns.filter(column => column.available && column.sortable)
                             delegate: MenuItem {
                                 required property TableColumn modelData
-                                readonly property string role: modelData.role
                                 objectName: "FilesSort/" + modelData.role
                                 text: modelData.title
                                 checkable: true
