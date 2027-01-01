@@ -3,12 +3,16 @@
 #include "workspace_host/file_icon_url.hpp"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QImage>
 #include <QQuickImageProvider>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <latch>
 #include <memory>
+#include <thread>
+#include <vector>
 
 using namespace Qt::StringLiterals;
 using namespace muxora;
@@ -27,6 +31,27 @@ class FileIconTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    // Has to be the first: only the first icons a process asks for were wrong.
+    void firstIconsAskedForAtOnceAreRight()
+    {
+        const QDir system(qEnvironmentVariable("SystemRoot") + u"/System32"_s);
+        QList<QString> paths;
+        for (const QString& name : {u"cmd.exe"_s, u"notepad.exe"_s, u"mmc.exe"_s, u"WindowsPowerShell/v1.0/powershell.exe"_s})
+            paths << system.filePath(name);
+        QList<QImage> images(paths.size());
+        std::latch ready(paths.size());
+        std::vector<std::jthread> threads;
+        for (qsizetype i = 0; i < paths.size(); ++i) {
+            threads.emplace_back([&ready, path = paths[i], image = &images[i]] {
+                ready.arrive_and_wait();
+                *image = fileIconForLocalFile(path, 32);
+            });
+        }
+        threads.clear();
+        for (qsizetype i = 0; i < paths.size(); ++i)
+            QVERIFY2(!images[i].isNull() && images[i] == fileIconForLocalFile(paths[i], 32), qPrintable(paths[i]));
+    }
+
     void extensionAndUrlRoundTrip_data()
     {
         QTest::addColumn<QString>("name");

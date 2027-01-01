@@ -129,27 +129,34 @@ QImage imageForIndex(int iconIndex, int pixels)
     return image;
 }
 
+// The index of the icon in the image lists of the system, or -1.
+int iconIndex(const QString& path, DWORD attributes, UINT flags)
+{
+    // Threads that are the first to ask at the same time get wrong icons or
+    // none: the lists are not made safely. So one of them has them made before.
+    [[maybe_unused]] static const bool made = [] {
+        ComPtr<IImageList> list;
+        return SUCCEEDED(SHGetImageList(SHIL_SMALL, IID_PPV_ARGS(list.ReleaseAndGetAddressOf())));
+    }();
+    SHFILEINFOW info{};
+    return SHGetFileInfoW(reinterpret_cast<const wchar_t*>(path.utf16()), attributes, &info, sizeof(info), SHGFI_SYSICONINDEX | flags)
+        ? info.iIcon : -1;
+}
+
 QImage fetchByExtension(const QString& extension, int pixels)
 {
     // A synthetic single-segment name keeps SHGetFileInfoW off the disk and
     // prevents ".", "..", drive letters or DOS device names from matching.
     const QString synthetic = extension.isEmpty() ? u"x"_s : u"x."_s + extension;
-    SHFILEINFOW info{};
-    if (!SHGetFileInfoW(reinterpret_cast<const wchar_t*>(synthetic.utf16()), FILE_ATTRIBUTE_NORMAL, &info, sizeof(info),
-                        SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES))
-        return {};
-    return imageForIndex(info.iIcon, pixels);
+    return imageForIndex(iconIndex(synthetic, FILE_ATTRIBUTE_NORMAL, SHGFI_USEFILEATTRIBUTES), pixels);
 }
 
 QImage fetchForLocalFile(const QString& localPath, int pixels)
 {
     const QString native = QDir::toNativeSeparators(localPath);
     if (!native.isEmpty()) {
-        SHFILEINFOW info{};
-        if (SHGetFileInfoW(reinterpret_cast<const wchar_t*>(native.utf16()), 0, &info, sizeof(info), SHGFI_SYSICONINDEX)) {
-            if (QImage image = imageForIndex(info.iIcon, pixels); !image.isNull())
-                return image;
-        }
+        if (QImage image = imageForIndex(iconIndex(native, 0, 0), pixels); !image.isNull())
+            return image;
     }
     return fetchByExtension(fileIconExtension(localPath), pixels);
 }
