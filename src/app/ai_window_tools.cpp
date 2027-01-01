@@ -12,7 +12,9 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QMap>
+#include <QPointer>
 #include <QQuickWindow>
+#include <QTimer>
 #include <algorithm>
 
 using namespace Qt::StringLiterals;
@@ -207,24 +209,38 @@ QJsonObject runCommand(const AiCall& call, WindowManager& windows)
     return result;
 }
 
-QImage takePicture(const AiCall& call, const WindowManager& windows, const QuickWorkspace& workspace)
+void takePicture(const AiCall& call, const WindowManager& windows, const QuickWorkspace& workspace, AiAnswer& answer)
 {
     const CommandContext target = targetOf(call, windows);
     QQuickWindow* window = workspace.window(target.window);
     if (!window)
         throw AiError{u"No window is open."_s};
-    QImage picture = window->grabWindow();
-    if (call.arguments["part"_L1].toString() == "pane"_L1) {
-        const QQuickItem* pane = workspace.content(target.pane);
-        if (!pane || !pane->isVisible())
-            throw AiError{u"This pane cannot be seen now: another tab of its group is in front."_s};
+    const QQuickItem* part = call.arguments["part"_L1].toString() == "pane"_L1 ? workspace.content(target.pane) : window->contentItem();
+    if (!part || !part->isVisible())
+        throw AiError{u"This pane cannot be seen now: another tab of its group is in front."_s};
+    // What was done just before may still move. What never rests, such as the
+    // output of a program, is taken as it is after a second.
+    auto* timer = new QTimer(&answer);
+    timer->callOnTimeout(&answer, [&answer, timer, window = QPointer(window), part = QPointer(part), last = window->grabWindow(), tries = 0]() mutable {
+        if (!window || !part) {
+            timer->stop();
+            answer.fail(u"It has been closed."_s);
+            return;
+        }
+        QImage picture = window->grabWindow();
+        if (picture != last && ++tries < 10) {
+            last = picture;
+            return;
+        }
+        timer->stop();
         const qreal ratio = picture.devicePixelRatio();
-        const QRectF place = pane->mapRectToScene(pane->boundingRect());
+        const QRectF place = part->mapRectToScene(part->boundingRect());
         picture = picture.copy(QRectF(place.topLeft() * ratio, place.size() * ratio).toRect());
-    }
-    if (std::max(picture.width(), picture.height()) > mostPixels)
-        picture = picture.scaled(mostPixels, mostPixels, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    return picture;
+        if (std::max(picture.width(), picture.height()) > mostPixels)
+            picture = picture.scaled(mostPixels, mostPixels, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        answer.give(picture);
+    });
+    timer->start(100);
 }
 
 } // namespace
@@ -239,7 +255,7 @@ void addWindowTools(AiAccess& access, WindowManager& windows, const QuickWorkspa
     });
     access.addTool(u"command_list"_s, [&windows](const AiCall& call, AiAnswer& answer) { answer.give(listCommands(call, windows)); });
     access.addTool(u"command_run"_s, QCoreApplication::translate("Muxora", "Run a command of Muxora"), [&windows](const AiCall& call, AiAnswer& answer) { answer.give(runCommand(call, windows)); });
-    access.addTool(u"screenshot"_s, [&windows, &workspace](const AiCall& call, AiAnswer& answer) { answer.give(takePicture(call, windows, workspace)); });
+    access.addTool(u"screenshot"_s, [&windows, &workspace](const AiCall& call, AiAnswer& answer) { takePicture(call, windows, workspace, answer); });
 }
 
 } // namespace muxora

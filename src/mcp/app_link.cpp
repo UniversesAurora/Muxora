@@ -20,7 +20,7 @@ namespace {
 
 constexpr int connectMs = 2000;
 constexpr auto startTime = 30s;
-const auto refused = u"The user has not let AI programs in. Ask them to choose what you may do in its settings, on the page \"AI\"."_s;
+const auto refused = u"The user has not let AI programs in. Ask them to choose what you may do in its settings, on the page \"AI\". If Muxora has only just started, try again in a few seconds."_s;
 
 QJsonObject said(const QString& text, bool isError)
 {
