@@ -34,6 +34,15 @@ if(BUILD_TESTING)
     set_tests_properties(muxora.mcp-server PROPERTIES LABELS model)
     if(WIN32)
         add_executable(muxora-desktop-start-other tests/desktop_start_other.cpp)
+        if(CMAKE_CXX_FLAGS MATCHES "fsanitize=address")
+            # startFromDesktop uses the user's environment, without the compiler's PATH.
+            cmake_path(GET CMAKE_CXX_COMPILER PARENT_PATH muxora_compiler_dir)
+            file(GLOB muxora_asan_runtimes "${muxora_compiler_dir}/clang_rt.asan*_dynamic-*.dll")
+            if(muxora_asan_runtimes)
+                add_custom_command(TARGET muxora-desktop-start-other POST_BUILD
+                    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${muxora_asan_runtimes} $<TARGET_FILE_DIR:muxora-desktop-start-other>)
+            endif()
+        endif()
         qt_add_executable(muxora-desktop-start-test tests/desktop_start_test.cpp ../app/process_tree.hpp ../platform/windows/process_tree.cpp)
         target_include_directories(muxora-desktop-start-test PRIVATE ../app) # process_tree.hpp
         target_link_libraries(muxora-desktop-start-test PRIVATE MuxoraMcp Qt6::Test WindowSystemTestEnvironment)

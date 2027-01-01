@@ -4,6 +4,7 @@
 #include "process_tree.hpp"
 
 #include <QProcess>
+#include <QScopeGuard>
 #include <QTest>
 #include <QUuid>
 
@@ -48,6 +49,10 @@ private slots:
         QString error;
         const auto job = attachProcessTree(starter, &error);
         QVERIFY2(job, qPrintable(error));
+        const auto stopStarter = qScopeGuard([&] {
+            job->terminate();
+            starter.waitForFinished();
+        });
         auto environment = QProcessEnvironment::systemEnvironment();
         environment.insert(u"MUXORA_TEST_OF_AI_PROGRAM"_s, u"1"_s);
         starter.setProcessEnvironment(environment);
