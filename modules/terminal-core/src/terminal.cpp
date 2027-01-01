@@ -209,9 +209,10 @@ public:
     Selection selection;
     PromptInput promptInput;
     CursorPlace outputStart; // Of the command that runs, if any.
-    struct { // The last row of the last output, and its number. All others are counted from it.
+    struct {                 // The last row counted, its number, and the highest number ever given out.
         TrackedCell cell;
         qint64 number = 0;
+        qint64 highest = 0;
     } counted;
     CursorPlace readEnd; // Of what came before the last input, or was found by readTo().
     CursorPlace lookedEnd; // By readTo(), without a match.
@@ -321,9 +322,11 @@ std::optional<CommandMark::LineRange> Terminal::Private::output()
 qint64 Terminal::Private::countedTop(qint64 row)
 {
     // When the last counted one is gone, so are all before it: any higher number will do.
-    const qint64 top = firstCounted().value_or(counted.number + 1);
-    track(counted.cell, terminal.get(), pointAt(0, row));
-    counted.number = top + row;
+    const qint64 top = firstCounted().value_or(counted.highest + 1);
+    const qint64 anchor = std::max(row, cursorRow(terminal.get()));
+    track(counted.cell, terminal.get(), pointAt(0, anchor));
+    counted.number = top + anchor;
+    counted.highest = std::max(counted.highest, top + historyRows(terminal.get()) + size.rows - 1);
     return top;
 }
 

@@ -2206,7 +2206,9 @@ void TerminalTest::tracksCommandOutputAcrossScrollingAndEviction()
     const QStringList written{u"one"_s, u"two"_s};
 
     const auto first = run("one\r\ntwo\r\n");
+    (void)terminal.numberOfRow(0); // Reading screen row 0 must not lower the next number after eviction.
     const auto second = run(QByteArray("more\r\n").repeated(30));
+    (void)terminal.numberOfRow(0);
     QCOMPARE(textOf(first), written);
     QCOMPARE(textOf(second), QStringList(30, u"more"_s));
     terminal.resize({20, 8, 10, 20});
