@@ -105,5 +105,61 @@
       "additionalProperties": false
     },
     "annotations": {"readOnlyHint": false, "destructiveHint": true, "openWorldHint": true}
+  },
+  {
+    "name": "setting_read",
+    "title": "Find settings of Muxora",
+    "description": "Finds settings, with their value, default, type and what they can be. Titles are in the language of the user's interface, ids in English.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {"type": "string", "description": "Words to find in the id and title. Without it only the groups that ids begin with are listed."}
+      },
+      "additionalProperties": false
+    },
+    "annotations": {"readOnlyHint": true, "openWorldHint": false}
+  },
+  {
+    "name": "setting_write",
+    "title": "Change settings of Muxora",
+    "description": "Changes settings found with setting_read. They apply at once and are saved.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "values": {"type": "object", "description": "New values by id, such as {\"terminal.fontSize\": 14}. null goes back to the default. When one is not valid, none is changed."}
+      },
+      "required": ["values"],
+      "additionalProperties": false
+    },
+    "annotations": {"readOnlyHint": false, "destructiveHint": true, "idempotentHint": true, "openWorldHint": false}
+  },
+  {
+    "name": "lua_run",
+    "title": "Run a Lua script in Muxora",
+    "description": "Runs Lua with the API of Muxora, the global table \"muxora\", for many steps at once or what other tools cannot do. Gives what the script returns, and what it prints. Look functions up with help first.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "code": {"type": "string", "description": "The script, such as \"return muxora.windows.list()\"."},
+        "help": {"type": "string", "description": "Runs nothing and gives the functions of the API with these words and their parameters. Empty: the names of all."},
+        "target": {"type": "string", "description": "Id of the window, group, tab or pane that is the current one for the script. Without it: the terminal you are running in, else what the user is looking at."}
+      },
+      "additionalProperties": false
+    },
+    "annotations": {"readOnlyHint": false, "destructiveHint": true, "openWorldHint": true}
+  },
+  {
+    "name": "screenshot",
+    "title": "See a window of Muxora",
+    "description": "A picture of a window of Muxora, without its dialogs and menus. To read a terminal use terminal_read.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "target": {"type": "string", "description": "Id of the window or of something in it. Without it: the terminal you are running in, else what the user is looking at."},
+        "part": {"type": "string", "enum": ["window", "pane"], "description": "\"pane\": only the pane, sharper. \"window\" by default."}
+      },
+      "additionalProperties": false
+    },
+    "annotations": {"readOnlyHint": true, "openWorldHint": false}
   }
 ]

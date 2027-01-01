@@ -21,8 +21,6 @@ using terminal_core::Terminal;
 using LineRange = terminal_core::CommandMark::LineRange;
 using End = TerminalWait::End;
 
-// Claude Code takes 25,000 tokens from a tool, and a Chinese character can be one.
-constexpr qsizetype mostText = 20'000;
 constexpr qint64 mostRows = 2'000;
 constexpr qsizetype mostFound = 100;
 constexpr int usualHistoryRows = 200;
@@ -74,8 +72,8 @@ QString read(const Terminal& terminal, qint64 first, qint64 last, qint64 top, QJ
     const qint64 wanted = first;
     first = std::max(first, last - mostRows + 1);
     QString text = terminal.textOfRows(first, last);
-    while (text.size() > mostText && first < last) {
-        first += std::max<qint64>(1, (last - first + 1) * (text.size() - mostText) / text.size());
+    while (text.size() > mostAiText && first < last) {
+        first += std::max<qint64>(1, (last - first + 1) * (text.size() - mostAiText) / text.size());
         text = terminal.textOfRows(first, last);
     }
     facts.insert("rows"_L1, QJsonArray{top + first, top + last});

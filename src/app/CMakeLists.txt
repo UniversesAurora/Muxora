@@ -57,7 +57,8 @@ set(muxora_script_service_sources
     script_services/storage_service.cpp script_services/storage_service.hpp
     script_services/terminal_api.cpp script_services/terminal_api.hpp)
 
-set(muxora_ai_sources ai_access.cpp ai_access.hpp ai_targets.cpp ai_targets.hpp ai_terminal_tools.cpp ai_terminal_tools.hpp ai_window_tools.cpp ai_window_tools.hpp)
+set(muxora_ai_sources ai_access.cpp ai_access.hpp ai_script_tools.cpp ai_script_tools.hpp ai_search.hpp
+    ai_setting_tools.cpp ai_setting_tools.hpp ai_targets.cpp ai_targets.hpp ai_terminal_tools.cpp ai_terminal_tools.hpp ai_window_tools.cpp ai_window_tools.hpp)
 
 qt_add_executable(muxora WIN32 main.cpp app_commands.cpp app_commands.hpp
     layout_file.cpp layout_file.hpp layout_store.cpp layout_store.hpp running_instance.cpp running_instance.hpp
@@ -337,11 +338,11 @@ if(BUILD_TESTING)
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=null")
 
     # From the request of an AI program to what the user sees.
-    foreach(part access terminals)
+    foreach(part access settings terminals)
         set(target muxora-ai-${part}-test)
         qt_add_executable(${target} tests/ai_${part}_test.cpp tests/ai_program.hpp ${muxora_ai_sources} running_instance.cpp running_instance.hpp)
         muxora_use_utf8_process_manifest(${target})
-        target_link_libraries(${target} PRIVATE MuxoraWorkspaceContent MuxoraMcp Qt6::Network Qt6::Test WindowSystemTestEnvironment)
+        target_link_libraries(${target} PRIVATE WindowSystemLua::Host MuxoraWorkspaceContent MuxoraMcp Qt6::Network Qt6::Test WindowSystemTestEnvironment)
         muxora_deploy_terminal(${target})
         target_compile_features(${target} PRIVATE cxx_std_20)
         target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/..)

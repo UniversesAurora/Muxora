@@ -9,6 +9,7 @@
 #include <QObject>
 #include <functional>
 
+class QImage;
 class QLocalSocket;
 
 namespace window_system {
@@ -31,6 +32,10 @@ struct AiError {
     QString text;
 };
 
+// The most text to answer with: Claude Code takes 25,000 tokens from a tool,
+// and a Chinese character can be one.
+constexpr qsizetype mostAiText = 20'000;
+
 // The answer that somebody waits for. A tool that needs time keeps it and
 // belongs to it: it is destroyed when it has been given, and when nobody waits
 // any more.
@@ -43,10 +48,11 @@ public:
 
     void give(const QJsonObject& facts, const QString& text = {}); // Text as it is: what a terminal or a file contains.
     void give(const QString& text);
+    void give(const QImage& picture);
     void fail(const QString& text);
 
 private:
-    void finish(const QStringList& texts, bool isError);
+    void finish(const QJsonArray& content, bool isError);
 
     Send send_;
 };

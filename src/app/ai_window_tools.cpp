@@ -1,5 +1,6 @@
 #include "ai_window_tools.hpp"
 
+#include "ai_search.hpp"
 #include "ai_targets.hpp"
 #include "control/terminal_info.hpp"
 #include "terminal/terminal_pane.hpp"
@@ -9,7 +10,8 @@
 
 #include <QJsonArray>
 #include <QJsonDocument>
-#include <QRegularExpression>
+#include <QMap>
+#include <QQuickWindow>
 #include <algorithm>
 
 using namespace Qt::StringLiterals;
@@ -19,6 +21,7 @@ namespace muxora {
 namespace {
 
 constexpr qsizetype mostCommands = 50;
+constexpr int mostPixels = 1568; // Of a side. Many models make what is larger smaller.
 
 QString placeOf(const GroupRecord& group)
 {
@@ -122,8 +125,7 @@ QJsonObject readState(const WindowManager& windows, const QuickWorkspace& worksp
 QJsonObject listCommands(const AiCall& call, WindowManager& windows)
 {
     const QVector<Command> commands = windows.commands().commands();
-    static const QRegularExpression separator(u"[\\s.]+"_s);
-    const QStringList words = call.arguments["query"_L1].toString().split(separator, Qt::SkipEmptyParts);
+    const QStringList words = searchWords(call.arguments["query"_L1].toString());
     if (words.isEmpty()) {
         QMap<QString, int> categories;
         for (const Command& command : commands)
@@ -133,25 +135,15 @@ QJsonObject listCommands(const AiCall& call, WindowManager& windows)
             counts.insert(category, count);
         return {{u"categories"_s, counts}};
     }
-    const auto matches = [&words](const Command& command) {
+    const auto matches = bestMatches(commands, words, [](const Command& command) {
         QString text = command.id + u' ' + command.title + u' ' + command.category;
         for (const CommandArgument& argument : command.arguments)
             text += u' ' + argument.name + u' ' + argument.values.join(u' ');
-        return std::ranges::count_if(words, [&](const QString& word) { return text.contains(word, Qt::CaseInsensitive); });
-    };
-    const auto most = matches(*std::ranges::max_element(commands, {}, matches));
-    if (most == 0)
-        return {{u"commands"_s, QJsonArray()}};
+        return text;
+    });
     const CommandContext target = targetOf(call, windows);
     QJsonArray found;
-    qsizetype more = 0;
-    for (const Command& command : commands) {
-        if (matches(command) < most)
-            continue;
-        if (found.size() == mostCommands) {
-            ++more;
-            continue;
-        }
+    for (const Command& command : matches.items.first(std::min(matches.items.size(), mostCommands))) {
         QJsonObject shown{{u"id"_s, command.id}, {u"title"_s, command.title}, {u"category"_s, command.category},
                           {u"available"_s, !command.enabled || command.enabled(target)}};
         if (const auto on = windows.commandChecked(command.id, target))
@@ -166,10 +158,10 @@ QJsonObject listCommands(const AiCall& call, WindowManager& windows)
         found.append(shown);
     }
     QJsonObject result{{u"commands"_s, found}};
-    if (most < words.size())
-        result.insert("note"_L1, u"None has all of these words. These have the most of them."_s);
-    if (more > 0)
-        result.insert("more"_L1, u"%1 others match. Use more words."_s.arg(more));
+    if (!matches.all)
+        result.insert("note"_L1, notAllWords);
+    if (matches.items.size() > mostCommands)
+        result.insert("more"_L1, u"%1 others match. Use more words."_s.arg(matches.items.size() - mostCommands));
     return result;
 }
 
@@ -214,6 +206,26 @@ QJsonObject runCommand(const AiCall& call, WindowManager& windows)
     return result;
 }
 
+QImage takePicture(const AiCall& call, const WindowManager& windows, const QuickWorkspace& workspace)
+{
+    const CommandContext target = targetOf(call, windows);
+    QQuickWindow* window = workspace.window(target.window);
+    if (!window)
+        throw AiError{u"No window is open."_s};
+    QImage picture = window->grabWindow();
+    if (call.arguments["part"_L1].toString() == "pane"_L1) {
+        const QQuickItem* pane = workspace.content(target.pane);
+        if (!pane || !pane->isVisible())
+            throw AiError{u"This pane cannot be seen now: another tab of its group is in front."_s};
+        const qreal ratio = picture.devicePixelRatio();
+        const QRectF place = pane->mapRectToScene(pane->boundingRect());
+        picture = picture.copy(QRectF(place.topLeft() * ratio, place.size() * ratio).toRect());
+    }
+    if (std::max(picture.width(), picture.height()) > mostPixels)
+        picture = picture.scaled(mostPixels, mostPixels, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    return picture;
+}
+
 } // namespace
 
 void addWindowTools(AiAccess& access, WindowManager& windows, const QuickWorkspace& workspace)
@@ -226,6 +238,7 @@ void addWindowTools(AiAccess& access, WindowManager& windows, const QuickWorkspa
     });
     access.addTool(u"command_list"_s, [&windows](const AiCall& call, AiAnswer& answer) { answer.give(listCommands(call, windows)); });
     access.addTool(u"command_run"_s, [&windows](const AiCall& call, AiAnswer& answer) { answer.give(runCommand(call, windows)); });
+    access.addTool(u"screenshot"_s, [&windows, &workspace](const AiCall& call, AiAnswer& answer) { answer.give(takePicture(call, windows, workspace)); });
 }
 
 } // namespace muxora

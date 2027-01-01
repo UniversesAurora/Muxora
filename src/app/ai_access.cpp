@@ -5,7 +5,9 @@
 
 #include <window_system/settings_registry.hpp>
 
+#include <QBuffer>
 #include <QCoreApplication>
+#include <QImage>
 #include <QJsonDocument>
 #include <QLocalSocket>
 
@@ -20,31 +22,41 @@ const auto off = u"off"_s;
 const auto readOnly = u"read"_s;
 const auto full = u"full"_s;
 
+QJsonObject textContent(const QString& text)
+{
+    return {{u"type"_s, u"text"_s}, {u"text"_s, text}};
+}
+
 } // namespace
 
 void AiAnswer::give(const QJsonObject& facts, const QString& text)
 {
-    QStringList texts{QString::fromUtf8(QJsonDocument(facts).toJson(QJsonDocument::Compact))};
+    QJsonArray content{textContent(QString::fromUtf8(QJsonDocument(facts).toJson(QJsonDocument::Compact)))};
     if (!text.isEmpty())
-        texts << text;
-    finish(texts, false);
+        content.append(textContent(text));
+    finish(content, false);
 }
 
 void AiAnswer::give(const QString& text)
 {
-    finish({text}, false);
+    finish({textContent(text)}, false);
+}
+
+void AiAnswer::give(const QImage& picture)
+{
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    picture.save(&buffer, "PNG");
+    finish({QJsonObject{{u"type"_s, u"image"_s}, {u"mimeType"_s, u"image/png"_s}, {u"data"_s, QString::fromLatin1(bytes.toBase64())}}}, false);
 }
 
 void AiAnswer::fail(const QString& text)
 {
-    finish({text}, true);
+    finish({textContent(text)}, true);
 }
 
-void AiAnswer::finish(const QStringList& texts, bool isError)
+void AiAnswer::finish(const QJsonArray& content, bool isError)
 {
-    QJsonArray content;
-    for (const QString& text : texts)
-        content.append(QJsonObject{{u"type"_s, u"text"_s}, {u"text"_s, text}});
     std::exchange(send_, [](const auto&, bool) { Q_ASSERT_X(false, "AiAnswer", "given twice"); })(content, isError);
     deleteLater();
 }
@@ -61,7 +73,8 @@ void AiAccess::declareSettings(SettingsRegistry& settings)
                   .defaultValue = off,
                   .choices = {{QCoreApplication::translate("Muxora", "Do nothing"), off, {}},
                               {QCoreApplication::translate("Muxora", "Only look"), readOnly, {}},
-                              {QCoreApplication::translate("Muxora", "Control everything"), full, {}}}});
+                              {QCoreApplication::translate("Muxora", "Control everything"), full, {}}},
+                  .userOnly = true});
 }
 
 AiAccess::AiAccess(SettingsRegistry& settings, QObject* parent) : QObject(parent), settings_(settings)

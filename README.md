@@ -6,6 +6,8 @@ Muxora 是一款面向远程工作的原生桌面应用，计划整合 SSH 终�
 
 Lua 脚本可以调用窗口和布局 API、声明和读写设置、注册命令与快捷键、定制工具条和状态项、读写终端屏幕与历史并订阅终端输出和事件、读写剪贴板与脚本持久化存储、监听文件或目录变化、发送异步 HTTP／HTTPS 请求、运行外部程序并读取输出，并接收宿主事件与计时回调；终端捕获按键时哪些命令仍由快捷键触发也可以在设置里增减。用带 Lua 语言服务的编辑器打开 `User` 目录即可获得接口补全。配置入口为“工具 → Lua”，用法见 [Lua 使用说明](docs/lua-guide.md)。
 
+自己的 AI 程序（Claude Code、Codex 等）可以通过 MCP 接进来：看窗口和终端、执行命令、运行 Muxora 的全部命令和 Lua 脚本、改设置、看窗口的图像。默认关闭，在“设置 → AI”里打开；AI 程序那边要启动的是 Muxora 旁边的 `muxora-mcp`。
+
 ## 下载试用
 
 Windows x64 已发布的便携版见 [GitHub 预发布](https://github.com/UniversesAurora/Muxora/releases/tag/v0.1.0-preview.1)。下载 `Muxora-preview-windows-x64.7z`，完整解压后运行 `Muxora/muxora.exe`，无需安装 Qt。该发布包的功能以对应 Release 说明为准；后续源码改动不会自动进入旧包。

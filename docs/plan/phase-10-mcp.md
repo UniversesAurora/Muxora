@@ -13,7 +13,6 @@
 | --- | --- | --- |
 | 10.4 | 询问、标记和暂停 | |
 | 10.5 | 会话 | |
-| 10.6 | 设置、Lua 和截图 | |
 | 10.7 | 文件和传输 | 10.5 |
 | 10.8 | 读和操作界面控件 | 10.4 |
 | 10.9 | 设置页里的接入说明 | 10.4 |
@@ -25,10 +24,6 @@
 ## 10.5 会话
 
 `session_list`、`session_open`、`session_save`、`session_delete`。登录时要密码、要确认服务器身份的由用户在窗口里回答，调用返回“等用户登录”。[9.7](phase-9-lua-extension-api.md#97-会话本地终端sftp-接口) 的 `sessions` 接口一起做。
-
-## 10.6 设置、Lua 和截图
-
-`setting_read`、`setting_write`、`lua_run`、`screenshot`。
 
 ## 10.7 文件和传输
 

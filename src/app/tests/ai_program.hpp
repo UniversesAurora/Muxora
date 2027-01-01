@@ -3,6 +3,7 @@
 #include <window_system/layout_model.hpp>
 
 #include <QHash>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -33,6 +34,7 @@ public:
     struct Reply {
         QStringList texts;
         bool ok = false;
+        QImage picture = {};
 
         [[nodiscard]] QJsonObject facts() const { return QJsonDocument::fromJson(texts.value(0).toUtf8()).object(); }
         [[nodiscard]] QString text() const { return texts.value(1); }
@@ -54,8 +56,12 @@ public:
         [&] { QTRY_VERIFY_WITH_TIMEOUT(hasReply(id), 10000); }();
         const QJsonObject result = results_.take(id);
         Reply reply{.ok = !result["isError"_L1].toBool(true)};
-        for (const QJsonValue& content : result["content"_L1].toArray())
-            reply.texts << content["text"_L1].toString();
+        for (const QJsonValue& content : result["content"_L1].toArray()) {
+            if (content["type"_L1] == "image"_L1)
+                reply.picture.loadFromData(QByteArray::fromBase64(content["data"_L1].toString().toLatin1()));
+            else
+                reply.texts << content["text"_L1].toString();
+        }
         return reply;
     }
     Reply ask(const QString& tool, const QJsonObject& arguments = {}) { return reply(start(tool, arguments)); }
