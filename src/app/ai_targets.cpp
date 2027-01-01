@@ -62,8 +62,13 @@ CommandContext targetOf(const AiCall& call, const WindowManager& windows)
     const LayoutModel& model = windows.model();
     const QString wanted = call.arguments["target"_L1].toString();
     if (wanted.isEmpty()) {
-        const TabId tab = model.tabForPane(call.terminal);
-        return tab.isNull() ? windows.context() : contextOf(windows, model.groupForTab(tab), tab, call.terminal);
+        const PaneId pane = model.tabForPane(call.terminal).isNull() ? call.shown : call.terminal;
+        if (pane.isNull())
+            return windows.context();
+        const TabId tab = model.tabForPane(pane);
+        if (tab.isNull())
+            throw AiError{u"What the user was looking at has been closed. Give a target: state_read lists what is open."_s};
+        return contextOf(windows, model.groupForTab(tab), tab, pane);
     }
     QList<CommandContext> found;
     const auto isWanted = [&](const QUuid& id) { return begins(id, wanted); };

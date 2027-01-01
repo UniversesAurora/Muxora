@@ -103,6 +103,16 @@ private slots:
         QVERIFY(!program_->call(u"setting_read"_s).second);
     }
 
+    void staysOffForWhatHasBeenSentAlready()
+    {
+        const auto write = [&](const QString& access) { return program_->start(u"setting_write"_s, {{u"values"_s, QJsonObject{{u"ai.access"_s, access}}}}); };
+        const int off = write(u"off"_s);
+        const int on = write(u"full"_s);
+        QVERIFY(program_->reply(off).ok);
+        QVERIFY(!program_->reply(on).ok);
+        QCOMPARE(windows_->settings().value(u"ai.access"_s), QJsonValue(u"off"_s));
+    }
+
     void runsAScript()
     {
         const auto reply = program_->ask(u"lua_run"_s, {{u"code"_s, u"print('looking'); return #muxora.windows.list(), {a=1}"_s}});

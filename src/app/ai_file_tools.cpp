@@ -82,7 +82,7 @@ Place placeOf(const QString& written, const AiCall& call, const Services& servic
 {
     const QString wanted = written.trimmed();
     if (wanted.isEmpty()) {
-        const PaneId pane = targetOf({{}, {}, call.terminal}, services.windows).pane;
+        const PaneId pane = targetOf({{}, {}, call.terminal, call.shown}, services.windows).pane;
         return pane.isNull() ? Place{services.files.place(LocalPlace::localId), {}, {}} : fromPane(pane, false, services);
     }
     const PaneId pane(fullId(wanted, services.windows));

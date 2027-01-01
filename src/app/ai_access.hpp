@@ -27,6 +27,7 @@ struct AiCall {
     QJsonObject arguments;
     QString client;                 // What the AI program calls itself.
     window_system::PaneId terminal; // Where the AI program runs; null elsewhere.
+    window_system::PaneId shown;    // What the user was looking at when it came.
 };
 
 // A tool throws it when it cannot do what it was asked. The text is for the
@@ -89,6 +90,7 @@ private:
 
     void apply();
     void pause(bool paused);
+    [[nodiscard]] QString whyNot(bool acts) const;
     void run(const AiTool& tool, const AiCall& call, AiAnswer& answer);
     void ask(QLocalSocket* socket, const QString& name, const AiCall& call, AiAnswer& answer);
     void accept();

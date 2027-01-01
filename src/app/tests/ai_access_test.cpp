@@ -274,6 +274,29 @@ private slots:
         QVERIFY(program.call(u"command_run"_s, rename).second);
     }
 
+    void letsAnAiProgramPauseItself()
+    {
+        allow(u"full"_s);
+        AiProgram program(directory_->path());
+        const QJsonObject pause{{u"command"_s, u"ai.pause"_s}};
+        QVERIFY(program.call(u"command_run"_s, pause).second);
+        QVERIFY(program.call(u"command_run"_s, pause).first.contains("paused"_L1));
+    }
+
+    void doesWhatWasAllowedWhereItWas()
+    {
+        allow(u"ask"_s);
+        AiProgram program(directory_->path());
+        const int call = program.start(u"command_run"_s, {{u"command"_s, u"workspace.closeTab"_s}});
+        QQuickWindow* dialog = nullptr;
+        QTRY_VERIFY((dialog = dialogNamed(u"AiRequest"_s)));
+        const TabId other = windows_->addTab(window_, {.title = u"二"_s, .contentType = u"note"_s});
+        QCOMPARE(windows_->context().tab, other);
+        clickItem(itemNamed(dialog->contentItem(), u"DialogAccept"_s));
+        QVERIFY(program.reply(call).ok);
+        QCOMPARE(windows_->model().tabs().keys(), QList{other});
+    }
+
     void servesSeveralAtOnce()
     {
         allow(u"full"_s);

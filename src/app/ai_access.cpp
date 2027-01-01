@@ -29,6 +29,7 @@ const auto readOnly = u"read"_s;
 const auto askFirst = u"ask"_s;
 const auto full = u"full"_s;
 const auto pausedStatus = u"ai.paused"_s;
+const auto offText = u"The user no longer lets AI programs in."_s;
 const auto pausedText = u"The user has paused AI programs. Ask them before you go on."_s;
 constexpr auto allowedProperty = "allowed"; // Of a connection: what the user is not asked about again.
 
@@ -78,6 +79,7 @@ void AiAnswer::fail(const QString& text)
 void AiAnswer::finish(const QJsonArray& content, bool isError)
 {
     std::exchange(send_, [](const auto&, bool) { Q_ASSERT_X(false, "AiAnswer", "given twice"); })(content, isError);
+    setParent(nullptr); // Of those that wait.
     deleteLater();
 }
 
@@ -152,10 +154,27 @@ void AiAccess::pause(bool paused)
     windows_.setStatusItemText(pausedStatus, paused ? QCoreApplication::translate("Muxora", "AI paused") : QString());
     if (!paused)
         return;
-    for (AiAnswer* answer : server_.findChildren<AiAnswer*>()) {
-        answer->fail(pausedText);
-        delete answer; // So that what it waited for cannot give another.
-    }
+    // An AI program can do that too, and its call has to end first.
+    QMetaObject::invokeMethod(this, [this] {
+        for (AiAnswer* answer : paused_ ? server_.findChildren<AiAnswer*>() : QList<AiAnswer*>()) {
+            answer->fail(pausedText);
+            delete answer; // So that what it waited for cannot give another.
+        }
+    }, Qt::QueuedConnection);
+}
+
+// Empty if it may. Calls may still come in after the setting has changed, and
+// what the user was asked about may have to end.
+QString AiAccess::whyNot(bool acts) const
+{
+    const QString access = settings_.value(accessSetting).toString();
+    if (access == off)
+        return offText;
+    if (acts && paused_)
+        return pausedText;
+    if (acts && access == readOnly)
+        return u"The user lets AI programs only look. They can change that in the settings of Muxora, on the page \"AI\"."_s;
+    return {};
 }
 
 void AiAccess::accept()
@@ -193,15 +212,13 @@ void AiAccess::call(QLocalSocket* socket, const QJsonObject& message)
     if (run == tools_.cend())
         return answer->fail(u"This version of Muxora has no tool \"%1\"."_s.arg(name));
     const bool acts = !run->action.isEmpty();
-    if (acts && paused_)
-        return answer->fail(pausedText);
-    const QString access = settings_.value(accessSetting).toString();
-    if (acts && access == readOnly)
-        return answer->fail(u"The user lets AI programs only look. They can change that in the settings of Muxora, on the page \"AI\"."_s);
-    const AiCall call{message["arguments"_L1].toObject(), message["client"_L1].toString(), PaneId(message["terminal"_L1].toString())};
+    if (const QString reason = whyNot(acts); !reason.isEmpty())
+        return answer->fail(reason);
+    const AiCall call{message["arguments"_L1].toObject(), message["client"_L1].toString(), PaneId(message["terminal"_L1].toString()),
+                      windows_.context().pane};
     if (const QString wrong = wrongArguments(tool, call.arguments); !wrong.isEmpty())
         return answer->fail(wrong);
-    if (acts && access == askFirst)
+    if (acts && settings_.value(accessSetting) == askFirst)
         this->run([this, socket, name](const AiCall& call, AiAnswer& answer) { ask(socket, name, call, answer); }, call, *answer);
     else
         this->run(run->run, call, *answer);
@@ -226,6 +243,10 @@ void AiAccess::ask(QLocalSocket* socket, const QString& name, const AiCall& call
     const QString asked = inTerminal ? target.pane.toString() : name;
     if (socket->property(allowedProperty).toStringList().contains(asked))
         return run(tool.run, call, answer);
+    // What the user allows is for this one, whatever is in front by then.
+    AiCall allowed = call;
+    if (!call.arguments["target"_L1].toString().isEmpty() && !target.pane.isNull())
+        allowed.arguments.insert("target"_L1, target.pane.toString(QUuid::WithoutBraces));
 
     QJsonObject arguments = call.arguments;
     if (tool.describe)
@@ -248,9 +269,12 @@ void AiAccess::ask(QLocalSocket* socket, const QString& name, const AiCall& call
     request.discardText = inTerminal ? QCoreApplication::translate("Muxora", "Always in this terminal") : QCoreApplication::translate("Muxora", "Always allow this");
     request.cancelText = QCoreApplication::translate("Muxora", "Don't allow");
     const auto undecided = std::make_shared<bool>(true);
-    const auto allow = [this, undecided, answer = QPointer(&answer), run = tool.run, call] {
-        if (std::exchange(*undecided, false) && answer)
-            this->run(run, call, *answer);
+    const auto allow = [this, undecided, answer = QPointer(&answer), run = tool.run, allowed] {
+        if (!std::exchange(*undecided, false) || !answer)
+            return;
+        if (const QString reason = whyNot(true); !reason.isEmpty())
+            return answer->fail(reason);
+        this->run(run, allowed, *answer);
     };
     request.accepted = [allow](const QVariantMap&) { allow(); };
     request.discarded = [allow, asked, socket = QPointer(socket)] {
