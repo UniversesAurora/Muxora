@@ -5020,6 +5020,14 @@ They are kept in %2</translation>
         <translation>Always on top</translation>
     </message>
     <message>
+        <source>Transparency of the background</source>
+        <translation>Transparency of the background</translation>
+    </message>
+    <message>
+        <source>How much of what is behind the window shows through. Characters are smoothed in grayscale then, as ClearType needs to know the color behind them.</source>
+        <translation>How much of what is behind the window shows through. Characters are smoothed in grayscale then, as ClearType needs to know the color behind them.</translation>
+    </message>
+    <message>
         <source>Background picture</source>
         <translation>Background picture</translation>
     </message>

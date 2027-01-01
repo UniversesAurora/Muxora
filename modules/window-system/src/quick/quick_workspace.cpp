@@ -1113,6 +1113,26 @@ ContentSettingsPage QuickWorkspace::createContentSettingsPage(PaneId pane, Conte
     return quick::createContentSettingsContent(d->manager, pane, std::move(options));
 }
 QQuickWindow* QuickWorkspace::window(WindowId window) const { return d->windows.value(window); }
+void QuickWorkspace::letThrough(QQuickWindow& window)
+{
+    const auto apply = [&window] {
+        auto format = window.requestedFormat();
+        if (format.hasAlpha()) return;
+        format.setAlphaBufferSize(8);
+        const bool visible = window.isVisible(), active = window.isActive();
+        const auto states = window.windowStates();
+        window.destroy(); // Windows settles this when it makes the window.
+        window.setFormat(format);
+        if (!visible) return;
+        window.setWindowStates(states);
+        window.setVisible(true);
+        if (active) window.requestActivate();
+    };
+    // Its items may be in the middle of something that came from the window.
+    if (window.isVisible()) QMetaObject::invokeMethod(&window, apply, Qt::QueuedConnection);
+    else apply();
+}
+
 QQuickItem* QuickWorkspace::content(PaneId pane) const { return d->host.item(pane); }
 
 std::optional<bool> QuickWorkspace::canEditFocusedText(WindowId window, const QString& action) const

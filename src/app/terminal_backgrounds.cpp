@@ -12,6 +12,7 @@ using namespace window_system;
 namespace muxora {
 namespace {
 
+constexpr auto seeThrough = "terminal.background.transparency"_L1;
 constexpr auto image = "terminal.background.image"_L1;
 constexpr auto fit = "terminal.background.fit"_L1;
 constexpr auto position = "terminal.background.position"_L1;
@@ -53,6 +54,16 @@ Qt::Alignment positionNamed(const QString& name)
 void TerminalBackgrounds::declareSettings(SettingsRegistry& settings, const QString& category)
 {
     using Kind = SettingDefinition::Kind;
+    settings.add({.category = category,
+                  .id = seeThrough,
+                  .title = QCoreApplication::translate("Muxora", "Transparency of the background"),
+                  .description = QCoreApplication::translate("Muxora", "How much of what is behind the window shows through. Characters are smoothed in grayscale then, as ClearType needs to know the color behind them."),
+                  .kind = Kind::Integer,
+                  .defaultValue = 0,
+                  .minimum = 0,
+                  .maximum = 100,
+                  .suffix = u"%"_s,
+                  .perContent = true});
     settings.add({.category = category,
                   .id = image,
                   .title = QCoreApplication::translate("Muxora", "Background picture"),
@@ -116,6 +127,11 @@ terminal_view::BackgroundPicture TerminalBackgrounds::picture(const SettingsRegi
             .fit = fitNamed(settings.value(fit, own).toString()),
             .position = positionNamed(settings.value(position, own).toString()),
             .opacity = settings.value(opacity, own).toInt() / 100.0};
+}
+
+qreal TerminalBackgrounds::transparency(const SettingsRegistry& settings, const QJsonObject& own)
+{
+    return settings.value(seeThrough, own).toInt() / 100.0;
 }
 
 void TerminalBackgrounds::load(const QString& file)

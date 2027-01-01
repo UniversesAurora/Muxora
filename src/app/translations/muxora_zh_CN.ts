@@ -5003,6 +5003,14 @@ They are kept in %2</source>
         <translation>总在最前</translation>
     </message>
     <message>
+        <source>Transparency of the background</source>
+        <translation>背景透明度</translation>
+    </message>
+    <message>
+        <source>How much of what is behind the window shows through. Characters are smoothed in grayscale then, as ClearType needs to know the color behind them.</source>
+        <translation>窗口后面的东西透出来多少。透明时文字改用灰度平滑，因为 ClearType 要知道文字后面是什么颜色。</translation>
+    </message>
+    <message>
         <source>Background picture</source>
         <translation>背景图</translation>
     </message>

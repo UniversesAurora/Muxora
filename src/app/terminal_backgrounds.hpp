@@ -23,6 +23,9 @@ public:
     // Without an image while the file is read; loaded() follows then.
     [[nodiscard]] terminal_view::BackgroundPicture picture(const window_system::SettingsRegistry& settings, const QJsonObject& own);
 
+    // What lets the window behind through, from 0 to 1.
+    [[nodiscard]] static qreal transparency(const window_system::SettingsRegistry& settings, const QJsonObject& own);
+
 signals:
     // Pictures live as long as someone has them. Asked for in here, this one is there.
     void loaded(const QString& file);

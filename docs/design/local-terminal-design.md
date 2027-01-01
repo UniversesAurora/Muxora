@@ -152,6 +152,7 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 - **配色方案**（`terminal.colorScheme`，默认 Campbell）：和界面主题分开选。内置的取自 Windows Terminal，自己的写在 `terminal.colorSchemes` 里，格式也与它相同，所以网上按这个格式发布的方案可以直接粘贴。同名时用自己写的。没写的颜色用 Campbell 的。
 - 选中的文字保留自己的颜色；方案的选区颜色和背景一深一浅时，这样会看不清，就改用黑色或白色。
 - **背景图**（`terminal.background.image`，默认没有）：铺在背景色上面、文字下面，程序自己给文字加的底色盖在它上面。`opacity` 调浓淡，越低背景色露出越多；`fit` 选怎么铺（默认填满，多出来的裁掉），`position` 选对齐哪一边。每个窗格各铺一张；动图只显示第一帧。读不出来时在状态栏说明，用回背景色。
+- **透出桌面**（`terminal.background.transparency`，默认 0，不透明）：窗口后面的东西从背景色和背景图里透出来，由系统合成，不用取桌面画面。文字、程序自己加的底色和程序显示的图片保持不透明，和 Windows Terminal、iTerm2 一样；标签栏等窗口的其他部分也不透。这时文字改用灰度平滑：ClearType 让一个像素的红、绿、蓝各按不同比例和背景混合，而窗口交给系统合成时每个像素只有一个透明度。
 - **光标**（`terminal.cursorStyle` 默认方块，`terminal.cursorBlinking` 默认不闪，与 VS Code 相同）：只是程序没有自己选时的样子。
 
 ## 9. 日志和保存文字

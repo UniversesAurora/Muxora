@@ -28,6 +28,7 @@ private slots:
     void showsTheVeilOverItsBackdrop();
     void brightnessChangesGlassWithoutAPress();
     void letsThroughWhatItsBackdropDoesNotCover();
+    void replacesWhatIsBelowAlsoWhereItIsClear();
     void backdropIsOnlyUsedByVisibleGlass();
     void groupDrawsItsMembersWhereTheyAre();
     void groupUsesTheBackdropWhileAMemberIsSeen();
@@ -171,6 +172,15 @@ void GlassTest::letsThroughWhatItsBackdropDoesNotCover()
     GlassBackdrop { id: empty; anchors.fill: parent }
     Glass { x: 50; y: 50; width: 100; height: 100; radius: 20; backdrop: empty })");
     QVERIFY(isRed(at(view_.get(), {100, 100})));
+}
+
+// So that the desktop shows there, not the ground of the window.
+void GlassTest::replacesWhatIsBelowAlsoWhereItIsClear()
+{
+    load(R"(
+    GlassBackdrop { id: clear; anchors.fill: parent; replaces: true }
+    Glass { x: 50; y: 50; width: 100; height: 100; radius: 20; backdrop: clear })");
+    QCOMPARE(at(view_.get(), {300, 100}).alpha(), 0);
 }
 
 void GlassTest::backdropIsOnlyUsedByVisibleGlass()

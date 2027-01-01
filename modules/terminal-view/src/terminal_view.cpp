@@ -267,6 +267,14 @@ void TerminalView::setBackgroundPicture(const BackgroundPicture& picture)
     update();
 }
 
+void TerminalView::setBackgroundTransparency(qreal transparency)
+{
+    if (transparency == transparency_)
+        return;
+    transparency_ = transparency;
+    update();
+}
+
 void TerminalView::setBackgroundArea(const QRectF& area)
 {
     if (area == backgroundArea_)
@@ -430,7 +438,10 @@ QSGNode* TerminalView::updatePaintNode(QSGNode* node, UpdatePaintNodeData*)
     picture.font = font_;
     picture.devicePixelRatio = pixelRatio();
     picture.glyphOptions = glyphOptions_;
+    if (transparency_ > 0 && glyphOptions_.antialiasing == Antialiasing::ClearType)
+        picture.glyphOptions.antialiasing = Antialiasing::Grayscale;
     picture.background = background_;
+    picture.transparency = transparency_;
     picture.area = backgroundArea_.isEmpty() ? boundingRect() : backgroundArea_;
     picture.origin = origin();
     if (shift_ != 0)

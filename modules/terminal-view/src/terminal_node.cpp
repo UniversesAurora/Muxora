@@ -59,7 +59,9 @@ TerminalNode::TerminalNode(QQuickWindow* window, std::shared_ptr<GlyphAtlas> atl
     : window_(window)
     , atlas_(std::move(atlas))
     , material_(atlas_)
+    , fadeMaterial_(atlas_, CellMaterial::Use::Fade)
     , background_(std::make_unique<Layer>(&material_))
+    , faded_(std::make_unique<Layer>(&fadeMaterial_))
     , shownGeometry_(QSGGeometry::defaultAttributes_Point2D(), 4)
     , link_(std::make_unique<Layer>(&material_))
     , cursor_(std::make_unique<Layer>(&material_))
@@ -69,6 +71,9 @@ TerminalNode::TerminalNode(QQuickWindow* window, std::shared_ptr<GlyphAtlas> atl
         images.setFlag(OwnedByParent, false);
     appendChildNode(background_.get());
     appendChildNode(&backgroundPicture_);
+    fade_.setFlag(OwnedByParent, false);
+    fade_.appendChildNode(faded_.get());
+    appendChildNode(&fade_);
     shown_.setFlag(OwnedByParent, false);
     shown_.setIsRectangular(true);
     shown_.setGeometry(&shownGeometry_);
@@ -103,11 +108,13 @@ void TerminalNode::update(const Picture& picture)
     updateLink(picture);
     updateCursor(picture);
 
-    RowBuilder background(*atlas_, face_, colors_);
     const qreal ratio = picture.devicePixelRatio;
-    background.addRectangle(QRectF(picture.area.topLeft() * ratio, picture.area.size() * ratio).toAlignedRect(),
-                            colors_.background);
+    const QRect area = QRectF(picture.area.topLeft() * ratio, picture.area.size() * ratio).toAlignedRect();
+    RowBuilder background(*atlas_, face_, colors_);
+    background.addRectangle(area, colors_.background);
     background_->setVertices(background.vertices());
+    faded_->setVertices(background.vertices());
+    fade_.setOpacity(picture.transparency);
     backgroundPicture_.update(window_, picture.background, picture.area, ratio);
 }
 

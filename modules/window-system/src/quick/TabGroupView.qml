@@ -44,6 +44,7 @@ Item {
     GlassBackdrop {
         id: scenery
         anchors.fill: parent
+        replaces: true
         Rectangle { anchors.fill: parent; color: root.look.ground }
         RoundRect {
             id: card

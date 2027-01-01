@@ -95,6 +95,9 @@ public:
     [[nodiscard]] ContentSettingsPage createContentSettingsPage(PaneId pane, ContentSettingsOptions options);
     [[nodiscard]] QQuickWindow* window(WindowId window) const;
     [[nodiscard]] QQuickItem* content(PaneId pane) const;
+    /// What is behind the window shows wherever its content is not opaque, from
+    /// now on. That makes the native window anew, so only do it where needed.
+    static void letThrough(QQuickWindow& window);
     /// Checks whether the text editor focused in `window` (or before opening a
     /// menu or command panel) can perform `action` ("copy", "paste", "selectAll",
     /// etc.). Nullopt when focus is not in a text editor.

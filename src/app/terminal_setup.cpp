@@ -833,7 +833,11 @@ TerminalPane* TerminalSetup::createPane(terminal_core::Options options, Terminal
             own.insert(terminal_text::encoding, chosen.toString());
         item->session().setTextOptions(terminal_text::options(windows_.settings(), own));
     };
-    const auto useViewSettings = [this, item, description, useTextOptions] {
+    const auto showWhatIsBehind = [item] {
+        if (item->view().backgroundTransparency() > 0 && item->window())
+            QuickWorkspace::letThrough(*item->window());
+    };
+    const auto useViewSettings = [this, item, description, useTextOptions, showWhatIsBehind] {
         const QJsonObject& own = description->settings;
         const QFont font = prepareFont(adjusted(TerminalPane::usualFont(), setting("fontFamily"_L1, own).toString(),
                                                 setting("fontSize"_L1, own).toDouble(), setting("fontFeatures"_L1, own).toObject()));
@@ -857,6 +861,8 @@ TerminalPane* TerminalSetup::createPane(terminal_core::Options options, Terminal
         const ColorScheme scheme = ColorScheme::find(setting("colorScheme"_L1, own).toString(), ColorScheme::read(setting("colorSchemes"_L1)));
         item->view().setSelectionColors(scheme.selectionBackground, scheme.selectionForeground);
         item->view().setBackgroundPicture(backgrounds_->picture(windows_.settings(), own));
+        item->view().setBackgroundTransparency(TerminalBackgrounds::transparency(windows_.settings(), own));
+        showWhatIsBehind();
         const int scrollbackLines = setting("scrollbackLines"_L1, own).toInt();
         item->session().terminal()->access([&](terminal_core::Terminal& terminal) {
             terminal.setColors(scheme.colors);
@@ -872,6 +878,7 @@ TerminalPane* TerminalSetup::createPane(terminal_core::Options options, Terminal
         item->session().setLoginScript(LoginScript(setting("loginScript"_L1, own)));
     };
     useViewSettings();
+    connect(item, &QQuickItem::windowChanged, item, showWhatIsBehind);
     connect(backgrounds_, &TerminalBackgrounds::loaded, item, [this, item, description](const QString& file) {
         if (TerminalBackgrounds::file(windows_.settings(), description->settings) == file)
             item->view().setBackgroundPicture(backgrounds_->picture(windows_.settings(), description->settings));

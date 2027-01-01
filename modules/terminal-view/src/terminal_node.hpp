@@ -7,6 +7,7 @@
 #include <QQuickWindow>
 #include <QSGGeometryNode>
 #include <QSGImageNode>
+#include <QSGOpacityNode>
 #include <QSGTransformNode>
 #include <array>
 #include <memory>
@@ -21,6 +22,7 @@ struct Picture {
     qreal devicePixelRatio = 1;
     GlyphOptions glyphOptions;
     BackgroundPicture background;
+    qreal transparency = 0; // Of the background.
     QRectF area; // That the background fills, in item units.
     QPointF origin; // Of the first cell, in item units.
     // Where cells show, while they stand between two rows; else empty.
@@ -79,11 +81,14 @@ private:
     QQuickWindow* window_;
     std::shared_ptr<GlyphAtlas> atlas_;
     CellMaterial material_;
+    CellMaterial fadeMaterial_;
     GlyphAtlas::Face face_;
     RowColors colors_;
     bool blinkOn_ = true;
     std::unique_ptr<Layer> background_;
     BackgroundNode backgroundPicture_;
+    QSGOpacityNode fade_; // Takes as much of both of these away.
+    std::unique_ptr<Layer> faded_;
     QSGClipNode shown_; // All that follows lies in it.
     QSGGeometry shownGeometry_;
     std::vector<Texture> textures_;

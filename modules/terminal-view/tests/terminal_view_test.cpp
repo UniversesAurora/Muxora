@@ -49,6 +49,7 @@ private slots:
     void drawsImages();
     void drawsAPictureBehindTheText_data();
     void drawsAPictureBehindTheText();
+    void letsTheDesktopThroughTheBackground();
     void backgroundGoesFurtherThanTheText();
     void drawsSelection();
     void goesToWhatIsSearchedFor();
@@ -590,6 +591,30 @@ void TerminalViewTest::drawsAPictureBehindTheText()
     view_->setBackgroundPicture(background);
     view_->setBackgroundPicture({});
     QCOMPARE(QColor(picture().pixel(image.width() / 16, image.height() / 20)), QColor(paper));
+}
+
+// What is behind the window shows through the background and its picture, not
+// through the text, its own background or a picture that a program shows.
+void TerminalViewTest::letsTheDesktopThroughTheBackground()
+{
+    QImage red(1, 1, QImage::Format_RGB32);
+    red.fill(Qt::red);
+    write("\x1b[?25l" + u"\u2588\x1b[41m "_s.toUtf8());
+    view_->setGlyphOptions({.antialiasing = terminal_view::Antialiasing::ClearType});
+    view_->setBackgroundTransparency(0.4);
+    const auto pixel = [this](const QImage& image, int column) { return image.pixelColor(cells(image, 0, 0).width() * column + 3, 3); };
+    for (const bool pictured : {false, true}) {
+        view_->setBackgroundPicture(pictured ? BackgroundPicture{std::make_shared<const QImage>(red)} : BackgroundPicture{});
+        const QImage image = window_->grabWindow();
+        QVERIFY(image.hasAlphaChannel());
+        QCOMPARE(pixel(image, 0), QColor(ink));
+        QCOMPARE(pixel(image, 1), QColor(0xffc50f1f));
+        QCOMPARE(pixel(image, 2).alpha(), 153);
+        // The window has colours multiplied by their opacity, which costs precision.
+        QVERIFY(qAbs(pixel(image, 2).red() - (pictured ? 255 : qRed(paper))) <= 2);
+    }
+    view_->setBackgroundTransparency(0);
+    QCOMPARE(pixel(window_->grabWindow(), 2).alpha(), 255);
 }
 
 // As below something that floats beside the text.

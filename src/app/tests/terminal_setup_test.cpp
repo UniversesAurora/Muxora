@@ -195,6 +195,26 @@ private slots:
         QVERIFY(!shown(first) && !shown(second));
     }
 
+    void letsTheUserSeeWhatIsBehindTheWindow()
+    {
+        QQuickWindow* window = workspace_->window(window_);
+        const QRect place = window->geometry();
+        QVERIFY(!window->format().hasAlpha()); // It costs the system more to show.
+        QVERIFY(manager_->settings().setValue(u"terminal.background.transparency"_s, 40));
+        QTRY_VERIFY(window->format().hasAlpha());
+        QCOMPARE(terminal(tab_)->view().backgroundTransparency(), 0.4);
+        // To the user it is the same window.
+        QVERIFY(window->isVisible());
+        QCOMPARE(window->geometry(), place);
+        type(tab_, u"echo st^ill"_s);
+        QTRY_VERIFY(text(tab_).contains(u"\nstill"_s));
+
+        // Any other window that the terminal comes to.
+        const WindowId other = manager_->createWindow(WindowKind::Workbench, {u"Other"_s, QSize(900, 600)});
+        QVERIFY(manager_->moveTabToWindow(tab_, other));
+        QTRY_VERIFY(workspace_->window(other) && workspace_->window(other)->format().hasAlpha());
+    }
+
     void showsTheTitleThatTheUserWants()
     {
         const auto title = [this] { return manager_->model().tab(tab_)->title; };

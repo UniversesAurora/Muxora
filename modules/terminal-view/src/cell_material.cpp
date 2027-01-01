@@ -8,7 +8,8 @@ namespace {
 
 class CellShader final : public QSGMaterialShader {
 public:
-    CellShader()
+    explicit CellShader(CellMaterial::Use use)
+        : use_(use)
     {
         setFlag(UpdatesGraphicsPipelineState);
         setShaderFileName(VertexStage, QStringLiteral(":/terminal-view/shaders/cell.vert.qsb"));
@@ -31,8 +32,9 @@ public:
 
     bool updateGraphicsPipelineState(RenderState&, GraphicsPipelineState* state, QSGMaterial*, QSGMaterial*) override
     {
-        state->srcColor = GraphicsPipelineState::One;
-        state->dstColor = GraphicsPipelineState::OneMinusSrc1Color;
+        const bool draws = use_ == CellMaterial::Use::Draw;
+        state->srcColor = draws ? GraphicsPipelineState::One : GraphicsPipelineState::Zero;
+        state->dstColor = draws ? GraphicsPipelineState::OneMinusSrc1Color : GraphicsPipelineState::OneMinusSrcAlpha;
         return true;
     }
 
@@ -45,6 +47,9 @@ public:
         atlas->commitTextureOperations(state.rhi(), state.resourceUpdateBatch());
         *texture = atlas;
     }
+
+private:
+    CellMaterial::Use use_;
 };
 
 } // namespace
@@ -61,21 +66,22 @@ const QSGGeometry::AttributeSet& cellAttributes()
     return set;
 }
 
-CellMaterial::CellMaterial(std::shared_ptr<GlyphAtlas> atlas)
+CellMaterial::CellMaterial(std::shared_ptr<GlyphAtlas> atlas, Use use)
     : atlas_(std::move(atlas))
+    , use_(use)
 {
     setFlag(Blending);
 }
 
 QSGMaterialType* CellMaterial::type() const
 {
-    static QSGMaterialType type;
-    return &type;
+    static QSGMaterialType types[2];
+    return &types[int(use_)];
 }
 
 QSGMaterialShader* CellMaterial::createShader(QSGRendererInterface::RenderMode) const
 {
-    return new CellShader;
+    return new CellShader(use_);
 }
 
 int CellMaterial::compare(const QSGMaterial* other) const

@@ -47,6 +47,11 @@ public:
     void setMatchColors(terminal_core::Rgb background, terminal_core::Rgb current, terminal_core::Rgb foreground);
     [[nodiscard]] const BackgroundPicture& backgroundPicture() const { return background_; }
     void setBackgroundPicture(const BackgroundPicture& picture);
+    // How much the background, with its picture, lets through of what is behind
+    // the window, from 0 to 1. The window has to have an alpha channel. Text is
+    // smoothed in grey then: a pixel of the window has only one opacity.
+    void setBackgroundTransparency(qreal transparency);
+    [[nodiscard]] qreal backgroundTransparency() const { return transparency_; }
     // Where the background goes, in item units, when that is not the item: the
     // cells keep to the item. Empty for the item.
     void setBackgroundArea(const QRectF& area);
@@ -159,6 +164,7 @@ private:
     QFont font_;
     GlyphOptions glyphOptions_;
     BackgroundPicture background_;
+    qreal transparency_ = 0;
     QRectF backgroundArea_;
     qreal padding_ = 0;
     terminal_core::Rgb selectionBackground_ = 0xff264f78;
