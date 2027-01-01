@@ -5682,6 +5682,18 @@ They are kept in %2</source>
         <source>Delete a session</source>
         <translation>删除会话</translation>
     </message>
+    <message>
+        <source>Write or edit a file</source>
+        <translation>写入或修改文件</translation>
+    </message>
+    <message>
+        <source>Create, move, delete or change permissions of files</source>
+        <translation>创建、移动、删除文件或修改权限</translation>
+    </message>
+    <message>
+        <source>Transfer files</source>
+        <translation>传输文件</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

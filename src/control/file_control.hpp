@@ -1,0 +1,103 @@
+#pragma once
+
+#include "files/file_masks.hpp"
+#include "files/file_place.hpp"
+
+#include <QHash>
+#include <QObject>
+#include <QThreadPool>
+#include <QTimer>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <stop_token>
+
+namespace window_system {
+class WindowManager;
+}
+
+namespace muxora {
+
+struct DirectorySlice {
+    FilePath folder;
+    QList<FileInfo> entries;
+    qsizetype total = 0;
+};
+[[nodiscard]] std::optional<DirectorySlice> listDirectory(const FilePlace& place, FileSystem& files, const QString& path,
+                                                          const FilePath& current, const std::optional<FileMasks>& masks,
+                                                          qsizetype from, qsizetype limit, const std::stop_token& stop,
+                                                          FileError* error);
+
+struct FileSlice {
+    FilePath file;
+    quint64 fileSize = 0;
+    bool binary = false;
+    QString mimeType;
+    QString text;
+    qint64 firstLine = 1;
+    qint64 lastLine = 0;
+    std::optional<qint64> nextLine;
+    std::optional<quint64> truncatedLineBytes;
+};
+[[nodiscard]] std::optional<FileSlice> readFileLines(const FilePlace& place, FileSystem& files, const QString& path,
+                                                     const FilePath& current, qint64 fromLine, qint64 maxLines,
+                                                     qsizetype maxChars, const std::stop_token& stop, FileError* error);
+
+bool writeBytes(FileSystem& target, const FilePath& to, QByteArrayView bytes, bool overwrite,
+                const std::stop_token& stop, FileError* error);
+bool replaceInTextFile(FileSystem& files, const FilePath& path, const QString& oldText, const QString& newText,
+                       const std::stop_token& stop, FileError* error);
+[[nodiscard]] std::optional<FilePath> moveEntry(const FilePlace& place, FileSystem& files, const FilePath& from,
+                                                const QString& to, const FilePath& current, FileError* error);
+
+enum class DeleteOutcome : quint8 { Failed, Trashed, RemovedPermanently };
+[[nodiscard]] DeleteOutcome deleteEntry(const FilePlace& place, FileSystem& files, const FilePath& path,
+                                        const std::stop_token& stop, FileError* error);
+
+// Runs blocking file calls off the GUI thread. When opening a server asks the
+// user to log in on the screen, answers at once without stopping the login and
+// keeps the resulting connection for the next call.
+class FileRunner final : public QObject {
+    Q_OBJECT
+
+public:
+    explicit FileRunner(window_system::WindowManager& windows, QObject* parent = nullptr);
+    ~FileRunner() override;
+
+    void clear();
+
+    template <typename T>
+    void run(QObject& owner, std::shared_ptr<FilePlace> place,
+             std::function<std::optional<T>(FileSystem& files, const std::stop_token& stop, FileError* error)> work,
+             std::function<void(std::optional<T> value, const QString& asksUser, const FileError& error)> done)
+    {
+        const auto value = std::make_shared<std::optional<T>>();
+        submit(owner, std::move(place),
+               [value, work = std::move(work)](FileSystem& files, const std::stop_token& stop, FileError* error) { *value = work(files, stop, error); },
+               [value, done = std::move(done)](const QString& asksUser, const FileError& error) { done(std::move(*value), asksUser, error); });
+    }
+
+signals:
+    void stopping();
+
+private:
+    struct Place {
+        std::shared_ptr<FilePlace> place;
+        std::shared_ptr<FileSystem> files;
+        QString asking;
+    };
+
+    void submit(QObject& owner, std::shared_ptr<FilePlace> place,
+                std::function<void(FileSystem& files, const std::stop_token& stop, FileError* error)> work,
+                std::function<void(const QString& asksUser, const FileError& error)> done);
+    void armIdle();
+
+    window_system::WindowManager& windows_;
+    std::unique_ptr<QThreadPool> pool_;
+    QTimer* idle_ = nullptr;
+    QHash<QString, Place> places_;
+    int running_ = 0;
+    quint64 generation_ = 0;
+};
+
+} // namespace muxora

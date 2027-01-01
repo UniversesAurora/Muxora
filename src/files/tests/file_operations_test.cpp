@@ -1,6 +1,7 @@
 #include "files/file_operations.hpp"
 #include "files/file_search.hpp"
 #include "files/local_files.hpp"
+#include "folder_link.hpp"
 
 #include <QDir>
 #include <QFile>
@@ -395,6 +396,28 @@ private slots:
         const auto allowMissing = resolvePath(place, files, u"missing/sub"_s, top_, false, &error);
         QVERIFY(allowMissing);
         QCOMPARE(*allowMissing, top_.child("missing").child("sub"));
+    }
+
+    // Deleting or moving a link by its path must not reach what it points to,
+    // in folders with a dot in front of their name too.
+    void keepsALinkThatIsToBeMovedOrDeleted()
+    {
+        LocalPlace place;
+        LocalFiles files;
+        FileError error;
+        QVERIFY(QDir(LocalFiles::native(top_)).mkpath(u".config/real"_s));
+        const auto folder = files.resolve(top_.child(".config"), &error);
+        QVERIFY2(folder, qPrintable(error.text));
+        const FilePath link = folder->child("link");
+        QVERIFY(linkFolder(LocalFiles::native(link), LocalFiles::native(folder->child("real"))));
+        for (const QString& typed : {u".config/link"_s, u".config/link/"_s, u"./.config/link"_s}) {
+            const auto entry = resolveEntry(place, files, typed, top_, &error);
+            QVERIFY2(entry, qPrintable(error.text));
+            QCOMPARE(*entry, link);
+        }
+        QVERIFY2(removeTree(files, link, {}, &error), qPrintable(error.text));
+        QVERIFY(!files.stat(link, false, &error));
+        QVERIFY(files.stat(folder->child("real"), false, &error));
     }
 
 private:

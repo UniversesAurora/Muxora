@@ -121,6 +121,18 @@ std::optional<TreeSize> sizeOfTree(FileSystem& files, const FilePath& path, cons
     return size;
 }
 
+QString formatOctalPermissions(quint32 bits)
+{
+    return QString::number(bits & 07777, 8).rightJustified((bits & 07000) ? 4 : 3, u'0');
+}
+
+std::optional<quint32> parseOctalPermissions(const QString& text)
+{
+    bool ok = false;
+    const uint bits = text.trimmed().toUInt(&ok, 8);
+    return ok && bits <= 07777 ? std::optional<quint32>(bits) : std::nullopt;
+}
+
 bool changePermissions(FileSystem& files, const FilePath& path, const PermissionChange& change, const std::stop_token& stop, FileError* error)
 {
     const auto info = files.stat(path, false, error);
@@ -133,43 +145,58 @@ bool changePermissions(FileSystem& files, const FilePath& path, const Permission
     return !problem && !stop.stop_requested();
 }
 
+namespace {
+
+// What the text says, whether it is there or not.
+std::optional<FilePath> typedPath(const FilePlace& place, FileSystem& files, const QString& text,
+                                  const FilePath& current, FileError* error)
+{
+    const QString address = text.trimmed();
+    const bool fromHome = address == u"~" || address.startsWith(u"~/") || address.startsWith(u"~\\");
+    const FilePath path = address.isEmpty() ? FilePath{} : place.path(fromHome ? address.sliced(1) : address);
+    if (!fromHome && path.bytes.startsWith('/'))
+        return path;
+    auto base = fromHome || current.bytes.isEmpty() ? files.home(error) : std::optional(current);
+    if (!base || path.bytes.isEmpty())
+        return base;
+    return fromHome ? FilePath{base->bytes + path.bytes} : base->child(path.bytes);
+}
+
+} // namespace
+
 std::optional<FilePath> resolvePath(const FilePlace& place, FileSystem& files, const QString& text,
                                     const FilePath& current, bool mustExist, FileError* error)
 {
     Q_ASSERT(error);
-    const QString address = text.trimmed();
-    FilePath path = current;
-    if (address.isEmpty()) {
-        if (path.bytes.isEmpty()) {
-            const auto home = files.home(error);
-            if (!home)
-                return {};
-            path = *home;
-        }
-    } else {
-        const bool fromHome = address == u"~" || address.startsWith(u"~/") || address.startsWith(u"~\\");
-        path = place.path(fromHome ? address.sliced(1) : address);
-        if (fromHome) {
-            const auto home = files.home(error);
-            if (!home)
-                return {};
-            path.bytes = home->bytes + path.bytes;
-        } else if (!path.bytes.startsWith('/')) {
-            path = current.child(path.bytes);
-        }
-    }
+    const auto path = typedPath(place, files, text, current, error);
+    if (!path)
+        return {};
     FileError resolveError;
-    if (const auto resolved = files.resolve(path, &resolveError)) {
+    if (const auto resolved = files.resolve(*path, &resolveError)) {
         // Keep a typed link name unless the path needs canonicalizing.
-        if (!mustExist || path.bytes.contains("/.") || path.bytes.contains("//") || path.bytes.endsWith('/'))
-            path = *resolved;
-        return path;
+        const bool canonicalize = path->bytes.contains("/.") || path->bytes.contains("//") || path->bytes.endsWith('/');
+        return !mustExist || canonicalize ? resolved : path;
     }
-    if (mustExist) {
-        *error = resolveError;
+    if (mustExist || resolveError.kind == FileError::Kind::Lost) {
+        *error = std::move(resolveError);
         return {};
     }
     return path;
+}
+
+std::optional<FilePath> resolveEntry(const FilePlace& place, FileSystem& files, const QString& text,
+                                     const FilePath& current, FileError* error)
+{
+    auto path = typedPath(place, files, text, current, error);
+    if (!path)
+        return {};
+    while (path->bytes.size() > 1 && path->bytes.endsWith('/'))
+        path->bytes.chop(1);
+    const QByteArray name = path->name();
+    if (name.isEmpty() || name == "." || name == "..")
+        return files.resolve(*path, error);
+    const auto folder = files.resolve(path->parent(), error);
+    return folder ? std::optional(folder->child(name)) : std::nullopt;
 }
 
 bool makeDirectories(FileSystem& files, const FilePath& path, FileError* error)

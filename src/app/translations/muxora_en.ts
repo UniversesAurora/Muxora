@@ -5699,6 +5699,18 @@ They are kept in %2</translation>
         <source>Delete a session</source>
         <translation>Delete a session</translation>
     </message>
+    <message>
+        <source>Write or edit a file</source>
+        <translation>Write or edit a file</translation>
+    </message>
+    <message>
+        <source>Create, move, delete or change permissions of files</source>
+        <translation>Create, move, delete or change permissions of files</translation>
+    </message>
+    <message>
+        <source>Transfer files</source>
+        <translation>Transfer files</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

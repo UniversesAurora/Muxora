@@ -27,6 +27,8 @@ public:
     // Null for content that has nothing to do with files.
     [[nodiscard]] QQuickItem* create(const window_system::TabOptions& options, window_system::PaneId pane);
     [[nodiscard]] TransferQueue& transfers() { return transfers_; }
+    [[nodiscard]] std::shared_ptr<FilePlace> place(const QString& id);
+    void refresh(const QString& place, const std::optional<FilePath>& folder = {}, const FileBrowser* except = nullptr);
 
     // Those of this computer, as Windows names them.
     void copyHere(const QStringList& files, const QString& folder, bool keepBoth);
@@ -35,13 +37,11 @@ public:
     void stop();
 
 private:
-    [[nodiscard]] std::shared_ptr<FilePlace> place(const QString& id);
     [[nodiscard]] QVariantList places() const;
     void useSettings();
     [[nodiscard]] QQuickItem* createComparison(const QVariantMap& state, window_system::PaneId pane);
     void openFrom(const window_system::CommandContext& context);
     void openTerminal(const std::shared_ptr<FilePlace>& place, const FilePath& folder);
-    void refresh(const QString& place, const std::optional<FilePath>& folder, const FileBrowser* except = nullptr);
     void restoreTransfers();
     void loadViewState();
     void saveViewState() const;

@@ -36,6 +36,8 @@ struct PermissionChange {
     QString user = {}; // As for FileSystem::setOwner.
     QString group = {};
 };
+[[nodiscard]] QString formatOctalPermissions(quint32 bits);
+[[nodiscard]] std::optional<quint32> parseOctalPermissions(const QString& text);
 // Not of links. Goes on after an error, unless the connection is lost, and
 // tells the first one.
 bool changePermissions(FileSystem& files, const FilePath& path, const PermissionChange& change, const std::stop_token& stop,
@@ -45,6 +47,10 @@ bool changePermissions(FileSystem& files, const FilePath& path, const Permission
 // into one of `place`, resolving it when it exists (or requiring it when `mustExist`).
 [[nodiscard]] std::optional<FilePath> resolvePath(const FilePlace& place, FileSystem& files, const QString& text,
                                                   const FilePath& current, bool mustExist, FileError* error);
+// The same for what is to be moved, copied or deleted: a link stays itself
+// instead of becoming what it points to.
+[[nodiscard]] std::optional<FilePath> resolveEntry(const FilePlace& place, FileSystem& files, const QString& text,
+                                                   const FilePath& current, FileError* error);
 
 // Creates `path` and any missing folders above it. Already being a folder is no error.
 bool makeDirectories(FileSystem& files, const FilePath& path, FileError* error);

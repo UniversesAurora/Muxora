@@ -1,6 +1,7 @@
 #include "agent_control.hpp"
 #include "ai_access.hpp"
 #include "ai_connection.hpp"
+#include "ai_file_tools.hpp"
 #include "ai_script_tools.hpp"
 #include "ai_session_tools.hpp"
 #include "ai_setting_tools.hpp"
@@ -208,6 +209,7 @@ int main(int argc, char* argv[])
     muxora::addWindowTools(ai, windows, workspace);
     muxora::addTerminalTools(ai, windows, workspace);
     muxora::addSessionTools(ai, windows, workspace, terminals, ssh);
+    muxora::addFileTools(ai, windows, workspace, files);
     muxora::addSettingTools(ai, windows);
     muxora::addScriptTools(ai, windows, *scripting.host());
     QStringList aiCommand{QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/muxora-mcp.exe")};

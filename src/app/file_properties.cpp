@@ -87,15 +87,6 @@ QString commonText(const QList<FileInfo>& infos, const auto& pick)
     return std::ranges::all_of(infos, [&](const FileInfo& i) { return pick(i) == first; }) ? first : QString();
 }
 
-QString formatOctal(quint32 bits) { return QString::number(bits & 07777, 8).rightJustified((bits & 07000) ? 4 : 3, u'0'); }
-
-std::optional<quint32> parseOctal(const QString& text)
-{
-    bool ok = false;
-    const uint bits = text.trimmed().toUInt(&ok, 8);
-    return ok && bits <= 07777 ? std::optional<quint32>(bits) : std::nullopt;
-}
-
 struct PropertiesState {
     QPointer<WindowManager> windows;
     quint64 dialogId = 0;
@@ -282,7 +273,7 @@ void openFileProperties(WindowManager& windows, WindowId window, FileBrowser& br
     const QString initialOwner = commonText(changeable, [](const FileInfo& i) { return i.userName.isEmpty() && i.user ? QString::number(*i.user) : i.userName; });
     const QString initialGroup = commonText(changeable, [](const FileInfo& i) { return i.groupName.isEmpty() && i.group ? QString::number(*i.group) : i.groupName; });
     if (hasPermissions) {
-        request.fields << makeField(permissionsField, QCoreApplication::translate("Muxora", "Permissions, as for chmod"), DialogField::Kind::Text, mixed ? QString() : formatOctal(initialBits));
+        request.fields << makeField(permissionsField, QCoreApplication::translate("Muxora", "Permissions, as for chmod"), DialogField::Kind::Text, mixed ? QString() : formatOctalPermissions(initialBits));
         for (const SpecialBit& s : specialBits)
             request.fields << makeField(QString::fromLatin1(s.id), QCoreApplication::translate("Muxora", s.label), DialogField::Kind::Check, std::ranges::all_of(changeable, [&](const FileInfo& i) { return (bitsOf(i) & s.bit) != 0; }));
     }
@@ -309,15 +300,15 @@ void openFileProperties(WindowManager& windows, WindowId window, FileBrowser& br
                 return;
             if (id == permissionsField) {
                 state->permissionsEdited = true;
-                const auto bits = parseOctal(v.value(permissionsField).toString());
+                const auto bits = parseOctalPermissions(v.value(permissionsField).toString());
                 if (bits)
                     for (const SpecialBit& s : specialBits) state->setField(QString::fromLatin1(s.id), (*bits & s.bit) != 0);
                 if (mixed && !state->entersEdited) state->setField(u"enters"_s, bits.has_value());
             } else if (const auto s = std::ranges::find_if(specialBits, [&](const SpecialBit& bit) { return id == bit.id; }); s != specialBits.end()) {
                 state->permissionsEdited = true;
                 state->specialEdited |= s->bit;
-                if (const auto bits = parseOctal(v.value(permissionsField).toString()))
-                    state->setField(permissionsField, formatOctal(v.value(id).toBool() ? *bits | s->bit : *bits & ~s->bit));
+                if (const auto bits = parseOctalPermissions(v.value(permissionsField).toString()))
+                    state->setField(permissionsField, formatOctalPermissions(v.value(id).toBool() ? *bits | s->bit : *bits & ~s->bit));
             } else if (id == u"enters"_s)
                 state->permissionsEdited = state->entersEdited = true;
         };
@@ -330,7 +321,7 @@ void openFileProperties(WindowManager& windows, WindowId window, FileBrowser& br
         if (hasPermissions)
             request.problem = [mixed](const QVariantMap& v) {
                 const QString text = v.value(permissionsField).toString();
-                return parseOctal(text) || (mixed && text.trimmed().isEmpty()) ? QString() : QCoreApplication::translate("Muxora", "Enter octal permissions from 0000 to 7777.");
+                return parseOctalPermissions(text) || (mixed && text.trimmed().isEmpty()) ? QString() : QCoreApplication::translate("Muxora", "Enter octal permissions from 0000 to 7777.");
             };
         request.accepted = [side = QPointer(&browser), paths, state, hasPermissions, hasOwner, hasDirs, initialOwner, initialGroup](const QVariantMap& v) {
             if (!side) return;
@@ -342,7 +333,7 @@ void openFileProperties(WindowManager& windows, WindowId window, FileBrowser& br
             }
             bool anyChange = ownerEdited;
             if (hasPermissions) {
-                const auto bits = parseOctal(v.value(permissionsField).toString());
+                const auto bits = parseOctalPermissions(v.value(permissionsField).toString());
                 if (state->permissionsEdited || (bits && change.below && !ownerEdited)) {
                     quint32 ticked = 0;
                     for (const SpecialBit& s : specialBits)
