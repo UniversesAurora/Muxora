@@ -57,6 +57,9 @@ struct DialogRequest {
     // It has to be answered: nothing but accepting closes it, and until then
     // no window of the program takes input.
     bool required = false;
+    // It comes while the user does something else: Enter, which may be meant
+    // for that, accepts nothing.
+    bool unexpected = false;
     QSize minimumSize;       // In logical pixels; empty to fit the content.
     // Whether the values can be accepted now; always when unset. Like
     // `problem` it only looks at them and must not change anything.

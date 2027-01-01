@@ -211,7 +211,7 @@ FocusScope {
         Button {
             objectName: "DialogAccept"
             controlSize: GlassTheme.Large
-            highlighted: true
+            highlighted: root.dialog.enterAccepts
             destructive: root.dialog.destructive
             enabled: root.dialog.acceptable
             width: Math.max(84 * root.unit, implicitWidth)

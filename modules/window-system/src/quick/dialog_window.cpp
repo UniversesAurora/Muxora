@@ -132,7 +132,7 @@ void DialogWindow::abandon()
 bool DialogWindow::question() const
 {
     // More than this needs the width of a sheet, or room to say what is wrong.
-    return !request_.problem && request_.minimumSize.isEmpty() && request_.text.size() <= 300 && request_.fields.size() <= 2
+    return enterAccepts() && !request_.problem && request_.minimumSize.isEmpty() && request_.text.size() <= 300 && request_.fields.size() <= 2
         && std::all_of(request_.fields.begin(), request_.fields.end(), [](const auto& field) {
                return field.actionText.isEmpty() && !field.action
                    && (field.kind == DialogField::Kind::Text || field.kind == DialogField::Kind::Password || field.kind == DialogField::Kind::Check);
@@ -279,7 +279,7 @@ bool DialogWindow::eventFilter(QObject* watched, QEvent* event)
             if (focus && focus->inherits("QQuickTextEdit") && !(key->modifiers() & Qt::ControlModifier)) return false;
             // A focused push button runs itself on plain Enter instead of accepting the dialog.
             if (focus && focus->inherits("QQuickButton") && !(key->modifiers() & ~Qt::KeypadModifier)) return false;
-            accept();
+            if (enterAccepts()) accept();
             return true;
         }
     }
