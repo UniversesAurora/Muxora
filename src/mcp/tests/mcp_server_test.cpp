@@ -80,6 +80,10 @@ private slots:
         withoutCapabilities.remove("io.modelcontextprotocol/clientCapabilities"_L1);
         QTest::newRow("not JSON") << "{"_ba << -32700;
         QTest::newRow("no request") << R"({"jsonrpc":"2.0","id":1})"_ba << -32600;
+        QTest::newRow("no JSON-RPC 2.0") << R"({"id":1,"method":"ping"})"_ba << -32600;
+        QTest::newRow("id that is none") << R"({"jsonrpc":"2.0","id":null,"method":"ping"})"_ba << -32600;
+        QTest::newRow("initialize without a version") << R"({"jsonrpc":"2.0","id":1,"method":"initialize"})"_ba << -32602;
+        QTest::newRow("arguments in a list") << with(u"tools/call"_s, {{u"name"_s, u"state_read"_s}, {u"arguments"_s, QJsonArray{1}}}, stateless) << -32602;
         QTest::newRow("unknown method") << with(u"prompts/list"_s, {}, stateless) << -32601;
         QTest::newRow("no version") << with(u"tools/list"_s, {}, {}) << -32602;
         QTest::newRow("no capabilities") << with(u"tools/list"_s, {}, withoutCapabilities) << -32602;
@@ -111,6 +115,14 @@ private slots:
         QCOMPARE(sent_[1]["result"_L1]["content"_L1], u"a"_s);
     }
 
+    void refusesAnIdThatIsInUse()
+    {
+        call(1);
+        call(1);
+        QCOMPARE(calls_.size(), 1);
+        QCOMPARE(sent_.first()["error"_L1]["code"_L1].toInt(), -32600);
+    }
+
     void givesNoAnswerToWhatWasCancelled()
     {
         call(1);
@@ -121,6 +133,13 @@ private slots:
         take(cancel); // It came too late.
         QCOMPARE(cancelled_, 1);
         QVERIFY(sent_.isEmpty());
+
+        // Nor does another get it, with the same id.
+        call(1);
+        calls_.first().second({{u"content"_s, u"late"_s}});
+        QVERIFY(sent_.isEmpty());
+        calls_.last().second({{u"content"_s, u"new"_s}});
+        QCOMPARE(sent_.first()["result"_L1]["content"_L1], u"new"_s);
     }
 
     void explainsWrongArguments_data()

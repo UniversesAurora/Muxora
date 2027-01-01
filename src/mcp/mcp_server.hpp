@@ -34,6 +34,7 @@ public:
 
 private:
     struct Running {
+        quint64 number = 0; // A program may use the id of a call again after that.
         QJsonValue request;
         std::function<void()> cancel;
     };
@@ -49,6 +50,7 @@ private:
     bool agreed_ = false; // On an older version, with "initialize".
     QString client_;      // Also from there.
     QList<Running> running_;
+    quint64 lastCall_ = 0;
 };
 
 } // namespace muxora

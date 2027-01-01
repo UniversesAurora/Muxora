@@ -48,11 +48,11 @@ void McpServer::take(const QByteArray& line)
     const QString method = message["method"_L1].toString();
     const QJsonValue request = message["id"_L1];
     const QJsonObject parameters = message["params"_L1].toObject();
-    if (method.isEmpty()) {
-        if (!message.contains("result"_L1) && !message.contains("error"_L1)) // Nothing is ever asked of the client.
-            refuse(request.isUndefined() ? QJsonValue::Null : request, InvalidRequest, u"Not a request."_s);
-        return;
-    }
+    if (method.isEmpty() && (message.contains("result"_L1) || message.contains("error"_L1)))
+        return; // Nothing is ever asked of the client.
+    const bool hasId = request.isString() || request.isDouble();
+    if (method.isEmpty() || message["jsonrpc"_L1] != "2.0"_L1 || !(hasId || request.isUndefined()))
+        return refuse(hasId ? request : QJsonValue::Null, InvalidRequest, u"Not a request of JSON-RPC 2.0."_s);
     if (request.isUndefined()) {
         if (method == "notifications/cancelled"_L1)
             cancel(parameters["requestId"_L1]);
@@ -111,9 +111,11 @@ void McpServer::refuse(const QJsonValue& request, int code, const QString& messa
 
 void McpServer::initialize(const QJsonValue& request, const QJsonObject& parameters)
 {
+    const QString wanted = parameters["protocolVersion"_L1].toString();
+    if (wanted.isEmpty())
+        return refuse(request, InvalidParameters, u"There is no protocolVersion."_s);
     agreed_ = true;
     client_ = nameOf(parameters["clientInfo"_L1]);
-    const QString wanted = parameters["protocolVersion"_L1].toString();
     answer(request, {{u"protocolVersion"_s, agreedVersions.contains(wanted) ? wanted : agreedVersions.first()},
                      {u"capabilities"_s, QJsonObject{{u"tools"_s, QJsonObject()}}},
                      {u"serverInfo"_s, QJsonObject{{u"name"_s, u"muxora"_s}, {u"title"_s, u"Muxora"_s}, {u"version"_s, version_}}},
@@ -125,13 +127,19 @@ void McpServer::call(const QJsonValue& request, const QJsonObject& parameters, c
     const QString name = parameters["name"_L1].toString();
     if (mcpTool(name).isEmpty())
         return refuse(request, InvalidParameters, u"Unknown tool: %1"_s.arg(name));
-    running_.append({request, {}});
-    const auto cancelCall = host_.call({name, parameters["arguments"_L1].toObject(), client}, [this, request](const QJsonObject& result) {
+    const QJsonValue arguments = parameters["arguments"_L1];
+    if (!arguments.isUndefined() && !arguments.isObject())
+        return refuse(request, InvalidParameters, u"\"arguments\" is no object."_s);
+    if (std::ranges::find(running_, request, &Running::request) != running_.end())
+        return refuse(request, InvalidRequest, u"A call with this id is still running."_s);
+    const quint64 number = ++lastCall_;
+    running_.append({number, request, {}});
+    const auto cancelCall = host_.call({name, arguments.toObject(), client}, [this, number, request](const QJsonObject& result) {
         // One that was cancelled gets no answer.
-        if (running_.removeIf([&](const Running& call) { return call.request == request; }) > 0)
+        if (running_.removeIf([&](const Running& call) { return call.number == number; }) > 0)
             answer(request, result);
     });
-    const auto call = std::ranges::find(running_, request, &Running::request);
+    const auto call = std::ranges::find(running_, number, &Running::number);
     if (call != running_.end())
         call->cancel = cancelCall;
 }
