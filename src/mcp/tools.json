@@ -87,7 +87,7 @@
         "paste": {"type": "string", "description": "Pasted without confirmation (even multiline), e.g. \"line 1\\nline 2\"."},
         "steps": {
           "type": "array", "minItems": 1,
-          "description": "Ordered steps (not with text, keys or paste); each object sets one action, e.g. [{\"wait\": \"Password:\"}, {\"text\": \"secret\"}, {\"keys\": [\"Enter\"]}]. Total time is at most 50 s.",
+          "description": "Ordered steps (not with text, keys or paste); each does one thing, but text, paste and keys go together, e.g. [{\"wait\": \"Password:\"}, {\"text\": \"secret\", \"keys\": [\"Enter\"]}, {\"quiet_ms\": 300}]. Total time is at most 50 s.",
           "items": {
             "type": "object",
             "properties": {

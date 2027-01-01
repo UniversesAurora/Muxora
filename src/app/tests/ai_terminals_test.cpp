@@ -565,15 +565,14 @@ private slots:
         const auto finished = program_->ask(
             u"terminal_input"_s,
             {{u"steps"_s, QJsonArray{
-                              QJsonObject{{u"wait"_s, u"Name\\?"_s}},
-                              QJsonObject{{u"text"_s, u"Alice"_s}},
-                              QJsonObject{{u"keys"_s, QJsonArray{u"Enter"_s}}},
+                              QJsonObject{{u"wait"_s, u"Name\\? "_s}},
+                              QJsonObject{{u"text"_s, u"Alice"_s}, {u"keys"_s, QJsonArray{u"Enter"_s}}},
                               QJsonObject{{u"wait"_s, u"Role for Alice\\?"_s}},
                               QJsonObject{{u"text"_s, u"Admin"_s}},
                               QJsonObject{{u"keys"_s, QJsonArray{u"Enter"_s}}},
                               QJsonObject{{u"wait"_s, u"Created Alice \\(Admin\\)"_s}}}}});
         QVERIFY2(finished.ok, qPrintable(finished.texts.join(u'\n')));
-        QCOMPARE(finished.facts()["done"_L1].toInt(), 7);
+        QCOMPARE(finished.facts()["done"_L1].toInt(), 6);
         QVERIFY2(finished.text().contains(u"Created Alice (Admin)"_s), qPrintable(finished.text()));
         QTRY_VERIFY(!pane_->session().shell().running());
 
@@ -583,13 +582,17 @@ private slots:
             u"terminal_input"_s,
             {{u"steps"_s, QJsonArray{
                               QJsonObject{{u"wait"_s, u"Name\\?"_s}},
-                              QJsonObject{{u"text"_s, u"Bob"_s}},
-                              QJsonObject{{u"keys"_s, QJsonArray{u"Enter"_s}}},
+                              QJsonObject{{u"text"_s, u"Bob"_s}, {u"keys"_s, QJsonArray{u"Enter"_s}}},
                               QJsonObject{{u"wait"_s, u"NoSuchPrompt"_s}, {u"seconds"_s, 1}},
                               QJsonObject{{u"text"_s, u"NeverTyped"_s}}}}});
         QVERIFY2(stopped.ok, qPrintable(stopped.texts.join(u'\n')));
-        QCOMPARE(stopped.facts()["done"_L1].toInt(), 3);
+        QCOMPARE(stopped.facts()["done"_L1].toInt(), 2);
         QVERIFY2(stopped.text().contains(u"Role for Bob?"_s), qPrintable(stopped.text()));
+        QVERIFY(!shown().contains(u"NeverTyped"_s));
+
+        // Which of the two would come first?
+        const auto unclear = program_->ask(u"terminal_input"_s, {{u"steps"_s, QJsonArray{QJsonObject{{u"wait"_s, u"x"_s}, {u"text"_s, u"NeverTyped"_s}}}}});
+        QVERIFY(!unclear.ok);
         QVERIFY(!shown().contains(u"NeverTyped"_s));
     }
 

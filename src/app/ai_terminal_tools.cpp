@@ -179,10 +179,9 @@ std::optional<QString> readOutput(Terminal& terminal, const ShellState& shell, Q
     return rows ? std::optional(readRows(terminal, rows->from, rows->to, facts)) : std::nullopt;
 }
 
-QJsonObject factsOf(const Work& work)
+QJsonObject factsOf(const Work& work, const ShellState& shell)
 {
     const TerminalInfo info = terminalInfo(*work.pane, work.windows.paneOptions(work.id));
-    const ShellState shell = work.pane->session().shell();
     QJsonObject facts{{u"terminal"_s, shortId(work.id)}, {u"status"_s, info.status}};
     if (!info.directory.isEmpty())
         facts.insert("directory"_L1, info.directory);
@@ -239,7 +238,7 @@ void tell(const Work& work, const TerminalWait::Result& result, const ShellState
     TerminalSession& session = work.pane->session();
     const ShellState shell = session.shell();
     const bool ended = shell.ended > before.ended;
-    QJsonObject facts = factsOf(work);
+    QJsonObject facts = factsOf(work, shell);
     switch (result.end) {
     case End::Text:
         facts.insert("result"_L1, u"text appeared"_s);
@@ -315,7 +314,7 @@ void run(Work work, const AiCall& call)
     }
 
     if (limit == 0s) {
-        QJsonObject facts = factsOf(work);
+        QJsonObject facts = factsOf(work, session.shell());
         facts.insert("result"_L1, u"started"_s);
         facts.insert("running"_L1, command);
         if (before.prompts > 0)
@@ -396,6 +395,7 @@ struct InputStep {
     enum class Kind : quint8 { Text, Keys, Paste, Click, Scroll, Wait, Quiet };
 
     Kind kind = Kind::Text;
+    qsizetype step = 0; // Of those given: one can have a text and keys.
     QString text;
     QList<terminal_core::KeyInput> keys;
     qint64 row = 0;
@@ -429,26 +429,21 @@ Qt::KeyboardModifiers modifiersFrom(const QJsonArray& names)
     return modifiers;
 }
 
-InputStep parseOneStep(const QJsonObject& object)
+// A text, lines to paste and keys go together, in this order.
+QList<InputStep> typedIn(const QJsonObject& object)
 {
-    const QStringList actionKeys{u"text"_s, u"keys"_s, u"paste"_s, u"click"_s, u"scroll"_s, u"wait"_s, u"quiet_ms"_s};
-    QStringList chosen;
-    for (const QString& key : actionKeys) {
-        if (object.contains(key))
-            chosen.append(key);
-    }
-    if (chosen.size() != 1)
-        throw AiError{u"Each step must set exactly one of: text, keys, paste, click, scroll, wait, quiet_ms."_s};
-    if (object.contains("seconds"_L1) && !object.contains("wait"_L1))
-        throw AiError{u"\"seconds\" in a step belongs only with \"wait\"."_s};
+    QList<InputStep> typed;
+    if (const QString text = object["text"_L1].toString(); !text.isEmpty())
+        typed.append({.kind = InputStep::Kind::Text, .text = text});
+    if (const QString lines = object["paste"_L1].toString(); !lines.isEmpty())
+        typed.append({.kind = InputStep::Kind::Paste, .text = lines});
+    if (object.contains("keys"_L1))
+        typed.append({.kind = InputStep::Kind::Keys, .keys = parseKeys(object["keys"_L1])});
+    return typed;
+}
 
-    const QString& action = chosen.first();
-    if (action == "text"_L1)
-        return {.kind = InputStep::Kind::Text, .text = object["text"_L1].toString()};
-    if (action == "keys"_L1)
-        return {.kind = InputStep::Kind::Keys, .keys = parseKeys(object["keys"_L1])};
-    if (action == "paste"_L1)
-        return {.kind = InputStep::Kind::Paste, .text = object["paste"_L1].toString()};
+InputStep otherStep(const QJsonObject& object, const QString& action)
+{
     if (action == "click"_L1) {
         const QJsonValue click = object["click"_L1];
         const QString button = click["button"_L1].toString();
@@ -470,6 +465,26 @@ InputStep parseOneStep(const QJsonObject& object)
     return {.kind = InputStep::Kind::Quiet, .time = std::chrono::milliseconds(object["quiet_ms"_L1].toInteger())};
 }
 
+QList<InputStep> stepsOf(const QJsonObject& object)
+{
+    const QList<InputStep> typed = typedIn(object);
+    QStringList others;
+    for (const QString& key : {u"click"_s, u"scroll"_s, u"wait"_s, u"quiet_ms"_s}) {
+        if (object.contains(key))
+            others.append(key);
+    }
+    if (others.size() > 1 || (!others.isEmpty() && !typed.isEmpty()))
+        throw AiError{u"What comes first? Give click, scroll, wait and quiet_ms each as a step of its own; only text, paste and keys go together."_s};
+    if (object.contains("seconds"_L1) && !object.contains("wait"_L1))
+        throw AiError{u"\"seconds\" in a step belongs only with \"wait\"."_s};
+    if (others.isEmpty()) {
+        if (typed.isEmpty())
+            throw AiError{u"A step does nothing. Give it one of: text, paste, keys, click, scroll, wait, quiet_ms."_s};
+        return typed;
+    }
+    return {otherStep(object, others.first())};
+}
+
 struct StepRun {
     Work work;
     QList<InputStep> steps;
@@ -478,16 +493,19 @@ struct StepRun {
     QMap<qint64, QString> beforeRows;
     QElapsedTimer elapsed;
     qsizetype index = 0;
+
+    [[nodiscard]] qsizetype done() const { return index < steps.size() ? steps[index].step : steps.constLast().step + 1; }
 };
 
 void finishStopped(const StepRun& state, const QString& reason)
 {
     if (!state.work.pane)
         return state.work.answer.fail(u"The terminal was closed."_s);
-    QJsonObject facts = factsOf(state.work);
-    facts.insert("done"_L1, state.index);
-    facts.insert("result"_L1, u"stopped after %1 steps: %2"_s.arg(state.index).arg(reason));
-    if (const ShellState now = state.work.pane->session().shell(); now.ended > state.beforeShell.ended)
+    const ShellState now = state.work.pane->session().shell();
+    QJsonObject facts = factsOf(state.work, now);
+    facts.insert("done"_L1, state.done());
+    facts.insert("result"_L1, u"stopped after %1 steps: %2"_s.arg(state.done()).arg(reason));
+    if (now.ended > state.beforeShell.ended)
         addCommand(now.command, facts);
     const QString screen = state.work.pane->session().terminal()->access([&](Terminal& terminal) {
         return readScreen(terminal, facts);
@@ -499,10 +517,11 @@ void finishInputDone(const StepRun& state)
 {
     if (!state.work.pane)
         return state.work.answer.fail(u"The terminal was closed."_s);
-    QJsonObject facts = factsOf(state.work);
+    const ShellState now = state.work.pane->session().shell();
+    QJsonObject facts = factsOf(state.work, now);
     if (state.explicitSteps)
-        facts.insert("done"_L1, state.steps.size());
-    if (const ShellState now = state.work.pane->session().shell(); now.ended > state.beforeShell.ended)
+        facts.insert("done"_L1, state.done());
+    if (now.ended > state.beforeShell.ended)
         addCommand(now.command, facts);
     const QString changed = state.work.pane->session().terminal()->access([&](Terminal& terminal) {
         return readChanged(terminal, state.beforeRows, facts);
@@ -521,12 +540,12 @@ void runSteps(const std::shared_ptr<StepRun>& state)
 
         const InputStep& step = state->steps[state->index];
         const QString prior = state->explicitSteps
-                                  ? u" (%1 steps were done)"_s.arg(state->index)
+                                  ? u" (%1 steps were done)"_s.arg(state->done())
                                   : QString();
 
         switch (step.kind) {
         case InputStep::Kind::Text:
-            if (!step.text.isEmpty() && !typeText(*state->work.pane, step.text))
+            if (!typeText(*state->work.pane, step.text))
                 return state->work.answer.fail(noInputText + prior);
             ++state->index;
             break;
@@ -536,7 +555,7 @@ void runSteps(const std::shared_ptr<StepRun>& state)
             ++state->index;
             break;
         case InputStep::Kind::Paste:
-            if (!step.text.isEmpty() && !pasteText(*state->work.pane, step.text))
+            if (!pasteText(*state->work.pane, step.text))
                 return state->work.answer.fail(noInputText + prior);
             ++state->index;
             break;
@@ -590,11 +609,9 @@ void runSteps(const std::shared_ptr<StepRun>& state)
         }
     }
 
-    if (!state->steps.isEmpty()) {
-        const auto lastKind = state->steps.constLast().kind;
-        if (lastKind == InputStep::Kind::Wait || lastKind == InputStep::Kind::Quiet)
-            return finishInputDone(*state);
-    }
+    const auto last = state->steps.constLast().kind;
+    if (last == InputStep::Kind::Wait || last == InputStep::Kind::Quiet)
+        return finishInputDone(*state);
     const auto remaining = std::max<std::chrono::milliseconds>(
         1ms, std::chrono::duration_cast<std::chrono::milliseconds>(mostAiTime - state->elapsed.durationElapsed()));
     new TerminalWait(*state->work.pane, {.quiet = quietAfterKeys, .time = std::min<std::chrono::milliseconds>(settleTime, remaining)}, [state](const TerminalWait::Result& result) {
@@ -606,30 +623,15 @@ void runSteps(const std::shared_ptr<StepRun>& state)
 void type(const Work& work, const AiCall& call)
 {
     const bool hasSteps = call.arguments.contains("steps"_L1);
-    const bool hasDirect = call.arguments.contains("text"_L1) || call.arguments.contains("keys"_L1)
-                           || call.arguments.contains("paste"_L1);
-    if (hasSteps && hasDirect)
-        throw AiError{u"Give \"steps\" by itself, not together with \"text\", \"keys\" or \"paste\"."_s};
-
-    QList<InputStep> steps;
-    if (hasSteps) {
-        for (const QJsonValue& item : call.arguments["steps"_L1].toArray())
-            steps.append(parseOneStep(item.toObject()));
-    } else {
-        const QString text = call.arguments["text"_L1].toString();
-        const QString paste = call.arguments["paste"_L1].toString();
-        const bool hasKeys = call.arguments.contains("keys"_L1) && !call.arguments["keys"_L1].toArray().isEmpty();
-        QList<terminal_core::KeyInput> keys;
-        if (hasKeys)
-            keys = parseKeys(call.arguments["keys"_L1]);
-        if (text.isEmpty() && paste.isEmpty() && keys.isEmpty())
-            throw AiError{u"Give text, keys, paste or steps."_s};
-        if (!text.isEmpty())
-            steps.append({.kind = InputStep::Kind::Text, .text = text});
-        if (!paste.isEmpty())
-            steps.append({.kind = InputStep::Kind::Paste, .text = paste});
-        if (!keys.isEmpty())
-            steps.append({.kind = InputStep::Kind::Keys, .keys = std::move(keys)});
+    QList<InputStep> steps = typedIn(call.arguments);
+    if (hasSteps == !steps.isEmpty())
+        throw AiError{u"Give either text, paste and keys, or steps."_s};
+    const QJsonArray given = call.arguments["steps"_L1].toArray();
+    for (qsizetype i = 0; i < given.size(); ++i) {
+        for (InputStep& step : stepsOf(given[i].toObject())) {
+            step.step = i;
+            steps.append(std::move(step));
+        }
     }
 
     TerminalSession& session = work.pane->session();
@@ -686,7 +688,7 @@ void readTerminal(const Work& work, const AiCall& call)
     }
 
     TerminalSession& session = work.pane->session();
-    QJsonObject facts = factsOf(work);
+    QJsonObject facts = factsOf(work, session.shell());
     const QString text = session.terminal()->access([&](Terminal& terminal) {
         insertTerminalGeometry(terminal, facts);
         const qint64 top = rowNumberTop(terminal);
