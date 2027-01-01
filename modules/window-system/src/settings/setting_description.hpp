@@ -43,6 +43,10 @@ struct SettingDescription {
     std::function<bool(const QVariant&)> write;
     // Whether the control can be edited now; always when unset.
     std::function<bool()> enabled;
+    // Unset compares the current value with defaultValue.
+    std::function<bool()> isDefault;
+    // Unset writes defaultValue.
+    std::function<void()> reset;
     // Json: read gives the text and write takes one; what is wrong with it.
     std::function<QString(const QString& text)> problem;
 };
@@ -53,6 +57,10 @@ struct SettingDescription {
 // page moved to another window follows that window without being recreated.
 [[nodiscard]] QVector<SettingDescription> describeSettings(WindowManager* manager,
     const std::function<WindowId()>& currentWindow);
+[[nodiscard]] QVector<SettingCategory> contentSettingCategories(WindowManager* manager,
+    const std::function<bool(const SettingDefinition&)>& includes);
+[[nodiscard]] QVector<SettingDescription> describeContentSettings(WindowManager* manager,
+    const ContentSettingsOptions& options);
 
 [[nodiscard]] QVector<SettingDescription> describeViewSettings(WindowManager* manager,
     const std::function<WindowId()>& currentWindow);

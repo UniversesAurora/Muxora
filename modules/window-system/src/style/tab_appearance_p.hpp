@@ -25,6 +25,4 @@ class WindowManager;
 // VS Code's preventPinnedEditorClose: leave a sticky tab open on a keyboard
 // close and activate the first non-sticky tab instead (same group first).
 [[nodiscard]] bool keepStickyTabOnKeyboardClose(WindowManager& manager, TabId tab);
-// Translate only untouched built-in labels. Host/user preset names are content.
-[[nodiscard]] QString tabColorDisplayName(const TabColorPreset& preset);
 } // namespace window_system

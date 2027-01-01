@@ -7,6 +7,7 @@
 #include <QObject>
 #include <QStringList>
 #include <QVector>
+#include <functional>
 
 namespace window_system {
 
@@ -17,6 +18,7 @@ struct SettingCategory {
     QString description; // Section: shown under the title.
     QString symbol = QStringLiteral("settings"); // Page: its icon, a name in GlassUi's SymbolSet, on a tile of this color.
     QColor color = QColor(0x8e8e93);
+    friend bool operator==(const SettingCategory&, const SettingCategory&) = default;
 };
 
 // A setting that the host declares, with values as they stand in JSON.
@@ -102,6 +104,19 @@ private:
     QVector<SettingDefinition> definitions_;
     QJsonObject values_; // Of all definitions.
     QJsonObject undeclared_; // Values of settings that may be declared later.
+};
+
+/// What a per-content settings page reads and writes on behalf of one session,
+/// host or profile. Writing a value equal to the global setting clears the
+/// override so the item follows global settings again.
+struct ContentSettingsOptions {
+    std::function<QJsonObject()> read;
+    /// Undefined removes the override for `id`.
+    std::function<bool(const QString& id, const QJsonValue& value)> write;
+    /// Filters `perContent` definitions; unset includes all of them.
+    std::function<bool(const SettingDefinition&)> includes = {};
+    /// Unset means always editable; false disables every control.
+    std::function<bool()> exists = {};
 };
 
 } // namespace window_system

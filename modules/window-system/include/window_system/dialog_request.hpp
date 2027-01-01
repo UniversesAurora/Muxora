@@ -34,6 +34,8 @@ struct DialogField {
     // WindowManager::setDialogField().
     QString actionText = {};
     std::function<void(const QVariantMap& values)> action = {};
+    // Secondary explanation shown below `label` in the card row.
+    QString detail = {};
 };
 
 // A dialog over a window, shown by the presentation without blocking the

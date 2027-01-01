@@ -8,6 +8,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QPointer>
+#include <QSet>
 #include <algorithm>
 #include <cmath>
 
@@ -28,21 +29,26 @@ QJsonValue fromJsonText(const QString& text)
     return document.isObject() ? QJsonValue(document.object()) : QJsonValue();
 }
 
-SettingDescription described(const SettingDefinition& setting, const QPointer<SettingsRegistry>& registry)
+SettingDescription describedBase(const SettingDefinition& setting)
 {
     using Kind = SettingDescription::Kind;
     static constexpr Kind kinds[] = {Kind::Toggle, Kind::Choice, Kind::Integer, Kind::Real, Kind::Text, Kind::Json, Kind::Json, Kind::Color};
     static_assert(std::size(kinds) == int(SettingDefinition::Kind::Color) + 1);
     SettingDescription result{setting.category, setting.id, setting.title, setting.description, kinds[int(setting.kind)]};
     for (const auto& choice : setting.choices) result.choices.append({choice.label, choice.value.toVariant(), choice.color});
-    result.defaultValue = setting.defaultValue.toVariant();
+    result.defaultValue = result.kind == Kind::Json ? QVariant(jsonText(setting.defaultValue)) : setting.defaultValue.toVariant();
     result.minimum = setting.minimum;
     result.maximum = setting.maximum;
     result.decimals = setting.decimals;
     result.suffix = setting.suffix;
     result.placeholder = setting.placeholder;
-    if (result.kind == Kind::Json) {
-        result.defaultValue = jsonText(setting.defaultValue);
+    return result;
+}
+
+SettingDescription described(const SettingDefinition& setting, const QPointer<SettingsRegistry>& registry)
+{
+    SettingDescription result = describedBase(setting);
+    if (result.kind == SettingDescription::Kind::Json) {
         result.read = [registry, id = setting.id] { return registry ? QVariant(jsonText(registry->value(id))) : QVariant(); };
         result.problem = [registry, id = setting.id](const QString& text) {
             QString error;
@@ -57,6 +63,40 @@ SettingDescription described(const SettingDefinition& setting, const QPointer<Se
     result.read = [registry, id = setting.id] { return registry ? registry->value(id).toVariant() : QVariant(); };
     result.write = [registry, id = setting.id](const QVariant& value) {
         return registry && registry->setValue(id, QJsonValue::fromVariant(value));
+    };
+    return result;
+}
+
+SettingDescription describedForContent(const SettingDefinition& setting, const QPointer<SettingsRegistry>& registry,
+                                       const ContentSettingsOptions& options)
+{
+    SettingDescription result = describedBase(setting);
+    const bool isJson = result.kind == SettingDescription::Kind::Json;
+    result.enabled = options.exists;
+    result.isDefault = [read = options.read, id = setting.id] { return !read || !read().contains(id); };
+    result.reset = [write = options.write, id = setting.id] {
+        if (write) write(id, QJsonValue::Undefined);
+    };
+    if (isJson) {
+        result.read = [registry, read = options.read, id = setting.id] {
+            return registry ? QVariant(jsonText(registry->value(id, read ? read() : QJsonObject()))) : QVariant();
+        };
+        result.problem = [registry, id = setting.id](const QString& text) {
+            QString error;
+            if (!registry || registry->accepts(id, fromJsonText(text), &error)) return QString();
+            return error.isEmpty() ? QCoreApplication::translate("WindowSystem", "This is not valid.") : error;
+        };
+    } else {
+        result.read = [registry, read = options.read, id = setting.id] {
+            return registry ? registry->value(id, read ? read() : QJsonObject()).toVariant() : QVariant();
+        };
+    }
+    result.write = [registry, write = options.write, id = setting.id, isJson](const QVariant& value) {
+        if (!registry || !write) return false;
+        const QJsonValue next = isJson ? fromJsonText(value.toString()) : QJsonValue::fromVariant(value);
+        if (!registry->accepts(id, next)) return false;
+        // Returning to the global value clears the override so this item follows global changes again.
+        return write(id, next == registry->value(id) ? QJsonValue(QJsonValue::Undefined) : next);
     };
     return result;
 }
@@ -164,6 +204,31 @@ QVector<SettingDescription> describeSettings(WindowManager* manager, const std::
         result.append(std::move(row));
     }
     result += describeViewSettings(manager, currentWindow);
+    return result;
+}
+
+QVector<SettingCategory> contentSettingCategories(WindowManager* manager,
+                                                  const std::function<bool(const SettingDefinition&)>& includes)
+{
+    QSet<QString> used;
+    for (const auto& setting : manager->settings().definitions()) {
+        if (!setting.perContent || (includes && !includes(setting))) continue;
+        used.insert(setting.category);
+        used.insert(setting.category.section(QLatin1Char('/'), 0, 0));
+    }
+    QVector<SettingCategory> result;
+    for (const auto& category : settingCategories(manager))
+        if (used.contains(category.id)) result.append(category);
+    return result;
+}
+
+QVector<SettingDescription> describeContentSettings(WindowManager* manager, const ContentSettingsOptions& options)
+{
+    QVector<SettingDescription> result;
+    for (const auto& setting : manager->settings().definitions()) {
+        if (!setting.perContent || (options.includes && !options.includes(setting))) continue;
+        result.append(describedForContent(setting, &manager->settings(), options));
+    }
     return result;
 }
 

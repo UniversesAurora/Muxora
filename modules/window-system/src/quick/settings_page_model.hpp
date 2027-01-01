@@ -4,6 +4,7 @@
 #include "settings/setting_description.hpp"
 #include <window_system/content_options.hpp>
 #include <window_system/dialog_request.hpp>
+#include <window_system/quick_workspace.hpp>
 #include <QObject>
 #include <QQuickItem>
 #include <QVariantList>
@@ -23,7 +24,7 @@ class SettingsPageModel final : public QObject {
     QML_ELEMENT
     QML_UNCREATABLE("Created by the Quick workspace")
     // {id, title, symbol, color}
-    Q_PROPERTY(QVariantList pages READ pages CONSTANT)
+    Q_PROPERTY(QVariantList pages READ pages NOTIFY pagesChanged)
     Q_PROPERTY(int current READ current NOTIFY currentChanged) // An index in `pages`.
     // Of the current page: {title, description, settings}, those as describe()
     // makes them. `setting` in them is the index in `values` and `editable`.
@@ -49,6 +50,9 @@ public:
     bool canGoForward() const { return at_ + 1 < visited_.size(); }
 
     void setSettings(QVector<SettingDescription> settings);
+    void setContent(QVector<SettingCategory> categories, QVector<SettingDescription> settings);
+    [[nodiscard]] const QVector<SettingCategory>& categories() const { return parts_; }
+    void setRefreshScope(std::function<void(bool active)> scope) { refreshScope_ = std::move(scope); }
 
     Q_INVOKABLE void open(int page);
     // Opens the page of a setting and has the view point it out.
@@ -71,6 +75,7 @@ public:
     Q_INVOKABLE void refresh();
 
 signals:
+    void pagesChanged();
     void currentChanged();
     void sectionsChanged();
     void valuesChanged();
@@ -81,6 +86,7 @@ private:
     QVector<SettingCategory> pages_, parts_; // Parts: with the page itself, for what is in none of its sections.
     QVector<SettingDescription> settings_;
     OpenDialog openDialog_;
+    std::function<void(bool active)> refreshScope_;
     QVariantList sections_, values_, editable_, results_;
     QString query_;
     int current_ = -1;
@@ -94,5 +100,7 @@ private:
 
 // The built-in settings page as Quick content, or none for other types.
 [[nodiscard]] QQuickItem* createSettingsContent(WindowManager& manager, const TabOptions& options, PaneId pane);
+// A per-content settings page sharing the same view and controls.
+[[nodiscard]] ContentSettingsPage createContentSettingsContent(WindowManager& manager, PaneId pane, ContentSettingsOptions options);
 
 } // namespace window_system::quick

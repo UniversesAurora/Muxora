@@ -1106,6 +1106,11 @@ bool QuickWorkspace::pick(WindowId window, PickRequest request)
     d->showPanel(window, {}, std::move(setup));
     return true;
 }
+
+ContentSettingsPage QuickWorkspace::createContentSettingsPage(PaneId pane, ContentSettingsOptions options)
+{
+    return quick::createContentSettingsContent(d->manager, pane, std::move(options));
+}
 QQuickWindow* QuickWorkspace::window(WindowId window) const { return d->windows.value(window); }
 QQuickItem* QuickWorkspace::content(PaneId pane) const { return d->host.item(pane); }
 

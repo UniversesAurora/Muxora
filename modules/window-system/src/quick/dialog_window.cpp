@@ -49,8 +49,9 @@ DialogWindow::DialogWindow(QWindow* owner, DialogRequest request, std::function<
         QVariantList choices;
         for (const auto& [label, value] : field.choices) choices.append(QVariantMap{{"label", label}, {"value", value}});
         fields_.append(QVariantMap{{"id", field.id}, {"label", QString(field.label).remove(QLatin1Char('&'))},
-            {"kind", kinds[int(field.kind)]}, {"value", field.value}, {"minimum", field.minimum}, {"maximum", field.maximum},
-            {"suffix", field.suffix}, {"emptyText", field.emptyText}, {"choices", choices}, {"readOnly", field.readOnly}});
+            {"detail", field.detail}, {"kind", kinds[int(field.kind)]}, {"value", field.value},
+            {"minimum", field.minimum}, {"maximum", field.maximum}, {"suffix", field.suffix},
+            {"emptyText", field.emptyText}, {"choices", choices}, {"readOnly", field.readOnly}});
         values_.insert(field.id, field.value);
         if (!field.actionText.isEmpty()) actionTexts_.insert(field.id, field.actionText);
     }

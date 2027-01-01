@@ -206,7 +206,7 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 设置含义、单位、范围、字体列表语法与命令见 [设置设计 §3.3](../../docs/design/settings-and-commands-design.md#33-界面字体与缩放)。宿主用 `uiPixels()` / `uiPixelsF()` 把自有界面尺寸转换成当前逻辑坐标，收到通知后重排；屏幕 DPR 仍交给 Qt。业务内容可继续设置自己的字体，缩放变化时按自身渲染接口处理，不把界面字体覆盖到终端字体上。
 
-宿主自己的设置用 `WindowManager::settings()` 声明（`SettingsRegistry`）：给出 ID、类型（开关、枚举、整数、小数、字符串、字符串列表、JSON）、默认值、范围和说明，设置页就会列出来；`remove()` 去掉一项，改过的值留到再次声明时恢复；值变化时发 `changed()`，由宿主决定存到哪里。宿主捕获按键的内容通过 `setCommandsToSkipContent()`／`addCommandsToSkipContent()` 登记默认放行的命令，并与设置 `keyboard.commandsToSkipContent` 合并。标了 `perContent` 的设置可以让一项内容有自己的值：宿主把这些值按 ID 放在一个对象里，用 `value(id, own)` 取，没有或无效就用公共的；`invalid(own)` 找出写错的。
+宿主自己的设置用 `WindowManager::settings()` 声明（`SettingsRegistry`）：给出 ID、类型（开关、枚举、整数、小数、字符串、字符串列表、JSON）、默认值、范围和说明，设置页就会列出来；`remove()` 去掉一项，改过的值留到再次声明时恢复；值变化时发 `changed()`，由宿主决定存到哪里。宿主捕获按键的内容通过 `setCommandsToSkipContent()`／`addCommandsToSkipContent()` 登记默认放行的命令，并与设置 `keyboard.commandsToSkipContent` 合并。标了 `perContent` 的设置可以让一项内容有自己的值：宿主把这些值按 ID 放在一个对象里，用 `value(id, own)` 取，没有或无效就用公共的；`invalid(own)` 找出写错的；`QuickWorkspace::createContentSettingsPage()` 复用全局设置页的布局和控件编辑单个内容的覆盖值，写成与全局相同的值或右键“恢复默认值”时移除覆盖。
 
 `appearance().fontFamily` 保留宿主填写的列表；`font().families()` 是供绘制使用的实际名称列表，可能包含 Windows 系统解析后的排印字族名。映射按上述设置契约缓存，字体安装或移除后重新求值。
 

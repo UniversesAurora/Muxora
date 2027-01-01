@@ -2,8 +2,11 @@
 #pragma once
 
 #include <window_system/content_options.hpp>
+#include <window_system/settings_registry.hpp>
 #include <window_system/toolbar_layout.hpp>
 
+#include <QJsonObject>
+#include <QJsonValue>
 #include <QObject>
 #include <QStringList>
 #include <QVector>
@@ -54,6 +57,13 @@ struct StripRequest {
     std::function<QQuickItem*(WindowId window)> create;
 };
 
+struct ContentSettingsPage {
+    QQuickItem* item = nullptr;
+    /// Re-reads all values (and rebuilds categories when `includes` changed)
+    /// after external changes to the item's own settings.
+    std::function<void()> refresh;
+};
+
 /// The Qt Quick presentation of a WindowManager. It builds a Quick window for every model window
 /// from layoutChanged and turns user input into calls on the manager.
 /// Pane content is created once per pane by the content factory and keeps
@@ -80,6 +90,9 @@ public:
     void addStrip(StripRequest strip);
     /// Returns at once; false when there is no such window.
     bool pick(WindowId window, PickRequest request);
+    /// Builds a settings page for one item's per-content overrides using the
+    /// same presentation as the global settings page.
+    [[nodiscard]] ContentSettingsPage createContentSettingsPage(PaneId pane, ContentSettingsOptions options);
     [[nodiscard]] QQuickWindow* window(WindowId window) const;
     [[nodiscard]] QQuickItem* content(PaneId pane) const;
     /// Checks whether the text editor focused in `window` (or before opening a

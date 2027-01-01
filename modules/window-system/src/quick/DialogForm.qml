@@ -74,8 +74,10 @@ FocusScope {
                     delegate: CardRow {
                         id: row
                         required property var modelData
+                        objectName: "DialogRow/" + modelData.id
                         readonly property string actionText: String(root.dialog.actionTexts[modelData.id] ?? "")
                         title: modelData.label
+                        detail: modelData.detail ?? ""
                         visible: root.shows(modelData)
                         Row {
                             spacing: 8 * root.unit
@@ -148,12 +150,24 @@ FocusScope {
                             onClicked: root.dialog.triggerAction(part.modelData.id)
                         }
                     }
+                    Label {
+                        id: linesDetail
+                        objectName: part.modelData.id + "Detail"
+                        y: header.visible ? header.y + header.height + 2 * root.unit : 10 * root.unit
+                        width: parent.width
+                        visible: text.length > 0
+                        text: part.modelData.detail ?? ""
+                        font: GlassTheme.fontOf(GlassTheme.Small)
+                        color: GlassTheme.secondaryLabel
+                        wrapMode: Text.Wrap
+                    }
                     DialogField {
                         dialog: root.dialog
                         field: part.modelData
-                        y: header.visible ? header.y + header.height + 6 * root.unit : 10 * root.unit
+                        y: linesDetail.visible ? linesDetail.y + linesDetail.height + 6 * root.unit
+                            : header.visible ? header.y + header.height + 6 * root.unit : 10 * root.unit
                         width: parent.width
-                        height: parent.height - y
+                        height: Math.max(0, parent.height - y)
                         onReady: control => root.ready(control)
                     }
                 }

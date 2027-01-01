@@ -12,7 +12,9 @@
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
+#include <QScopeGuard>
 #include <algorithm>
+#include <memory>
 #include <ranges>
 
 namespace window_system::quick {
@@ -62,6 +64,7 @@ int SettingsPageModel::pageOf(const SettingDescription& setting) const
 void SettingsPageModel::buildSections()
 {
     sections_.clear();
+    if (current_ < 0 || current_ >= pages_.size()) return;
     for (const auto& part : std::as_const(parts_)) {
         if (pageId(part.id) != pages_.at(current_).id) continue;
         QVariantList settings;
@@ -79,6 +82,30 @@ void SettingsPageModel::setSettings(QVector<SettingDescription> settings)
     settings_ = std::move(settings);
     refresh();
     buildSections();
+    emit sectionsChanged();
+    search(query_);
+}
+
+void SettingsPageModel::setContent(QVector<SettingCategory> categories, QVector<SettingDescription> settings)
+{
+    const QString previousPage = current_ >= 0 && current_ < pages_.size() ? pages_.at(current_).id : QString();
+    parts_ = std::move(categories);
+    pages_.clear();
+    std::ranges::copy_if(parts_, std::back_inserter(pages_), [](const auto& category) { return !category.id.contains(QLatin1Char('/')); });
+    settings_ = std::move(settings);
+    Q_ASSERT(std::ranges::all_of(settings_, [this](const auto& setting) { return std::ranges::find(parts_, setting.category, &SettingCategory::id) != parts_.end(); }));
+    const auto kept = std::ranges::find(pages_, previousPage, &SettingCategory::id);
+    current_ = pages_.isEmpty() ? -1 : kept != pages_.end() ? int(kept - pages_.begin()) : 0;
+    visited_.clear();
+    at_ = -1;
+    if (current_ >= 0) {
+        visited_.append(current_);
+        at_ = 0;
+    }
+    refresh();
+    buildSections();
+    emit pagesChanged();
+    emit currentChanged();
     emit sectionsChanged();
     search(query_);
 }
@@ -169,17 +196,39 @@ void SettingsPageModel::edit(int setting)
         if (read() != original) return QCoreApplication::translate("WindowSystem", "This setting was changed elsewhere meanwhile.");
         return problem(values.value(text).toString());
     };
-    request.accepted = [write = description.write, text](const QVariantMap& values) { write(values.value(text)); };
+    request.accepted = [this, self = QPointer<SettingsPageModel>(this), write = description.write, text](const QVariantMap& values) {
+        write(values.value(text));
+        if (self) refresh();
+    };
     openDialog_(std::move(request));
 }
 
 void SettingsPageModel::arrange(QQuickItem* item) const { arrangeItems(item); }
-bool SettingsPageModel::isDefault(int setting) const { return values_.at(setting) == settings_.at(setting).defaultValue; }
-void SettingsPageModel::reset(int setting) { write(setting, settings_.at(setting).defaultValue); }
+bool SettingsPageModel::isDefault(int setting) const
+{
+    const auto& description = settings_.at(setting);
+    return description.isDefault ? description.isDefault() : values_.at(setting) == description.defaultValue;
+}
+void SettingsPageModel::reset(int setting)
+{
+    const auto& description = settings_.at(setting);
+    if (description.enabled && !description.enabled()) return;
+    if (!description.reset) {
+        write(setting, description.defaultValue);
+        return;
+    }
+    QMetaObject::invokeMethod(this, [this, reset = description.reset] {
+        const QPointer<SettingsPageModel> self(this);
+        reset();
+        if (self) refresh();
+    }, Qt::QueuedConnection);
+}
 void SettingsPageModel::copyId(int setting) const { QGuiApplication::clipboard()->setText(settings_.at(setting).id); }
 
 void SettingsPageModel::refresh()
 {
+    if (refreshScope_) refreshScope_(true);
+    const auto endScope = qScopeGuard([this] { if (refreshScope_) refreshScope_(false); });
     QVariantList values, editable;
     for (const auto& setting : std::as_const(settings_)) {
         values.append(setting.read());
@@ -224,6 +273,65 @@ QQuickItem* createSettingsContent(WindowManager& manager, const TabOptions& opti
     if (auto* appearance = InterfaceAppearanceController::applicationInstance())
         QObject::connect(appearance, &InterfaceAppearanceController::appearanceChanged, model, &SettingsPageModel::refresh);
     return view;
+}
+
+ContentSettingsPage createContentSettingsContent(WindowManager& manager, PaneId pane, ContentSettingsOptions options)
+{
+    const auto openDialog = [owner = QPointer<WindowManager>(&manager), pane](DialogRequest request) {
+        if (!owner) return;
+        const auto& model = owner->model();
+        const auto* group = model.group(model.groupForTab(model.tabForPane(pane)));
+        if (group) owner->openDialog(group->windowId, std::move(request));
+    };
+    // Snapshot the backing target once per refresh() pass so reading every
+    // per-content setting does not repeatedly look up the same session/profile.
+    struct Snapshot {
+        bool active = false;
+        QJsonObject own;
+        bool exists = true;
+    };
+    const auto snapshot = std::make_shared<Snapshot>();
+    const auto rawRead = options.read;
+    const auto rawExists = options.exists;
+    ContentSettingsOptions cached = std::move(options);
+    cached.read = [snapshot, rawRead] {
+        return snapshot->active ? snapshot->own : (rawRead ? rawRead() : QJsonObject());
+    };
+    if (rawExists) {
+        cached.exists = [snapshot, rawExists] {
+            return snapshot->active ? snapshot->exists : rawExists();
+        };
+    }
+    auto* model = new SettingsPageModel(contentSettingCategories(&manager, cached.includes),
+                                        describeContentSettings(&manager, cached), openDialog);
+    model->setRefreshScope([snapshot, rawRead, rawExists](bool active) {
+        snapshot->active = active;
+        if (active) {
+            snapshot->own = rawRead ? rawRead() : QJsonObject();
+            snapshot->exists = !rawExists || rawExists();
+        } else {
+            snapshot->own = {};
+        }
+    });
+    auto* view = qobject_cast<QQuickItem*>(sceneComponent(SceneComponent::SettingsPage)
+        .createWithInitialProperties({{"page", QVariant::fromValue(model)}}));
+    Q_ASSERT(view);
+    QQmlEngine::setObjectOwnership(view, QQmlEngine::CppOwnership);
+    model->setParent(view);
+    view->setObjectName(QStringLiteral("ContentSettingsPage"));
+    const auto sync = [model = QPointer<SettingsPageModel>(model), owner = QPointer<WindowManager>(&manager), cached](bool forceRebuild) {
+        if (!model || !owner) return;
+        const auto nextCategories = contentSettingCategories(owner, cached.includes);
+        if (nextCategories != model->categories())
+            model->setContent(nextCategories, describeContentSettings(owner, cached));
+        else if (forceRebuild)
+            model->setSettings(describeContentSettings(owner, cached));
+        else
+            model->refresh();
+    };
+    QObject::connect(&manager.settings(), &SettingsRegistry::definitionsChanged, model, [sync] { sync(true); });
+    QObject::connect(&manager.settings(), &SettingsRegistry::changed, model, &SettingsPageModel::refresh);
+    return {view, [sync] { sync(false); }};
 }
 
 } // namespace window_system::quick

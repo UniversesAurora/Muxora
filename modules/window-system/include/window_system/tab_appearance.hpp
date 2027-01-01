@@ -47,6 +47,8 @@ struct TabColorPreset {
 };
 
 [[nodiscard]] QVector<TabColorPreset> defaultTabColorPresets();
+// Translate only untouched built-in labels. Host/user preset names are content.
+[[nodiscard]] QString tabColorDisplayName(const TabColorPreset& preset);
 
 struct TabAppearance {
     TabBarPlacement centralPlacement = TabBarPlacement::Top;
