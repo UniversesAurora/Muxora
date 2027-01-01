@@ -149,7 +149,7 @@ private slots:
         QVERIFY2(!tabsPage.isEmpty(), qPrintable(tree));
         QVERIFY(program.call(u"ui_act"_s, {{u"id"_s, tabsPage}}).second);
 
-        const QString multilineSwitch = findRef(program.ask(u"ui_read"_s, {{u"find"_s, u"Show tabs in multiple rows"_s}}).text(),
+        const QString multilineSwitch = findRef(program.ask(u"ui_read"_s, {{u"query"_s, u"Show tabs in multiple rows"_s}}).text(),
                                                 u"switch"_s, u"\"Show tabs in multiple rows\""_s);
         QVERIFY(!multilineSwitch.isEmpty());
         const auto wrong = program.call(u"ui_act"_s, {{u"id"_s, multilineSwitch}, {u"action"_s, u"fill"_s}, {u"text"_s, u"on"_s}});

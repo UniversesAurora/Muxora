@@ -396,7 +396,7 @@
       "properties": {
         "target": {"type": "string", "description": "Id of the window or of something in it. Without it: the terminal you are running in, else what the user is looking at."},
         "under": {"type": "string", "description": "Control id from ui_read, to read only what is inside it."},
-        "find": {"type": "string", "description": "Words to find in control names, values and kinds."}
+        "query": {"type": "string", "description": "Words that the name, value or kind of a control has, in the language of the interface."}
       },
       "additionalProperties": false
     },

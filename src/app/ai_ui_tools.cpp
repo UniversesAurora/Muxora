@@ -16,6 +16,7 @@
 #include <QQuickWindow>
 #include <QSet>
 #include <QTimer>
+#include <private/qquickwindow_p.h>
 #include <algorithm>
 #include <memory>
 
@@ -42,6 +43,16 @@ struct UiRefs {
         return id;
     }
 };
+
+// Items find their places when a frame is drawn, and none is while the screen
+// is off or the window is covered.
+void layOutWindows()
+{
+    for (QWindow* window : QGuiApplication::topLevelWindows()) {
+        if (auto* quick = qobject_cast<QQuickWindow*>(window); quick && quick->isVisible())
+            QQuickWindowPrivate::get(quick)->polishItems();
+    }
+}
 
 QWindow* rootWindow(QObject* object)
 {
@@ -255,6 +266,7 @@ void readUi(UiRefs& refs, WindowManager& windows, const QuickWorkspace& workspac
 
     QAccessible::setActive(true);
     refs.forgetGone();
+    layOutWindows();
     QSet<const QObject*> visited;
     QVector<Node> roots;
     const auto addWindow = [&](QWindow* win) {
@@ -278,7 +290,7 @@ void readUi(UiRefs& refs, WindowManager& windows, const QuickWorkspace& workspac
     }
 
     bool matchedAll = true;
-    const QStringList words = searchWords(call.arguments["find"_L1].toString());
+    const QStringList words = searchWords(call.arguments["query"_L1].toString());
     if (!words.isEmpty()) {
         QVector<Node> filtered = filterNodes(roots, words, true);
         if (filtered.isEmpty()) { matchedAll = false; filtered = filterNodes(roots, words, false); }
@@ -301,9 +313,9 @@ void readUi(UiRefs& refs, WindowManager& windows, const QuickWorkspace& workspac
     emitLines(emitLines, roots, 0);
 
     QJsonObject facts{{u"window"_s, shortId(target.window)}, {u"title"_s, windows.windowCaption(target.window)}};
-    if (!words.isEmpty() && !matchedAll && total > 0) facts.insert("note"_L1, notAllWords);
+    if (!matchedAll) facts.insert("note"_L1, total > 0 ? notAllWords : u"Nothing has any of these words. Names are in the language of the interface."_s);
     if (included < total)
-        facts.insert("left_out"_L1, u"%1 controls omitted. Pass \"under\" or \"find\"."_s.arg(total - included));
+        facts.insert("left_out"_L1, u"%1 controls omitted. Pass \"under\" or \"query\"."_s.arg(total - included));
     answer.give(facts, text);
 }
 
@@ -319,6 +331,7 @@ bool showsSomething(QAccessibleInterface* iface)
 
 QHash<QObject*, QPair<QString, QString>> visibleSurfaces()
 {
+    layOutWindows();
     QHash<QObject*, QPair<QString, QString>> found;
     const auto walk = [&](auto&& self, QAccessibleInterface* iface) -> void {
         if (!iface || !iface->isValid() || iface->state().invisible || !iface->object()) return;
@@ -402,7 +415,7 @@ void actOnUi(UiRefs& refs, const AiCall& call, AiAnswer& answer)
         QAccessibleInterface* after = watched ? QAccessible::queryAccessibleInterface(watched) : nullptr;
         result.insert("control"_L1, (after && after->isValid() && !after->state().invisible)
                                         ? formatControl(refs, after, actionsOf(after))
-                                        : u"%1 (closed)"_s.arg(id));
+                                        : u"%1 (gone now)"_s.arg(id));
         if (!opened.isEmpty()) result.insert("opened"_L1, opened);
         answer.give(result);
     });

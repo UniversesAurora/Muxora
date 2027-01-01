@@ -12,7 +12,7 @@ endfunction()
 
 find_package(Qt6 6.12 REQUIRED COMPONENTS Network Qml Quick)
 # beep.cpp sounds the platform bell (QGuiApplicationPrivate).
-find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
+find_package(Qt6 REQUIRED COMPONENTS GuiPrivate QuickPrivate)
 # The application and its localization checks use the same compiled pages.
 set(muxora_pages)
 foreach(page IN ITEMS ComparePage ComposeBar FileIcon FileRenameField FileSearchPage FilesDivider FilesPage FilesTree FilesView KeysPage NotesPage SessionsPage TerminalAutocompleteHint TerminalAutocompletePopup TerminalFindBar TerminalGlass TerminalMarkSign TerminalScrollBar TransfersPage TunnelsPage WelcomePage)
@@ -80,7 +80,7 @@ list(FILTER muxora_i18n_sources EXCLUDE REGEX "/tests/")
 qt_add_lupdate(SOURCE_TARGETS muxora SOURCES ${muxora_i18n_sources}
     TS_FILES translations/muxora_en.ts translations/muxora_zh_CN.ts
     LUPDATE_TARGET muxora_lupdate OPTIONS -no-obsolete -locations none -source-language en)
-target_link_libraries(muxora PRIVATE WindowSystemLua::Host MuxoraWorkspaceContent MuxoraMcp Jsonc Qt6::GuiPrivate Qt6::Network)
+target_link_libraries(muxora PRIVATE WindowSystemLua::Host MuxoraWorkspaceContent MuxoraMcp Jsonc Qt6::GuiPrivate Qt6::QuickPrivate Qt6::Network)
 muxora_deploy_terminal(muxora)
 muxora_deploy_ssh(muxora)
 add_dependencies(muxora muxora-agent muxora-mcp) # They belong beside it.
@@ -360,7 +360,7 @@ if(BUILD_TESTING)
         set(target muxora-ai-${part}-test)
         qt_add_executable(${target} tests/ai_${part}_test.cpp tests/ai_program.hpp ${muxora_ai_sources} running_instance.cpp running_instance.hpp)
         muxora_use_utf8_process_manifest(${target})
-        target_link_libraries(${target} PRIVATE WindowSystemLua::Host MuxoraWorkspaceContent MuxoraMcp Qt6::Network Qt6::Test Qt6::QuickTest WindowSystemTestEnvironment)
+        target_link_libraries(${target} PRIVATE WindowSystemLua::Host MuxoraWorkspaceContent MuxoraMcp Qt6::Network Qt6::QuickPrivate Qt6::Test Qt6::QuickTest WindowSystemTestEnvironment)
         muxora_deploy_terminal(${target})
         if(part MATCHES "^(files|sessions)$") # These talk to a server.
             target_sources(${target} PRIVATE tests/page_items.hpp ../ssh/tests/ssh_test_server.cpp ../ssh/tests/ssh_test_server.hpp)
