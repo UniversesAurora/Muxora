@@ -12,7 +12,6 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
-#include <cstring>
 #include <vector>
 
 using namespace std::chrono_literals;
@@ -24,6 +23,9 @@ namespace {
 constexpr qsizetype maxDirectoryEntries = 10'000;
 constexpr qsizetype sniffSize = 8 * 1024;
 constexpr size_t bufferSize = 64 * 1024;
+constexpr qsizetype maxLineBytes = 16 * 1024 * 1024;
+constexpr qsizetype mostShownOfMatch = 1000;
+constexpr qsizetype mostShownOfContext = 200;
 constexpr quint64 maxEditableBytes = 16 * 1024 * 1024;
 constexpr int maxPoolThreads = 4;
 constexpr auto idleTimeout = 30s;
@@ -43,6 +45,167 @@ QByteArrayView completeUtf8(QByteArrayView bytes, bool atEof)
         }
     }
     return bytes;
+}
+
+bool looksBinary(QByteArrayView start, quint64 fileSize)
+{
+    const QByteArrayView head = start.first(std::min(start.size(), sniffSize));
+    return head.contains('\0') || !completeUtf8(head, fileSize <= quint64(head.size())).isValidUtf8();
+}
+
+class LineReader {
+public:
+    explicit LineReader(std::unique_ptr<FileReader> reader) : reader_(std::move(reader)), buffer_(bufferSize) {}
+
+    // What has been read and not given out yet.
+    [[nodiscard]] QByteArrayView ready() const { return QByteArrayView(buffer_.data() + from_, to_ - from_); }
+
+    bool fill(FileError* error)
+    {
+        from_ = to_ = 0;
+        const qint64 count = reader_->read(buffer_, error);
+        to_ = std::max<qint64>(0, count);
+        return count >= 0;
+    }
+
+    // With its line break; empty at the end of the file. What a line has
+    // beyond maxLineBytes is left out.
+    bool next(QByteArray* line, const std::stop_token& stop, FileError* error)
+    {
+        line->clear();
+        for (;;) {
+            const qsizetype end = ready().indexOf('\n');
+            const QByteArrayView part = end < 0 ? ready() : ready().first(end + 1);
+            if (line->size() + part.size() <= maxLineBytes)
+                line->append(part);
+            from_ += part.size();
+            if (end >= 0)
+                return true;
+            if (stop.stop_requested() || !fill(error))
+                return false;
+            if (ready().isEmpty())
+                return true;
+        }
+    }
+
+private:
+    std::unique_ptr<FileReader> reader_;
+    std::vector<char> buffer_;
+    qsizetype from_ = 0;
+    qsizetype to_ = 0;
+};
+
+struct Tail {
+    quint64 start = 0;
+    qint64 lines = 0; // Fewer than wanted when the file has no more.
+};
+
+// Goes back from the end, so that a large file is not read as a whole.
+std::optional<Tail> findTail(FileSystem& files, const FilePath& file, quint64 size, qint64 wanted,
+                             const std::stop_token& stop, FileError* error)
+{
+    std::vector<char> buffer(bufferSize);
+    qint64 breaks = 0;
+    for (quint64 to = size; to > 0;) {
+        const quint64 from = to - std::min<quint64>(to, buffer.size());
+        const std::span<char> block = std::span(buffer).first(size_t(to - from));
+        const auto reader = files.read(file, from, error);
+        if (!reader)
+            return {};
+        reader->expectedEnd = to;
+        for (size_t filled = 0; filled < block.size();) {
+            const qint64 count = stop.stop_requested() ? -1 : reader->read(block.subspan(filled), error);
+            if (count == 0)
+                *error = {FileError::Kind::Other, u"The file became shorter while it was read. Read it again."_s};
+            if (count <= 0)
+                return {};
+            filled += size_t(count);
+        }
+        for (size_t at = block.size(); at-- > 0;) {
+            // The break that ends the file begins no other line.
+            if (block[at] == '\n' && from + at + 1 < size && ++breaks == wanted)
+                return Tail{from + at + 1, wanted};
+        }
+        to = from;
+    }
+    return Tail{0, size > 0 ? breaks + 1 : 0};
+}
+
+struct OpenText {
+    FilePath file;
+    quint64 size = 0;
+    QString binaryType; // Empty for text.
+    LineReader lines;
+    qint64 line = 1;   // The number of the next one; negative ones count from the end.
+    qint64 wanted = 1; // The first one asked for.
+};
+
+std::optional<OpenText> openText(const FilePlace& place, FileSystem& files, const QString& path, const FilePath& current,
+                                 qint64 fromLine, const std::stop_token& stop, FileError* error)
+{
+    const auto file = resolvePath(place, files, path, current, true, error);
+    const auto info = file ? files.stat(*file, true, error) : std::nullopt;
+    if (!info)
+        return {};
+    if (info->kind == FileInfo::Kind::Directory) {
+        *error = {FileError::Kind::Other, u"This path is a folder, not a file. Use file_list to list it."_s};
+        return {};
+    }
+    auto reader = files.read(*file, 0, error);
+    if (!reader)
+        return {};
+    if (fromLine < 0)
+        reader->expectedEnd = std::min<quint64>(info->size, sniffSize);
+    OpenText text{.file = *file, .size = info->size, .lines = LineReader(std::move(reader)), .wanted = fromLine};
+    if (!text.lines.fill(error))
+        return {};
+    if (const QByteArrayView start = text.lines.ready(); looksBinary(start, info->size)) {
+        text.binaryType = QMimeDatabase().mimeTypeForFileNameAndData(QString::fromUtf8(file->name()),
+                                                                     start.first(std::min(start.size(), sniffSize)).toByteArray()).name();
+        return text;
+    }
+    if (fromLine < 0) {
+        const auto tail = findTail(files, *file, info->size, -fromLine, stop, error);
+        reader = tail ? files.read(*file, tail->start, error) : nullptr;
+        if (!reader)
+            return {};
+        reader->expectedEnd = info->size;
+        text.lines = LineReader(std::move(reader));
+        text.line = text.wanted = -tail->lines;
+    }
+    return text;
+}
+
+qsizetype lengthWithoutBreak(QStringView line)
+{
+    if (line.endsWith(u'\n'))
+        line.chop(1);
+    if (line.endsWith(u'\r'))
+        line.chop(1);
+    return line.size();
+}
+
+QStringView partOf(QStringView line, qsizetype from, qsizetype most)
+{
+    QStringView part = line.sliced(std::min(from, line.size()));
+    if (part.size() > most) {
+        part.truncate(most);
+        if (part.endsWith(u'\n') || (!part.isEmpty() && part.back().isHighSurrogate()))
+            part.chop(1);
+    }
+    return part;
+}
+
+// Of a long line only the part from there on.
+FileLine shownLine(qint64 number, QStringView text, qsizetype from, qsizetype most)
+{
+    const QStringView part = partOf(text, from, most);
+    FileLine shown{.line = number, .text = part.toString(), .column = from};
+    if (part.size() < text.size())
+        shown.lineLength = text.size();
+    if (from + part.size() < text.size())
+        shown.nextColumn = from + part.size();
+    return shown;
 }
 
 } // namespace
@@ -96,100 +259,99 @@ std::optional<DirectorySlice> listDirectory(const FilePlace& place, FileSystem& 
 
 std::optional<FileSlice> readFileLines(const FilePlace& place, FileSystem& files, const QString& path,
                                        const FilePath& current, qint64 fromLine, qint64 maxLines,
-                                       qsizetype maxChars, const std::stop_token& stop, FileError* error)
+                                       qint64 column, qsizetype maxChars, const std::stop_token& stop,
+                                       FileError* error)
 {
-    const auto file = resolvePath(place, files, path, current, true, error);
-    const auto info = file ? files.stat(*file, true, error) : std::nullopt;
-    if (!info)
+    auto open = openText(place, files, path, current, fromLine, stop, error);
+    if (!open)
         return {};
-    if (info->kind == FileInfo::Kind::Directory) {
-        *error = {FileError::Kind::Other, u"This path is a folder, not a file. Use file_list to list it."_s};
-        return {};
-    }
-    auto reader = files.read(*file, 0, error);
-    if (!reader)
-        return {};
-
-    FileSlice slice{.file = *file, .fileSize = info->size, .firstLine = fromLine, .lastLine = fromLine - 1};
-    const qsizetype lineByteCap = maxChars * 4 + 4;
-    qint64 line = 1, kept = 0;
-    QByteArray lineBuf;
-    quint64 lineBytes = 0;
-    bool moreAfter = false, finished = false, atEof = false, checkedBinary = false;
-
-    const auto finishLine = [&](bool hasNewline, bool moreInChunk) {
-        const bool full = lineBytes == quint64(lineBuf.size());
-        const QString decoded = QString::fromUtf8(completeUtf8(lineBuf, full));
-        if (kept == 0 && (!full || decoded.size() > maxChars)) {
-            qsizetype cut = std::min<qsizetype>(decoded.size(), maxChars);
-            if (cut > 0 && cut < decoded.size() && decoded[cut - 1].isHighSurrogate())
-                --cut;
-            slice.text = decoded.first(cut);
-            slice.lastLine = fromLine;
-            slice.truncatedLineBytes = hasNewline ? lineBytes - 1 : lineBytes;
-            moreAfter = hasNewline && moreInChunk;
-            finished = true;
-        } else if (!full || slice.text.size() + decoded.size() > maxChars) {
-            moreAfter = finished = true;
-        } else {
-            slice.text += decoded;
-            slice.lastLine = fromLine + ++kept - 1;
-            lineBuf.clear();
-            lineBytes = 0;
-            ++line;
-            if (kept >= maxLines) {
-                moreAfter = moreInChunk;
-                finished = true;
-            }
-        }
-    };
-
-    std::vector<char> buffer(bufferSize);
-    while (!finished && !atEof) {
-        if (stop.stop_requested())
+    FileSlice slice{.file = open->file, .fileSize = open->size, .binary = !open->binaryType.isEmpty(), .fromEnd = fromLine < 0,
+                    .mimeType = open->binaryType, .firstLine = open->wanted, .lastLine = open->wanted - 1, .column = column};
+    QByteArray bytes;
+    for (qint64 line = open->line; line != 0 && !slice.binary; ++line) { // From the end, -1 is the last.
+        if (!open->lines.next(&bytes, stop, error))
             return {};
-        const qint64 n = reader->read(buffer, error);
-        if (n < 0)
-            return {};
-        if (n == 0) {
-            atEof = true;
+        if (bytes.isEmpty())
+            break;
+        if (line < open->wanted)
+            continue;
+        if (line - open->wanted == maxLines || slice.nextColumn) {
+            slice.nextLine = line;
             break;
         }
-        const QByteArrayView chunk(buffer.data(), n);
-        if (!std::exchange(checkedBinary, true)) {
-            const QByteArrayView head = chunk.first(std::min<qsizetype>(chunk.size(), sniffSize));
-            if (head.contains('\0') || !completeUtf8(head, chunk.size() < sniffSize && info->size <= quint64(chunk.size())).isValidUtf8()) {
-                const QMimeType mime = QMimeDatabase().mimeTypeForFileNameAndData(QString::fromUtf8(file->name()), QByteArray(head));
-                return FileSlice{.file = *file, .fileSize = info->size, .binary = true, .mimeType = mime.name()};
+        const QString text = QString::fromUtf8(bytes);
+        const qsizetype from = line == open->wanted ? qsizetype(std::min<qint64>(column, text.size())) : 0;
+        const qsizetype room = maxChars - slice.text.size();
+        if (text.size() - from <= room) {
+            slice.text += QStringView(text).sliced(from);
+        } else {
+            const qsizetype length = lengthWithoutBreak(text);
+            const QStringView part = partOf(text, from, room);
+            // Only one that does not fit into any answer is given in parts.
+            if (part.isEmpty() || (line > open->wanted && length <= maxChars)) {
+                slice.nextLine = line;
+                break;
             }
+            slice.text += part;
+            slice.column = from;
+            slice.lineLength = length;
+            slice.nextColumn = from + part.size();
         }
-        for (qsizetype pos = 0; pos < chunk.size() && !finished;) {
-            const void* nl = std::memchr(chunk.data() + pos, '\n', size_t(chunk.size() - pos));
-            const qsizetype span = nl ? (static_cast<const char*>(nl) - (chunk.data() + pos) + 1) : (chunk.size() - pos);
-            if (line >= fromLine) {
-                if (lineBuf.size() < lineByteCap)
-                    lineBuf.append(chunk.data() + pos, std::min(span, lineByteCap - lineBuf.size()));
-                lineBytes += quint64(span);
-                if (nl)
-                    finishLine(true, pos + span < chunk.size());
-            } else if (nl) {
-                ++line;
-            }
-            pos += span;
-        }
+        slice.lastLine = line;
     }
-    if (!finished && line >= fromLine && lineBytes > 0)
-        finishLine(false, false);
-    if (!moreAfter && !atEof && (kept >= maxLines || slice.truncatedLineBytes)) {
-        char peek = 0;
-        const qint64 n = reader->read(std::span(&peek, 1), error);
-        if (n < 0)
-            return {};
-        moreAfter = n > 0;
-    }
-    if (moreAfter)
-        slice.nextLine = slice.lastLine + 1;
     return slice;
+}
+
+std::optional<FileMatches> findFileLines(const FilePlace& place, FileSystem& files, const QString& path,
+                                         const FilePath& current, const FileSearch& search,
+                                         const std::stop_token& stop, FileError* error)
+{
+    const auto deadline = std::chrono::steady_clock::now() + search.timeLimit;
+    auto open = openText(place, files, path, current, search.fromLine, stop, error);
+    if (!open)
+        return {};
+    FileMatches found{.file = open->file, .fileSize = open->size, .binary = !open->binaryType.isEmpty(),
+                      .fromEnd = search.fromLine < 0, .mimeType = open->binaryType};
+    QList<FileLine> before;
+    qsizetype used = 0;
+    QByteArray bytes;
+    for (qint64 line = open->line; line != 0 && !found.binary; ++line) {
+        if (std::chrono::steady_clock::now() >= deadline) {
+            found.timedOut = true;
+            found.nextLine = std::max(line, open->wanted);
+            break;
+        }
+        if (!open->lines.next(&bytes, stop, error))
+            return {};
+        if (bytes.isEmpty())
+            break;
+        if (line < open->wanted - search.before)
+            continue;
+        QString text = QString::fromUtf8(bytes);
+        text.truncate(lengthWithoutBreak(text));
+        const bool full = found.matches.size() == search.most || used >= search.maxChars;
+        if (full && !found.nextLine)
+            found.nextLine = line;
+        if (const auto match = full || line < open->wanted ? QRegularExpressionMatch() : search.pattern.match(text); match.hasMatch()) {
+            const qsizetype from = text.size() > mostShownOfMatch ? std::max<qsizetype>(0, match.capturedStart() - mostShownOfContext) : 0;
+            found.matches.append({.match = shownLine(line, text, from, mostShownOfMatch), .before = std::exchange(before, {})});
+            used += found.matches.last().match.text.size();
+            for (const FileLine& each : found.matches.last().before)
+                used += each.text.size();
+            continue;
+        }
+        const bool follows = !found.matches.isEmpty() && line - found.matches.last().match.line <= search.after;
+        if (follows) {
+            found.matches.last().after.append(shownLine(line, text, 0, mostShownOfContext));
+            used += found.matches.last().after.last().text.size();
+        } else if (full) {
+            break;
+        }
+        before.append(shownLine(line, text, 0, mostShownOfContext));
+        if (before.size() > search.before)
+            before.removeFirst();
+    }
+    return found;
 }
 
 bool writeBytes(FileSystem& target, const FilePath& to, QByteArrayView bytes, bool overwrite,

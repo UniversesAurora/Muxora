@@ -5,8 +5,10 @@
 
 #include <QHash>
 #include <QObject>
+#include <QRegularExpression>
 #include <QThreadPool>
 #include <QTimer>
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -32,16 +34,58 @@ struct FileSlice {
     FilePath file;
     quint64 fileSize = 0;
     bool binary = false;
+    bool fromEnd = false;
     QString mimeType;
     QString text;
     qint64 firstLine = 1;
     qint64 lastLine = 0;
+    qint64 column = 0;
     std::optional<qint64> nextLine;
-    std::optional<quint64> truncatedLineBytes;
+    std::optional<qint64> lineLength;
+    std::optional<qint64> nextColumn;
 };
 [[nodiscard]] std::optional<FileSlice> readFileLines(const FilePlace& place, FileSystem& files, const QString& path,
                                                      const FilePath& current, qint64 fromLine, qint64 maxLines,
-                                                     qsizetype maxChars, const std::stop_token& stop, FileError* error);
+                                                     qint64 column, qsizetype maxChars, const std::stop_token& stop,
+                                                     FileError* error);
+
+struct FileLine {
+    qint64 line = 1;
+    QString text;
+    qint64 column = 0;
+    std::optional<qint64> lineLength;
+    std::optional<qint64> nextColumn;
+};
+
+struct FileMatch {
+    FileLine match;
+    QList<FileLine> before;
+    QList<FileLine> after;
+};
+
+struct FileMatches {
+    FilePath file;
+    quint64 fileSize = 0;
+    bool binary = false;
+    bool fromEnd = false;
+    bool timedOut = false;
+    QString mimeType;
+    QList<FileMatch> matches;
+    std::optional<qint64> nextLine;
+};
+
+struct FileSearch {
+    QRegularExpression pattern;
+    qint64 fromLine = 1;
+    int before = 0;
+    int after = 0;
+    qsizetype most = 50;
+    qsizetype maxChars = 20'000;
+    std::chrono::milliseconds timeLimit{50'000};
+};
+[[nodiscard]] std::optional<FileMatches> findFileLines(const FilePlace& place, FileSystem& files, const QString& path,
+                                                       const FilePath& current, const FileSearch& search,
+                                                       const std::stop_token& stop, FileError* error);
 
 bool writeBytes(FileSystem& target, const FilePath& to, QByteArrayView bytes, bool overwrite,
                 const std::stop_token& stop, FileError* error);

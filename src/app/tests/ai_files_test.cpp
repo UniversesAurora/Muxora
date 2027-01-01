@@ -180,7 +180,7 @@ private slots:
         QVERIFY(!page2.contains("more"_L1));
     }
 
-    void readsLinesTruncatesLongLinesAndDetectsBinary()
+    void readsLinesAndDetectsBinary()
     {
         QByteArray lines;
         for (int i = 1; i <= 300; ++i)
@@ -195,18 +195,245 @@ private slots:
         const auto part2 = program_->ask(u"file_read"_s, {{u"place"_s, u"local"_s}, {u"path"_s, linesPath}, {u"from_line"_s, 201}});
         QVERIFY(part2.ok && part2.text().startsWith(u"line 201\n"_s) && !part2.facts().contains("more"_L1));
 
-        put(u"here/long.txt"_s, QByteArray(25'000, 'x') + "\nafter\n");
-        const auto truncated = program_->ask(u"file_read"_s, {{u"place"_s, u"local"_s}, {u"path"_s, directory_->filePath(u"here/long.txt"_s)}});
-        QVERIFY(truncated.ok && truncated.facts()["more"_L1].toString().contains(u"terminal"_s));
-        QCOMPARE(truncated.text().size(), mostAiText);
-        QCOMPARE(truncated.facts()["truncated_line_bytes"_L1].toInteger(), 25'000);
-        QCOMPARE(truncated.facts()["next_line"_L1].toInteger(), 2);
-
         const QByteArray png("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR", 16);
         put(u"here/pic.png"_s, png);
         const auto binary = program_->ask(u"file_read"_s, {{u"place"_s, u"local"_s}, {u"path"_s, directory_->filePath(u"here/pic.png"_s)}});
         QVERIFY(binary.ok && binary.text().isEmpty() && binary.facts()["binary"_L1].toBool());
         QCOMPARE(binary.facts()["size"_L1].toInteger(), png.size());
+    }
+
+    void readsFromEndAndAcrossUtf8Boundaries_data()
+    {
+        QTest::addColumn<bool>("onServer");
+        QTest::addColumn<QByteArray>("content");
+        QTest::addColumn<int>("fromLine");
+        QTest::addColumn<int>("lines");
+        QTest::addColumn<QJsonArray>("expectedLines");
+        QTest::addColumn<QString>("expectedText");
+        QTest::addColumn<int>("expectedNextLine");
+
+        QByteArray manyLines;
+        QString lastThree;
+        for (int i = 1; i <= 4000; ++i) {
+            const QString row = u"entry %1: log-payload-0123456789abcdef\n"_s.arg(i, 4, 10, u'0');
+            manyLines += row.toUtf8();
+            if (i >= 3998)
+                lastThree += row;
+        }
+
+        // 605 UTF-8 bytes per line (201 3-byte Chinese characters + "a\n"), 220 lines = 133,100 bytes:
+        // splits 3-byte UTF-8 characters across 32 KB (32768 % 605 = 98, 98 % 3 = 2),
+        // 64 KB (65536 % 605 = 196, 196 % 3 = 1), and fileSize - 64 KB (67564 % 605 = 409, 409 % 3 = 1).
+        const QString chineseUnit = QString(u"中"_s).repeated(67) + QString(u"文"_s).repeated(67) + QString(u"字"_s).repeated(67) + u"a\n"_s;
+        const QByteArray chineseUnitUtf8 = chineseUnit.toUtf8();
+        QByteArray chineseFile;
+        chineseFile.reserve(220 * int(chineseUnitUtf8.size()));
+        for (int i = 0; i < 220; ++i)
+            chineseFile += chineseUnitUtf8;
+
+        for (const bool server : {false, true}) {
+            const char* where = server ? "server" : "local";
+            QTest::addRow("%s: last lines", where)
+                << server << manyLines << -3 << 0 << QJsonArray{-3, -1} << lastThree << 0;
+            QTest::addRow("%s: without trailing newline", where)
+                << server << "alpha\nbeta\ngamma"_ba << -2 << 0 << QJsonArray{-2, -1} << u"beta\ngamma"_s << 0;
+            QTest::addRow("%s: fewer lines than requested", where)
+                << server << "only one\nonly two\n"_ba << -10 << 0 << QJsonArray{-2, -1} << u"only one\nonly two\n"_s << 0;
+            QTest::addRow("%s: chinese across backward and sftp block boundaries", where)
+                << server << chineseFile << -110 << 60 << QJsonArray{-110, -51} << chineseUnit.repeated(60) << -50;
+            QTest::addRow("%s: chinese across forward block boundaries", where)
+                << server << chineseFile << 54 << 56 << QJsonArray{54, 109} << chineseUnit.repeated(56) << 110;
+        }
+    }
+
+    void readsFromEndAndAcrossUtf8Boundaries()
+    {
+        QFETCH(bool, onServer);
+        QFETCH(QByteArray, content);
+        QFETCH(int, fromLine);
+        QFETCH(int, lines);
+        QFETCH(QJsonArray, expectedLines);
+        QFETCH(QString, expectedText);
+        QFETCH(int, expectedNextLine);
+
+        const QString place = onServer ? u"box"_s : u"local"_s;
+        const QString path = stageFile(onServer, u"tail.txt"_s, content);
+        QJsonObject args{{u"place"_s, place}, {u"path"_s, path}, {u"from_line"_s, fromLine}};
+        if (lines > 0)
+            args.insert("lines"_L1, lines);
+
+        const auto reply = program_->ask(u"file_read"_s, args);
+        QVERIFY2(reply.ok, qPrintable(reply.texts.join(u'\n')));
+        const QJsonObject facts = reply.facts();
+        QCOMPARE(facts["from_end"_L1].toBool(), fromLine < 0);
+        QCOMPARE(facts["lines"_L1].toArray(), expectedLines);
+        QCOMPARE(facts["next_line"_L1].toInt(0), expectedNextLine);
+        QCOMPARE(reply.text(), expectedText);
+    }
+
+    void readsServerTailWithoutScanningFromStart()
+    {
+        logIntoServer();
+        QByteArray big;
+        big.reserve(1024 * 1024 + 64);
+        for (int i = 1; i <= 25000; ++i)
+            big += "row " + QByteArray::number(i) + ": 0123456789abcdef0123456789abcdef\n";
+        put(u"server/huge.log"_s, big);
+
+        const int before = sftpRequests_.load();
+        const auto reply = program_->ask(u"file_read"_s, {{u"place"_s, u"box"_s}, {u"path"_s, u"/huge.log"_s}, {u"from_line"_s, -2}});
+        const int used = sftpRequests_.load() - before;
+        QVERIFY2(reply.ok, qPrintable(reply.texts.join(u'\n')));
+        QCOMPARE(reply.facts()["lines"_L1].toArray(), (QJsonArray{-2, -1}));
+        QVERIFY(reply.text().startsWith(u"row 24999:"_s) && reply.text().contains(u"row 25000:"_s));
+        // All of it would take more than 30 requests for its blocks alone.
+        QVERIFY2(used < 20, qPrintable(QString::number(used)));
+    }
+
+    void findsLinesWithContext_data()
+    {
+        QTest::addColumn<bool>("onServer");
+        QTest::newRow("local") << false;
+        QTest::newRow("server") << true;
+    }
+
+    void findsLinesWithContext()
+    {
+        QFETCH(bool, onServer);
+        const QString place = onServer ? u"box"_s : u"local"_s;
+        const QString path = stageFile(onServer, u"events.log"_s,
+                                       "boot\nError 10: disk\nretry 1\nok\nprep\nerror 20: net\ndone\n");
+
+        const QJsonObject all = program_->read(u"file_read"_s, {{u"place"_s, place}, {u"path"_s, path},
+                                                                {u"find"_s, u"error\\s+\\d+"_s}, {u"before"_s, 1}, {u"after"_s, 2}});
+        const QJsonArray matches = all["matches"_L1].toArray();
+        QCOMPARE(matches.size(), 2);
+        QCOMPARE(matches[0]["line"_L1].toInt(), 2);
+        QCOMPARE(matches[0]["text"_L1].toString(), u"Error 10: disk"_s);
+        QCOMPARE(matches[0]["before"_L1].toArray(), (QJsonArray{QJsonObject{{u"line"_s, 1}, {u"text"_s, u"boot"_s}}}));
+        QCOMPARE(matches[0]["after"_L1].toArray(), (QJsonArray{QJsonObject{{u"line"_s, 3}, {u"text"_s, u"retry 1"_s}},
+                                                               QJsonObject{{u"line"_s, 4}, {u"text"_s, u"ok"_s}}}));
+        QCOMPARE(matches[1]["line"_L1].toInt(), 6);
+        QCOMPARE(matches[1]["text"_L1].toString(), u"error 20: net"_s);
+
+        const QJsonObject exact = program_->read(u"file_read"_s, {{u"place"_s, place}, {u"path"_s, path},
+                                                                  {u"find"_s, u"Error\\s+\\d+"_s}, {u"case_sensitive"_s, true}});
+        QCOMPARE(exact["matches"_L1].toArray().size(), 1);
+        QCOMPARE(exact["matches"_L1][0]["line"_L1].toInt(), 2);
+
+        const QJsonObject tailFind = program_->read(u"file_read"_s, {{u"place"_s, place}, {u"path"_s, path},
+                                                                     {u"from_line"_s, -3}, {u"find"_s, u"error\\s+\\d+"_s},
+                                                                     {u"before"_s, 1}, {u"after"_s, 1}});
+        QVERIFY(tailFind["from_end"_L1].toBool());
+        const QJsonArray tailMatches = tailFind["matches"_L1].toArray();
+        QCOMPARE(tailMatches.size(), 1);
+        QCOMPARE(tailMatches[0]["line"_L1].toInt(), -2);
+        QCOMPARE(tailMatches[0]["text"_L1].toString(), u"error 20: net"_s);
+        QCOMPARE(tailMatches[0]["before"_L1][0]["line"_L1].toInt(), -3);
+        QCOMPARE(tailMatches[0]["before"_L1][0]["text"_L1].toString(), u"prep"_s);
+        QCOMPARE(tailMatches[0]["after"_L1][0]["line"_L1].toInt(), -1);
+        QCOMPARE(tailMatches[0]["after"_L1][0]["text"_L1].toString(), u"done"_s);
+    }
+
+    void continuesFindAfterLimit_data()
+    {
+        QTest::addColumn<bool>("onServer");
+        QTest::newRow("local") << false;
+        QTest::newRow("server") << true;
+    }
+
+    void continuesFindAfterLimit()
+    {
+        QFETCH(bool, onServer);
+        const QString place = onServer ? u"box"_s : u"local"_s;
+        const QString path = stageFile(onServer, u"hits.log"_s,
+                                       "skip\nhit-1\nhit-2\nhit-3\nskip\nhit-4\nhit-5\n");
+
+        const QJsonObject page1 = program_->read(u"file_read"_s, {{u"place"_s, place}, {u"path"_s, path},
+                                                                  {u"find"_s, u"^hit-\\d+$"_s}, {u"after"_s, 1}, {u"most"_s, 2}});
+        const QJsonArray m1 = page1["matches"_L1].toArray();
+        QCOMPARE(m1.size(), 2);
+        QCOMPARE(m1[0]["text"_L1].toString(), u"hit-1"_s);
+        QCOMPARE(m1[1]["text"_L1].toString(), u"hit-2"_s);
+        QCOMPARE(m1[1]["after"_L1][0]["text"_L1].toString(), u"hit-3"_s);
+        QCOMPARE(page1["next_line"_L1].toInt(), 4);
+        QVERIFY(page1.contains("more"_L1));
+
+        const QJsonObject page2 = program_->read(u"file_read"_s, {{u"place"_s, place}, {u"path"_s, path},
+                                                                  {u"find"_s, u"^hit-\\d+$"_s}, {u"from_line"_s, page1["next_line"_L1]},
+                                                                  {u"after"_s, 1}, {u"most"_s, 2}});
+        const QJsonArray m2 = page2["matches"_L1].toArray();
+        QCOMPARE(m2.size(), 2);
+        QCOMPARE(m2[0]["text"_L1].toString(), u"hit-3"_s);
+        QCOMPARE(m2[1]["text"_L1].toString(), u"hit-4"_s);
+        QCOMPARE(page2["next_line"_L1].toInt(), 7);
+
+        const QJsonObject page3 = program_->read(u"file_read"_s, {{u"place"_s, place}, {u"path"_s, path},
+                                                                  {u"find"_s, u"^hit-\\d+$"_s}, {u"from_line"_s, page2["next_line"_L1]},
+                                                                  {u"after"_s, 1}, {u"most"_s, 2}});
+        const QJsonArray m3 = page3["matches"_L1].toArray();
+        QCOMPARE(m3.size(), 1);
+        QCOMPARE(m3[0]["text"_L1].toString(), u"hit-5"_s);
+        QVERIFY(!page3.contains("next_line"_L1) && !page3.contains("more"_L1));
+    }
+
+    void continuesLongLineByColumn_data()
+    {
+        QTest::addColumn<bool>("onServer");
+        QTest::newRow("local") << false;
+        QTest::newRow("server") << true;
+    }
+
+    void continuesLongLineByColumn()
+    {
+        QFETCH(bool, onServer);
+        const QString place = onServer ? u"box"_s : u"local"_s;
+
+        // 4,500 chunks of 10 characters = 45,000 characters (81,000 UTF-8 bytes, splitting Chinese characters at 32 KB and 64 KB).
+        QString longLine;
+        longLine.reserve(45'000);
+        for (int i = 0; i < 4500; ++i)
+            longLine += u"%1中文汉字"_s.arg(i, 6, 10, u'0');
+        QCOMPARE(longLine.size(), 45'000);
+        const QString path = stageFile(onServer, u"bundle.min.js"_s, longLine.toUtf8() + "\ntrailer\n");
+
+        const auto part1 = program_->ask(u"file_read"_s, {{u"place"_s, place}, {u"path"_s, path}});
+        QVERIFY2(part1.ok, qPrintable(part1.texts.join(u'\n')));
+        QCOMPARE(part1.text().size(), mostAiText);
+        QCOMPARE(part1.facts()["line_length"_L1].toInteger(), 45'000);
+        QCOMPARE(part1.facts()["column"_L1].toInteger(), 0);
+        QCOMPARE(part1.facts()["next_column"_L1].toInteger(), mostAiText);
+        QCOMPARE(part1.facts()["next_line"_L1].toInteger(), 2);
+
+        const auto part2 = program_->ask(u"file_read"_s, {{u"place"_s, place}, {u"path"_s, path},
+                                                          {u"from_line"_s, 1}, {u"column"_s, part1.facts()["next_column"_L1]}});
+        QVERIFY2(part2.ok, qPrintable(part2.texts.join(u'\n')));
+        QCOMPARE(part2.text().size(), mostAiText);
+        QCOMPARE(part2.facts()["column"_L1].toInteger(), mostAiText);
+        QCOMPARE(part2.facts()["line_length"_L1].toInteger(), 45'000);
+        QCOMPARE(part2.facts()["next_column"_L1].toInteger(), mostAiText * 2);
+
+        const auto part3 = program_->ask(u"file_read"_s, {{u"place"_s, place}, {u"path"_s, path},
+                                                          {u"from_line"_s, 1}, {u"column"_s, part2.facts()["next_column"_L1]},
+                                                          {u"lines"_s, 1}});
+        QVERIFY2(part3.ok, qPrintable(part3.texts.join(u'\n')));
+        QVERIFY(!part3.facts().contains("next_column"_L1));
+        QCOMPARE(part3.facts()["next_line"_L1].toInteger(), 2);
+        QCOMPARE(part1.text() + part2.text() + part3.text(), longLine + u'\n');
+
+        // A long line after a short header line is shown in part rather than dropped.
+        const QString secondLine = longLine.first(25'000);
+        const QString prefixed = stageFile(onServer, u"header_bundle.js"_s, "/* header */\n"_ba + secondLine.toUtf8());
+        const auto head = program_->ask(u"file_read"_s, {{u"place"_s, place}, {u"path"_s, prefixed}});
+        QVERIFY2(head.ok, qPrintable(head.texts.join(u'\n')));
+        QCOMPARE(head.facts()["lines"_L1].toArray(), (QJsonArray{1, 2}));
+        QCOMPARE(head.facts()["line_length"_L1].toInteger(), 25'000);
+        const qint64 nextCol = head.facts()["next_column"_L1].toInteger();
+        QVERIFY(nextCol > 0);
+        const auto rest = program_->ask(u"file_read"_s, {{u"place"_s, place}, {u"path"_s, prefixed},
+                                                         {u"from_line"_s, 2}, {u"column"_s, nextCol}});
+        QVERIFY2(rest.ok, qPrintable(rest.texts.join(u'\n')));
+        QCOMPARE(head.text() + rest.text(), u"/* header */\n"_s + secondLine);
     }
 
     void writesEditsChangesPermissionsAndDeletes()
@@ -361,6 +588,18 @@ private:
                 return true;
         }
         return false;
+    }
+
+    QString stageFile(bool onServer, const QString& name, const QByteArray& content)
+    {
+        if (onServer) {
+            logIntoServer();
+            put(u"server/"_s + name, content);
+            return u"/"_s + name;
+        }
+        const QString relative = u"here/"_s + name;
+        put(relative, content);
+        return directory_->filePath(relative);
     }
 
     void put(const QString& name, const QByteArray& content)
