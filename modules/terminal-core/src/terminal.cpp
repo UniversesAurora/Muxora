@@ -930,8 +930,18 @@ std::optional<UnreadMatch> Terminal::readTo(const QList<QRegularExpression>& pat
             goesOn = row < end.first && wraps(t, row);
         }
         const RowAndColumn next = std::min(RowAndColumn{row, 0}, end);
+        // Behind a question the cursor stands after a blank, which patterns may ask for or not.
+        QString withBlank = text;
+        if (row > end.first && end.second > 0) {
+            QString lastCell;
+            appendText(t, end.first, end.second - 1, end.second, lastCell);
+            if (lastCell.isEmpty())
+                withBlank += u' ';
+        }
         for (const QRegularExpression& pattern : patterns) {
-            const auto match = pattern.match(text);
+            auto match = pattern.match(text);
+            if (!match.hasMatch() && withBlank != text)
+                match = pattern.match(withBlank);
             if (!match.hasMatch())
                 continue;
             keep(d->readEnd, t, next);

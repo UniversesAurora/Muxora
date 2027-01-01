@@ -2270,6 +2270,8 @@ void TerminalTest::readsUpToAMatch()
     // Also what the program has not finished, or what goes on in the next row.
     terminal.write("a long line: Name? ");
     QCOMPARE(read(u"^a.*Name\\?$"_s), u"a long line: Name?"_s);
+    terminal.write("\r\nAge? ");
+    QCOMPARE(read(u"Age\\? $"_s), u"Age?"_s); // As the program wrote it.
 
     // What came before the input is no answer to it.
     terminal.write("done\r\n");
