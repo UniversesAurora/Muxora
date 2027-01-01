@@ -3,13 +3,14 @@
 #include "dropdown_window.hpp"
 #include "terminal_setup.hpp"
 
-#include <QAccessibilityHints>
+#include <glass_ui/glass_ui.hpp>
+#include <window_system/quick_workspace.hpp>
+
 #include <QCoreApplication>
 #include <QCursor>
 #include <QGuiApplication>
 #include <QQuickWindow>
 #include <QScreen>
-#include <QStyleHints>
 
 using namespace Qt::StringLiterals;
 
@@ -154,8 +155,7 @@ void DropdownTerminal::hide(QQuickWindow& window)
 
 void DropdownTerminal::slide(QVariantAnimation::Direction direction)
 {
-    const bool still = QGuiApplication::styleHints()->accessibility()->motionPreference() == Qt::MotionPreference::ReducedMotion;
-    slide_.setDuration(still ? 0 : 180);
+    slide_.setDuration(glass_ui::reducesMotion(workspace_.engine()) ? 0 : 180);
     slide_.setDirection(direction);
     if (slide_.state() != QAbstractAnimation::Running)
         slide_.start();

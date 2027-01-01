@@ -27,7 +27,7 @@ target_compile_features(GlassUi PUBLIC cxx_std_20)
 target_include_directories(GlassUi PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
-    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/items" "${CMAKE_CURRENT_SOURCE_DIR}/src/material")
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/items" "${CMAKE_CURRENT_SOURCE_DIR}/src/material" "${CMAKE_CURRENT_SOURCE_DIR}/src/platform")
 target_link_libraries(GlassUi PUBLIC Qt6::Quick PRIVATE Qt6::GuiPrivate Qt6::QmlModelsPrivate Qt6::QuickPrivate Qt6::QuickTemplates2Private)
 
 set(controls
@@ -194,6 +194,7 @@ qt_add_qml_module(GlassUi
         src/motion/tab_motion.hpp
         src/motion/ticker.hpp
         src/motion/wheel_motion.cpp
+        src/platform/display_state.hpp
         src/platform/screen_capture.hpp
         src/platform/window_cloak.hpp
         src/render/backdrop_texture.cpp
@@ -209,8 +210,8 @@ qt_add_qml_module(GlassUi
     QML_FILES ${controls}
     RESOURCES ${fonts})
 if(WIN32)
-    target_sources(GlassUi PRIVATE src/platform/windows/screen_capture.cpp src/platform/windows/window_cloak.cpp)
-    target_link_libraries(GlassUi PRIVATE d3dcompiler dwmapi windowsapp)
+    target_sources(GlassUi PRIVATE src/platform/windows/display_state.cpp src/platform/windows/screen_capture.cpp src/platform/windows/window_cloak.cpp)
+    target_link_libraries(GlassUi PRIVATE d3dcompiler dwmapi powrprof windowsapp)
 endif()
 qt_add_shaders(GlassUi glass_ui_shaders
     PREFIX /glass-ui/shaders BASE src/render BATCHABLE PRECOMPILE GLSL "330"

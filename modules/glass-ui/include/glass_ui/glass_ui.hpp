@@ -23,6 +23,9 @@ struct Look {
 };
 void setLook(QQmlEngine& engine, const Look& look);
 
+// Whether things are to be at their end at once, for what a program moves itself.
+bool reducesMotion(QQmlEngine& engine);
+
 // How long the next `ToolTip` waits, in milliseconds, for a program that opens
 // some itself. It is shorter just after another.
 int toolTipDelay(QQmlEngine& engine);
