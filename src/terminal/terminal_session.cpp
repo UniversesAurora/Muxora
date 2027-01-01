@@ -16,6 +16,8 @@ using terminal_core::Terminal;
 
 namespace {
 
+constexpr qsizetype mostCommands = 200;
+
 bool hasDrivePrefix(QStringView path) noexcept
 {
     return path.size() >= 3 && path[1] == u':'
@@ -105,9 +107,14 @@ TerminalSession::TerminalSession(const terminal_core::Options& options, Connect 
                 shell_.command.exitCode = mark.exitCode;
                 shell_.command.durationMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - commandStart_).count();
                 shell_.command.output = mark.output;
+                if (commands_.size() == mostCommands)
+                    commands_.removeFirst();
+                commands_.append(shell_.command);
                 finished = shell_.command;
             }
             shell_.prompts += mark.kind == Kind::PromptStart;
+            if (submitted_ && shell_.prompts > submitted_->prompts)
+                submitted_.reset();
             if (mark.kind == Kind::PromptStart || mark.kind == Kind::InputStart)
                 typedPrintable_ = false;
             if (mark.kind == Kind::OutputStart) {
@@ -115,11 +122,14 @@ TerminalSession::TerminalSession(const terminal_core::Options& options, Connect 
                 const bool sensitive = echoOff || looksLikePasswordPrompt(mark.prompt);
                 redactActivity = sensitive;
                 ++shell_.begun;
+                submitted_.reset();
                 shell_.command = FinishedCommand{
                     .command = sensitive ? QString() : mark.commandLine,
                     .directory = currentDirectory_,
                     .broadcast = broadcasting_,
                     .sensitive = sensitive,
+                    .number = shell_.begun,
+                    .startedAt = QDateTime::currentDateTimeUtc(),
                 };
                 commandStart_ = now;
             }
@@ -333,6 +343,8 @@ void TerminalSession::start(const Size& size)
         reportedHost_.clear();
         currentDirectory_.clear();
         shell_ = {};
+        commands_.clear();
+        submitted_.reset();
     }
     terminal_->access([](Terminal& terminal) { terminal.clearCommandLine(); });
     size_ = size;
@@ -371,6 +383,8 @@ void TerminalSession::start(const Size& size)
             reportedHost_.clear();
             currentDirectory_.clear();
             shell_ = {};
+            commands_.clear();
+            submitted_.reset();
         }
         // An empty screen, while what earlier programs wrote can be scrolled to.
         terminal_->write(over ? "\x1b[22J\x1b[H" : "\x1b[H\x1b[2J");
@@ -532,6 +546,27 @@ ShellState TerminalSession::shell() const
 {
     const std::lock_guard lock(postedMutex_);
     return shell_;
+}
+
+QList<FinishedCommand> TerminalSession::commands() const
+{
+    const std::lock_guard lock(postedMutex_);
+    return commands_;
+}
+
+void TerminalSession::noteCommandSubmitted(const QString& command)
+{
+    const std::lock_guard lock(postedMutex_);
+    if (shell_.prompts > 0 && !shell_.running()) {
+        submitted_ = shell_;
+        submitted_->command = {.command = command, .number = shell_.begun + 1};
+    }
+}
+
+std::optional<ShellState> TerminalSession::submittedCommand() const
+{
+    const std::lock_guard lock(postedMutex_);
+    return submitted_;
 }
 
 void TerminalSession::send(QByteArrayView bytes)
@@ -749,6 +784,8 @@ void TerminalSession::leave()
     {
         const std::lock_guard lock(postedMutex_);
         shell_ = {};
+        commands_.clear();
+        submitted_.reset();
     }
     std::unique_ptr<TerminalTransport> over; // The pane may stay for long, what it used need not.
     {

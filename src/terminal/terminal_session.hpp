@@ -11,6 +11,7 @@
 #include "terminal/terminal_activity.hpp"
 #include "terminal/text_conversion.hpp"
 #include "terminal/zmodem.hpp"
+#include <QDateTime>
 #include <QObject>
 #include <QTimer>
 #include <atomic>
@@ -34,6 +35,8 @@ struct FinishedCommand {
     std::optional<terminal_core::CommandMark::LineRange> output; // See Terminal::rowsNow().
     bool broadcast = false; // Typed into several terminals at once.
     bool sensitive = false; // Entered at a password prompt or while echo was off.
+    int number = 0;         // In this connection, from 1.
+    QDateTime startedAt;
 
     friend bool operator==(const FinishedCommand&, const FinishedCommand&) = default;
 };
@@ -140,6 +143,9 @@ public:
     bool sendSecret(QByteArrayView bytes);
     [[nodiscard]] QString reportedDirectory() const;
     [[nodiscard]] ShellState shell() const;
+    [[nodiscard]] QList<FinishedCommand> commands() const;
+    void noteCommandSubmitted(const QString& command);
+    [[nodiscard]] std::optional<ShellState> submittedCommand() const;
     // Another number once there is more output.
     [[nodiscard]] int outputCount() const { return outputCount_; }
 
@@ -265,6 +271,8 @@ private:
     QString reportedHost_;
     QString currentDirectory_;
     ShellState shell_;
+    QList<FinishedCommand> commands_;
+    std::optional<ShellState> submitted_;
     std::chrono::steady_clock::time_point commandStart_;
     TerminalActivity activity_;
     bool activityPosted_ = false;

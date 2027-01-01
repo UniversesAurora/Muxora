@@ -567,7 +567,10 @@ bool Terminal::sendMouse(const MouseInput& input)
     if (d->marking)
         return false;
     if (wantsMouse()) {
-        d->report(d->input.mouse(d->terminal.get(), d->size, input));
+        const QByteArray bytes = d->input.mouse(d->terminal.get(), d->size, input);
+        if (!bytes.isEmpty() && input.action != MouseInput::Action::Move)
+            keep(d->readEnd, d->terminal.get(), cursorPlace(d->terminal.get()));
+        d->report(bytes);
         return true;
     }
     // Full-screen programs without mouse support have no history to scroll;
@@ -768,9 +771,21 @@ QByteArray Terminal::styledText(qint64 rows) const
     return styledTextOf(d->terminal.get(), last);
 }
 
+Size Terminal::size() const
+{
+    return d->size;
+}
+
 BufferSize Terminal::bufferSize() const
 {
     return {d->size.columns, d->size.rows, historyRows(d->terminal.get())};
+}
+
+bool Terminal::rowWraps(qint64 row) const
+{
+    GhosttyTerminal t = d->terminal.get();
+    const qint64 history = historyRows(t);
+    return row >= -history && row < d->size.rows && wraps(t, history + row);
 }
 
 Cursor Terminal::cursor() const

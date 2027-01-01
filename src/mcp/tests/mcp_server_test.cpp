@@ -125,20 +125,54 @@ private slots:
 
     void explainsWrongArguments_data()
     {
+        QTest::addColumn<QString>("tool");
         QTest::addColumn<QJsonObject>("arguments");
         QTest::addColumn<QString>("named");
-        QTest::newRow("right") << QJsonObject{{u"command"_s, u"a"_s}, {u"arguments"_s, QJsonObject()}} << QString();
-        QTest::newRow("missing") << QJsonObject{} << u"command"_s;
-        QTest::newRow("unknown") << QJsonObject{{u"command"_s, u"a"_s}, {u"pane"_s, u"b"_s}} << u"pane"_s;
-        QTest::newRow("other type") << QJsonObject{{u"command"_s, 1}} << u"command"_s;
+        QTest::newRow("right") << u"command_run"_s << QJsonObject{{u"command"_s, u"a"_s}, {u"arguments"_s, QJsonObject{{u"any"_s, 1}}}} << QString();
+        QTest::newRow("missing") << u"command_run"_s << QJsonObject{} << u"command"_s;
+        QTest::newRow("unknown") << u"command_run"_s << QJsonObject{{u"command"_s, u"a"_s}, {u"pane"_s, u"b"_s}} << u"pane"_s;
+        QTest::newRow("other type") << u"command_run"_s << QJsonObject{{u"command"_s, 1}} << u"command"_s;
+        QTest::newRow("nested steps right")
+            << u"terminal_input"_s
+            << QJsonObject{{u"steps"_s, QJsonArray{
+                                            QJsonObject{{u"wait"_s, u"prompt"_s}, {u"seconds"_s, 2}},
+                                            QJsonObject{{u"click"_s, QJsonObject{{u"row"_s, 1}, {u"column"_s, 2}, {u"button"_s, u"left"_s}, {u"modifiers"_s, QJsonArray{u"Ctrl"_s}}}}}}}}
+            << QString();
+        QTest::newRow("array item type")
+            << u"terminal_input"_s << QJsonObject{{u"keys"_s, QJsonArray{1}}} << u"keys[0]"_s;
+        QTest::newRow("object array item type")
+            << u"terminal_input"_s << QJsonObject{{u"steps"_s, QJsonArray{u"Enter"_s}}} << u"steps[0]"_s;
+        QTest::newRow("object array unknown field")
+            << u"terminal_input"_s << QJsonObject{{u"steps"_s, QJsonArray{QJsonObject{{u"bogus"_s, 1}}}}} << u"bogus"_s;
+        QTest::newRow("nested missing required")
+            << u"terminal_input"_s
+            << QJsonObject{{u"steps"_s, QJsonArray{QJsonObject{{u"click"_s, QJsonObject{{u"row"_s, 1}}}}}}}
+            << u"steps[0].click.column"_s;
+        QTest::newRow("nested field type")
+            << u"terminal_input"_s
+            << QJsonObject{{u"steps"_s, QJsonArray{QJsonObject{{u"click"_s, QJsonObject{{u"row"_s, u"1"_s}, {u"column"_s, 0}}}}}}}
+            << u"steps[0].click.row"_s;
+        QTest::newRow("nested enum")
+            << u"terminal_input"_s
+            << QJsonObject{{u"steps"_s, QJsonArray{QJsonObject{{u"click"_s, QJsonObject{{u"row"_s, 1}, {u"column"_s, 0}, {u"button"_s, u"side"_s}}}}}}}
+            << u"steps[0].click.button"_s;
+        QTest::newRow("nested unknown field")
+            << u"terminal_input"_s
+            << QJsonObject{{u"steps"_s, QJsonArray{QJsonObject{{u"scroll"_s, QJsonObject{{u"row"_s, 1}, {u"column"_s, 0}, {u"lines"_s, 2}, {u"fast"_s, true}}}}}}}
+            << u"fast"_s;
+        QTest::newRow("nested array item type")
+            << u"terminal_input"_s
+            << QJsonObject{{u"steps"_s, QJsonArray{QJsonObject{{u"click"_s, QJsonObject{{u"row"_s, 1}, {u"column"_s, 0}, {u"modifiers"_s, QJsonArray{true}}}}}}}}
+            << u"steps[0].click.modifiers[0]"_s;
     }
     void explainsWrongArguments()
     {
+        QFETCH(QString, tool);
         QFETCH(QJsonObject, arguments);
         QFETCH(QString, named);
-        const QString wrong = wrongArguments(mcpTool(u"command_run"_s), arguments);
+        const QString wrong = wrongArguments(mcpTool(tool), arguments);
         QCOMPARE(wrong.isEmpty(), named.isEmpty());
-        QVERIFY(wrong.contains(named));
+        QVERIFY2(wrong.contains(named), qPrintable(wrong));
     }
 
     // AI programs ask the user or not by these, and Muxora allows by them.

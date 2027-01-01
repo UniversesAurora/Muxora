@@ -20,6 +20,16 @@ bool typeText(TerminalPane& pane, const QString& text);
 bool typeKeys(TerminalPane& pane, const QList<terminal_core::KeyInput>& keys);
 bool pasteText(TerminalPane& pane, const QString& text);
 
+enum class MouseResult : quint8 {
+    Sent,
+    NotConnected,
+    NotWanted,
+    OutOfScreen,
+};
+MouseResult clickTerminal(TerminalPane& pane, qint64 row, int column, terminal_core::MouseInput::Button button,
+                          int count = 1, Qt::KeyboardModifiers modifiers = Qt::NoModifier);
+MouseResult scrollTerminal(TerminalPane& pane, qint64 row, int column, int lines);
+
 // Each text is a character that stands for itself, or keys as for shortcuts.
 [[nodiscard]] std::optional<QList<terminal_core::KeyInput>> keysFrom(const QStringList& texts);
 
@@ -46,9 +56,10 @@ public:
         // The one that runs, or that runCommand() has begun, when this is what
         // the shell had told before.
         std::optional<ShellState> command = {};
-        // No output for so long, with the cursor behind some text, as at
-        // prompts and questions.
+        // No output for so long; when quietBehindText is true, only with the
+        // cursor behind some text, as at prompts and questions.
         std::optional<std::chrono::milliseconds> quiet = {};
+        bool quietBehindText = true;
         bool disconnected = false;
         std::chrono::milliseconds time{};
     };

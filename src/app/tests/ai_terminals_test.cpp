@@ -1,5 +1,6 @@
 #include "ai_access.hpp"
 #include "ai_program.hpp"
+#include "ai_targets.hpp"
 #include "ai_terminal_tools.hpp"
 #include "page_items.hpp"
 #include "running_instance.hpp"
@@ -32,6 +33,15 @@ public:
     {
         // The terminal is locked now.
         later([this, text = bytes.toByteArray()] {
+            received_ += text;
+            if (rawMode_) {
+                if (text.contains('q')) {
+                    rawMode_ = false;
+                    say("\x1b[?1000l\x1b[?1006l\x1b[?2004l\x1b[?1049l\r\ndone\r\n");
+                    end(0);
+                }
+                return;
+            }
             for (const char byte : text)
                 typed(byte);
         });
@@ -39,6 +49,9 @@ public:
     }
     void resize(const terminal_core::Size&) override {}
     void close() override {}
+
+    QByteArray takeReceived() { return std::exchange(received_, {}); }
+    QByteArray received() const { return received_; }
 
     void end(int exitCode)
     {
@@ -55,6 +68,13 @@ private:
     void prompt() { say(integrated_ ? "\x1b]133;A\x07$ \x1b]133;B\x07" : "$ "); }
     void typed(char byte)
     {
+        if (byte == '\x15') {
+            const qsizetype n = line_.size();
+            line_.clear();
+            if (n > 0)
+                say(QByteArray(n, '\b') + QByteArray(n, ' ') + QByteArray(n, '\b'));
+            return;
+        }
         if (byte != '\r') {
             line_ += byte;
             say(QByteArray(1, byte));
@@ -63,6 +83,16 @@ private:
         say("\r\n");
         const QByteArray line = std::exchange(line_, {});
         if (runs_) { // An answer.
+            if (stepQuestion_ == 1) {
+                askedName_ = line;
+                stepQuestion_ = 2;
+                return say("Role for " + line + "? ");
+            }
+            if (stepQuestion_ == 2) {
+                stepQuestion_ = 0;
+                say("Created " + askedName_ + " (" + line + ")\r\n");
+                return end(0);
+            }
             say("answer: " + line + "\r\n");
             return end(0);
         }
@@ -82,17 +112,38 @@ private:
                 say("line " + QByteArray::number(i) + "\r\n");
         else if (line == "ask")
             return say("Continue? ");
-        else if (line == "sudo")
+        else if (line == "ask2") {
+            stepQuestion_ = 1;
+            return say("Name? ");
+        } else if (line == "sudo")
             return say("[sudo] password for me: ");
         else if (line == "sleep")
             return say("begun\r\n");
+        else if (line == "styled")
+            say("plain\r\n\x1b[7m> Selected\x1b[m tail\r\n\x1b[1;31mAlert\x1b[m \x1b]8;;https://example.com\x07"
+                "docs\x1b]8;;\x07\r\n");
+        else if (line == "table")
+            say("A你好B\r\nC世界D\r\n");
+        else if (line == "log")
+            say("boot ok\r\nWARN 12:中文 disk\r\nBEGIN job1\r\n  part a\r\n  part b\r\nEND job1 rest\r\nWARN 99:end\r\n");
+        else if (line == "fullscreen") {
+            rawMode_ = true;
+            return say("\x1b[?1049h\x1b[HMenu\r\n\x1b[7mChoice 1\x1b[m\r\nChoice 2");
+        } else if (line == "mouse") {
+            rawMode_ = true;
+            return say("\x1b[?1000h\x1b[?1006h\x1b[?2004hMouse ready");
+        }
         end(0);
     }
 
     Callbacks callbacks_;
     bool integrated_;
     bool runs_ = false;
+    bool rawMode_ = false;
+    int stepQuestion_ = 0;
+    QByteArray askedName_;
     QByteArray line_;
+    QByteArray received_;
     QObject context_;
 };
 
@@ -280,6 +331,369 @@ private slots:
         const auto reply = program_->reply(running);
         QCOMPARE(reply.ok, !closed);
         QVERIFY2(reply.texts.value(0).contains(closed ? "closed"_L1 : "disconnected"_L1), qPrintable(reply.texts.value(0)));
+    }
+
+    void readsCharactersFromPosition_data()
+    {
+        QTest::addColumn<int>("rowOffset");
+        QTest::addColumn<int>("column");
+        QTest::addColumn<int>("characters");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("wide and newline") << 0 << 1 << 5 << u"你好B\nC"_s;
+        QTest::newRow("half wide cell skips to next") << 0 << 2 << 4 << u"好B\nC"_s;
+        QTest::newRow("across soft wrap with wide") << 2 << -3 << 6 << u"xyz你好世"_s;
+    }
+    void readsCharactersFromPosition()
+    {
+        QFETCH(int, rowOffset);
+        QFETCH(int, column);
+        QFETCH(int, characters);
+        QFETCH(QString, expected);
+
+        const auto tableReply = run(u"table"_s);
+        QVERIFY(tableReply.ok);
+        const qint64 tableFirst = tableReply.facts()["rows"_L1][0].toInteger();
+        const int width = tableReply.facts()["size"_L1]["columns"_L1].toInt();
+        QVERIFY(width > 10);
+
+        // Make a line whose "xyz" sits at the last 3 columns and wraps directly into "你好世界".
+        const QString wrapped = QString(width - 3, u'a') + u"xyz你好世界"_s;
+        const auto wrapReply = run(u"echo "_s + wrapped);
+        QVERIFY(wrapReply.ok);
+        const qint64 wrapFirst = wrapReply.facts()["rows"_L1][0].toInteger();
+
+        const qint64 from = rowOffset < 2 ? tableFirst + rowOffset : wrapFirst;
+        const int startCol = column < 0 ? width + column : column;
+        const auto read = program_->ask(u"terminal_read"_s,
+                                        {{u"what"_s, u"history"_s}, {u"from"_s, from}, {u"column"_s, startCol}, {u"characters"_s, characters}});
+        QVERIFY2(read.ok, qPrintable(read.texts.join(u'\n')));
+        QCOMPARE(read.text(), expected);
+        QVERIFY(read.facts()["cursor"_L1].isObject());
+        QCOMPARE(read.facts()["size"_L1]["columns"_L1].toInt(), width);
+    }
+
+    void readsRectangles_data()
+    {
+        QTest::addColumn<int>("column");
+        QTest::addColumn<int>("columns");
+        QTest::addColumn<QString>("expected");
+        // "A你好B" / "C世界D": A=0, 你=1..2, 好=3..4, B=5.
+        QTest::newRow("full wide chars") << 1 << 4 << u"你好\n世界"_s;
+        QTest::newRow("right half cut includes start cell") << 1 << 3 << u"你好\n世界"_s;
+        QTest::newRow("left half cut excludes earlier start cell") << 2 << 4 << u"好B\n界D"_s;
+    }
+    void readsRectangles()
+    {
+        QFETCH(int, column);
+        QFETCH(int, columns);
+        QFETCH(QString, expected);
+
+        const auto reply = run(u"table"_s);
+        QVERIFY(reply.ok);
+        const auto read = program_->ask(u"terminal_read"_s,
+                                        {{u"what"_s, u"output"_s}, {u"column"_s, column}, {u"columns"_s, columns}});
+        QVERIFY2(read.ok, qPrintable(read.texts.join(u'\n')));
+        QCOMPARE(read.text(), expected);
+
+        const auto numbered = program_->ask(u"terminal_read"_s,
+                                            {{u"what"_s, u"output"_s}, {u"rows"_s, 1}, {u"form"_s, u"rows"_s}});
+        QVERIFY(numbered.ok);
+        const qint64 firstRow = reply.facts()["rows"_L1][0].toInteger();
+        QCOMPARE(numbered.text(), u"%1: A你好B"_s.arg(firstRow));
+
+        pane_->session().terminal()->access([](terminal_core::Terminal& t) { t.selectAll(); });
+        const auto selected = program_->ask(u"terminal_read"_s, {{u"what"_s, u"selection"_s}});
+        QVERIFY(selected.ok);
+        QCOMPARE(selected.facts()["selected"_L1].toBool(), true);
+        QVERIFY(selected.text().contains(u"A你好B"_s));
+    }
+
+    void findsPositionsGroupsContextAndUntil()
+    {
+        const auto logged = run(u"log"_s);
+        QVERIFY(logged.ok);
+        const qint64 base = logged.facts()["rows"_L1][0].toInteger();
+
+        // Position (accounting for 2-cell Chinese characters), capture groups, case_sensitive and newest_first.
+        const auto warns = program_->ask(u"terminal_read"_s,
+                                         {{u"what"_s, u"output"_s},
+                                          {u"find"_s, u"WARN (\\d+):(\\S+)"_s},
+                                          {u"case_sensitive"_s, true},
+                                          {u"newest_first"_s, true}});
+        QVERIFY2(warns.ok, qPrintable(warns.texts.join(u'\n')));
+        const QJsonArray found = warns.facts()["found"_L1].toArray();
+        QCOMPARE(found.size(), 2);
+        QCOMPARE(found[0]["row"_L1].toInteger(), base + 6);
+        QCOMPARE(found[0]["groups"_L1].toArray(), (QJsonArray{u"99"_s, u"end"_s}));
+        // "WARN 12:中文" -> W(0)A(1)R(2)N(3) (4)1(5)2(6):(7)中(8..9)文(10..11) -> end_column is 12.
+        QCOMPARE(found[1]["row"_L1].toInteger(), base + 1);
+        QCOMPARE(found[1]["column"_L1].toInt(), 0);
+        QCOMPARE(found[1]["end_row"_L1].toInteger(), base + 1);
+        QCOMPARE(found[1]["end_column"_L1].toInt(), 12);
+        QCOMPARE(found[1]["groups"_L1].toArray(), (QJsonArray{u"12"_s, u"中文"_s}));
+
+        // before and after context rows.
+        const auto context = program_->ask(u"terminal_read"_s,
+                                           {{u"what"_s, u"output"_s},
+                                            {u"find"_s, u"WARN 12"_s},
+                                            {u"before"_s, 1},
+                                            {u"after"_s, 1}});
+        QVERIFY(context.ok);
+        QCOMPARE(context.facts()["found"_L1][0]["text"_L1].toString(),
+                 u"boot ok\nWARN 12:中文 disk\nBEGIN job1"_s);
+
+        // find + until across multiple rows.
+        const auto block = program_->ask(u"terminal_read"_s,
+                                         {{u"what"_s, u"output"_s},
+                                          {u"find"_s, u"BEGIN (\\w+)"_s},
+                                          {u"until"_s, u"END \\w+"_s}});
+        QVERIFY2(block.ok, qPrintable(block.texts.join(u'\n')));
+        const QJsonObject span = block.facts()["found"_L1].toArray().first().toObject();
+        QCOMPARE(span["row"_L1].toInteger(), base + 2);
+        QCOMPARE(span["column"_L1].toInt(), 0);
+        QCOMPARE(span["end_row"_L1].toInteger(), base + 5);
+        QCOMPARE(span["end_column"_L1].toInt(), 8);
+        QCOMPARE(span["groups"_L1].toArray(), QJsonArray{u"job1"_s});
+        QCOMPARE(span["text"_L1].toString(), u"BEGIN job1\n  part a\n  part b\nEND job1"_s);
+    }
+
+    void readsStyledSegments_data()
+    {
+        QTest::addColumn<bool>("fullScreen");
+        QTest::newRow("normal screen") << false;
+        QTest::newRow("full screen") << true;
+    }
+    void readsStyledSegments()
+    {
+        QFETCH(bool, fullScreen);
+        if (fullScreen) {
+            QVERIFY(run(u"fullscreen"_s, 0).ok);
+            QTRY_VERIFY(pane_->session().terminal()->access([](const terminal_core::Terminal& t) { return t.alternateScreen(); }));
+            QTRY_VERIFY(shown().contains(u"Choice 2"_s));
+        } else {
+            QVERIFY(run(u"styled"_s).ok);
+        }
+
+        const auto read = program_->ask(u"terminal_read"_s,
+                                        fullScreen ? QJsonObject{{u"form"_s, u"styled"_s}}
+                                                   : QJsonObject{{u"what"_s, u"output"_s}, {u"form"_s, u"styled"_s}});
+        QVERIFY2(read.ok, qPrintable(read.texts.join(u'\n')));
+        const QJsonArray rows = read.facts()["styled"_L1].toArray();
+        QCOMPARE(rows.size(), 3);
+        if (fullScreen)
+            QCOMPARE(rows[0]["row"_L1].toInt(), 0);
+
+        // Plain default-styled segments carry only column and text.
+        const QJsonObject plain = rows[0]["segments"_L1].toArray().first().toObject();
+        QCOMPARE(plain.keys(), (QStringList{u"column"_s, u"text"_s}));
+        QCOMPARE(plain["column"_L1].toInt(), 0);
+
+        // The highlighted row stands out by inverse: true.
+        const QJsonArray middle = rows[1]["segments"_L1].toArray();
+        QVERIFY(!middle.isEmpty());
+        QCOMPARE(middle[0]["inverse"_L1].toBool(), true);
+        QCOMPARE(middle[0]["text"_L1].toString(), fullScreen ? u"Choice 1"_s : u"> Selected"_s);
+        if (!fullScreen) {
+            QCOMPARE(middle.size(), 2);
+            QCOMPARE(middle[1].toObject().keys(), (QStringList{u"column"_s, u"text"_s}));
+            const QJsonArray third = rows[2]["segments"_L1].toArray();
+            QCOMPARE(third[0]["bold"_L1].toBool(), true);
+            QVERIFY(third[0]["foreground"_L1].toString().startsWith(u'#'));
+            QCOMPARE(third.last()["link"_L1].toString(), u"https://example.com"_s);
+        } else {
+            QVERIFY(program_->ask(u"terminal_input"_s, {{u"text"_s, u"q"_s}}).ok);
+        }
+    }
+
+    void readsEarlierCommandOutputsAndCommandList()
+    {
+        const auto first = run(u"echo alpha"_s);
+        const auto second = run(u"echo beta"_s);
+        const auto third = run(u"fail"_s);
+        const auto fourth = run(u"echo delta"_s);
+        QVERIFY(first.ok && second.ok && third.ok && fourth.ok);
+        QCOMPARE(first.facts()["command_number"_L1].toInt(), 1);
+        QCOMPARE(fourth.facts()["command_number"_L1].toInt(), 4);
+
+        // -2 is the command before the last; -3 is the one before that ("beta").
+        QCOMPARE(program_->ask(u"terminal_read"_s, {{u"what"_s, u"output"_s}, {u"command"_s, -2}}).text(), QString());
+        const auto twoBefore = program_->ask(u"terminal_read"_s, {{u"what"_s, u"output"_s}, {u"command"_s, -3}});
+        QVERIFY(twoBefore.ok);
+        QCOMPARE(twoBefore.text(), u"beta"_s);
+        QCOMPARE(twoBefore.facts()["command_number"_L1].toInt(), 2);
+        QCOMPARE(program_->ask(u"terminal_read"_s, {{u"command"_s, 1}}).text(), u"alpha"_s);
+
+        const auto listed = program_->ask(u"terminal_read"_s, {{u"what"_s, u"commands"_s}});
+        QVERIFY(listed.ok);
+        const QJsonArray commands = listed.facts()["commands"_L1].toArray();
+        QCOMPARE(commands.size(), 4);
+        QCOMPARE(commands[0]["number"_L1].toInt(), 1);
+        QCOMPARE(commands[0]["command"_L1].toString(), u"echo alpha"_s);
+        QCOMPARE(commands[0]["exit_code"_L1].toInt(), 0);
+        QCOMPARE(commands[0]["rows"_L1].toArray().size(), 2);
+        QCOMPARE(commands[2]["number"_L1].toInt(), 3);
+        QCOMPARE(commands[2]["exit_code"_L1].toInt(), 3);
+        QVERIFY(!commands[2].toObject().contains("rows"_L1));
+
+        // Once old rows scroll out of history, requesting that command's output explains so.
+        pane_->session().terminal()->access([](terminal_core::Terminal& t) { t.setHistoryLimit(10, 64 * 1024); });
+        QVERIFY(run(u"many"_s).ok);
+        const auto gone = program_->ask(u"terminal_read"_s, {{u"what"_s, u"output"_s}, {u"command"_s, 1}});
+        QVERIFY(!gone.ok);
+        QVERIFY2(gone.texts.value(0).contains("history"_L1), qPrintable(gone.texts.value(0)));
+    }
+
+    void continuesReadingFromNextRow()
+    {
+        QVERIFY(run(u"echo earlier"_s).ok);
+        const auto firstRead = program_->ask(u"terminal_read"_s);
+        QVERIFY(firstRead.ok);
+        QVERIFY(firstRead.text().contains(u"earlier"_s));
+        const qint64 next = firstRead.facts()["next"_L1].toInteger();
+
+        QVERIFY(run(u"echo fresher"_s).ok);
+        const auto incremental = program_->ask(u"terminal_read"_s, {{u"what"_s, u"history"_s}, {u"from"_s, next}});
+        QVERIFY(incremental.ok);
+        QVERIFY2(incremental.text().contains(u"fresher"_s), qPrintable(incremental.text()));
+        QVERIFY2(!incremental.text().contains(u"earlier"_s), qPrintable(incremental.text()));
+    }
+
+    void runsInputStepsAndStopsWhenWaitTimesOut()
+    {
+        const auto started = run(u"ask2"_s, 0);
+        QVERIFY(started.ok);
+        const auto finished = program_->ask(
+            u"terminal_input"_s,
+            {{u"steps"_s, QJsonArray{
+                              QJsonObject{{u"wait"_s, u"Name\\?"_s}},
+                              QJsonObject{{u"text"_s, u"Alice"_s}},
+                              QJsonObject{{u"keys"_s, QJsonArray{u"Enter"_s}}},
+                              QJsonObject{{u"wait"_s, u"Role for Alice\\?"_s}},
+                              QJsonObject{{u"text"_s, u"Admin"_s}},
+                              QJsonObject{{u"keys"_s, QJsonArray{u"Enter"_s}}},
+                              QJsonObject{{u"wait"_s, u"Created Alice \\(Admin\\)"_s}}}}});
+        QVERIFY2(finished.ok, qPrintable(finished.texts.join(u'\n')));
+        QCOMPARE(finished.facts()["done"_L1].toInt(), 7);
+        QVERIFY2(finished.text().contains(u"Created Alice (Admin)"_s), qPrintable(finished.text()));
+        QTRY_VERIFY(!pane_->session().shell().running());
+
+        // When a wait step never matches, stops right there and tells how far it got, with the screen.
+        QVERIFY(run(u"ask2"_s, 0).ok);
+        const auto stopped = program_->ask(
+            u"terminal_input"_s,
+            {{u"steps"_s, QJsonArray{
+                              QJsonObject{{u"wait"_s, u"Name\\?"_s}},
+                              QJsonObject{{u"text"_s, u"Bob"_s}},
+                              QJsonObject{{u"keys"_s, QJsonArray{u"Enter"_s}}},
+                              QJsonObject{{u"wait"_s, u"NoSuchPrompt"_s}, {u"seconds"_s, 1}},
+                              QJsonObject{{u"text"_s, u"NeverTyped"_s}}}}});
+        QVERIFY2(stopped.ok, qPrintable(stopped.texts.join(u'\n')));
+        QCOMPARE(stopped.facts()["done"_L1].toInt(), 3);
+        QVERIFY2(stopped.text().contains(u"Role for Bob?"_s), qPrintable(stopped.text()));
+        QVERIFY(!shown().contains(u"NeverTyped"_s));
+    }
+
+    void doesNotTypeIntoTheTerminalItRunsInUnlessTold()
+    {
+        const PaneId pane = windows_->model().tab(tab_)->activePane;
+        AiProgram inside(directory_->path(), pane);
+        QVERIFY(inside.ask(u"terminal_read"_s).ok);
+        for (const auto& [tool, arguments] : {std::pair{u"terminal_run"_s, QJsonObject{{u"command"_s, u"echo no"_s}}},
+                                              std::pair{u"terminal_input"_s, QJsonObject{{u"text"_s, u"no"_s}}},
+                                              std::pair{u"terminal_wait"_s, QJsonObject{}}})
+            QVERIFY2(!inside.ask(tool, arguments).ok, qPrintable(tool));
+        QVERIFY(inside.ask(u"terminal_input"_s, {{u"text"_s, u"wanted"_s}, {u"target"_s, shortId(pane)}}).ok);
+        QVERIFY(shown().endsWith("wanted"_L1));
+    }
+
+    void sendsMouseAndPasteWhenAppropriate()
+    {
+        bool askedConfirmation = false;
+        connect(pane_, &TerminalPane::pasteNeedsConfirmation, this, [&] { askedConfirmation = true; });
+
+        // Without mouse tracking, click fails and names how many prior steps completed.
+        const auto beforeRead = program_->ask(u"terminal_read"_s);
+        const qint64 promptRow = beforeRead.facts()["cursor"_L1]["row"_L1].toInteger();
+        const auto refused = program_->ask(
+            u"terminal_input"_s,
+            {{u"steps"_s, QJsonArray{
+                              QJsonObject{{u"text"_s, u"hi"_s}},
+                              QJsonObject{{u"click"_s, QJsonObject{{u"row"_s, promptRow}, {u"column"_s, 0}}}}}}});
+        QVERIFY(!refused.ok);
+        QVERIFY2(refused.texts.value(0).contains(u"1 steps were done"_s), qPrintable(refused.texts.value(0)));
+        QVERIFY(program_->ask(u"terminal_input"_s, {{u"keys"_s, QJsonArray{u"Ctrl+U"_s}}}).ok);
+
+        // Start a program that requests mouse tracking and bracketed paste.
+        QVERIFY(run(u"mouse"_s, 0).ok);
+        QTRY_VERIFY(pane_->session().terminal()->access([](const terminal_core::Terminal& t) { return t.wantsMouse(); }));
+        const auto mouseRead = program_->ask(u"terminal_read"_s);
+        const qint64 targetRow = mouseRead.facts()["cursor"_L1]["row"_L1].toInteger();
+        const qint64 top = pane_->session().terminal()->access([](terminal_core::Terminal& t) { return t.numberOfRow(0); });
+        const int y1Based = int(targetRow - top) + 1;
+        shell_->takeReceived();
+
+        // Multiline paste sends without asking confirmation.
+        const auto pasted = program_->ask(u"terminal_input"_s, {{u"paste"_s, u"line A\nline B"_s}});
+        QVERIFY2(pasted.ok, qPrintable(pasted.texts.join(u'\n')));
+        QVERIFY(!askedConfirmation);
+        QCOMPARE(shell_->takeReceived(), "\x1b[200~line A\nline B\x1b[201~"_ba);
+
+        // Click sends press + release at cell center (1-based SGR coordinates), scroll sends wheel presses.
+        const auto clicked = program_->ask(
+            u"terminal_input"_s,
+            {{u"steps"_s, QJsonArray{
+                              QJsonObject{{u"click"_s, QJsonObject{{u"row"_s, targetRow}, {u"column"_s, 4}, {u"button"_s, u"left"_s}}}},
+                              QJsonObject{{u"scroll"_s, QJsonObject{{u"row"_s, targetRow}, {u"column"_s, 4}, {u"lines"_s, -2}}}}}}});
+        QVERIFY2(clicked.ok, qPrintable(clicked.texts.join(u'\n')));
+        const QByteArray expectedMouse = "\x1b[<0;5;" + QByteArray::number(y1Based) + "M"
+                                         + "\x1b[<0;5;" + QByteArray::number(y1Based) + "m"
+                                         + "\x1b[<64;5;" + QByteArray::number(y1Based) + "M"
+                                         + "\x1b[<64;5;" + QByteArray::number(y1Based) + "M";
+        QCOMPARE(shell_->takeReceived(), expectedMouse);
+
+        QVERIFY(program_->ask(u"terminal_input"_s, {{u"text"_s, u"q"_s}}).ok);
+        QTRY_VERIFY(!pane_->session().shell().running());
+    }
+
+    void waitsForFirstOfSeveralTerminalsAndSupportsZeroSeconds()
+    {
+        TerminalPane* firstPane = pane_;
+        Shell* firstShell = shell_;
+        const QString firstId = program_->ask(u"terminal_read"_s).facts()["terminal"_L1].toString();
+
+        windows_->addTab(windows_->context().window, {.title = u"second"_s, .contentType = u"terminal.ssh"_s});
+        QTRY_VERIFY(pane_ != firstPane);
+        Shell* secondShell = shell_;
+        const QString secondId = program_->ask(u"terminal_read"_s).facts()["terminal"_L1].toString();
+        QVERIFY(firstId != secondId);
+
+        const auto run1 = program_->ask(u"terminal_run"_s, {{u"target"_s, firstId}, {u"command"_s, u"sleep"_s}, {u"seconds"_s, 0}});
+        const auto run2 = program_->ask(u"terminal_run"_s, {{u"target"_s, secondId}, {u"command"_s, u"sleep"_s}, {u"seconds"_s, 0}});
+        QVERIFY(run1.ok && run2.ok);
+        QCOMPARE(run1.facts()["command_number"_L1].toInt(), 1);
+        QCOMPARE(run2.facts()["command_number"_L1].toInt(), 1);
+        QTRY_VERIFY(firstPane->session().shell().running() && pane_->session().shell().running());
+
+        const int waitingBoth = program_->start(u"terminal_wait"_s, {{u"targets"_s, QJsonArray{firstId, secondId}}});
+        secondShell->say("winner\r\n");
+        secondShell->end(0);
+        const auto won = program_->reply(waitingBoth);
+        QVERIFY2(won.ok, qPrintable(won.texts.join(u'\n')));
+        QCOMPARE(won.facts()["terminal"_L1].toString(), secondId);
+        QCOMPARE(won.facts()["result"_L1].toString(), u"command ended"_s);
+        QCOMPARE(won.facts()["command_number"_L1].toInt(), 1);
+        QCOMPARE(won.text(), u"begun\nwinner"_s);
+
+        // First terminal is still running at column 0 ("begun\r\n"); quiet_ms detects silence anyway.
+        const auto quiet = program_->ask(u"terminal_wait"_s, {{u"target"_s, firstId}, {u"quiet_ms"_s, 50}});
+        QVERIFY(quiet.ok);
+        QVERIFY2(quiet.facts()["result"_L1].toString().contains(u"quiet"_s), qPrintable(quiet.facts()["result"_L1].toString()));
+
+        firstShell->say("later\r\n");
+        firstShell->end(0);
+        const auto finishedFirst = program_->ask(u"terminal_wait"_s, {{u"target"_s, firstId}});
+        QVERIFY(finishedFirst.ok);
+        QCOMPARE(program_->ask(u"terminal_read"_s, {{u"target"_s, firstId}, {u"command"_s, 1}}).text(), u"begun\nlater"_s);
     }
 
 private:

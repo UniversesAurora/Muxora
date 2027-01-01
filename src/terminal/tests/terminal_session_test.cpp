@@ -53,6 +53,8 @@ struct Harness {
                              // These cases are not about its time and output.
                              command.durationMs = 0;
                              command.output.reset();
+                             command.number = 0;
+                             command.startedAt = {};
                              finished.append(command);
                          });
     }
@@ -271,6 +273,31 @@ private slots:
         QCOMPARE(h.finished, (QList<FinishedCommand>{
             {u"fresh-new-conn"_s, QString(), 0},
         }));
+    }
+
+    void keepsRecentFinishedCommandsPerConnection()
+    {
+        Harness h;
+        h.startAndOpen();
+
+        for (int i = 1; i <= 205; ++i)
+            h.program->callbacks.received(runCommand("cmd " + QByteArray::number(i), i % 3));
+
+        const QList<FinishedCommand> kept = h.session->commands();
+        QCOMPARE(kept.size(), 200);
+        QCOMPARE(kept.first().number, 6);
+        QCOMPARE(kept.first().command, u"cmd 6"_s);
+        QVERIFY(kept.first().startedAt.isValid());
+        QCOMPARE(kept.last().number, 205);
+        QCOMPARE(kept.last().command, u"cmd 205"_s);
+        QCOMPARE(kept.last().exitCode, 205 % 3);
+
+        h.session->restart({80, 24, 8, 16});
+        h.program->callbacks.opened();
+        QVERIFY(h.session->commands().isEmpty());
+        h.program->callbacks.received(runCommand("again", 0));
+        QCOMPARE(h.session->commands().size(), 1);
+        QCOMPARE(h.session->commands().first().number, 1);
     }
 };
 

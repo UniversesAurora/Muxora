@@ -10,6 +10,8 @@ using namespace std::chrono_literals;
 namespace muxora {
 
 using terminal_core::KeyInput;
+using terminal_core::MouseInput;
+using terminal_core::Size;
 using terminal_core::Terminal;
 
 namespace {
@@ -65,6 +67,60 @@ bool pasteText(TerminalPane& pane, const QString& text)
     return type(pane, [&](Terminal& terminal) { (void)terminal.paste(text, true); });
 }
 
+namespace {
+
+MouseResult sendMouseAt(TerminalPane& pane, qint64 row, int column, const std::function<void(Terminal&, QPointF)>& send)
+{
+    startTerminal(pane);
+    if (!pane.session().acceptsInput())
+        return MouseResult::NotConnected;
+    pane.view().stopMarking();
+    MouseResult result = MouseResult::Sent;
+    pane.session().terminal()->access([&](Terminal& terminal) {
+        if (!terminal.wantsMouse()) {
+            result = MouseResult::NotWanted;
+            return;
+        }
+        const qint64 top = terminal.alternateScreen() ? 0 : terminal.numberOfRow(0);
+        const qint64 screenRow = row - top;
+        const Size size = terminal.size();
+        if (screenRow < 0 || screenRow >= size.rows || column < 0 || column >= size.columns) {
+            result = MouseResult::OutOfScreen;
+            return;
+        }
+        terminal.scrollToBottom();
+        const QPointF center((column + 0.5) * std::max(1, size.cellWidth),
+                             (double(screenRow) + 0.5) * std::max(1, size.cellHeight));
+        send(terminal, center);
+    });
+    if (result != MouseResult::Sent)
+        return result;
+    pane.session().terminal()->notifyChanged();
+    return pane.session().acceptsInput() ? MouseResult::Sent : MouseResult::NotConnected;
+}
+
+} // namespace
+
+MouseResult clickTerminal(TerminalPane& pane, qint64 row, int column, MouseInput::Button button, int count,
+                          Qt::KeyboardModifiers modifiers)
+{
+    return sendMouseAt(pane, row, column, [&](Terminal& terminal, QPointF center) {
+        for (int i = 0; i < count; ++i) {
+            (void)terminal.sendMouse({MouseInput::Action::Press, button, modifiers, center});
+            (void)terminal.sendMouse({MouseInput::Action::Release, button, modifiers, center});
+        }
+    });
+}
+
+MouseResult scrollTerminal(TerminalPane& pane, qint64 row, int column, int lines)
+{
+    return sendMouseAt(pane, row, column, [&](Terminal& terminal, QPointF center) {
+        const auto wheel = lines < 0 ? MouseInput::Button::WheelUp : MouseInput::Button::WheelDown;
+        for (int i = 0; i < std::abs(lines); ++i)
+            (void)terminal.sendMouse({MouseInput::Action::Press, wheel, Qt::NoModifier, center});
+    });
+}
+
 std::optional<QList<KeyInput>> keysFrom(const QStringList& texts)
 {
     QList<KeyInput> keys;
@@ -107,7 +163,11 @@ CommandStart runCommand(TerminalPane& pane, const QString& command)
         else
             press(terminal, {.key = Qt::Key_Return, .text = QStringLiteral("\r")});
     });
-    return typed ? start : CommandStart::NotConnected;
+    if (!typed)
+        return CommandStart::NotConnected;
+    if (start == CommandStart::Begun)
+        pane.session().noteCommandSubmitted(command);
+    return start;
 }
 
 TerminalWait::TerminalWait(TerminalPane& pane, const For& wanted, std::function<void(const Result&)> over, QObject* parent)
@@ -133,7 +193,8 @@ TerminalWait::TerminalWait(TerminalPane& pane, const For& wanted, std::function<
         output_ = session.outputCount();
         sinceOutput_.start();
         looks_.callOnTimeout(this, &TerminalWait::look);
-        looks_.start(lookInterval);
+        const auto interval = wanted.quiet ? std::clamp(*wanted.quiet, 10ms, lookInterval) : lookInterval;
+        looks_.start(interval);
     }
     timer_.setSingleShot(true);
     timer_.callOnTimeout(this, [this, later] {
@@ -176,7 +237,8 @@ void TerminalWait::look()
         const auto cursor = terminal.cursor();
         return !terminal.rowTexts(cursor.row, cursor.row, 0, cursor.column).join(QString()).isEmpty();
     };
-    if (wanted_.quiet && silence >= *wanted_.quiet && session.terminal()->access(isBehindText))
+    if (wanted_.quiet && silence >= *wanted_.quiet
+        && (!wanted_.quietBehindText || session.terminal()->access(isBehindText)))
         finish({End::Quiet});
 }
 
@@ -184,8 +246,10 @@ void TerminalWait::finish(const Result& result)
 {
     if (const auto over = std::exchange(over_, nullptr)) {
         looks_.stop();
+        const QPointer self(this);
         over(result);
-        deleteLater();
+        if (self)
+            deleteLater();
     }
 }
 

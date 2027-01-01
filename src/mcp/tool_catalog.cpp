@@ -16,6 +16,63 @@ bool hasType(const QJsonValue& value, const QString& type)
                         : value.isArray() ? "array"_L1 : value.isObject() ? "object"_L1 : "null"_L1);
 }
 
+QString wrongValue(const QJsonValue& schema, const QJsonValue& value, const QString& name)
+{
+    if (const QString type = schema["type"_L1].toString(); !type.isEmpty() && !hasType(value, type))
+        return u"The argument \"%1\" has to be of type %2."_s.arg(name, type);
+    if (const QJsonArray values = schema["enum"_L1].toArray(); !values.isEmpty() && !values.contains(value)) {
+        QStringList names;
+        for (const QJsonValue& each : values)
+            names << each.toString();
+        return u"The argument \"%1\" has to be one of: %2."_s.arg(name, names.join(", "_L1));
+    }
+    const auto least = schema["minimum"_L1];
+    const auto most = schema["maximum"_L1];
+    if (!least.isUndefined() && value.toDouble() < least.toDouble())
+        return u"The argument \"%1\" has to be at least %2."_s.arg(name).arg(least.toDouble());
+    if (!most.isUndefined() && value.toDouble() > most.toDouble())
+        return u"The argument \"%1\" has to be at most %2."_s.arg(name).arg(most.toDouble());
+    if ((value.isString() && value.toString().size() < schema["minLength"_L1].toInteger())
+        || (value.isArray() && value.toArray().size() < schema["minItems"_L1].toInteger()))
+        return u"The argument \"%1\" cannot be empty."_s.arg(name);
+    if (value.isArray() && schema["items"_L1].isObject()) {
+        const QJsonArray items = value.toArray();
+        const QJsonValue itemSchema = schema["items"_L1];
+        for (qsizetype i = 0; i < items.size(); ++i) {
+            if (const QString wrong = wrongValue(itemSchema, items[i], u"%1[%2]"_s.arg(name).arg(i)); !wrong.isEmpty())
+                return wrong;
+        }
+    }
+    if (value.isObject()) {
+        const QJsonObject object = value.toObject();
+        const QJsonObject known = schema["properties"_L1].toObject();
+        for (const QJsonValue& required : schema["required"_L1].toArray()) {
+            const QString field = required.toString();
+            if (!object.contains(field))
+                return name.isEmpty() ? u"The argument \"%1\" is missing."_s.arg(field)
+                                      : u"\"%1.%2\" is missing."_s.arg(name, field);
+        }
+        const bool closed = !schema["additionalProperties"_L1].toBool(true);
+        if (!known.isEmpty() || closed) {
+            for (auto entry = object.begin(); entry != object.end(); ++entry) {
+                const QJsonValue wanted = known[entry.key()];
+                if (wanted.isUndefined()) {
+                    if (closed) {
+                        return name.isEmpty()
+                                   ? u"There is no argument \"%1\". Known: %2."_s.arg(entry.key(), known.keys().join(", "_L1))
+                                   : u"There is no \"%1\" in \"%2\". Known: %3."_s.arg(entry.key(), name, known.keys().join(", "_L1));
+                    }
+                    continue;
+                }
+                const QString child = name.isEmpty() ? entry.key() : u"%1.%2"_s.arg(name, entry.key());
+                if (const QString wrong = wrongValue(wanted, entry.value(), child); !wrong.isEmpty())
+                    return wrong;
+            }
+        }
+    }
+    return {};
+}
+
 } // namespace
 
 const QJsonArray& mcpTools()
@@ -47,26 +104,7 @@ bool onlyReads(const QJsonObject& tool)
 
 QString wrongArguments(const QJsonObject& tool, const QJsonObject& arguments)
 {
-    const QJsonValue schema = tool["inputSchema"_L1];
-    const QJsonObject known = schema["properties"_L1].toObject();
-    for (const QJsonValue& name : schema["required"_L1].toArray()) {
-        if (!arguments.contains(name.toString()))
-            return u"The argument \"%1\" is missing."_s.arg(name.toString());
-    }
-    for (auto argument = arguments.begin(); argument != arguments.end(); ++argument) {
-        const QJsonValue wanted = known[argument.key()];
-        if (wanted.isUndefined())
-            return u"There is no argument \"%1\". Known: %2."_s.arg(argument.key(), known.keys().join(", "_L1));
-        if (!hasType(argument.value(), wanted["type"_L1].toString()))
-            return u"The argument \"%1\" has to be of type %2."_s.arg(argument.key(), wanted["type"_L1].toString());
-        if (const QJsonArray values = wanted["enum"_L1].toArray(); !values.isEmpty() && !values.contains(argument.value())) {
-            QStringList names;
-            for (const QJsonValue& value : values)
-                names << value.toString();
-            return u"The argument \"%1\" has to be one of: %2."_s.arg(argument.key(), names.join(", "_L1));
-        }
-    }
-    return {};
+    return wrongValue(tool["inputSchema"_L1], arguments, {});
 }
 
 } // namespace muxora

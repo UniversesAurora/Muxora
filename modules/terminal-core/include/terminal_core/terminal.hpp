@@ -309,7 +309,9 @@ public:
 
     // What is there, for others than the view. Rows count from the top of the
     // screen, and history has negative ones.
+    [[nodiscard]] Size size() const;
     [[nodiscard]] BufferSize bufferSize() const;
+    [[nodiscard]] bool rowWraps(qint64 row) const;
     // Without its looks.
     [[nodiscard]] Cursor cursor() const;
     // Without the blanks at the ends of rows, and without rows and columns that
