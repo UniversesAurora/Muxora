@@ -57,7 +57,7 @@ set(muxora_script_service_sources
     script_services/storage_service.cpp script_services/storage_service.hpp
     script_services/terminal_api.cpp script_services/terminal_api.hpp)
 
-set(muxora_ai_sources ai_access.cpp ai_access.hpp ai_script_tools.cpp ai_script_tools.hpp ai_search.hpp
+set(muxora_ai_sources ai_access.cpp ai_access.hpp ai_connection.cpp ai_connection.hpp ai_script_tools.cpp ai_script_tools.hpp ai_search.hpp
     ai_setting_tools.cpp ai_setting_tools.hpp ai_targets.cpp ai_targets.hpp ai_terminal_tools.cpp ai_terminal_tools.hpp ai_window_tools.cpp ai_window_tools.hpp)
 
 qt_add_executable(muxora WIN32 main.cpp app_commands.cpp app_commands.hpp

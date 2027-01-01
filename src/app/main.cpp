@@ -1,5 +1,6 @@
 #include "agent_control.hpp"
 #include "ai_access.hpp"
+#include "ai_connection.hpp"
 #include "ai_script_tools.hpp"
 #include "ai_setting_tools.hpp"
 #include "ai_terminal_tools.hpp"
@@ -37,6 +38,7 @@
 
 #include <QCommandLineParser>
 #include <QDebug>
+#include <QDir>
 #include <QGuiApplication>
 #include <QQmlEngine>
 #include <QQuickWindow>
@@ -206,5 +208,9 @@ int main(int argc, char* argv[])
     muxora::addTerminalTools(ai, windows, workspace);
     muxora::addSettingTools(ai, windows);
     muxora::addScriptTools(ai, windows, *scripting.host());
+    QStringList aiCommand{QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/muxora-mcp.exe")};
+    if (!explicitStateDirectory.isEmpty())
+        aiCommand << "--state-dir" << QDir::toNativeSeparators(QDir(stateRoot).absolutePath());
+    muxora::addAiConnections(windows, aiCommand);
     return app.exec();
 }

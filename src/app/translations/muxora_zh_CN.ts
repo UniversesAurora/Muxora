@@ -2277,8 +2277,24 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>HTTP 和 SOCKS 代理，流量从这台电脑出去。</translation>
     </message>
     <message>
+        <source>Connect an AI program</source>
+        <translation>接入 AI 程序</translation>
+    </message>
+    <message>
+        <source>Run the command once in a terminal. An AI program in WSL needs the path as WSL has it: /mnt/c/…</source>
+        <translation>在终端里运行一次命令。AI 程序装在 WSL 里时，把路径改成 WSL 的写法：/mnt/c/…</translation>
+    </message>
+    <message>
         <source>Copy</source>
         <translation>复制</translation>
+    </message>
+    <message>
+        <source>Copied.</source>
+        <translation>已复制。</translation>
+    </message>
+    <message>
+        <source>Others, in their configuration</source>
+        <translation>其他程序，写进它的配置文件</translation>
     </message>
     <message>
         <source>Another one</source>

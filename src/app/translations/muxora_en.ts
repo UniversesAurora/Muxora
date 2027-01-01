@@ -2287,8 +2287,24 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>A proxy for HTTP and SOCKS; this computer connects.</translation>
     </message>
     <message>
+        <source>Connect an AI program</source>
+        <translation>Connect an AI program</translation>
+    </message>
+    <message>
+        <source>Run the command once in a terminal. An AI program in WSL needs the path as WSL has it: /mnt/c/…</source>
+        <translation>Run the command once in a terminal. An AI program in WSL needs the path as WSL has it: /mnt/c/…</translation>
+    </message>
+    <message>
         <source>Copy</source>
         <translation>Copy</translation>
+    </message>
+    <message>
+        <source>Copied.</source>
+        <translation>Copied.</translation>
+    </message>
+    <message>
+        <source>Others, in their configuration</source>
+        <translation>Others, in their configuration</translation>
     </message>
     <message>
         <source>Another one</source>
