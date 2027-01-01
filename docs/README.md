@@ -36,6 +36,7 @@
 | [内置编辑器](design/text-editor-design.md) | 按需加载的 Scintilla 编辑器 |
 | [Lua 脚本与组件扩展](design/lua-scripting-design.md) | 运行时、脚本 API 和停止规则 |
 | [Lua 扩展 API](design/lua-extension-api-design.md) | 对话框、自定义界面、终端和会话接口 |
+| [AI 通过 MCP 操作](design/mcp-design.md) | 连接方式、工具、权限和用户怎么掌控 |
 
 ## 笔记
 
