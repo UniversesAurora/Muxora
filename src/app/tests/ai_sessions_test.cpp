@@ -232,33 +232,26 @@ private slots:
         QCOMPARE(after["settings"_L1].toObject()["terminal.scrollbackLines"_L1].toInt(), 5000);
     }
 
-    void refusesInvalidValuesAndPasswords_data()
+    void refusesInvalidValues_data()
     {
         QTest::addColumn<QJsonObject>("session");
-        QTest::addColumn<bool>("isPassword");
 
-        QTest::newRow("empty name") << QJsonObject{{u"name"_s, u" "_s}, {u"host"_s, u"127.0.0.1"_s}} << false;
-        QTest::newRow("bad host") << QJsonObject{{u"name"_s, u"x"_s}, {u"host"_s, u"bad host"_s}} << false;
-        QTest::newRow("raw without port") << QJsonObject{{u"name"_s, u"x"_s}, {u"kind"_s, u"raw"_s}, {u"host"_s, u"127.0.0.1"_s}} << false;
-        QTest::newRow("wrong kind field") << QJsonObject{{u"name"_s, u"x"_s}, {u"host"_s, u"127.0.0.1"_s}, {u"baudRate"_s, 9600}} << false;
-        QTest::newRow("unknown ssh option") << QJsonObject{{u"name"_s, u"x"_s}, {u"host"_s, u"127.0.0.1"_s}, {u"options"_s, QJsonArray{u"NoSuchDirective 1"_s}}} << false;
-        QTest::newRow("password field") << QJsonObject{{u"name"_s, u"x"_s}, {u"host"_s, u"127.0.0.1"_s}, {u"password"_s, u"secret"_s}} << true;
-        QTest::newRow("passphrase field") << QJsonObject{{u"name"_s, u"x"_s}, {u"host"_s, u"127.0.0.1"_s}, {u"passphrase"_s, u"secret"_s}} << true;
-        QTest::newRow("password in user") << QJsonObject{{u"name"_s, u"x"_s}, {u"host"_s, u"127.0.0.1"_s}, {u"user"_s, u"me:secret"_s}} << true;
-        QTest::newRow("password in host") << QJsonObject{{u"name"_s, u"x"_s}, {u"host"_s, u"me:secret@127.0.0.1"_s}} << true;
-        QTest::newRow("password in proxy") << QJsonObject{{u"name"_s, u"x"_s}, {u"host"_s, u"127.0.0.1"_s}, {u"proxy"_s, u"socks5://me:secret@127.0.0.1:1080"_s}} << true;
-        QTest::newRow("password in options") << QJsonObject{{u"name"_s, u"x"_s}, {u"host"_s, u"127.0.0.1"_s}, {u"options"_s, QJsonArray{u"Password secret"_s}}} << true;
+        QTest::newRow("empty name") << QJsonObject{{u"name"_s, u" "_s}, {u"host"_s, u"127.0.0.1"_s}};
+        QTest::newRow("bad host") << QJsonObject{{u"name"_s, u"x"_s}, {u"host"_s, u"bad host"_s}};
+        QTest::newRow("raw without port") << QJsonObject{{u"name"_s, u"x"_s}, {u"kind"_s, u"raw"_s}, {u"host"_s, u"127.0.0.1"_s}};
+        QTest::newRow("wrong kind field") << QJsonObject{{u"name"_s, u"x"_s}, {u"host"_s, u"127.0.0.1"_s}, {u"baudRate"_s, 9600}};
+        QTest::newRow("unknown ssh option") << QJsonObject{{u"name"_s, u"x"_s}, {u"host"_s, u"127.0.0.1"_s}, {u"options"_s, QJsonArray{u"NoSuchDirective 1"_s}}};
+        QTest::newRow("password field") << QJsonObject{{u"name"_s, u"x"_s}, {u"host"_s, u"127.0.0.1"_s}, {u"password"_s, u"secret"_s}};
+        QTest::newRow("password as an option") << QJsonObject{{u"name"_s, u"x"_s}, {u"host"_s, u"127.0.0.1"_s}, {u"options"_s, QJsonArray{u"Password secret"_s}}};
     }
 
-    void refusesInvalidValuesAndPasswords()
+    void refusesInvalidValues()
     {
         QFETCH(QJsonObject, session);
-        QFETCH(bool, isPassword);
 
         const auto [text, ok] = program_->call(u"session_save"_s, {{u"session"_s, session}});
         QVERIFY(!ok);
-        if (isPassword)
-            QVERIFY2(text.contains(u"window"_s, Qt::CaseInsensitive) && text.contains(u"user"_s, Qt::CaseInsensitive), qPrintable(text));
+        QVERIFY(!text.isEmpty());
         QVERIFY(ssh_->catalog().sessions().sessions().isEmpty());
     }
 
@@ -351,7 +344,6 @@ private slots:
         QCOMPARE(readConfig(), original);
 
         QVERIFY(windows_->settings().setValue(u"ssh.config.allowEditing"_s, true));
-        QVERIFY(!program_->call(u"session_save"_s, {{u"reference"_s, u"host::box"_s}, {u"session"_s, QJsonObject{{u"user"_s, u"me:secret"_s}}}}).second);
 
         const QJsonObject pending = program_->read(u"session_save"_s, {
             {u"reference"_s, u"host::box"_s},

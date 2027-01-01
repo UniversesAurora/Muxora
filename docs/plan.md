@@ -7,7 +7,7 @@
 暂停的步骤在这里简短写明：做到哪、下一步、卡在哪、最近的提交。
 
 - **[8.27 整体界面重做](plan/phase-8-ui-quality.md#827-整体界面重做)**：弹出来的和页面里的都换好了，也审查过。主窗口的标签栏也换了。四周的工具条、侧边面板、状态栏和撰写栏也按[定下的方向](plan/phase-8-ui-quality.md#用户定下的方向)做进程序，全部审查过；等用户试过再调整。
-- **[阶段 10](plan/phase-10-mcp.md)、[7.14](plan/phase-7-terminal-and-sessions.md#714-muxora-ssh-代理的界面)、[9.7](plan/phase-9-lua-extension-api.md)**：agy 在各自的 worktree 里写界面控件工具（10.8）、代理的界面、Lua 的会话接口；任务和答复在 `out/diagnostics/`。下一步是逐个核对、简化后接入 `main`，阶段 10 全部接入后整块交给 Codex 审查。
+- **[阶段 10](plan/phase-10-mcp.md)、[7.14](plan/phase-7-terminal-and-sessions.md#714-muxora-ssh-代理的界面)、[9.7](plan/phase-9-lua-extension-api.md)**：agy 在各自的 worktree 里写界面控件工具（10.8）、终端精确读写（10.9）、文件读取（10.10）、代理的界面、Lua 的会话接口；任务和答复在 `out/diagnostics/`。下一步是逐个核对、简化后接入 `main`，阶段 10 全部接入后整块交给 Codex 审查。
 
 ## 接下来
 

@@ -2225,10 +2225,6 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Unsupported setting type: %1</translation>
     </message>
     <message>
-        <source>Only the user can change this setting, on the settings page.</source>
-        <translation>Only the user can change this setting, on the settings page.</translation>
-    </message>
-    <message>
         <source>Unknown setting</source>
         <translation>Unknown setting</translation>
     </message>

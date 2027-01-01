@@ -90,4 +90,9 @@ CommandContext targetOf(const AiCall& call, const WindowManager& windows)
     return found.first();
 }
 
+QString openDialogText(const QString& title)
+{
+    return u"\"%1\" is open on the screen now and waits for an answer."_s.arg(title);
+}
+
 } // namespace muxora

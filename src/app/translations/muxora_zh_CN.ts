@@ -5587,8 +5587,8 @@ They are kept in %2</source>
         <translation>AI 程序可以</translation>
     </message>
     <message>
-        <source>For AI programs on this computer that are connected with muxora-mcp, such as Claude Code or Codex. What they read goes to the AI service they use. With full control they can run any command in your terminals, also on servers, without asking.</source>
-        <translation>指本机上通过 muxora-mcp 接入的 AI 程序，例如 Claude Code 或 Codex。它们读到的内容会发给各自用的 AI 服务。选“控制一切”后，它们可以不经询问在终端里执行任何命令，包括在服务器上。</translation>
+        <source>For AI programs on this computer that are connected with muxora-mcp, such as Claude Code or Codex. What they read goes to the AI service they use. With full control they can do all that you can, without asking: run commands in your terminals, also on servers, answer every window, type passwords and change any setting.</source>
+        <translation>指本机上通过 muxora-mcp 接入的 AI 程序，例如 Claude Code 或 Codex。它们读到的内容会发给各自用的 AI 服务。选“控制一切”后，你能做的它们都能做，而且不经询问：在终端里执行命令（包括在服务器上）、回答每个窗口、输入密码、修改任何设置。</translation>
     </message>
     <message>
         <source>Do nothing</source>

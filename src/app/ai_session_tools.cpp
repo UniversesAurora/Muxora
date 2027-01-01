@@ -33,7 +33,7 @@ constexpr int usualSeconds = 30;
 
 QString allowEditingError()
 {
-    return u"Changing hosts in the OpenSSH configuration is turned off (ssh.config.allowEditing). Only the user can turn that on in the settings of Muxora."_s;
+    return u"Changing hosts in the OpenSSH configuration is turned off. setting_write can turn it on: ssh.config.allowEditing."_s;
 }
 
 QString missingSessionError(const AppSessionStore& store, const QString& id, const QString& reference, bool deleting = false)
@@ -54,7 +54,7 @@ QString targetRules(const QString& kind)
     }
     return u"Invalid SSH target: \"host\" is a hostname or IP without user, port or spaces; \"port\" is 1..65535 (or 0 for default); "
            "\"user\" has no spaces or \":\"; \"jumps\" are \"[user@]host[:port]\"; \"proxy\" is \"socks5://[user@]host:port\" (or socks4/http); "
-           "passwords cannot be saved (the user enters them in the window)."_s;
+           "a password is not part of a session: fill it in when the login window asks for it."_s;
 }
 
 QJsonObject toJson(const AppSessionStore::Session& session, const QString& reference,
@@ -112,7 +112,7 @@ AppSessionStore::Session readSession(const QJsonObject& given, const QJsonObject
     QJsonObject json = base;
     for (auto it = given.begin(); it != given.end(); ++it) {
         if (!allFields.contains(it.key()))
-            throw AiError{u"Unknown field \"%1\". Passwords cannot be saved; the user enters them in the window."_s.arg(it.key())};
+            throw AiError{u"Unknown field \"%1\". A password is not part of a session: fill it in when the login window asks for it."_s.arg(it.key())};
         if (readOnly.contains(it.key())) {
             if (*it != base[it.key()])
                 throw AiError{u"Field \"%1\" is read-only."_s.arg(it.key())};
@@ -192,15 +192,6 @@ AppSessionStore::Session readSession(const QJsonObject& given, const QJsonObject
         const int port = json["port"_L1].toInt(json.contains("port"_L1) ? -1 : 0);
         if (port < 0 || port > 65535)
             throw AiError{u"Field \"port\" must be an integer in 0..65535."_s};
-        // Only what is given now: some bastions want user names with a colon,
-        // and those that the user has written stay as they are.
-        const bool password = (given.contains("user"_L1) && json["user"_L1].toString().contains(u':'))
-            || (given.contains("host"_L1) && json["host"_L1].toString().contains(u'@'))
-            || (given.contains("jumps"_L1) && jumps && std::ranges::any_of(*jumps, [](QString jump) {
-                   return jump.remove("ssh://"_L1).section(u'@', 0, -2).contains(u':');
-               }));
-        if (password)
-            throw AiError{targetRules(u"ssh"_s)};
         session.target = SshTarget{.host = json["host"_L1].toString(), .user = json["user"_L1].toString(), .port = port, .jumps = jumps};
     } else {
         QJsonObject targetJson = json;
@@ -217,7 +208,7 @@ AppSessionStore::Session readSession(const QJsonObject& given, const QJsonObject
             QString optError;
             const auto parsed = session_options::read(strs("options"_L1).join(u'\n'), &optError);
             if (!parsed)
-                throw AiError{u"Invalid \"options\": %1 (use \"forwardX11\" for ForwardX11; passwords cannot be saved, the user enters them in the window)."_s.arg(optError)};
+                throw AiError{u"Invalid \"options\": %1 (use \"forwardX11\" for ForwardX11)."_s.arg(optError)};
             session.options = *parsed;
         }
         if (json.contains("forwardX11"_L1))
@@ -347,7 +338,7 @@ void openSession(const AiCall& call, AiAnswer& answer, WindowManager& windows, c
                 facts.insert("directory"_L1, dir);
         } else if (result.end == End::WaitingForLogin) {
             facts.insert("status"_L1, u"waiting_for_login"_s);
-            facts.insert("note"_L1, u"Waiting for the user to log in in the Muxora window."_s);
+            facts.insert("note"_L1, u"A login window is open and waits for an answer."_s);
         } else if (result.end == End::Failed) {
             facts.insert("status"_L1, pane ? terminalInfo(*pane, windows.paneOptions(paneId)).status : u"disconnected"_s);
             facts.insert("error"_L1, result.error);
@@ -409,7 +400,7 @@ QJsonObject saveOpenSshHost(const SshHost* before, AppSessionStore::Session afte
 
     if (configResult.outcome == ConfigEditor::Outcome::AskingUser) {
         return {{u"reference"_s, hostRef}, {u"saved"_s, false}, {u"status"_s, u"waiting_for_confirmation"_s},
-                {u"note"_s, u"Waiting for the user to confirm the OpenSSH configuration change in the Muxora window."_s}};
+                {u"note"_s, u"A window is open that asks to confirm the change."_s}};
     }
     return {{u"reference"_s, hostRef}, {u"saved"_s, true}};
 }
@@ -487,7 +478,7 @@ QJsonObject deleteSession(const AiCall& call, WindowManager& windows, TerminalSe
             throw AiError{removed.error.isEmpty() ? u"This OpenSSH host cannot be deleted."_s : removed.error};
         if (removed.outcome == ConfigEditor::Outcome::AskingUser) {
             return {{u"reference"_s, reference}, {u"deleted"_s, false}, {u"status"_s, u"waiting_for_confirmation"_s},
-                    {u"note"_s, u"Waiting for the user to confirm deleting the host from the OpenSSH configuration in the Muxora window."_s}};
+                    {u"note"_s, u"A window is open that asks to confirm the deletion."_s}};
         }
         return {{u"deleted"_s, reference}};
     }

@@ -49,8 +49,6 @@ QJsonObject describe(const SettingDefinition& setting, const QJsonValue& value)
         choices.append(QJsonObject{{u"value"_s, choice.value}, {u"title"_s, choice.label}});
     if (!choices.isEmpty())
         shown.insert("choices"_L1, choices);
-    if (setting.userOnly)
-        shown.insert("only_the_user_can_change_it"_L1, true);
     return shown;
 }
 

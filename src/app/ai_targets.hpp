@@ -23,4 +23,7 @@ namespace muxora {
 // is no such thing.
 [[nodiscard]] window_system::CommandContext targetOf(const AiCall& call, const window_system::WindowManager& windows);
 
+// What an answer says about a window that has just asked something.
+[[nodiscard]] QString openDialogText(const QString& title);
+
 } // namespace muxora

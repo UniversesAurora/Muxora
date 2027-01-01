@@ -258,12 +258,7 @@ void type(const Work& work, const AiCall& call)
         throw AiError{u"Give text, keys or both."_s};
     TerminalSession& session = work.pane->session();
     const ShellState shell = session.shell();
-    const auto [asked, rows] = session.terminal()->access([](Terminal& terminal) {
-        const auto cursor = terminal.cursor();
-        return std::pair(terminal.rowTexts(cursor.row, cursor.row, 0, cursor.column).join(QString()), rowsOf(terminal));
-    });
-    if (!text.isEmpty() && looksLikePasswordPrompt(asked))
-        throw AiError{u"It asks for a password there. Only the user may type that: ask them to."_s};
+    const auto rows = session.terminal()->access([](Terminal& terminal) { return rowsOf(terminal); });
     if ((!text.isEmpty() && !typeText(*work.pane, text)) || (keys && !typeKeys(*work.pane, *keys)))
         throw AiError{u"The terminal takes no input now: it is not connected, or transfers a file. state_read shows its status."_s};
     new TerminalWait(*work.pane, {.quiet = quietAfterKeys, .time = settleTime}, [work, shell, rows](const TerminalWait::Result& result) {

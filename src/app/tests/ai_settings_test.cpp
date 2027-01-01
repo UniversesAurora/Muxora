@@ -81,7 +81,6 @@ private slots:
         QTest::newRow("unknown") << u"no.such"_s << QJsonValue(1);
         QTest::newRow("type") << u"tabs.showNumbers"_s << QJsonValue(u"yes"_s);
         QTest::newRow("range") << u"tabs.minimumTabWidth"_s << QJsonValue(-5);
-        QTest::newRow("only the user") << u"ai.access"_s << QJsonValue(u"off"_s);
     }
     void changesNothingWhenOneIsWrong()
     {
@@ -92,8 +91,16 @@ private slots:
         QVERIFY(!ok);
         QVERIFY2(text.contains(id), qPrintable(text));
         QCOMPARE(windows_->tabAppearance().multiline, before);
-        // Nor by a script.
-        QVERIFY(!program_->call(u"lua_run"_s, {{u"code"_s, u"muxora.settings.update({['ai.access']='off'})"_s}}).second);
+    }
+
+    // It has full control, that over its own access too, and is told so before
+    // the connection ends.
+    void turnsItselfOff()
+    {
+        const auto [text, ok] = program_->call(u"setting_write"_s, {{u"values"_s, QJsonObject{{u"ai.access"_s, u"off"_s}}}});
+        QVERIFY2(ok, qPrintable(text));
+        QCOMPARE(windows_->settings().value(u"ai.access"_s), QJsonValue(u"off"_s));
+        QVERIFY(!program_->call(u"setting_read"_s).second);
     }
 
     void runsAScript()

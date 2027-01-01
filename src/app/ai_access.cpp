@@ -88,14 +88,13 @@ void AiAccess::declareSettings(SettingsRegistry& settings)
     settings.add({.category = category,
                   .id = accessSetting,
                   .title = QCoreApplication::translate("Muxora", "AI programs may"),
-                  .description = QCoreApplication::translate("Muxora", "For AI programs on this computer that are connected with muxora-mcp, such as Claude Code or Codex. What they read goes to the AI service they use. With full control they can run any command in your terminals, also on servers, without asking."),
+                  .description = QCoreApplication::translate("Muxora", "For AI programs on this computer that are connected with muxora-mcp, such as Claude Code or Codex. What they read goes to the AI service they use. With full control they can do all that you can, without asking: run commands in your terminals, also on servers, answer every window, type passwords and change any setting."),
                   .kind = SettingDefinition::Kind::Choice,
                   .defaultValue = off,
                   .choices = {{QCoreApplication::translate("Muxora", "Do nothing"), off, {}},
                               {QCoreApplication::translate("Muxora", "Only look"), readOnly, {}},
                               {QCoreApplication::translate("Muxora", "Control, asking first"), askFirst, {}},
-                              {QCoreApplication::translate("Muxora", "Control everything"), full, {}}},
-                  .userOnly = true});
+                              {QCoreApplication::translate("Muxora", "Control everything"), full, {}}}});
 }
 
 AiAccess::AiAccess(WindowManager& windows, const QuickWorkspace& workspace, QObject* parent)
@@ -116,7 +115,11 @@ AiAccess::AiAccess(WindowManager& windows, const QuickWorkspace& workspace, QObj
     server_.setSocketOptions(QLocalServer::UserAccessOption);
     connect(&server_, &QLocalServer::newConnection, this, &AiAccess::accept);
     connect(&settings_, &SettingsRegistry::changed, this, [this](const QStringList& ids) {
-        if (ids.contains(accessSetting))
+        if (!ids.contains(accessSetting))
+            return;
+        if (settings_.value(accessSetting) == off) // An AI program can do that, and its call has to end first.
+            QMetaObject::invokeMethod(this, &AiAccess::apply, Qt::QueuedConnection);
+        else
             apply();
     });
     apply();
@@ -132,7 +135,11 @@ void AiAccess::apply()
 {
     if (settings_.value(accessSetting) == off) {
         server_.close();
-        qDeleteAll(server_.findChildren<QLocalSocket*>());
+        for (QLocalSocket* socket : server_.findChildren<QLocalSocket*>()) {
+            disconnect(socket, &QLocalSocket::readyRead, this, nullptr);
+            qDeleteAll(socket->findChildren<AiAnswer*>());
+            socket->disconnectFromServer(); // Once what was answered is written.
+        }
         pause(false);
     } else if (!server_.isListening()) {
         server_.listen(aiPipeName(QCoreApplication::applicationPid()));

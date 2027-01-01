@@ -52,7 +52,6 @@ struct SettingDefinition {
     QString placeholder;             // Text
     QString (*jsonError)(const QJsonValue&) = nullptr; // Json: what is wrong with it, or empty.
     bool perContent = false;         // One content can have a value of its own, for `own` below.
-    bool userOnly = false;           // Not for WindowManager::changeSettings().
 };
 
 // A row of the settings page that does something instead of having a value.

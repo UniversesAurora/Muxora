@@ -101,8 +101,8 @@ QJsonObject whereFacts(const Place& where, const FilePath& path)
 QJsonObject loginWaitFacts(const Place& where, const QString& title)
 {
     QJsonObject facts{{u"place"_s, where.place->id()},
-                      {u"result"_s, u"waiting for the user to log in"_s},
-                      {u"asks_user"_s, u"\"%1\" is open on the screen now. Only the user can answer it; try again once they have logged in."_s.arg(title)}};
+                      {u"result"_s, u"waiting for the login"_s},
+                      {u"asks_user"_s, openDialogText(title) + u" Call this again after the login."_s}};
     if (!where.pane.isNull())
         facts.insert("pane"_L1, shortId(where.pane));
     return facts;
@@ -401,9 +401,9 @@ QJsonObject describeTransfer(const TransferQueue::Status& status, FilesSetup& fi
     if (status.state == TransferQueue::State::Asking) {
         const auto question = queue.question();
         const QString which = question && question->id == status.id ? u" for \"%1\""_s.arg(question->toText) : QString();
-        shown.insert("asks_user"_L1, u"A file exists at the destination%1; Muxora is asking the user on the screen what to do."_s.arg(which));
+        shown.insert("asks_user"_L1, u"A file exists at the destination%1; Muxora asks on the screen what to do."_s.arg(which));
     } else if (!askedTitle.isEmpty()) {
-        shown.insert("asks_user"_L1, u"\"%1\" is open on the screen now. Only the user can answer it."_s.arg(askedTitle));
+        shown.insert("asks_user"_L1, openDialogText(askedTitle));
     }
     return shown;
 }

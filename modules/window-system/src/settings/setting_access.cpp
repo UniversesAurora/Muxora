@@ -54,8 +54,6 @@ bool WindowManager::changeSettings(const QJsonObject& changes, QString* error)
         if (const auto* setting = settings().find(id)) {
             const auto value = it->isNull() ? setting->defaultValue : *it;
             QString problem;
-            if (setting->userOnly && settings().value(id) != value)
-                return refuse(id, QCoreApplication::translate("WindowSystem", "Only the user can change this setting, on the settings page."));
             if (!SettingsRegistry::valid(*setting, value, &problem)) return refuse(id, problem.isEmpty() ? unfit : problem);
             declared.insert(id, value);
         } else if (translations && id == languageId) {

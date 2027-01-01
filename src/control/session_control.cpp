@@ -197,7 +197,7 @@ bool validateSessionExtras(WindowManager& windows, const QStringList& allowedIco
     for (const QString& key : settings.keys()) {
         const SettingDefinition* def = registry.find(key);
         if (!def) {
-            *error = u"Unknown setting \"%1\" in \"settings\". Passwords cannot be saved; the user enters them in the window."_s.arg(key);
+            *error = u"Unknown setting \"%1\" in \"settings\"."_s.arg(key);
             return false;
         }
         if (!def->perContent

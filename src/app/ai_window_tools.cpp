@@ -205,7 +205,7 @@ QJsonObject runCommand(const AiCall& call, WindowManager& windows)
         active.insert("pane"_L1, shortId(now.pane));
     QJsonObject result{{u"ran"_s, id}, {u"active"_s, active}};
     if (!question.isNull())
-        result.insert("asks_user"_L1, u"\"%1\" is open on the screen now. Only the user can answer it."_s.arg(question));
+        result.insert("asks_user"_L1, openDialogText(question));
     return result;
 }
 

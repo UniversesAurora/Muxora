@@ -79,7 +79,7 @@
   {
     "name": "session_list",
     "title": "List sessions, OpenSSH hosts and local terminals",
-    "description": "Lists saved sessions, hosts from the OpenSSH configuration and local terminal profiles, each with the reference that session_open, session_save and session_delete take. Never gives passwords or private keys. Give reference to read all settings of one item.",
+    "description": "Lists saved sessions, hosts from the OpenSSH configuration and local terminal profiles, each with the reference that session_open, session_save and session_delete take. Give reference to read all settings of one item.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -111,7 +111,7 @@
   {
     "name": "session_save",
     "title": "Create or update a session",
-    "description": "Creates a session (without reference) or changes only the given fields of an existing one (with reference). Passwords and key passphrases cannot be saved here; the user enters them in the window. Changing OpenSSH hosts requires ssh.config.allowEditing.",
+    "description": "Creates a session (without reference) or changes only the given fields of an existing one (with reference). A password is not part of it: fill it in when the login window asks for it. Changing OpenSSH hosts requires ssh.config.allowEditing.",
     "inputSchema": {
       "type": "object",
       "properties": {

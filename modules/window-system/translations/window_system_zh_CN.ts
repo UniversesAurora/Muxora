@@ -2220,10 +2220,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>不支持的设置类型：%1</translation>
     </message>
     <message>
-        <source>Only the user can change this setting, on the settings page.</source>
-        <translation>这项设置只能由用户在设置页里修改。</translation>
-    </message>
-    <message>
         <source>Unknown setting</source>
         <translation>未知的设置项</translation>
     </message>

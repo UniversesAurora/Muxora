@@ -233,12 +233,12 @@ private slots:
         QCOMPARE(program_->reply(running).facts()["exit_code"_L1], 0);
     }
 
-    void leavesPasswordsToTheUser()
+    void typesPasswordsToo()
     {
         program_->start(u"terminal_run"_s, {{u"command"_s, u"sudo"_s}});
         QTRY_VERIFY(shown().contains("password for me:"_L1));
-        QVERIFY(!program_->ask(u"terminal_input"_s, {{u"text"_s, u"guess"_s}}).ok);
-        QVERIFY(program_->ask(u"terminal_input"_s, {{u"keys"_s, QJsonArray{u"Enter"_s}}}).ok); // Gives up.
+        const auto typed = program_->ask(u"terminal_input"_s, {{u"text"_s, u"secret"_s}, {u"keys"_s, QJsonArray{u"Enter"_s}}});
+        QVERIFY2(typed.text().contains("answer: secret"_L1), qPrintable(typed.texts.join(u'\n')));
     }
 
     void givesTheEndOfMuchOutputAndTheRestWhenAsked()
