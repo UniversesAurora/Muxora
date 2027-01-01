@@ -62,6 +62,7 @@ struct SettingAction {
     std::function<QString()> description; // Read again whenever a setting changes, and after run().
     QString button;
     std::function<void()> run;
+    std::function<bool()> enabled = {};
 };
 
 // The settings of the host and their values. The settings page lists them,
@@ -79,6 +80,9 @@ public:
     void remove(const QString& id);
     // The id is new among the settings and actions. It comes after the settings of its category.
     void addAction(const SettingAction& action);
+    void removeAction(const QString& id);
+    // What an action shows or whether it can run has changed by itself.
+    void refreshActions() { emit actionsChanged(); }
     // For choices that come and go.
     void setChoices(const QString& id, const QVector<SettingDefinition::Choice>& choices);
 
@@ -111,6 +115,7 @@ signals:
     void definitionsChanged();
     // After all of them have their new values.
     void changed(const QStringList& ids);
+    void actionsChanged();
 
 private:
     QVector<SettingCategory> categories_;

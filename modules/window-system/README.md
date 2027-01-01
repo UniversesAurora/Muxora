@@ -198,7 +198,7 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 命令新增、移除和改标题／图标（`setTitle`、`setIcon`）通过 `setCatalogChangedHandler` 通知，绑定修改通过 `setBindingsChangedHandler` 通知。WindowManager 将目录的界面刷新合并到下一事件循环；注册过程中不提前调用命令的 `enabled`，批量注册也不会递归刷新菜单。需要观察界面贡献的宿主应等待该提交，命令本身注册后即可查询和执行。
 
-表单对话框 [DialogRequest](include/window_system/dialog_request.hpp) 另支持只读信息行（`DialogField::Kind::Info`，初始焦点自动跳过）、字段旁的内联动作按钮（`DialogField::actionText` / `action`）、用户编辑通知（`DialogRequest::changed`）、可选的第三按钮（`discardText` / `discardDestructive` / `discarded`，用于“不保存”等三选一提问）以及运行中由宿主更新字段值和按钮文案（`WindowManager::setDialogField()`，不触发 `changed`）。
+表单对话框 [DialogRequest](include/window_system/dialog_request.hpp) 另支持说明旁的操作按钮（`textActions` / `textShown`）、只读信息行（`DialogField::Kind::Info`，初始焦点自动跳过）、字段旁的内联动作按钮（`DialogField::actionText` / `action`）、用户编辑通知（`DialogRequest::changed`）、可选的第三按钮（`discardText` / `discardDestructive` / `discarded`，用于“不保存”等三选一提问）以及运行中由宿主更新字段值和按钮文案（`WindowManager::setDialogField()`，不触发 `changed`）。
 
 ## 界面字体与缩放
 
@@ -206,7 +206,7 @@ Pane 的附加栏是该窗格专属的，焦点变化时显示在 Tab 的共用�
 
 设置含义、单位、范围、字体列表语法与命令见 [设置设计 §3.3](../../docs/design/settings-and-commands-design.md#33-界面字体与缩放)。宿主用 `uiPixels()` / `uiPixelsF()` 把自有界面尺寸转换成当前逻辑坐标，收到通知后重排；屏幕 DPR 仍交给 Qt。业务内容可继续设置自己的字体，缩放变化时按自身渲染接口处理，不把界面字体覆盖到终端字体上。
 
-宿主自己的设置用 `WindowManager::settings()` 声明（`SettingsRegistry`）：给出 ID、类型（开关、枚举、整数、小数、字符串、字符串列表、JSON）、默认值、范围和说明，设置页就会列出来；`remove()` 去掉一项，改过的值留到再次声明时恢复；值变化时发 `changed()`，由宿主决定存到哪里。宿主捕获按键的内容通过 `setCommandsToSkipContent()`／`addCommandsToSkipContent()` 登记默认放行的命令，并与设置 `keyboard.commandsToSkipContent` 合并。标了 `perContent` 的设置可以让一项内容有自己的值：宿主把这些值按 ID 放在一个对象里，用 `value(id, own)` 取，没有或无效就用公共的；`invalid(own)` 找出写错的；`QuickWorkspace::createContentSettingsPage()` 复用全局设置页的布局和控件编辑单个内容的覆盖值，写成与全局相同的值或右键“恢复默认值”时移除覆盖。
+宿主自己的设置用 `WindowManager::settings()` 声明（`SettingsRegistry`）：给出 ID、类型（开关、枚举、整数、小数、字符串、字符串列表、JSON）、默认值、范围和说明，设置页就会列出来；`remove()` 去掉一项，改过的值留到再次声明时恢复；值变化时发 `changed()`，由宿主决定存到哪里；不保存值、只执行操作的行用 `addAction()`／`removeAction()` 声明，状态自行变化时调 `refreshActions()`。宿主捕获按键的内容通过 `setCommandsToSkipContent()`／`addCommandsToSkipContent()` 登记默认放行的命令，并与设置 `keyboard.commandsToSkipContent` 合并。标了 `perContent` 的设置可以让一项内容有自己的值：宿主把这些值按 ID 放在一个对象里，用 `value(id, own)` 取，没有或无效就用公共的；`invalid(own)` 找出写错的；`QuickWorkspace::createContentSettingsPage()` 复用全局设置页的布局和控件编辑单个内容的覆盖值，写成与全局相同的值或右键“恢复默认值”时移除覆盖。
 
 `appearance().fontFamily` 保留宿主填写的列表；`font().families()` 是供绘制使用的实际名称列表，可能包含 Windows 系统解析后的排印字族名。映射按上述设置契约缓存，字体安装或移除后重新求值。
 

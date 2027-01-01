@@ -114,14 +114,14 @@ int main(int argc, char* argv[])
     muxora::TerminalMarks::addCommands(windows, workspace, qml);
     QObject::connect(&terminals, &muxora::TerminalSetup::terminalCreated, &qml,
                      [&](muxora::TerminalPane* terminal) { muxora::addScrolling(*terminal, qml); });
-    muxora::SshSetup ssh(windows, workspace, terminals, qml, userDirectory, stateRoot);
+    muxora::AgentControl agent(windows, QCoreApplication::applicationDirPath() + "/muxora-agent.exe",
+        explicitStateDirectory.isEmpty() ? QStringList() : QStringList{"--user-directory", userDirectory}, // Else it finds it by itself.
+        muxora::agentPipeName(userDirectory));
+    muxora::SshSetup ssh(windows, workspace, terminals, qml, userDirectory, stateRoot, {}, &agent);
     muxora::TerminalAutocomplete autocomplete(windows, workspace, qml, stateRoot + "/command-history");
     terminals.setAutocomplete(&autocomplete);
     ssh.setAutocomplete(&autocomplete);
     const muxora::ComposeStrip compose(windows, workspace, qml);
-    const muxora::AgentControl agent(windows, QCoreApplication::applicationDirPath() + "/muxora-agent.exe",
-        explicitStateDirectory.isEmpty() ? QStringList() : QStringList{"--user-directory", userDirectory}, // Else it finds it by itself.
-        muxora::agentPipeName(userDirectory));
     muxora::ConfigSync configSync(windows, ssh.catalog(), agent, ssh.configBackups());
     muxora::SessionRestore sessions(windows, workspace);
     QObject::connect(&terminals, &muxora::TerminalSetup::terminalCreated, &sessions, &muxora::SessionRestore::follow); // Below what was there before.

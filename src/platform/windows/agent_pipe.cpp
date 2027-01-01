@@ -6,6 +6,8 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QHash>
+#include <QTimer>
+#include <QWinEventNotifier>
 
 #include <windows.h>
 #include <sddl.h>
@@ -102,6 +104,69 @@ AgentClient agentClient(qintptr pipe)
     client.applicationName = QFileInfo(program.path).completeBaseName();
     client.applicationPath = QDir::toNativeSeparators(program.path);
     return client;
+}
+
+namespace {
+
+// Waits for the event with which an agent says that it is ready, and then for
+// the end of its process.
+class AgentWatch final : public QObject {
+public:
+    AgentWatch(const QString& pipe, std::function<void(bool)> changed)
+        : pipe_((QStringLiteral("\\\\.\\pipe\\") + pipe).toStdWString())
+        , ready_((QStringLiteral("Global\\") + pipe + QStringLiteral("-ready")).toStdWString())
+        , changed_(std::move(changed))
+    {
+        connect(&notifier_, &QWinEventNotifier::activated, this, &AgentWatch::look);
+        look();
+    }
+    ~AgentWatch() override { notifier_.setHandle(nullptr); }
+
+private:
+    void look()
+    {
+        // Not kept while an agent runs: the event has to go when that ends.
+        watch(windows::UniqueHandle(CreateEventW(nullptr, TRUE, FALSE, ready_.c_str())));
+        if (WaitForSingleObject(handle_.get(), 0) != WAIT_OBJECT_0)
+            return tell(false);
+        watch({});
+        const auto pipe = windows::ownFile(CreateFileW(pipe_.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr));
+        ULONG id = 0;
+        windows::UniqueHandle process(pipe && GetNamedPipeServerProcessId(pipe.get(), &id) ? OpenProcess(SYNCHRONIZE, FALSE, id) : nullptr);
+        // It serves somebody else just now, or is about to end.
+        if (!process)
+            return QTimer::singleShot(200, this, &AgentWatch::look);
+        watch(std::move(process));
+        tell(true);
+    }
+    void watch(windows::UniqueHandle handle)
+    {
+        notifier_.setHandle(nullptr);
+        handle_ = std::move(handle);
+        if (handle_) {
+            notifier_.setHandle(handle_.get());
+            notifier_.setEnabled(true);
+        }
+    }
+    void tell(bool running)
+    {
+        if (std::exchange(running_, running) != running)
+            changed_(running);
+    }
+
+    std::wstring pipe_;
+    std::wstring ready_;
+    std::function<void(bool)> changed_;
+    windows::UniqueHandle handle_;
+    QWinEventNotifier notifier_;
+    bool running_ = false;
+};
+
+} // namespace
+
+std::unique_ptr<QObject> watchAgent(const QString& pipe, std::function<void(bool running)> changed)
+{
+    return std::make_unique<AgentWatch>(pipe, std::move(changed));
 }
 
 } // namespace muxora

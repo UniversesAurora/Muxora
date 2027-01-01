@@ -171,24 +171,43 @@ QString SessionKeys::move(const QString& reference, bool keepOriginal, QString* 
     return moved;
 }
 
+QStringList SessionKeys::vaultReferences(const QJsonObject& options)
+{
+    QStringList result;
+    for (const QJsonValue value : options[option].toArray()) {
+        const QString reference = named(value);
+        if (!KeyVault::idIn(reference).isNull() && !result.contains(reference))
+            result << reference;
+    }
+    return result;
+}
+
+bool SessionKeys::replace(QJsonObject& options, const QString& from, const QString& to)
+{
+    const QJsonArray before = options[option].toArray();
+    QJsonArray values;
+    for (const QJsonValue value : before) {
+        if (!isSame(from, named(value)))
+            values.append(value);
+        else if (!to.isEmpty())
+            values.append(session_options::quoted(to));
+    }
+    if (values == before)
+        return false;
+    if (values.isEmpty())
+        options.remove(option);
+    else
+        options[option] = values;
+    return true;
+}
+
 bool SessionKeys::replaceInSessions(const QString& from, const QString& to, QString* error)
 {
     QMap<QString, QJsonObject> before; // Options, by ID.
     for (const auto& session : sessions_.sessions().values()) {
-        QJsonArray values;
-        for (const QJsonValue value : session.options[option].toArray()) {
-            if (!isSame(from, named(value)))
-                values.append(value);
-            else if (!to.isEmpty())
-                values.append(session_options::quoted(to));
-        }
-        if (values == session.options[option].toArray())
-            continue;
         auto after = session;
-        if (values.isEmpty())
-            after.options.remove(option);
-        else
-            after.options[option] = values;
+        if (!replace(after.options, from, to))
+            continue;
         if (sessions_.update(session, after, error)) {
             before.insert(session.id, session.options);
             continue;

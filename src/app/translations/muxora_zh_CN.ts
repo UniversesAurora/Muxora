@@ -485,6 +485,14 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>编辑会话</translation>
     </message>
     <message>
+        <source>Turn on agent</source>
+        <translation>开启代理</translation>
+    </message>
+    <message>
+        <source>Export to ~/.ssh</source>
+        <translation>导出到 ~/.ssh</translation>
+    </message>
+    <message>
         <source>What you leave empty comes from the OpenSSH configuration, or else is as usual.</source>
         <translation>留空的项按 OpenSSH 配置，配置里也没有就用默认值。</translation>
     </message>
@@ -4617,6 +4625,18 @@ They are kept in %2</source>
     <message>
         <source>Until you log out or shut down</source>
         <translation>直到注销或关机</translation>
+    </message>
+    <message>
+        <source>Muxora SSH agent</source>
+        <translation>Muxora SSH 代理</translation>
+    </message>
+    <message>
+        <source>Not running</source>
+        <translation>未运行</translation>
+    </message>
+    <message>
+        <source>Not running. Turn on “Let other programs use the keys in Muxora” first.</source>
+        <translation>未运行。请先打开“让其他程序使用 Muxora 内的密钥”。</translation>
     </message>
     <message>
         <source>Could not change what starts when you log in to the computer.</source>

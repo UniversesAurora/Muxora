@@ -769,6 +769,44 @@ private slots:
         QCOMPARE(accepted.value(QStringLiteral("suid")).toBool(), true);
     }
 
+    void textActionsRunAndHideWithText()
+    {
+        Workspace w;
+        QVERIFY(w.show());
+        bool fixed = false;
+        QVariantMap accepted;
+        DialogRequest request;
+        request.name = QStringLiteral("TextActionDialog");
+        request.title = QStringLiteral("Edit session");
+        request.text = QStringLiteral("The key cannot be used yet.");
+        request.textShown = [&](const QVariantMap& values) { return !fixed && values.value(QStringLiteral("shared")).toBool(); };
+        request.textActions = {
+            {QStringLiteral("fix"), QStringLiteral("Turn on"), [&](const QVariantMap&) { fixed = true; }},
+            {QStringLiteral("other"), QStringLiteral("Export"), [](const QVariantMap&) {}}};
+        request.fields = {
+            {.id = QStringLiteral("name"), .label = QStringLiteral("Name"), .kind = DialogField::Kind::Text, .value = QStringLiteral("box")},
+            {.id = QStringLiteral("shared"), .label = QStringLiteral("Shared"), .kind = DialogField::Kind::Check, .value = true}};
+        request.accepted = [&](const QVariantMap& values) { accepted = values; };
+        QVERIFY(w.manager.openDialog(w.window, std::move(request)));
+        QQuickWindow* dialog = nullptr;
+        QTRY_VERIFY((dialog = dialogWindow(QStringLiteral("TextActionDialog"))));
+        QVERIFY(QTest::qWaitForWindowActive(dialog));
+
+        auto* name = namedItem(dialog->contentItem(), QStringLiteral("name"));
+        auto* fix = namedItem(dialog->contentItem(), QStringLiteral("fix"));
+        auto* other = namedItem(dialog->contentItem(), QStringLiteral("other"));
+        QVERIFY(name && fix && other && fix->isVisible() && other->isVisible());
+        QTRY_VERIFY(name->hasActiveFocus());
+
+        QTest::mouseClick(dialog, Qt::LeftButton, {}, centre(fix));
+        QVERIFY(fixed);
+        QTRY_VERIFY(!fix->isVisible() && !other->isVisible());
+
+        QTest::keyClick(dialog, Qt::Key_Return);
+        QTRY_VERIFY(!dialogWindow(QStringLiteral("TextActionDialog")));
+        QCOMPARE(accepted.value(QStringLiteral("name")).toString(), QStringLiteral("box"));
+    }
+
     // Pressing Enter while focus is on a button activates that button instead
     // of unconditionally accepting the dialog; Enter in a field still accepts.
     void enterActivatesFocusedButton_data()

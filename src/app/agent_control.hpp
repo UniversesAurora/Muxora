@@ -18,9 +18,14 @@ public:
     // It listens at `pipe` when it runs with these arguments. It follows
     // the setting by itself too, also when Muxora does not run.
     AgentControl(window_system::WindowManager& windows, const QString& program, const QStringList& arguments, const QString& pipe);
+    ~AgentControl() override;
 
     static void declareSettings(window_system::SettingsRegistry& settings);
     [[nodiscard]] static bool wanted(const window_system::SettingsRegistry& settings);
+
+    [[nodiscard]] bool running() const { return running_; }
+    void start();
+    void turnOn();
 
     // For the sessions that others use.
     [[nodiscard]] ssh::KeyAgent agent() const;
@@ -30,7 +35,7 @@ signals:
 
 private:
     void follow();
-    void startAgent();
+    [[nodiscard]] QString statusText() const;
     [[nodiscard]] QString commandForSsh() const; // Empty when ssh cannot start it.
     void report(const QString& problem);
 
@@ -38,6 +43,8 @@ private:
     QString program_;
     QStringList arguments_;
     QString pipe_;
+    std::unique_ptr<QObject> watch_;
+    bool running_ = false;
 };
 
 // What the system runs when the user logs in; empty for nothing.

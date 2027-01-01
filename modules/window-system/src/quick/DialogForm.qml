@@ -60,10 +60,24 @@ FocusScope {
             }
             Label {
                 width: parent.width
-                visible: text.length > 0
+                visible: root.dialog.textVisible
                 text: root.dialog.text
                 color: GlassTheme.secondaryLabel
                 wrapMode: Text.Wrap
+            }
+            Row {
+                spacing: 8 * root.unit
+                visible: root.dialog.textVisible && root.dialog.textActions.length > 0
+                Repeater {
+                    model: root.dialog.textActions
+                    delegate: Button {
+                        required property var modelData
+                        objectName: modelData.id
+                        controlSize: GlassTheme.Small
+                        text: modelData.text
+                        onClicked: root.dialog.runAction(modelData.id)
+                    }
+                }
             }
             Item { width: 1; height: 4 * root.unit; visible: root.rows.length > 0 }
             Card {

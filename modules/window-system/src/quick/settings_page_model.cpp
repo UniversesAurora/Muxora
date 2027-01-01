@@ -273,6 +273,7 @@ QQuickItem* createSettingsContent(WindowManager& manager, const TabOptions& opti
             if (owner) model->setSettings(describeSettings(owner, currentWindow));
         });
     QObject::connect(&manager.settings(), &SettingsRegistry::changed, model, &SettingsPageModel::refresh);
+    QObject::connect(&manager.settings(), &SettingsRegistry::actionsChanged, model, &SettingsPageModel::refresh);
     QObject::connect(&manager, &WindowManager::layoutChanged, model, &SettingsPageModel::refresh);
     if (auto* translations = TranslationManager::applicationInstance())
         QObject::connect(translations, &TranslationManager::requestedLanguageChanged, model, &SettingsPageModel::refresh);
@@ -337,6 +338,7 @@ ContentSettingsPage createContentSettingsContent(WindowManager& manager, PaneId 
     };
     QObject::connect(&manager.settings(), &SettingsRegistry::definitionsChanged, model, [sync] { sync(true); });
     QObject::connect(&manager.settings(), &SettingsRegistry::changed, model, &SettingsPageModel::refresh);
+    QObject::connect(&manager.settings(), &SettingsRegistry::actionsChanged, model, &SettingsPageModel::refresh);
     return {view, [sync] { sync(false); }};
 }
 

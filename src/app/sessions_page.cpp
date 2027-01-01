@@ -1,5 +1,6 @@
 #include "sessions_page.hpp"
 
+#include "agent_control.hpp"
 #include "config_editor.hpp"
 #include "icon_picker.hpp"
 #include "session_dialog.hpp"
@@ -56,7 +57,8 @@ QString SessionsPage::normalizedSortOrder(const QString& order)
 
 SessionsPage::SessionsPage(WindowManager& windows, QuickWorkspace& workspace, SessionCatalog& catalog, ConfigEditor& hosts,
                            TerminalSetup& terminals, const RecentServers& recent, Open open, SystemOf systemOf,
-                           OpenSettings openSettings, QString sortOrder, SortChanged onSortChanged, QObject* parent)
+                           OpenSettings openSettings, const QString& sortOrder, SortChanged onSortChanged,
+                           AgentControl* agent, QObject* parent)
     : ListModel(parent)
     , windows_(windows)
     , workspace_(workspace)
@@ -64,6 +66,7 @@ SessionsPage::SessionsPage(WindowManager& windows, QuickWorkspace& workspace, Se
     , hosts_(hosts)
     , terminals_(terminals)
     , recent_(recent)
+    , agent_(agent)
     , open_(std::move(open))
     , systemOf_(std::move(systemOf))
     , openSettings_(std::move(openSettings))
@@ -498,7 +501,7 @@ bool SessionsPage::change(QList<session_tree::Node> tree, const std::function<vo
 
 void SessionsPage::create()
 {
-    editSession(windows_, catalog_, {}, folder());
+    editSession(windows_, catalog_, {}, folder(), agent_);
 }
 
 void SessionsPage::runNewSession()
@@ -525,7 +528,7 @@ void SessionsPage::edit()
         hosts_.edit(row()->name);
         return;
     }
-    editSession(windows_, catalog_, catalog_.sessions().sessions()[SessionCatalog::sessionId(row()->reference)]);
+    editSession(windows_, catalog_, catalog_.sessions().sessions()[SessionCatalog::sessionId(row()->reference)], {}, agent_);
 }
 
 void SessionsPage::openSettings()
@@ -677,7 +680,7 @@ void SessionsPage::copy()
         Session session = catalog_.sessions().sessions()[SessionCatalog::sessionId(row()->reference)];
         session = {.name = session.name, .target = session.target, .options = session.options,
                    .settings = session.settings, .icon = session.icon, .color = session.color};
-        editSession(windows_, catalog_, session, folder());
+        editSession(windows_, catalog_, session, folder(), agent_);
         return;
     }
     const auto server = catalog_.find(row()->reference); // Hosts are always for SSH.
@@ -693,7 +696,7 @@ void SessionsPage::copy()
         session.color = server.color;
         QMetaObject::invokeMethod(qApp, [self, session] {
             if (self)
-                editSession(self->windows_, self->catalog_, session);
+                editSession(self->windows_, self->catalog_, session, {}, self->agent_);
         });
     });
 }
@@ -959,7 +962,7 @@ void SessionsPage::importFrom(const QString& program)
 }
 
 void SessionsPage::addCommands(WindowManager& windows, SessionCatalog& catalog, ConfigEditor& hosts, const QString& contentType,
-                               const std::function<SessionsPage*(const CommandContext&)>& at)
+                               const std::function<SessionsPage*(const CommandContext&)>& at, AgentControl* agent)
 {
     const QString moreMenu = QCoreApplication::translate("Muxora", "More");
     int order = 0;
@@ -1053,11 +1056,11 @@ void SessionsPage::addCommands(WindowManager& windows, SessionCatalog& catalog, 
     add(u"sessions.delete"_s, QCoreApplication::translate("Muxora", "Delete"), {Kind::Session, Kind::Host}, &SessionsPage::remove, false);
     add(u"sessions.deleteFolder"_s, QCoreApplication::translate("Muxora", "Delete folder (keep sessions)"), {Kind::Folder}, &SessionsPage::remove);
     windows.commands().add({.id = u"sessions.new"_s, .title = QCoreApplication::translate("Muxora", "New session…"), .category = u"ssh"_s,
-                            .execute = [&windows, &catalog, at](const CommandContext& context) {
+                            .execute = [&windows, &catalog, at, agent = QPointer(agent)](const CommandContext& context) {
                                 if (SessionsPage* page = at(context))
                                     page->create();
                                 else
-                                    editSession(windows, catalog, {});
+                                    editSession(windows, catalog, {}, {}, agent);
                                 return true;
                             },
                             .contextMenus = {{ContextMenuTarget::Pane, {}, contentType, order++, true}}});

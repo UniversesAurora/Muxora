@@ -29,6 +29,10 @@ public:
     SessionKeys(const QString& userDirectory, const QString& sshDirectory, AppSessionStore& sessions);
 
     [[nodiscard]] const KeyVault& vault() const { return vault_; }
+    // References of keys in `options` that point into the vault.
+    [[nodiscard]] static QStringList vaultReferences(const QJsonObject& options);
+    // Replaces `from` with `to` (empty removes it) in `options`'s IdentityFile entries.
+    static bool replace(QJsonObject& options, const QString& from, const QString& to);
     // Those in the vault and in the directory, and files elsewhere that sessions name.
     [[nodiscard]] Listing list() const;
     // The reference; empty when it failed. Never over another file.

@@ -25,6 +25,7 @@ class QQmlEngine;
 
 namespace muxora {
 
+class AgentControl;
 class FileSystem;
 class SshConnection;
 class TerminalAutocomplete;
@@ -40,7 +41,8 @@ class SshSetup final : public QObject {
 public:
     // `directory` is that of the OpenSSH configuration; empty for the user's.
     SshSetup(window_system::WindowManager& windows, window_system::QuickWorkspace& workspace, TerminalSetup& terminals,
-             QQmlEngine& engine, const QString& userDirectory, const QString& stateDirectory, const QString& directory = {});
+             QQmlEngine& engine, const QString& userDirectory, const QString& stateDirectory, const QString& directory = {},
+             AgentControl* agent = nullptr);
     ~SshSetup() override;
 
     static void declareSettings(window_system::SettingsRegistry& settings);
@@ -178,6 +180,7 @@ private:
 
     QHash<QString, std::weak_ptr<ServerFiles>> places_;
     QHash<TerminalPane*, ActiveSshPane> sshPanes_;
+    QPointer<AgentControl> agent_;
     TerminalAutocomplete* autocomplete_ = nullptr;
     std::shared_ptr<RemoteCompletion::Refusals> completionRefusals_;
     std::unique_ptr<RemoteCompletion> remoteCompletion_;

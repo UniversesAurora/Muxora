@@ -17,7 +17,8 @@ using namespace window_system;
 namespace {
 
 const auto enabled = u"ssh.agent.enabled"_s;
-const auto start = u"ssh.agent.start"_s;
+const auto startSetting = u"ssh.agent.start"_s;
+const auto statusAction = u"ssh.agent.status"_s;
 const auto atLogin = u"login"_s;
 const auto onDemand = u"onDemand"_s;
 
@@ -31,7 +32,7 @@ void AgentControl::declareSettings(SettingsRegistry& settings)
                   .description = QCoreApplication::translate("Muxora", "For the sessions that other programs can use. A small program in the background, the Muxora SSH agent, signs their logins once you allow it. The keys stay in Muxora; those with a passphrase cannot be used."),
                   .defaultValue = false});
     settings.add({.category = u"ssh/keys"_s,
-                  .id = start,
+                  .id = startSetting,
                   .title = QCoreApplication::translate("Muxora", "Start the Muxora SSH agent"),
                   .kind = SettingDefinition::Kind::Choice,
                   .defaultValue = atLogin,
@@ -66,17 +67,42 @@ bool AgentControl::wanted(const SettingsRegistry& settings)
 AgentControl::AgentControl(WindowManager& windows, const QString& program, const QStringList& arguments, const QString& pipe)
     : windows_(windows), program_(program), arguments_(arguments), pipe_(pipe)
 {
+    watch_ = watchAgent(pipe_, [this](bool running) {
+        running_ = running;
+        windows_.settings().refreshActions();
+    });
+    windows_.settings().addAction({.category = u"ssh/keys"_s,
+                                   .id = statusAction,
+                                   .title = QCoreApplication::translate("Muxora", "Muxora SSH agent"),
+                                   .description = [this] { return statusText(); },
+                                   .button = QCoreApplication::translate("Muxora", "Start"),
+                                   .run = [this] { start(); },
+                                   .enabled = [this] { return wanted(windows_.settings()) && !running_; }});
     connect(&windows_.settings(), &SettingsRegistry::changed, this, [this](const QStringList& ids) {
-        if (ids.contains(enabled) || ids.contains(start))
+        if (ids.contains(enabled) || ids.contains(startSetting))
             follow();
     });
     follow();
 }
 
+AgentControl::~AgentControl()
+{
+    windows_.settings().removeAction(statusAction);
+}
+
+QString AgentControl::statusText() const
+{
+    if (running_)
+        return QCoreApplication::translate("Muxora", "Running");
+    if (wanted(windows_.settings()))
+        return QCoreApplication::translate("Muxora", "Not running");
+    return QCoreApplication::translate("Muxora", "Not running. Turn on “Let other programs use the keys in Muxora” first.");
+}
+
 ssh::KeyAgent AgentControl::agent() const
 {
     const auto& settings = windows_.settings();
-    return {u"//./pipe/"_s + pipe_, wanted(settings), settings.value(start).toString() == onDemand ? commandForSsh() : QString()};
+    return {u"//./pipe/"_s + pipe_, wanted(settings), settings.value(startSetting).toString() == onDemand ? commandForSsh() : QString()};
 }
 
 QString AgentControl::commandForSsh() const
@@ -98,7 +124,7 @@ void AgentControl::follow()
     }
     const QString command = words.join(u' ');
     const bool on = wanted(windows_.settings());
-    const bool always = on && windows_.settings().value(start).toString() == atLogin;
+    const bool always = on && windows_.settings().value(startSetting).toString() == atLogin;
     // One of another copy of Muxora is only replaced, not removed.
     const bool ours = loginCommand() == command;
     if (always != ours && !setLoginCommand(always ? command : QString()))
@@ -106,13 +132,19 @@ void AgentControl::follow()
 
     const bool startable = !commandForSsh().isEmpty();
     if (always || (on && !startable))
-        startAgent();
+        start();
     if (on && !always && !startable)
         report(QCoreApplication::translate("Muxora", "ssh cannot start the Muxora SSH agent, as there are spaces in its path. It runs only once Muxora has started."));
     emit changed();
 }
 
-void AgentControl::startAgent()
+void AgentControl::turnOn()
+{
+    windows_.settings().setValue(enabled, true);
+    start(); // Now, whenever it starts otherwise. One that runs already stays the only one.
+}
+
+void AgentControl::start()
 {
     auto* process = new QProcess(this);
     const auto failed = [this, process] {

@@ -833,17 +833,25 @@ private slots:
     {
         SettingsFixture f;
         int runs = 0;
+        bool running = false;
         const auto id = QStringLiteral("user.agent");
         f.manager->settings().addAction({.category = QStringLiteral("application"), .id = id, .title = QStringLiteral("Agent"),
-            .description = [&runs] { return runs ? QStringLiteral("Running") : QStringLiteral("Stopped"); },
-            .button = QStringLiteral("Start"), .run = [&runs] { ++runs; }});
+            .description = [&running] { return running ? QStringLiteral("Running") : QStringLiteral("Stopped"); },
+            .button = QStringLiteral("Start"), .run = [&runs] { ++runs; },
+            .enabled = [&running] { return !running; }});
         auto* page = f.open(); QVERIFY(page);
         openSetting(pageModel(page), id);
         auto* row = namedItem(page, QStringLiteral("SettingRow/") + id); QVERIFY(row);
+        auto* button = controlOf(page, id); QVERIFY(button && button->isEnabled());
         QCOMPARE(row->property("detail").toString(), QStringLiteral("Stopped"));
-        QTest::mouseClick(page->window(), Qt::LeftButton, Qt::NoModifier, centre(controlOf(page, id)));
-        QTRY_COMPARE(row->property("detail").toString(), QStringLiteral("Running"));
+        QTest::mouseClick(page->window(), Qt::LeftButton, Qt::NoModifier, centre(button));
         QCOMPARE(runs, 1);
+        running = true;
+        f.manager->settings().refreshActions();
+        QTRY_COMPARE(row->property("detail").toString(), QStringLiteral("Running"));
+        QVERIFY(!button->isEnabled());
+        f.manager->settings().removeAction(id);
+        QTRY_VERIFY(!namedItem(page, QStringLiteral("SettingRow/") + id));
     }
 
     void settingNotificationsMayCloseThePageOrTheHost_data()

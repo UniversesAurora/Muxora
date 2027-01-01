@@ -121,6 +121,43 @@ private slots:
         QCOMPARE(QProcess::execute(agent_, arguments() + QStringList{u"--ensure-running"_s}), 1);
     }
 
+    void settingsActionShowsStateAndStartsAgent()
+    {
+        int refreshes = 0;
+        connect(&manager_->settings(), &SettingsRegistry::actionsChanged, this, [&refreshes] { ++refreshes; });
+        const auto control = make();
+        const auto& actions = manager_->settings().actions();
+        const auto action = std::ranges::find(actions, u"ssh.agent.status"_s, &SettingAction::id);
+        QVERIFY(action != actions.end());
+        QVERIFY(!action->enabled());
+        QVERIFY(action->description().contains(u"Let other programs use the keys in Muxora"_s));
+
+        set(u"ssh.agent.start"_s, u"onDemand"_s);
+        set(u"ssh.agent.enabled"_s, true);
+        QVERIFY(!control->running());
+        QVERIFY(action->enabled());
+        QCOMPARE(action->description(), u"Not running"_s);
+
+        const int beforeStart = refreshes;
+        action->run();
+        QTRY_VERIFY(control->running());
+        QVERIFY(refreshes > beforeStart);
+        QCOMPARE(action->description(), u"Running"_s);
+        QVERIFY(!action->enabled());
+
+        const int beforeStop = refreshes;
+        QCOMPARE(QProcess::execute(agent_, {u"--quit"_s, u"--pipe-name"_s, pipe_}), 0);
+        QTRY_VERIFY(!control->running());
+        QVERIFY(refreshes > beforeStop);
+        QCOMPARE(action->description(), u"Not running"_s);
+        QVERIFY(action->enabled());
+
+        set(u"ssh.agent.enabled"_s, false);
+        control->turnOn();
+        QVERIFY(AgentControl::wanted(manager_->settings()));
+        QTRY_VERIFY(control->running());
+    }
+
 private:
     std::unique_ptr<AgentControl> make() { return std::make_unique<AgentControl>(*manager_, agent_, arguments(), pipe_); }
     QStringList arguments() const { return {u"--user-directory"_s, directory_->path(), u"--pipe-name"_s, pipe_}; }

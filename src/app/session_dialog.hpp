@@ -7,9 +7,11 @@
 
 namespace muxora {
 
+class AgentControl;
+
 // Asks for what a session of the user has, and saves it. One without an ID is
 // new and goes to `folder`.
 void editSession(window_system::WindowManager& windows, SessionCatalog& catalog, const AppSessionStore::Session& session,
-                 const session_tree::Path& folder = {});
+                 const session_tree::Path& folder = {}, AgentControl* agent = nullptr);
 
 } // namespace muxora

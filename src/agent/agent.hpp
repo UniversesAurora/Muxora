@@ -2,6 +2,9 @@
 
 #include "keys/key_vault.hpp"
 
+#include <QObject>
+#include <functional>
+#include <memory>
 #include <variant>
 
 namespace muxora {
@@ -41,5 +44,8 @@ struct AgentClient {
     QString applicationPath;
 };
 [[nodiscard]] AgentClient agentClient(qintptr pipe);
+// Calls `changed` when the agent at `pipe` is already running and whenever it
+// starts or stops, until the returned object is destroyed.
+[[nodiscard]] std::unique_ptr<QObject> watchAgent(const QString& pipe, std::function<void(bool running)> changed);
 
 } // namespace muxora

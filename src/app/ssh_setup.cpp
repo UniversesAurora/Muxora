@@ -156,7 +156,7 @@ void SshSetup::declareSettings(SettingsRegistry& settings)
 }
 
 SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSetup& terminals, QQmlEngine& engine,
-                   const QString& userDirectory, const QString& stateDirectory, const QString& directory)
+                   const QString& userDirectory, const QString& stateDirectory, const QString& directory, AgentControl* agent)
     : QObject(&workspace)
     , windows_(windows)
     , workspace_(workspace)
@@ -185,6 +185,7 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
                     return target ? std::optional(*target) : std::nullopt;
                 }})
     , devices_(new DeviceConnections(windows, workspace, terminalType, this))
+    , agent_(agent)
 {
     windows_.setContentSymbol(terminalType, u"terminal"_s);
     windows_.setContentSymbol(listType, u"server"_s);
@@ -303,7 +304,7 @@ SshSetup::SshSetup(WindowManager& windows, QuickWorkspace& workspace, TerminalSe
     SessionsPage::addCommands(windows_, catalog_, configEditor_, listType, [this](const CommandContext& context) {
         const QQuickItem* item = workspace_.content(context.pane);
         return item ? qobject_cast<SessionsPage*>(item->property("sessions").value<QObject*>()) : nullptr;
-    });
+    }, agent_);
     windows_.setCloseGuard([self = QPointer(this), terminals = QPointer(&terminals_)](const QVector<TabId>&) {
         return (!self || self->mayClose()) && (!terminals || terminals->mayClose());
     });
@@ -351,7 +352,8 @@ QQuickItem* SshSetup::create(const TabOptions& options, PaneId pane)
             [this](const QString& reference) { return systemOf(reference); },
             [this](const QString& reference) { openSettings(windows_.context().window, reference); },
             sessionsSortOrder_,
-            [this](const QString& order) { setSessionsSortOrder(order); });
+            [this](const QString& order) { setSessionsSortOrder(order); },
+            agent_);
         connect(this, &SshSetup::systemChanged, page, &SessionsPage::read);
         connect(this, &SshSetup::recentChanged, page, [page] {
             if (page->sortOrder() == u"recent"_s)

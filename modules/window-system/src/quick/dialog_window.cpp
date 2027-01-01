@@ -55,6 +55,8 @@ DialogWindow::DialogWindow(QWindow* owner, DialogRequest request, std::function<
         values_.insert(field.id, field.value);
         if (!field.actionText.isEmpty()) actionTexts_.insert(field.id, field.actionText);
     }
+    for (const auto& action : std::as_const(request_.textActions))
+        textActions_.append(QVariantMap{{"id", action.id}, {"text", action.text}});
     shown_ = fieldsToShow();
     const auto [window, content] = createFloatingWindow(this, owner, SceneComponent::Dialog, {{"dialog", QVariant::fromValue(this)}});
     window_ = window;
@@ -75,7 +77,7 @@ DialogWindow::DialogWindow(QWindow* owner, DialogRequest request, std::function<
     window->setMinimumSize(geometry.size().boundedTo(QSize(qCeil(content_->implicitWidth()), qCeil(content_->implicitHeight()))));
     content_->setSize(geometry.size());
     contentHeight_ = qCeil(content_->implicitHeight());
-    if (std::any_of(request_.fields.begin(), request_.fields.end(), [](const auto& field) { return bool(field.shown); }))
+    if (request_.textShown || std::any_of(request_.fields.begin(), request_.fields.end(), [](const auto& field) { return bool(field.shown); }))
         connect(content_, &QQuickItem::implicitHeightChanged, this, &DialogWindow::fitHeight);
     shade_ = shadeOver(owner);
     connect(window, &QWindow::visibleChanged, this, [this](bool visible) { if (!visible) reject(); });
@@ -132,7 +134,8 @@ void DialogWindow::abandon()
 bool DialogWindow::question() const
 {
     // More than this needs the width of a sheet, or room to say what is wrong.
-    return enterAccepts() && !request_.problem && request_.minimumSize.isEmpty() && request_.text.size() <= 300 && request_.fields.size() <= 2
+    return enterAccepts() && !request_.problem && request_.textActions.isEmpty() && request_.minimumSize.isEmpty()
+        && request_.text.size() <= 300 && request_.fields.size() <= 2
         && std::all_of(request_.fields.begin(), request_.fields.end(), [](const auto& field) {
                return field.actionText.isEmpty() && !field.action
                    && (field.kind == DialogField::Kind::Text || field.kind == DialogField::Kind::Password || field.kind == DialogField::Kind::Check);
@@ -167,6 +170,7 @@ void DialogWindow::setValue(const QString& id, const QVariant& value)
         emit shownChanged();
     }
     emit valuesChanged();
+    clearHiddenFocus();
     if (request_.changed && !done_) request_.changed(id, values_);
 }
 
@@ -176,6 +180,22 @@ void DialogWindow::triggerAction(const QString& id)
     const Telling telling(*this);
     const auto field = std::ranges::find(request_.fields, id, &DialogField::id);
     if (field != request_.fields.end() && field->action) field->action(values_);
+}
+
+void DialogWindow::runAction(const QString& id)
+{
+    if (done_) return;
+    const Telling telling(*this);
+    const auto action = std::ranges::find(request_.textActions, id, &DialogAction::id);
+    if (action == request_.textActions.end() || !action->action) return;
+    action->action(values_);
+    if (done_) return;
+    if (auto shown = fieldsToShow(); shown != shown_) {
+        shown_ = std::move(shown);
+        emit shownChanged();
+    }
+    emit valuesChanged();
+    clearHiddenFocus();
 }
 
 void DialogWindow::updateField(const QString& id, const QVariant& value, const std::optional<QString>& actionText)
@@ -198,6 +218,7 @@ void DialogWindow::updateField(const QString& id, const QVariant& value, const s
         emit shownChanged();
     }
     emit valuesChanged();
+    clearHiddenFocus();
 }
 
 QStringList DialogWindow::fieldsToShow() const
@@ -205,6 +226,12 @@ QStringList DialogWindow::fieldsToShow() const
     QStringList shown;
     for (const auto& field : request_.fields) if (!field.shown || field.shown(values_)) shown << field.id;
     return shown;
+}
+
+void DialogWindow::clearHiddenFocus()
+{
+    if (const auto* focus = window_ ? window_->activeFocusItem() : nullptr; focus && !focus->isVisible() && content_)
+        content_->forceActiveFocus();
 }
 
 // The top stays where it is, as far as the screen has room below.
@@ -274,6 +301,7 @@ bool DialogWindow::eventFilter(QObject* watched, QEvent* event)
         if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
             // Enter starts a new line in several lines of text; Ctrl+Enter accepts.
             auto* focus = window_->activeFocusItem();
+            if (focus && !focus->isVisible()) focus = nullptr;
             // Together with others it is a key to record.
             if (qobject_cast<KeySequenceCapture*>(focus) && (key->modifiers() & ~Qt::KeypadModifier)) return false;
             if (focus && focus->inherits("QQuickTextEdit") && !(key->modifiers() & Qt::ControlModifier)) return false;

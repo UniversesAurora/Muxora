@@ -208,6 +208,7 @@ QVector<SettingDescription> describeSettings(WindowManager* manager, const std::
         row.read = action.description;
         row.button = action.button;
         row.run = action.run;
+        row.enabled = action.enabled;
         result.append(std::move(row));
     }
     result += describeViewSettings(manager, currentWindow);

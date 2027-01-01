@@ -10,7 +10,9 @@
 #include <QCoreApplication>
 #include <QJsonArray>
 #include <QPointer>
+#include <QSet>
 #include <QUuid>
+#include <memory>
 #include <type_traits>
 #include <variant>
 
@@ -247,22 +249,91 @@ void tell(WindowManager& windows, const QString& problem)
     windows.setStatus(windows.context().window, problem);
 }
 
+Session withSyncState(Session before, const AppSessionStore& store)
+{
+    const auto current = store.sessions().constFind(before.id);
+    if (current == store.sessions().cend())
+        return before;
+    Session synced = before;
+    synced.bytes = current->bytes;
+    synced.syncSnapshot = current->syncSnapshot;
+    synced.syncConflict = current->syncConflict;
+    return synced == *current ? *current : before;
+}
+
+struct DialogState {
+    Session session;
+    QSet<QString> vaultKeys;
+    QString error;
+    quint64 dialog = 0;
+
+    void readVault(const SessionKeys& keys)
+    {
+        vaultKeys.clear();
+        for (const auto& entry : keys.vault().list().entries)
+            vaultKeys.insert(KeyVault::reference(entry.id));
+    }
+
+    [[nodiscard]] QStringList vaultKeysIn(const QVariantMap& values) const
+    {
+        QString ignored;
+        const QJsonObject options = session_options::read(values.value(optionsField).toString(), &ignored).value_or(session.options);
+        QStringList keys = SessionKeys::vaultReferences(options);
+        keys.removeIf([this](const QString& key) { return !vaultKeys.contains(key); });
+        return keys;
+    }
+};
+
 } // namespace
 
-void editSession(WindowManager& windows, SessionCatalog& catalog, const Session& session, const session_tree::Path& folder)
+void editSession(WindowManager& windows, SessionCatalog& catalog, const Session& session, const session_tree::Path& folder,
+                 AgentControl* agent)
 {
     const bool isNew = session.id.isEmpty();
     const ssh::Documents docs = ssh::Documents::read(catalog.configFile());
     const bool effectiveX11 = session_options::effectiveX11(session, docs);
+    const auto state = std::make_shared<DialogState>();
+    state->session = session;
+    state->readVault(catalog.keys());
     DialogRequest request;
     request.name = u"SessionDialog"_s;
     request.title = isNew ? QCoreApplication::translate("Muxora", "New session") : QCoreApplication::translate("Muxora", "Edit the session");
     request.fields = fields(windows.settings(), session, effectiveX11);
-    if (ConfigSync::wanted(windows.settings()) && session.synced && !AgentControl::wanted(windows.settings())
-        && std::ranges::any_of(catalog.keys().list().keys, [&](const SessionKeys::Key& key) {
-               return key.place() == SessionKeys::Place::Vault && key.sessions.contains(session.id);
-           }))
-        request.text = QCoreApplication::translate("Muxora", "Other programs cannot use the key of this session. Turn on “Let other programs use the keys in Muxora” in the settings, or move the key to ~/.ssh.");
+    request.text = QCoreApplication::translate("Muxora", "Other programs cannot use the key of this session. Turn on “Let other programs use the keys in Muxora” in the settings, or move the key to ~/.ssh.");
+    request.textShown = [&windows, state](const QVariantMap& values) {
+        return ConfigSync::wanted(windows.settings()) && kindOf(values) == Ssh && values.value(syncedField).toBool()
+            && !AgentControl::wanted(windows.settings()) && !state->vaultKeysIn(values).isEmpty();
+    };
+    request.textActions = {
+        {u"turnOnAgent"_s, QCoreApplication::translate("Muxora", "Turn on agent"),
+         [agent = QPointer(agent), state](const QVariantMap&) {
+             state->error.clear();
+             if (agent)
+                 agent->turnOn();
+         }},
+        {u"exportKey"_s, QCoreApplication::translate("Muxora", "Export to ~/.ssh"),
+         [&windows, catalog = QPointer(&catalog), state](const QVariantMap& values) {
+             if (!catalog)
+                 return;
+             state->error.clear();
+             QString ignored;
+             auto options = session_options::read(values.value(optionsField).toString(), &ignored);
+             if (!options)
+                 return;
+             for (const QString& key : state->vaultKeysIn(values)) {
+                 QString error;
+                 const QString moved = catalog->keys().move(key, true, &error);
+                 if (moved.isEmpty()) {
+                     state->error = error;
+                     return;
+                 }
+                 SessionKeys::replace(*options, key, moved);
+             }
+             if (!state->session.id.isEmpty())
+                 state->session = catalog->sessions().sessions().value(state->session.id, state->session);
+             state->readVault(catalog->keys());
+             windows.setDialogField(state->dialog, optionsField, session_options::lines(*options).join(u'\n'));
+         }}};
     request.acceptText = QCoreApplication::translate("Muxora", "Save");
     request.minimumSize = QSize(460, 0);
     const auto complete = [](const QVariantMap& values) {
@@ -271,17 +342,20 @@ void editSession(WindowManager& windows, SessionCatalog& catalog, const Session&
             && !text(values, kind == Serial ? serialPortField : hostField).isEmpty()
             && (kind != Raw || !text(values, portField).isEmpty());
     };
-    request.problem = [session, effectiveX11, docs, complete, catalog = QPointer(&catalog)](const QVariantMap& values) {
+    request.problem = [state, effectiveX11, docs, complete, catalog = QPointer(&catalog)](const QVariantMap& values) {
         QString problem;
-        const Session now = entered(session, values, effectiveX11, docs, &problem);
-        if (catalog && !now.alias.isEmpty() && now.alias != session.alias && catalog->aliasTaken(now.alias, session.id))
+        const Session& base = state->session;
+        const Session now = entered(base, values, effectiveX11, docs, &problem);
+        if (catalog && !now.alias.isEmpty() && now.alias != base.alias && catalog->aliasTaken(now.alias, base.id))
             problem = QCoreApplication::translate("Muxora", "ssh already knows another host by this name: %1").arg(now.alias);
         if (problem.isEmpty() && complete(values) && !AppSessionStore::valid(now.name, now.target))
             problem = invalid(kindOf(values));
         return problem;
     };
     request.acceptable = complete;
-    request.note = [](const QVariantMap& values) -> QString {
+    request.note = [state](const QVariantMap& values) -> QString {
+        if (!state->error.isEmpty())
+            return state->error;
         switch (kindOf(values)) {
         case Ssh: return QCoreApplication::translate("Muxora", "What you leave empty comes from the OpenSSH configuration, or else is as usual.");
         case Telnet: return QCoreApplication::translate("Muxora", "Without a port it is %1.").arg(TelnetTarget::usualPort);
@@ -290,15 +364,17 @@ void editSession(WindowManager& windows, SessionCatalog& catalog, const Session&
         }
         Q_UNREACHABLE_RETURN({});
     };
-    request.accepted = [&windows, catalog = QPointer(&catalog), session, effectiveX11, docs, folder, isNew](const QVariantMap& values) {
+    request.changed = [state](const QString&, const QVariantMap&) { state->error.clear(); };
+    request.accepted = [&windows, catalog = QPointer(&catalog), state, effectiveX11, docs, folder, isNew](const QVariantMap& values) {
         if (!catalog)
             return;
         AppSessionStore& store = catalog->sessions();
+        const Session base = isNew ? state->session : withSyncState(state->session, store);
         QString error;
-        Session after = entered(session, values, effectiveX11, docs, &error);
+        Session after = entered(base, values, effectiveX11, docs, &error);
         readSettings(windows.settings(), after.settings, values);
         if (!isNew) {
-            if (!store.update(session, after, &error))
+            if (!store.update(base, after, &error))
                 tell(windows, error);
             return;
         }
@@ -313,7 +389,7 @@ void editSession(WindowManager& windows, SessionCatalog& catalog, const Session&
         if (!store.setTree(tree, &error))
             tell(windows, error);
     };
-    windows.openDialog(windows.context().window, std::move(request));
+    state->dialog = windows.openDialog(windows.context().window, std::move(request));
 }
 
 } // namespace muxora

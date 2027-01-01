@@ -112,12 +112,3 @@
 3. 在下面的真实主机上验证。
 
 **验证**：设计文档 §5；真实主机为本机 Windows OpenSSH、WSL、Ubuntu 虚拟机，测试中对 `~/.ssh/config` 和服务器的任何临时改动在结束后还原。
-
----
-
-## 7.14 Muxora SSH 代理的界面
-
-**要求来源**：[SSH 私钥存放设计](../design/ssh-key-storage-design.md) §5.1、§6。代理本身在 `src/agent/`，由 `src/app/agent_control.hpp` 启动和停止。
-
-- 设置页显示代理是否在运行，并提供“启动”按钮，用 `SettingsRegistry::addAction`。
-- 会话设置里提示“其他程序不能用这个会话的密钥”时，直接给出“开启代理”和“导出到 `~/.ssh`”两个操作；做好之前只有文字提示。

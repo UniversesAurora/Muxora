@@ -38,6 +38,13 @@ struct DialogField {
     QString detail = {};
 };
 
+// One button shown beside `DialogRequest::text`, without closing the dialog.
+struct DialogAction {
+    QString id; // Also its object name.
+    QString text;
+    std::function<void(const QVariantMap& values)> action;
+};
+
 // A dialog over a window, shown by the presentation without blocking the
 // caller (WindowManager::openDialog). It closes on accepting, on cancelling,
 // on closing its window, or when it no longer applies.
@@ -45,6 +52,9 @@ struct DialogRequest {
     QString name;  // Object name, for tests and assistive tools.
     QString title;
     QString text;  // Plain text above the fields.
+    // Below `text`, shown together with it while `textShown` (always when unset) holds.
+    QVector<DialogAction> textActions;
+    std::function<bool(const QVariantMap& values)> textShown;
     QVector<DialogField> fields;
     QString acceptText;  // Empty: OK.
     QString discardText; // Optional third action (e.g. "Don't save"); hidden when empty.

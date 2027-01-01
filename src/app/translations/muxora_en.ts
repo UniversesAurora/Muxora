@@ -485,6 +485,14 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Edit the session</translation>
     </message>
     <message>
+        <source>Turn on agent</source>
+        <translation>Turn on agent</translation>
+    </message>
+    <message>
+        <source>Export to ~/.ssh</source>
+        <translation>Export to ~/.ssh</translation>
+    </message>
+    <message>
         <source>What you leave empty comes from the OpenSSH configuration, or else is as usual.</source>
         <translation>What you leave empty comes from the OpenSSH configuration, or else is as usual.</translation>
     </message>
@@ -4634,6 +4642,18 @@ They are kept in %2</translation>
     <message>
         <source>Until you log out or shut down</source>
         <translation>Until you log out or shut down</translation>
+    </message>
+    <message>
+        <source>Muxora SSH agent</source>
+        <translation>Muxora SSH agent</translation>
+    </message>
+    <message>
+        <source>Not running</source>
+        <translation>Not running</translation>
+    </message>
+    <message>
+        <source>Not running. Turn on “Let other programs use the keys in Muxora” first.</source>
+        <translation>Not running. Turn on “Let other programs use the keys in Muxora” first.</translation>
     </message>
     <message>
         <source>Could not change what starts when you log in to the computer.</source>

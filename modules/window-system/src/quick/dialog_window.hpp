@@ -22,6 +22,8 @@ class DialogWindow final : public QObject {
     QML_UNCREATABLE("Created by the Quick workspace")
     Q_PROPERTY(QString title READ title CONSTANT)
     Q_PROPERTY(QString text READ text CONSTANT)
+    Q_PROPERTY(bool textVisible READ textVisible NOTIFY valuesChanged)
+    Q_PROPERTY(QVariantList textActions READ textActions CONSTANT)
     // Whether it only asks something, with at most a few words to type.
     Q_PROPERTY(bool question READ question CONSTANT)
     Q_PROPERTY(bool resizable READ resizable CONSTANT)
@@ -49,6 +51,8 @@ public:
 
     QString title() const { return request_.title; }
     QString text() const { return request_.text; }
+    bool textVisible() const { return !request_.text.isEmpty() && (!request_.textShown || request_.textShown(values_)); }
+    QVariantList textActions() const { return textActions_; }
     bool question() const;
     bool resizable() const;
     bool enterAccepts() const { return !request_.unexpected; }
@@ -67,6 +71,7 @@ public:
     bool cancellable() const { return request_.cancellable && !request_.required; }
     Q_INVOKABLE void setValue(const QString& id, const QVariant& value);
     Q_INVOKABLE void triggerAction(const QString& id);
+    Q_INVOKABLE void runAction(const QString& id);
     Q_INVOKABLE void accept();
     Q_INVOKABLE void discard();
     Q_INVOKABLE void reject();
@@ -87,11 +92,13 @@ private:
     enum class Result { Rejected, Accepted, Discarded };
     void finish(Result result);
     QStringList fieldsToShow() const;
+    void clearHiddenFocus();
     void fitHeight();
     void tellFinished();
     DialogRequest request_;
     std::function<void()> finished_;
     QVariantList fields_;
+    QVariantList textActions_;
     QVariantMap values_;
     QVariantMap actionTexts_;
     QStringList shown_;

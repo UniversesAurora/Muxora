@@ -9,12 +9,14 @@
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 
+#include <QPointer>
 #include <QVariantMap>
 #include <optional>
 #include <thread>
 
 namespace muxora {
 
+class AgentControl;
 class ConfigEditor;
 class TerminalSetup;
 
@@ -36,14 +38,16 @@ public:
 
     SessionsPage(window_system::WindowManager& windows, window_system::QuickWorkspace& workspace, SessionCatalog& catalog,
                  ConfigEditor& hosts, TerminalSetup& terminals, const RecentServers& recent, Open open, SystemOf systemOf,
-                 OpenSettings openSettings, QString sortOrder = {}, SortChanged onSortChanged = {}, QObject* parent = nullptr);
+                 OpenSettings openSettings, const QString& sortOrder = {}, SortChanged onSortChanged = {},
+                 AgentControl* agent = nullptr, QObject* parent = nullptr);
 
     // Also to be called when the system of a server is another one.
     void read();
 
     // `at` finds the page that a command is about.
     static void addCommands(window_system::WindowManager& windows, SessionCatalog& catalog, ConfigEditor& hosts, const QString& contentType,
-                            const std::function<SessionsPage*(const window_system::CommandContext&)>& at);
+                            const std::function<SessionsPage*(const window_system::CommandContext&)>& at,
+                            AgentControl* agent = nullptr);
 
     // For what is there, in lists and tabs.
     [[nodiscard]] static QString symbol(const SessionTarget& target);
@@ -154,6 +158,7 @@ private:
     ConfigEditor& hosts_; // Changes those of the OpenSSH configuration.
     TerminalSetup& terminals_;
     const RecentServers& recent_;
+    QPointer<AgentControl> agent_;
     Open open_;
     SystemOf systemOf_;
     OpenSettings openSettings_;

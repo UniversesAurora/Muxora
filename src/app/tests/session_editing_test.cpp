@@ -4,6 +4,8 @@
 // the user's.
 #include "ssh_workspace.hpp"
 
+#include "agent_control.hpp"
+#include "session_dialog.hpp"
 #include "sessions/session_tree.hpp"
 #include "sessions_page.hpp"
 
@@ -13,6 +15,7 @@
 #include <QNetworkProxy>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QUuid>
 #include <functional>
 
 using namespace Qt::StringLiterals;
@@ -605,6 +608,53 @@ private slots:
         QCOMPARE(itemNamed(details->contentItem(), u"alias"_s)->property("text").toString(), u"box"_s);
         QTest::keyClick(details, Qt::Key_Escape);
         QTRY_VERIFY(!SshWorkspace::dialog(u"HostDetailsDialog"_s));
+    }
+
+    // Others cannot use a key that is kept in Muxora, unless one of two things
+    // is done. The window offers both, and what was typed stays.
+    void offersWhatLetsOthersUseTheKey_data()
+    {
+        QTest::addColumn<QString>("offer");
+        QTest::newRow("agent") << u"turnOnAgent"_s;
+        QTest::newRow("export") << u"exportKey"_s;
+    }
+    void offersWhatLetsOthersUseTheKey()
+    {
+        QFETCH(QString, offer);
+        SshWorkspace ws(shared_);
+        SessionCatalog& catalog = ws.ssh().catalog();
+        QString error;
+        const QString key = catalog.keys().add(u"work"_s, SshKey::generate(SshKey::Algorithm::Ed25519, u"work"_s, {}), SessionKeys::Place::Vault, &error);
+        QVERIFY2(!key.isEmpty(), qPrintable(error));
+        AppSessionStore& store = catalog.sessions();
+        const QString id = store.add(u"Mine"_s, SshTarget{.host = u"127.0.0.1"_s}, &error);
+        auto session = store.sessions().value(id);
+        session.options = {{u"IdentityFile"_s, QJsonArray{key}}, {u"SetEnv"_s, QJsonArray{u"A=1"_s}}};
+        QVERIFY2(store.update(store.sessions().value(id), session, &error), qPrintable(error));
+        QVERIFY(ws.manager().settings().setValue(u"ssh.config.syncAppSessions"_s, true));
+        QVERIFY(ws.manager().settings().setValue(u"ssh.agent.start"_s, u"onDemand"_s));
+        // Whether the agent really starts is for agent-control.
+        AgentControl agent(ws.manager(), ws.filePath(u"no-agent.exe"_s), {}, u"muxora-test-"_s + QUuid::createUuid().toString(QUuid::WithoutBraces));
+
+        editSession(ws.manager(), catalog, store.sessions().value(id), {}, &agent);
+        QQuickWindow* editor = nullptr;
+        QTRY_VERIFY((editor = SshWorkspace::dialog(u"SessionDialog"_s)) && editor->activeFocusItem());
+        itemNamed(editor->contentItem(), u"user"_s)->forceActiveFocus();
+        type(editor, u"ops"_s);
+        QQuickItem* button = itemNamed(editor->contentItem(), offer);
+        QVERIFY(button && button->isVisible());
+        clickItem(button);
+        QTRY_VERIFY(!button->isVisible());
+        QTest::keyClick(editor, Qt::Key_Return);
+        QTRY_VERIFY(!SshWorkspace::dialog(u"SessionDialog"_s));
+
+        const auto saved = store.sessions().value(id);
+        QCOMPARE(std::get<SshTarget>(saved.target).user, u"ops"_s);
+        QCOMPARE(saved.options["SetEnv"_L1].toArray(), QJsonArray{u"A=1"_s});
+        QCOMPARE(catalog.keys().vault().list().entries.size(), 1); // Kept in Muxora in any case.
+        QCOMPARE(AgentControl::wanted(ws.manager().settings()), offer == u"turnOnAgent"_s);
+        QCOMPARE(SessionKeys::vaultReferences(saved.options).isEmpty(), offer == u"exportKey"_s);
+        QCOMPARE(QFile::exists(ws.filePath(u"work"_s)), offer == u"exportKey"_s);
     }
 
 private:
