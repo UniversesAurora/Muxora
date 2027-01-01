@@ -274,10 +274,14 @@ void TerminalSession::lookForAwaited(Terminal& terminal, bool again)
         QList<QRegularExpression> patterns;
         for (const auto& watcher : std::as_const(awaited_))
             patterns << watcher.pattern;
-        const auto match = terminal.readTo(patterns, std::exchange(again, false));
-        if (!match)
+        const QList<terminal_core::UnreadMatch> matches = terminal.readTo(patterns, std::exchange(again, false));
+        if (matches.isEmpty())
             return;
-        awaited_.takeAt(match->pattern).callback(*match);
+        const auto watchers = awaited_;
+        for (const auto& match : matches)
+            awaited_.removeIf([id = watchers[match.pattern].id](const auto& watcher) { return watcher.id == id; });
+        for (const auto& match : matches)
+            watchers[match.pattern].callback(match);
     }
 }
 

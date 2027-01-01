@@ -914,7 +914,7 @@ std::optional<CommandMark::LineRange> Terminal::outputSoFar()
     return d->outputStart.cell && !alternateScreen() ? d->output() : std::nullopt;
 }
 
-std::optional<UnreadMatch> Terminal::readTo(const QList<QRegularExpression>& patterns, bool again)
+QList<UnreadMatch> Terminal::readTo(const QList<QRegularExpression>& patterns, bool again)
 {
     constexpr qint64 mostRows = 10'000; // Or a long history would take too long.
     GhosttyTerminal t = d->terminal.get();
@@ -938,22 +938,25 @@ std::optional<UnreadMatch> Terminal::readTo(const QList<QRegularExpression>& pat
             if (lastCell.isEmpty())
                 withBlank += u' ';
         }
+        QList<UnreadMatch> matches;
         for (const QRegularExpression& pattern : patterns) {
             auto match = pattern.match(text);
             if (!match.hasMatch() && withBlank != text)
                 match = pattern.match(withBlank);
-            if (!match.hasMatch())
-                continue;
+            if (match.hasMatch())
+                matches.append({&pattern - patterns.constData(), text, match.capturedTexts()});
+        }
+        if (!matches.isEmpty()) {
             keep(d->readEnd, t, next);
             keep(d->lookedEnd, t, next);
-            return UnreadMatch{&pattern - patterns.constData(), text, match.capturedTexts()};
+            return matches;
         }
         if (row > end.first)
             break; // The program may go on with this line.
         line = next;
     }
     keep(d->lookedEnd, t, line);
-    return std::nullopt;
+    return {};
 }
 
 QRegularExpression SearchPattern::expression() const

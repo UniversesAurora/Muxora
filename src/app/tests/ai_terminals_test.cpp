@@ -283,6 +283,18 @@ private slots:
         QCOMPARE(reply.text(), u"begun"_s);
     }
 
+    void tellsAllThatWaitForTheSameOutput()
+    {
+        QVERIFY(run(u"sleep"_s, 0).ok);
+        QTRY_VERIFY(shown().contains("begun"_L1));
+        const int first = program_->start(u"terminal_wait"_s, {{u"text"_s, u"ready"_s}});
+        const int second = program_->start(u"terminal_wait"_s, {{u"text"_s, u"ready on (\\d+)"_s}});
+        QTRY_COMPARE(waiting(), 2);
+        shell_->say("ready on 80\r\n");
+        QCOMPARE(program_->reply(first).facts()["line"_L1].toString(), u"ready on 80"_s);
+        QCOMPARE(program_->reply(second).facts()["line"_L1].toString(), u"ready on 80"_s);
+    }
+
     void typesNothingMoreOnceTheTerminalIsGone_data()
     {
         QTest::addColumn<bool>("closed");

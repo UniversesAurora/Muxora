@@ -222,7 +222,7 @@ struct FoundText {
 };
 
 struct UnreadMatch {
-    qsizetype pattern = 0; // The first in the list that matches the line.
+    qsizetype pattern = 0; // Its place in the list.
     QString line;
     QStringList captured; // The first is all that matches.
 };
@@ -333,10 +333,10 @@ public:
 
     // For waiting until the program writes something: looks for the first line
     // with a match in what it has written since the last input, up to the
-    // cursor. What comes up to the end of that line then counts as read.
-    // Without a match, the next call goes on from there unless it is to look
-    // at all of it again.
-    [[nodiscard]] std::optional<UnreadMatch> readTo(const QList<QRegularExpression>& patterns, bool again);
+    // cursor. What comes up to the end of that line then counts as read, so it
+    // gives a match for each pattern that the line has. Without one, the next
+    // call goes on from there unless it is to look at all of it again.
+    [[nodiscard]] QList<UnreadMatch> readTo(const QList<QRegularExpression>& patterns, bool again);
 
     // Looks through history and screen; frames then mark what was found. An
     // empty text ends that, and so does one that is no regular expression.

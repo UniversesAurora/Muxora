@@ -2259,8 +2259,8 @@ void TerminalTest::readsUpToAMatch()
     events.typed = [](QByteArrayView) {};
     Terminal terminal(screen(10, 4), events);
     const auto read = [&](const QString& pattern, bool again = false) {
-        const auto match = terminal.readTo({QRegularExpression(pattern)}, again);
-        return match ? match->line : QString();
+        const auto matches = terminal.readTo({QRegularExpression(pattern)}, again);
+        return matches.isEmpty() ? QString() : matches.first().line;
     };
     terminal.write("ready\r\nready 2\r\n");
     QCOMPARE(read(u"ready"_s), u"ready"_s);
