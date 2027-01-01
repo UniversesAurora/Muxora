@@ -274,7 +274,7 @@ ScriptHost::ScriptHost(window_system::WindowManager *manager, QObject *parent)
     d->engine->setHostHandler([this](QString method, Args args, Context context) {
         return d->dispatch(std::move(method), std::move(args), std::move(context));
     });
-    connect(d->engine, &lua_runtime::ScriptRuntime::logMessage, this, &ScriptHost::logMessage);
+    connect(d->engine, &lua_runtime::ScriptRuntime::logMessage, this, [this](quint64, const QString &message) { emit logMessage(message); });
     connect(d->engine, &lua_runtime::ScriptRuntime::resetFinished, this, [this] {
         if (!d->initializing) {
             d->waitForIdle();

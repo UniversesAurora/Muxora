@@ -91,7 +91,7 @@ class ScriptWorker final : public QObject {
 
   signals:
     void jobFinished(quint64 id, lua_runtime::ScriptResult result, quint64 retainedBytes);
-    void logReady(QString message);
+    void logReady(quint64 id, QString message);
     void hostRequested(quint64 id, quint64 generation, quint64 cancellation, QString method,
                        QVariantList arguments, QVariantMap context);
     void didReset(quint64 generation);

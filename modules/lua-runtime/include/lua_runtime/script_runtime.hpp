@@ -119,7 +119,7 @@ class ScriptRuntime final : public QObject {
     // Emitted when a deferred or interactive host call ends via cancelAll(),
     // reset() or timeout, so waiting host UI can close.
     void hostCallCancelled(quint64 jobId);
-    void logMessage(QString message);
+    void logMessage(quint64 jobId, QString message);
     void resetFinished();
     void runningChanged(bool running);
     // A continuous execution lasting two seconds, with no automatic stop.

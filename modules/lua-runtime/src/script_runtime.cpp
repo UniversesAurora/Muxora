@@ -119,9 +119,9 @@ struct ScriptRuntime::Private {
                              }
                              emit this->owner->finished(id, std::move(result));
                          });
-        QObject::connect(worker, &detail::ScriptWorker::logReady, owner, [this](QString message) {
+        QObject::connect(worker, &detail::ScriptWorker::logReady, owner, [this](quint64 id, QString message) {
             statistics->pendingLogs.fetch_sub(1, std::memory_order_release);
-            emit this->owner->logMessage(std::move(message));
+            emit this->owner->logMessage(id, std::move(message));
         });
         QObject::connect(worker, &detail::ScriptWorker::didReset, owner, [this](quint64 generation) {
             if (generation == statistics->generation.load(std::memory_order_acquire))

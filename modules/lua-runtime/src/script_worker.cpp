@@ -749,7 +749,7 @@ int ScriptWorker::print(lua_State *state) {
         worker->statistics_->pendingLogs.fetch_sub(1, std::memory_order_relaxed);
         return 0;
     }
-    emit worker->logReady(QString::fromUtf8(text));
+    emit worker->logReady(active.job.id, QString::fromUtf8(text));
     return 0;
 }
 

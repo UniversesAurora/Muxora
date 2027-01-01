@@ -724,7 +724,7 @@ void ScriptRuntimeTest::protectedCallsCannotSwallowAStopRequest() {
     QFETCH(QString, source);
     ScriptRuntime runtime;
     bool requested = false;
-    connect(&runtime, &ScriptRuntime::logMessage, &runtime, [&](const QString &) {
+    connect(&runtime, &ScriptRuntime::logMessage, &runtime, [&] {
         QTimer::singleShot(20, &runtime, [&] {
             requested = true;
             runtime.cancelAll();
@@ -939,7 +939,7 @@ void ScriptRuntimeTest::logsHaveCountAndLengthLimits() {
     QVERIFY2(result.ok, qPrintable(result.error));
     QCOMPARE(logs.size(), 3);
     for (const auto &message : logs)
-        QCOMPARE(message.constFirst().toString().size(), 8);
+        QCOMPARE(message.constLast().toString().size(), 8);
 }
 
 void ScriptRuntimeTest::largeAllocationsAreMeasuredAndReleased() {
@@ -1009,7 +1009,7 @@ void ScriptRuntimeTest::resetsStopNestedCoroutines() {
     ScriptRuntime runtime;
     QSignalSpy finished(&runtime, &ScriptRuntime::finished);
     QSignalSpy reset(&runtime, &ScriptRuntime::resetFinished);
-    connect(&runtime, &ScriptRuntime::logMessage, &runtime, [&](const QString &) {
+    connect(&runtime, &ScriptRuntime::logMessage, &runtime, [&] {
         QTimer::singleShot(20, &runtime, &ScriptRuntime::reset);
     });
     const auto id = runtime.execute(QStringLiteral(
@@ -1149,7 +1149,7 @@ void ScriptRuntimeTest::cancellationRestoresRetainedCoroutineHooks() {
     std::mutex readyMutex;
     std::condition_variable_any readyCondition;
     bool enteredCoroutine = false;
-    connect(&worker, &ScriptWorker::logReady, &worker, [&](const QString &message) {
+    connect(&worker, &ScriptWorker::logReady, &worker, [&](quint64, const QString &message) {
         if (message != QStringLiteral("retained coroutine ready"))
             return;
         {
@@ -1217,7 +1217,7 @@ void ScriptRuntimeTest::retainedCoroutineCountHookKeepsItsInterval() {
     QVERIFY(ScriptWorkerTestAccess::initializedState(worker));
     QSignalSpy finished(&worker, &ScriptWorker::jobFinished);
     bool cancellationRequested = false;
-    connect(&worker, &ScriptWorker::logReady, &worker, [&](const QString &message) {
+    connect(&worker, &ScriptWorker::logReady, &worker, [&](quint64, const QString &message) {
         if (message != QStringLiteral("counted coroutine ready"))
             return;
         // Request the stop before any user count callback can run. A separate
