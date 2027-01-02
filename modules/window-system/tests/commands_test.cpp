@@ -164,6 +164,22 @@ private slots:
         QCOMPARE(calls.first().args.value("value").toInt(), 42);
     }
 
+    void aCommandThatSaysWhyItDidNothingIsNotTalkedOver()
+    {
+        WindowManager manager;
+        const auto window = manager.createWindow();
+        QVERIFY(manager.commands().add(command("test.silent", [](const CommandContext&) { return false; })));
+        QVERIFY(manager.commands().add(command("test.explains", [&](const CommandContext& context) {
+            manager.setStatus(context.window, "No snippet has this name");
+            return false;
+        })));
+        QSignalSpy failure(&manager, &WindowManager::commandFailed);
+        QVERIFY(!manager.execute("test.explains", {}, window));
+        QCOMPARE(failure.size(), 0);
+        QVERIFY(!manager.execute("test.silent", {}, window));
+        QCOMPARE(failure.size(), 1);
+    }
+
     // A tab named in the arguments is the only one a command may act on.
     void anUnknownTabArgumentDoesNotFallBackToTheActiveTab()
     {

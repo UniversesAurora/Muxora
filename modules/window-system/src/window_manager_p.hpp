@@ -94,6 +94,7 @@ struct WindowManager::Private {
     bool watchingDialogs = false;
     // Each window's status message and transient message.
     QHash<WindowId, QString> statusMessages;
+    quint64 messagesSaid = 0;
     QHash<WindowId, QString> transientStatus;
     bool refreshing = false;
     bool destroying = false;

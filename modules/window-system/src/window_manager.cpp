@@ -810,10 +810,12 @@ bool WindowManager::executeInContext(const QString& command, const CommandContex
 bool WindowManager::executeResolved(const QString& command, const CommandContext& ctx, bool requireGroup)
 {
     const QPointer<WindowManager> self(this);
+    const quint64 said = d->messagesSaid;
     const bool executed = requireGroup ? d->commands.executeValidated(command, ctx)
                                       : d->commands.execute(command, ctx);
     if (!self) return false;
     if (executed) return true;
+    if (d->messagesSaid != said) return false; // It has told the reason.
     emit commandFailed(QCoreApplication::translate("WindowSystem", "Command is unavailable: %1").arg(command)); return false;
 }
 void WindowManager::showCommandPalette(WindowId window, const FloatingPanelOptions& options)
@@ -831,6 +833,7 @@ void WindowManager::setStatus(WindowId window, const QString& text)
 {
     if (!d->model.window(window)) return;
     d->statusMessages.insert(window, text);
+    ++d->messagesSaid;
     emit statusChanged(window);
 }
 void WindowManager::setTransientStatus(WindowId window, const QString& text)

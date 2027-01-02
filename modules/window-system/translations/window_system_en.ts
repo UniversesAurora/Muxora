@@ -1166,10 +1166,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
 The current window or content does not meet this command&apos;s conditions.</translation>
     </message>
     <message>
-        <source>Command was not executed: %1</source>
-        <translation>Command was not executed: %1</translation>
-    </message>
-    <message>
         <source>Search windows, owners, or window types…</source>
         <translation>Search windows, owners, or window types…</translation>
     </message>

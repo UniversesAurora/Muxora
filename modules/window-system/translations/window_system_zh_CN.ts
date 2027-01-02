@@ -1163,10 +1163,6 @@ The current window or content does not meet this command&apos;s conditions.</sou
 当前窗口或内容不满足执行条件。</translation>
     </message>
     <message>
-        <source>Command was not executed: %1</source>
-        <translation>命令未执行：%1</translation>
-    </message>
-    <message>
         <source>Search windows, owners, or window types…</source>
         <translation>搜索窗口、所属窗口或形态…</translation>
     </message>

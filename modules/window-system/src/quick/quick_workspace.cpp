@@ -912,10 +912,7 @@ QuickWorkspace::QuickWorkspace(WindowManager& manager, QObject* parent)
         setup.rows = [owner, context](const QString& query) { return owner ? commandPaletteRows(owner, context, query) : QVector<PanelRow>{}; };
         setup.acceptable = [owner, context](const QString& id) { return owner && canRunFromPalette(owner, id, context); };
         setup.accepted = [owner, context](const QString& id) {
-            if (!owner) return;
-            const bool executed = owner->executeInContext(id, context);
-            if (!executed && owner && owner->model().window(context.window))
-                owner->setStatus(context.window, QCoreApplication::translate("WindowSystem", "Command was not executed: %1").arg(id));
+            if (owner) owner->executeInContext(id, context);
         };
         d->showPanel(context.window, options, std::move(setup));
     });
