@@ -3192,6 +3192,10 @@ Ctrl+Shift+D     Move to floating window
         <translation>A trigger could not run the command %1.</translation>
     </message>
     <message>
+        <source>Folder to send to %1</source>
+        <translation>Folder to send to %1</translation>
+    </message>
+    <message>
         <source>Folder for files from %1</source>
         <translation>Folder for files from %1</translation>
     </message>
@@ -4787,6 +4791,10 @@ They are kept in %2</translation>
         <translation>Choose the folder for the files. Ctrl+C cancels.</translation>
     </message>
     <message>
+        <source>Choose the folder to send. Ctrl+C cancels.</source>
+        <translation>Choose the folder to send. Ctrl+C cancels.</translation>
+    </message>
+    <message>
         <source>Choose the files to send. Ctrl+C cancels.</source>
         <translation>Choose the files to send. Ctrl+C cancels.</translation>
     </message>
@@ -5017,6 +5025,42 @@ They are kept in %2</translation>
     <message>
         <source>The server did not take %1 (%2). It may have one already.</source>
         <translation>The server did not take %1 (%2). It may have one already.</translation>
+    </message>
+    <message>
+        <source>Received %1</source>
+        <translation>Received %1</translation>
+    </message>
+    <message>
+        <source>It is a folder. “trz -d” takes folders.</source>
+        <translation>It is a folder. “trz -d” takes folders.</translation>
+    </message>
+    <message>
+        <source>There are two with this name.</source>
+        <translation>There are two with this name.</translation>
+    </message>
+    <message>
+        <source>Sent %1</source>
+        <translation>Sent %1</translation>
+    </message>
+    <message>
+        <source>The name is not valid.</source>
+        <translation>The name is not valid.</translation>
+    </message>
+    <message>
+        <source>It has not arrived as it is there.</source>
+        <translation>It has not arrived as it is there.</translation>
+    </message>
+    <message>
+        <source>It is not a file.</source>
+        <translation>It is not a file.</translation>
+    </message>
+    <message>
+        <source>The link leads to a folder that it is in.</source>
+        <translation>The link leads to a folder that it is in.</translation>
+    </message>
+    <message>
+        <source>It has become shorter.</source>
+        <translation>It has become shorter.</translation>
     </message>
     <message>
         <source>Sent %1 (%2)</source>

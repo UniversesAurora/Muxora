@@ -3181,6 +3181,10 @@ Ctrl+Shift+D     移到轻量浮窗
         <translation>触发器无法执行命令 %1。</translation>
     </message>
     <message>
+        <source>Folder to send to %1</source>
+        <translation>要发送到 %1 的文件夹</translation>
+    </message>
+    <message>
         <source>Folder for files from %1</source>
         <translation>选择文件夹，存放 %1 发来的文件</translation>
     </message>
@@ -4769,6 +4773,10 @@ They are kept in %2</source>
         <translation>请选择存放文件的文件夹，按 Ctrl+C 取消。</translation>
     </message>
     <message>
+        <source>Choose the folder to send. Ctrl+C cancels.</source>
+        <translation>请选择要发送的文件夹，按 Ctrl+C 取消。</translation>
+    </message>
+    <message>
         <source>Choose the files to send. Ctrl+C cancels.</source>
         <translation>请选择要发送的文件，按 Ctrl+C 取消。</translation>
     </message>
@@ -4999,6 +5007,42 @@ They are kept in %2</source>
     <message>
         <source>The server did not take %1 (%2). It may have one already.</source>
         <translation>服务器没有接收 %1（%2），可能已有同名文件。</translation>
+    </message>
+    <message>
+        <source>Received %1</source>
+        <translation>已接收 %1</translation>
+    </message>
+    <message>
+        <source>It is a folder. “trz -d” takes folders.</source>
+        <translation>这是文件夹，发送文件夹要运行 trz -d。</translation>
+    </message>
+    <message>
+        <source>There are two with this name.</source>
+        <translation>有两个同名的。</translation>
+    </message>
+    <message>
+        <source>Sent %1</source>
+        <translation>已发送 %1</translation>
+    </message>
+    <message>
+        <source>The name is not valid.</source>
+        <translation>名称无效。</translation>
+    </message>
+    <message>
+        <source>It has not arrived as it is there.</source>
+        <translation>收到的内容与原文件不一致。</translation>
+    </message>
+    <message>
+        <source>It is not a file.</source>
+        <translation>这不是文件。</translation>
+    </message>
+    <message>
+        <source>The link leads to a folder that it is in.</source>
+        <translation>这个链接指回了它所在的文件夹。</translation>
+    </message>
+    <message>
+        <source>It has become shorter.</source>
+        <translation>文件在发送途中变短了。</translation>
     </message>
     <message>
         <source>Sent %1 (%2)</source>

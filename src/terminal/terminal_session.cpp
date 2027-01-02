@@ -544,6 +544,8 @@ QStringList TerminalSession::runningPrograms() const
         return running_ ? transport_->runningPrograms() : QStringList();
     case ActiveTransfer::Zmodem:
         return {QStringLiteral("rz/sz")};
+    case ActiveTransfer::Trzsz:
+        return {QStringLiteral("trz/tsz")};
     case ActiveTransfer::Xmodem:
         return {QStringLiteral("XMODEM")};
     case ActiveTransfer::Ymodem:
@@ -667,23 +669,34 @@ void TerminalSession::take(QByteArrayView bytes)
         transfer_->received(bytes);
         return;
     }
-    const auto start = transferStart_.find(bytes);
+    const auto zmodem = transferStart_.find(bytes);
+    auto trzsz = zmodem ? std::nullopt : trzszStart_.find(bytes);
     QByteArray buffer;
-    terminal_->write(output_.shown(start ? bytes.first(start->before) : bytes, buffer));
+    terminal_->write(output_.shown(zmodem ? bytes.first(zmodem->before) : trzsz ? bytes.first(trzsz->before) : bytes, buffer));
     hasNewOutput_ = true;
     ++outputCount_;
-    if (!start)
+    if (!zmodem && !trzsz)
         return;
-    terminal_->write(statusLine(start->programSends
-                                    ? QCoreApplication::translate("Muxora", "Choose the folder for the files. Ctrl+C cancels.")
-                                    : QCoreApplication::translate("Muxora", "Choose the files to send. Ctrl+C cancels.")));
-    beginTransfer(ActiveTransfer::Zmodem);
-    transfer_->received(start->rest);
-    QMetaObject::invokeMethod(this, start->programSends ? &TerminalSession::filesOffered : &TerminalSession::filesRequested,
-                              Qt::QueuedConnection, transferNumber_);
+    const bool programSends = zmodem ? zmodem->programSends : trzsz->trigger.programSends;
+    const bool directory = trzsz && trzsz->trigger.directory;
+    terminal_->write(statusLine(programSends ? QCoreApplication::translate("Muxora", "Choose the folder for the files. Ctrl+C cancels.")
+                                : directory  ? QCoreApplication::translate("Muxora", "Choose the folder to send. Ctrl+C cancels.")
+                                             : QCoreApplication::translate("Muxora", "Choose the files to send. Ctrl+C cancels.")));
+    if (trzsz) {
+        const std::lock_guard lock(transportMutex_);
+        trzsz->trigger.throughConsole = transport_ && transport_->throughConsole();
+    }
+    beginTransfer(zmodem ? ActiveTransfer::Zmodem : ActiveTransfer::Trzsz, trzsz ? std::optional(trzsz->trigger) : std::nullopt);
+    transfer_->received(zmodem ? zmodem->rest : trzsz->rest);
+    QMetaObject::invokeMethod(this, [this, programSends, directory, number = transferNumber_] {
+        if (programSends)
+            emit filesOffered(number);
+        else
+            emit filesRequested(number, directory);
+    }, Qt::QueuedConnection);
 }
 
-void TerminalSession::beginTransfer(ActiveTransfer kind)
+void TerminalSession::beginTransfer(ActiveTransfer kind, const std::optional<TrzszTrigger>& trzsz)
 {
     FileTransfer::Callbacks callbacks;
     callbacks.send = [this](QByteArrayView sent) {
@@ -711,14 +724,18 @@ void TerminalSession::beginTransfer(ActiveTransfer kind)
                     return;
                 const QByteArray rest = transfer_->rest();
                 transfer_.reset();
-                transferring_ = ActiveTransfer::None;
+                // trzsz goes back to where the cursor was before it, and clears
+                // what follows: what has been said here.
+                if (transferring_.exchange(ActiveTransfer::None) == ActiveTransfer::Trzsz)
+                    terminal_->write("\x1b""7\x1b[s");
                 take(rest);
             }
             emit transferChanged();
         }, Qt::QueuedConnection);
     };
     transferStart_ = {};
-    transfer_ = std::make_unique<FileTransfer>(std::move(callbacks));
+    trzszStart_.reset();
+    transfer_ = std::make_unique<FileTransfer>(std::move(callbacks), trzsz);
     transferring_ = kind;
     QMetaObject::invokeMethod(this, &TerminalSession::transferChanged, Qt::QueuedConnection);
 }
@@ -842,6 +859,7 @@ void TerminalSession::leave()
         hadTransfer = transferring_.exchange(ActiveTransfer::None) != ActiveTransfer::None;
         transfer = std::move(transfer_);
         transferStart_ = {};
+        trzszStart_ = {};
         output_.setOptions(output_.options()); // Without the rest of a character.
     }
     transfer.reset();

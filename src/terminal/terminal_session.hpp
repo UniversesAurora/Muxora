@@ -10,6 +10,7 @@
 #include "terminal/session_log.hpp"
 #include "terminal/terminal_activity.hpp"
 #include "terminal/text_conversion.hpp"
+#include "terminal/trzsz.hpp"
 #include "terminal/zmodem.hpp"
 #include <QDateTime>
 #include <QObject>
@@ -197,18 +198,18 @@ signals:
     void inputRefused();
     // The program wants to send files (sz), or to get some (rz), with ZMODEM.
     void filesOffered(int transfer);
-    void filesRequested(int transfer);
+    void filesRequested(int transfer, bool directory); // A folder with all that is in it, or files.
     // A file transfer started or ended, changing whether normal input is accepted.
     void transferChanged();
 
 private:
-    enum class ActiveTransfer { None, Zmodem, Xmodem, Ymodem };
+    enum class ActiveTransfer { None, Zmodem, Trzsz, Xmodem, Ymodem };
 
     void send(QByteArrayView bytes); // By the user.
     void report(QByteArrayView bytes); // By the terminal itself.
     [[nodiscard]] bool pass(QByteArrayView bytes); // To the program, of the terminal.
     void take(QByteArrayView bytes); // From the program. With transferMutex_.
-    void beginTransfer(ActiveTransfer kind); // With transferMutex_.
+    void beginTransfer(ActiveTransfer kind, const std::optional<TrzszTrigger>& trzsz = {}); // With transferMutex_.
     void startTransfer(TransferProtocol protocol, const std::function<void()>& start);
     // Passes on, on the thread of this object, the last of many.
     void post(std::optional<QString>& value, const QString& text, void (TerminalSession::*signal)(const QString&));
@@ -273,6 +274,7 @@ private:
     std::mutex transferMutex_;
     TextConversion output_;
     ZmodemStart transferStart_;
+    TrzszStart trzszStart_;
     std::unique_ptr<FileTransfer> transfer_;
     int transferNumber_ = 0; // Of this one, or the last.
     std::atomic<ActiveTransfer> transferring_ = ActiveTransfer::None;

@@ -24,6 +24,7 @@ public:
     ~ConptyTransport() override;
 
     [[nodiscard]] Protocol protocol() const override { return Protocol::Local; }
+    [[nodiscard]] bool throughConsole() const override { return true; }
 
     bool write(QByteArrayView bytes) override;
     void resize(const terminal_core::Size& size) override;

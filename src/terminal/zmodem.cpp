@@ -208,6 +208,10 @@ private:
 
 void FileTransfer::receive(const QString& folder)
 {
+    if (trzsz_) {
+        receiveTrzsz(folder);
+        return;
+    }
     start([this, folder](bool* canceledThere) {
         const auto engine = std::make_unique<ZmodemEngine>(*this);
         const bool ok = engine->receive(folder);
@@ -218,6 +222,10 @@ void FileTransfer::receive(const QString& folder)
 
 void FileTransfer::send(const QStringList& files)
 {
+    if (trzsz_) {
+        sendTrzsz(files);
+        return;
+    }
     start([this, files](bool* canceledThere) {
         const auto engine = std::make_unique<ZmodemEngine>(*this);
         const bool ok = engine->send(files);

@@ -65,6 +65,9 @@ public:
     // The same with what nobody types, such as a file, for those who treat
     // that in another way.
     virtual bool writeData(QByteArrayView bytes) { return write(bytes); }
+    // Whether a console of this computer is on the way, which changes what it
+    // does not know and breaks long lines.
+    [[nodiscard]] virtual bool throughConsole() const { return false; }
     // What is written and received has this encoding already; the rest is for
     // those who show what is typed themselves.
     virtual void setText(const TextOptions&) {}

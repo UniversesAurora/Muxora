@@ -16,6 +16,7 @@ Actual deployment of that target must retain these runtime notices and licenses.
 
 | Component | Version used | Source and license information |
 | --- | --- | --- |
+| trzsz-go | 1.2 | How the transfers of trzsz are found in the output and read through a Windows console ([trzsz.cpp](src/terminal/trzsz.cpp)) follows [trzsz-go](https://github.com/trzsz/trzsz-go), under its [MIT license](third_party/licenses/trzsz-go.txt). |
 | SSH.NET test keys | PuTTY v2 and v3 | The six PPK fixtures in [the SSH tests](src/ssh/tests/data/ppk/) come from [SSH.NET](https://github.com/sshnet/SSH.NET), under its [MIT license](https://github.com/sshnet/SSH.NET/blob/develop/LICENSE). Used only in tests. |
 | Qt | 6.12.0 | Core, Gui, Network and the deployed Qt plugins are used under LGPLv3. [Matching qtbase source ZIP](https://download.qt.io/official_releases/qt/6.12/6.12.0/submodules/qtbase-everywhere-src-6.12.0.zip), [official v6.12.0 tag](https://code.qt.io/cgit/qt/qtbase.git/tag/?h=v6.12.0), [Qt licensing](https://doc.qt.io/qt-6/licensing.html). |
 | Qt Serial Port (`Qt6SerialPort.dll`) | 6.12.0 | Unmodified, used under LGPLv3 for terminals on serial ports. [Matching qtserialport source ZIP](https://download.qt.io/official_releases/qt/6.12/6.12.0/submodules/qtserialport-everywhere-src-6.12.0.zip), [official v6.12.0 tag](https://code.qt.io/cgit/qt/qtserialport.git/tag/?h=v6.12.0). |

@@ -27,8 +27,8 @@ constexpr int tellInterval = 100; // Milliseconds.
 
 } // namespace
 
-FileTransfer::FileTransfer(Callbacks callbacks)
-    : callbacks_(std::move(callbacks))
+FileTransfer::FileTransfer(Callbacks callbacks, const std::optional<TrzszTrigger>& trzsz)
+    : callbacks_(std::move(callbacks)), trzsz_(trzsz)
 {
 }
 
@@ -56,7 +56,10 @@ void FileTransfer::cancel()
         interrupted_ = thread_.joinable();
         wake_.notify_one();
     }
-    start([](bool*) { return false; });
+    if (trzsz_)
+        startTrzsz([](TrzszEngine&) { return false; });
+    else
+        start([](bool*) { return false; });
 }
 
 QByteArray FileTransfer::rest()
@@ -125,6 +128,18 @@ bool FileTransfer::putByte(uchar byte)
 {
     output_ += char(byte);
     return output_.size() < outputBlock || flush();
+}
+
+bool FileTransfer::put(QByteArrayView bytes)
+{
+    while (!bytes.isEmpty()) {
+        const qsizetype size = std::min(outputBlock, bytes.size());
+        output_ += bytes.first(size);
+        bytes = bytes.sliced(size);
+        if (output_.size() >= outputBlock && !flush())
+            return false;
+    }
+    return true;
 }
 
 bool FileTransfer::flush()
@@ -226,14 +241,16 @@ void FileTransfer::leave(bool canceledThere, const std::function<void()>& skipRe
         const std::lock_guard lock(mutex_);
         interrupted_ = false;
     }
-    if (!canceledThere) {
+    if (trzsz_) {
+        skipRest();
+    } else if (!canceledThere) {
         callbacks_.tell(QCoreApplication::translate("Muxora", "Canceling the transfer…"), false);
         output_ += QByteArray(10, cancelByte) + QByteArray(10, '\b');
         flush();
         skipRest ? skipRest() : skipToAnswer();
     }
     // Also the last answers to blocks of XMODEM: ACK and NAK.
-    while (wait(50) && QByteArrayView("\x18\b\x06\x15").contains(input_[read_]))
+    while (!trzsz_ && wait(50) && QByteArrayView("\x18\b\x06\x15").contains(input_[read_]))
         ++read_;
     callbacks_.tell(canceled_       ? QCoreApplication::translate("Muxora", "The transfer was canceled.")
                     : canceledThere ? QCoreApplication::translate("Muxora", "The program has canceled the transfer.")

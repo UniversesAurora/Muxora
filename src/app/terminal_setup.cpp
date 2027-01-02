@@ -799,7 +799,12 @@ TerminalPane* TerminalSetup::createPane(terminal_core::Options options, Terminal
     connect(item, &TerminalPane::receiveFolderNeeded, item, [this, item, pane, description](const TerminalPane::FolderChosen& done) {
         askForReceiveFolder(pane, item, description->name, description->settings, done);
     });
-    connect(&item->session(), &TerminalSession::filesRequested, item, [this, item, pane, description](int transfer) {
+    connect(&item->session(), &TerminalSession::filesRequested, item, [this, item, pane, description](int transfer, bool directory) {
+        if (directory) {
+            chooseFolder(QCoreApplication::translate("Muxora", "Folder to send to %1").arg(description->name), workspace_.window(windowOf(pane)), item,
+                         [item, transfer](const QString& chosen) { item->session().sendFiles(transfer, chosen.isEmpty() ? QStringList() : QStringList{chosen}); });
+            return;
+        }
         chooseFiles(QCoreApplication::translate("Muxora", "Files to send to %1").arg(description->name), workspace_.window(windowOf(pane)), item,
                     [item, transfer](const QStringList& chosen) { item->session().sendFiles(transfer, chosen); });
     });

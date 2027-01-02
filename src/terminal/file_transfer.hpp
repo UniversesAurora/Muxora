@@ -1,6 +1,7 @@
 #pragma once
 
 #include "files/file_system.hpp"
+#include "terminal/trzsz.hpp"
 
 #include <QByteArray>
 #include <QByteArrayView>
@@ -35,12 +36,13 @@ public:
         std::function<void(const QString& text, bool stays)> tell;
         std::function<void()> finished;
     };
-    explicit FileTransfer(Callbacks callbacks);
+    // With `trzsz` what a program has asked for that way.
+    explicit FileTransfer(Callbacks callbacks, const std::optional<TrzszTrigger>& trzsz = {});
     ~FileTransfer(); // The connection is gone, so without another word.
 
     void received(QByteArrayView bytes);
     // What to do, the first time that one of these is called. Without a
-    // protocol it is ZMODEM; for XMODEM `target` is the file, for YMODEM the
+    // protocol it is ZMODEM or trzsz; for XMODEM `target` is the file, for YMODEM the
     // folder.
     void receive(const QString& folder);
     void send(const QStringList& files);
@@ -56,6 +58,7 @@ private:
     static constexpr int cancelCount = 5; // In a row they end ZMODEM, and never occur in it.
     static constexpr unsigned answerSeconds = 60;
 
+    class TrzszEngine;
     class XmodemEngine;
     class ZmodemEngine;
 
@@ -71,8 +74,12 @@ private:
     };
 
     // `skipRest` drops what of the transfer is still on the way when it ends
-    // early; without it, that is what ZMODEM programs answer.
+    // early, and for trzsz also tells the program; without it, that is what
+    // ZMODEM programs answer.
     void start(std::function<bool(bool* canceledThere)> work, std::function<void()> skipRest = {});
+    void startTrzsz(const std::function<bool(TrzszEngine&)>& work);
+    void receiveTrzsz(const QString& folder);
+    void sendTrzsz(const QStringList& files);
     void skipToAnswer();
     [[nodiscard]] static File openFile(const QString& path, const char* mode);
     [[nodiscard]] static QString sizeText(qint64 bytes);
@@ -80,6 +87,7 @@ private:
     [[nodiscard]] bool waitForInput(unsigned seconds);
     [[nodiscard]] int getByte(unsigned seconds);
     [[nodiscard]] bool putByte(uchar byte);
+    [[nodiscard]] bool put(QByteArrayView bytes);
     bool flush();
     [[nodiscard]] bool saveReceivedFile(FilePath target, const QByteArray& displayName,
                                         const std::function<ReceivedFile(std::FILE*)>& write);
@@ -92,6 +100,7 @@ private:
     void leave(bool canceledThere, const std::function<void()>& skipRest);
 
     Callbacks callbacks_;
+    const std::optional<TrzszTrigger> trzsz_;
     std::mutex mutex_;
     std::condition_variable wake_;
     QByteArray received_;
