@@ -22,14 +22,6 @@ namespace muxora {
 void confirmDeleteFiles(window_system::WindowManager& windows, window_system::WindowId window, const QString& what,
                         bool trash, std::function<void(bool useTrash)> confirmed);
 
-// What a transfer can do with a file that is there already, by the names in the settings.
-struct WayWhenExists {
-    WhenExists what;
-    QString id;
-    QString title;
-};
-[[nodiscard]] QList<WayWhenExists> waysWhenExists();
-
 // Finder-style duplicate name in raw bytes ("name copy.ext", "name copy 2.ext"),
 // avoiding any name for which `taken` returns true.
 [[nodiscard]] QByteArray duplicateName(const QByteArray& name, bool isFolder,

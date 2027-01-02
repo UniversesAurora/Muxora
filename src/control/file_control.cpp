@@ -616,16 +616,24 @@ std::optional<WhenExists> parseWhenExists(const QString& text)
     return std::nullopt;
 }
 
+QList<WayWhenExists> waysWhenExists()
+{
+    return {
+        {WhenExists::Ask, u"ask"_s, QCoreApplication::translate("Muxora", "Ask")},
+        {WhenExists::Replace, u"replace"_s, QCoreApplication::translate("Muxora", "Replace it")},
+        {WhenExists::ReplaceOlder, u"replaceOlder"_s, QCoreApplication::translate("Muxora", "Replace it if the new one is newer")},
+        {WhenExists::ReplaceOtherSize, u"replaceOtherSize"_s, QCoreApplication::translate("Muxora", "Replace it if the size differs")},
+        {WhenExists::Continue, u"continue"_s, QCoreApplication::translate("Muxora", "Go on where it ends")},
+        {WhenExists::KeepBoth, u"keepBoth"_s, QCoreApplication::translate("Muxora", "Keep both")},
+        {WhenExists::Skip, u"skip"_s, QCoreApplication::translate("Muxora", "Skip")},
+    };
+}
+
 WhenExists defaultWhenExists(const SettingsRegistry& settings)
 {
-    const QString configured = settings.value(u"files.whenExists"_s).toString();
-    if (configured == "replace"_L1) return WhenExists::Replace;
-    if (configured == "replaceOlder"_L1) return WhenExists::ReplaceOlder;
-    if (configured == "replaceOtherSize"_L1) return WhenExists::ReplaceOtherSize;
-    if (configured == "continue"_L1) return WhenExists::Continue;
-    if (configured == "keepBoth"_L1) return WhenExists::KeepBoth;
-    if (configured == "skip"_L1) return WhenExists::Skip;
-    return WhenExists::Ask;
+    const QList<WayWhenExists> ways = waysWhenExists();
+    const auto way = std::ranges::find(ways, settings.value(u"files.whenExists"_s).toString(), &WayWhenExists::id);
+    return way == ways.end() ? WhenExists::Ask : way->what;
 }
 
 QString defaultTransferMask(const SettingsRegistry& settings)

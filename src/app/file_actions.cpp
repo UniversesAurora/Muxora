@@ -1,5 +1,6 @@
 #include "file_actions.hpp"
 
+#include "control/file_control.hpp"
 #include "files/file_masks.hpp"
 #include "files/file_operations.hpp"
 #include "files/local_files.hpp"
@@ -68,19 +69,6 @@ void confirmDeleteFiles(WindowManager& windows, WindowId window, const QString& 
         confirmed(trash && !values.value(forGood).toBool());
     };
     windows.openDialog(window, std::move(request));
-}
-
-QList<WayWhenExists> waysWhenExists()
-{
-    return {
-        {WhenExists::Ask, u"ask"_s, QCoreApplication::translate("Muxora", "Ask")},
-        {WhenExists::Replace, u"replace"_s, QCoreApplication::translate("Muxora", "Replace it")},
-        {WhenExists::ReplaceOlder, u"replaceOlder"_s, QCoreApplication::translate("Muxora", "Replace it if the new one is newer")},
-        {WhenExists::ReplaceOtherSize, u"replaceOtherSize"_s, QCoreApplication::translate("Muxora", "Replace it if the size differs")},
-        {WhenExists::Continue, u"continue"_s, QCoreApplication::translate("Muxora", "Go on where it ends")},
-        {WhenExists::KeepBoth, u"keepBoth"_s, QCoreApplication::translate("Muxora", "Keep both")},
-        {WhenExists::Skip, u"skip"_s, QCoreApplication::translate("Muxora", "Skip")},
-    };
 }
 
 QByteArray duplicateName(const QByteArray& name, bool isFolder, const std::function<bool(const QByteArray&)>& taken)

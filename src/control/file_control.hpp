@@ -128,6 +128,13 @@ enum class DeleteOutcome : quint8 { Failed, Trashed, RemovedPermanently };
 [[nodiscard]] DeleteOutcome deleteEntry(const FilePlace& place, FileSystem& files, const FilePath& path,
                                         const std::stop_token& stop, FileError* error);
 
+// What a transfer can do with a file that is there already, by the names in the settings.
+struct WayWhenExists {
+    WhenExists what;
+    QString id;
+    QString title;
+};
+[[nodiscard]] QList<WayWhenExists> waysWhenExists();
 [[nodiscard]] std::optional<WhenExists> parseWhenExists(const QString& text);
 [[nodiscard]] WhenExists defaultWhenExists(const window_system::SettingsRegistry& settings);
 [[nodiscard]] QString defaultTransferMask(const window_system::SettingsRegistry& settings);

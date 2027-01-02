@@ -7,6 +7,7 @@
 
 #include "common/json_file.hpp"
 #include "common/save_file.hpp"
+#include "control/file_control.hpp"
 #include "files/file_masks.hpp"
 #include "files/local_files.hpp"
 #include "ssh_setup.hpp"
@@ -160,14 +161,11 @@ FilesSetup::FilesSetup(WindowManager& windows, QuickWorkspace& workspace, SshSet
     , edits_(QDir(stateDirectory).filePath(u"edits"_s))
     , services_{windows, workspace,
                 [this](TransferQueue::Request request) {
-                    const QString what = windows_.settings().value(whenExists).toString();
-                    const QList<WayWhenExists> ways = waysWhenExists();
-                    const auto way = std::ranges::find(ways, what, &WayWhenExists::id);
-                    if (request.whenExists == WhenExists::Ask && way != ways.end())
-                        request.whenExists = way->what;
+                    if (request.whenExists == WhenExists::Ask)
+                        request.whenExists = defaultWhenExists(windows_.settings());
                     request.keepTimes = windows_.settings().value(keepTimes).toBool();
                     if (request.mask.isEmpty())
-                        request.mask = FileMasks::asExclude(windows_.settings().value(excludeMask).toString());
+                        request.mask = defaultTransferMask(windows_.settings());
                     return transfers_.add(request);
                 },
                 [this](const QString& id) { return place(id); },
