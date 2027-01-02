@@ -41,6 +41,7 @@ private:
     bool chooseEncoding(const window_system::CommandContext& context);
     // Where the log would go.
     bool saveText(TerminalPane* pane, window_system::WindowId window);
+    bool searchWeb(const TerminalPane& pane, window_system::WindowId window);
 
     window_system::WindowManager& windows_;
     window_system::QuickWorkspace& workspace_;

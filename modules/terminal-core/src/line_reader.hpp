@@ -12,6 +12,8 @@ namespace terminal_core::detail {
 // Text without the blanks that fill the rest of a row. Lines that only wrapped
 // at the edge come out whole.
 [[nodiscard]] QString textOf(GhosttyTerminal terminal, const GhosttySelection& selection);
+// The same as HTML. `style` is CSS for all of it.
+[[nodiscard]] QString htmlOf(GhosttyTerminal terminal, const GhosttySelection& selection, const QString& style);
 // The same with the escape sequences that give it its looks.
 [[nodiscard]] QByteArray styledTextOf(GhosttyTerminal terminal, const GhosttySelection& selection);
 

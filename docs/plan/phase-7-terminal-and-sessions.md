@@ -120,5 +120,4 @@
 
 | 步骤 | 内容 | 设计 |
 | --- | --- | --- |
-| e | 带格式复制、用网页搜索选中的文字 | [§18](../design/local-terminal-design.md#18-鼠标键盘和粘贴的习惯) |
 | g | 定时发送字符 | [§22](../design/local-terminal-design.md#22-防止空闲断开) |

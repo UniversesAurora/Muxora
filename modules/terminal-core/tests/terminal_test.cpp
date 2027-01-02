@@ -164,6 +164,7 @@ private slots:
     void tellsWhichRowsWrap();
     void tellsWhichRowsBlink();
     void selectsWithPointer();
+    void givesTheSelectionWithItsLooks();
     void movesMark_data();
     void movesMark();
     void selectsFromMark_data();
@@ -1487,6 +1488,25 @@ void TerminalTest::selectsWithPointer()
     terminal.clearSelection();
     QCOMPARE(terminal.selectedText(), QString());
     QCOMPARE(terminal.frame().rows.at(0)->selectionStart, -1);
+}
+
+void TerminalTest::givesTheSelectionWithItsLooks()
+{
+    Terminal terminal(screen(40, 2));
+    Colors colors;
+    colors.foreground = 0xff112233;
+    colors.background = 0xff445566;
+    colors.palette[1] = 0xffaa1122;
+    terminal.setColors(colors);
+    terminal.write("\x1b[1;31m<ok>\x1b[m \"var(--vt-palette-1)\"\r\nnext");
+    QCOMPARE(terminal.selectedHtml({}), QString());
+
+    terminal.selectAll();
+    const QString html = terminal.selectedHtml(u"font-size: 9pt;"_s);
+    for (const QString& expected : {u"color: #112233"_s, u"background-color: #445566"_s, u"font-size: 9pt"_s, u"color: #aa1122"_s,
+                                    u"font-weight: bold"_s, u"&lt;ok&gt;"_s, u"</span> &quot;var(--vt-palette-1)&quot;\nnext</pre>"_s})
+        QVERIFY2(html.contains(expected), qPrintable(html));
+    QVERIFY2(html.startsWith(u"<pre "_s) && !html.contains(u"div"_s), qPrintable(html));
 }
 
 void TerminalTest::movesMark_data()

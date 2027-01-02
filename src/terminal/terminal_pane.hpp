@@ -23,6 +23,7 @@ struct TerminalBehavior {
     enum class Close : quint8 { AfterSuccess, Always, Never };
 
     bool copyOnSelect = true;
+    bool copyFormatting = false;
     bool trimPaste = true;
     bool confirmMultilinePaste = true;
     bool confirmLargePaste = true;
@@ -97,8 +98,9 @@ public:
     // Where and how TerminalBehavior says.
     bool startLog(QString* error) { return session_->startLog(behavior_.log, error); }
 
-    // Returns false when nothing is selected.
-    bool copy();
+    // Returns false when nothing is selected. With formatting also when
+    // TerminalBehavior says so.
+    bool copy(bool withFormatting = false);
     void paste();
     void pasteText(const QString& text);
     // Sends text that paste() asked about.

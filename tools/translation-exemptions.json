@@ -79,6 +79,7 @@
   {"file": "src/terminal/trzsz.cpp", "text": "Stopped", "count": 3, "reason": "What the programs of trzsz write, which is looked for and sent, not shown."},
   {"file": "src/terminal/trzsz.cpp", "text": "Interrupted", "count": 2, "reason": "What the programs of trzsz write, which is looked for and sent, not shown."},
   {"file": "src/terminal/terminal_pane.cpp", "text": "Cascadia Mono", "count": 1, "reason": "Font family identifier passed to Qt, not UI text."},
+  {"file": "src/terminal/terminal_pane.cpp", "text": "font-family: '%1', monospace; font-size: %2pt;", "count": 1, "reason": "CSS."},
   {"file": "src/terminal/terminal_pane.cpp", "text": "Consolas", "count": 1, "reason": "Font family identifier passed to Qt, not UI text."},
   {"file": "src/terminal/terminal_pane.cpp", "text": "Microsoft YaHei UI", "count": 1, "reason": "Font family identifier passed to Qt, not UI text."},
   {"file": "src/terminal/profiles/profile_catalog.cpp", "text": "/Microsoft/Windows Terminal/settings.json", "count": 1, "reason": "File path, not UI text."},

@@ -338,6 +338,9 @@ public:
     void clearSelection();
     [[nodiscard]] bool hasSelection() const;
     [[nodiscard]] QString selectedText() const;
+    // The same with its looks, as HTML for other programs. `style` is CSS for
+    // all of it, such as the font.
+    [[nodiscard]] QString selectedHtml(const QString& style) const;
     [[nodiscard]] QString allText() const; // History and screen.
     // The last rows that hold something, with their looks: a terminal that gets
     // this written shows them again.

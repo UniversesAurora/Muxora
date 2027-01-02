@@ -15,6 +15,8 @@
 #include <QSGSimpleRectNode>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 namespace muxora {
 
 using terminal_core::PasteResult;
@@ -196,12 +198,20 @@ bool TerminalPane::event(QEvent* event)
     return QQuickItem::event(event);
 }
 
-bool TerminalPane::copy()
+bool TerminalPane::copy(bool withFormatting)
 {
-    const QString text = session_->terminal()->access([](Terminal& terminal) { return terminal.selectedText(); });
-    if (text.isEmpty())
+    auto data = std::make_unique<QMimeData>();
+    session_->terminal()->access([&](Terminal& terminal) {
+        data->setText(terminal.selectedText());
+        if (withFormatting || behavior_.copyFormatting) {
+            const QFont font = view_->font();
+            data->setHtml(terminal.selectedHtml(u"font-family: '%1', monospace; font-size: %2pt;"_s
+                                                    .arg(font.families().join(u"', '"_s), QString::number(font.pointSizeF()))));
+        }
+    });
+    if (data->text().isEmpty())
         return false;
-    QGuiApplication::clipboard()->setText(text);
+    QGuiApplication::clipboard()->setMimeData(data.release());
     return true;
 }
 

@@ -22,6 +22,7 @@
 #include <QSignalSpy>
 #include <QStyleHints>
 #include <QTemporaryDir>
+#include <QUrlQuery>
 #include <QTest>
 
 using namespace Qt::StringLiterals;
@@ -723,6 +724,22 @@ private slots:
         QTest::keyClick(dialog(u"OpenLinkDialog"_s), Qt::Key_Return);
         QTRY_COMPARE(opened.size(), 3);
         QCOMPARE(opened.last(), u"catcher:x"_s);
+    }
+
+    void searchesTheWebForWhatIsSelected()
+    {
+        QStringList opened;
+        LinkCatcher catcher(opened);
+        QVERIFY(manager_->settings().setValue(u"terminal.searchWebUrl"_s, u"https://example.test/?q=%s&from=terminal"_s));
+        QVERIFY(!manager_->execute(u"terminal.searchWeb"_s)); // Nothing is selected.
+        terminal(tab_)->session().terminal()->access([](Terminal& shown) {
+            shown.reset();
+            shown.write("foo & bar\r\n  baz");
+            shown.selectAll();
+        });
+        QVERIFY(manager_->execute(u"terminal.searchWeb"_s));
+        QCOMPARE(opened.size(), 1);
+        QCOMPARE(QUrlQuery(QUrl(opened.first())).queryItemValue(u"q"_s, QUrl::FullyDecoded), u"foo & bar baz"_s);
     }
 
     void profileIconsUpdateTabAndCreationMenu()

@@ -843,6 +843,11 @@ QString Terminal::selectedText() const
     return d->selection.text();
 }
 
+QString Terminal::selectedHtml(const QString& style) const
+{
+    return d->selection.html(style);
+}
+
 QString Terminal::allText() const
 {
     GhosttySelection all{};

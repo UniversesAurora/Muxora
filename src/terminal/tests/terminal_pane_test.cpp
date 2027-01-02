@@ -765,6 +765,31 @@ private slots:
         QCOMPARE(menus.positions.size(), 2);
     }
 
+    void copiesWithFormattingWhenThatIsWanted()
+    {
+        show();
+        QFont font;
+        font.setFamilies({u"JetBrains Mono"_s, u"Consolas"_s});
+        font.setPointSizeF(15);
+        pane_->view().setFont(font);
+        output("\x1b[1mhello\x1b[m world");
+        QVERIFY(!pane_->copy(true)); // Nothing is selected.
+
+        pane_->session().terminal()->access([](Terminal& terminal) { terminal.selectAll(); });
+        QVERIFY(pane_->copy());
+        QVERIFY(!QGuiApplication::clipboard()->mimeData()->hasHtml());
+
+        QVERIFY(pane_->copy(true));
+        QCOMPARE(QGuiApplication::clipboard()->text(), u"hello world"_s);
+        const QString html = QGuiApplication::clipboard()->mimeData()->html();
+        for (const QString& expected : {u"'JetBrains Mono', 'Consolas'"_s, u"font-size: 15pt"_s, u"font-weight: bold"_s})
+            QVERIFY2(html.contains(expected), qPrintable(html));
+
+        pane_->setBehavior({.copyFormatting = true});
+        QVERIFY(pane_->copy());
+        QVERIFY(QGuiApplication::clipboard()->mimeData()->hasHtml());
+    }
+
 private:
     void show() { pane_->setSize({800, 600}); }
     void output(QByteArrayView bytes) { programs_.last()->callbacks.received(bytes); }

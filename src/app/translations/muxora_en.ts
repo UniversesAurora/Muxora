@@ -2760,6 +2760,18 @@ Ctrl+Shift+D     Move to floating window
         <translation>Text goes to the clipboard as soon as it is selected.</translation>
     </message>
     <message>
+        <source>Colors, bold text and the font are kept when the text is pasted into a document or a mail.</source>
+        <translation>Colors, bold text and the font are kept when the text is pasted into a document or a mail.</translation>
+    </message>
+    <message>
+        <source>Web search address</source>
+        <translation>Web search address</translation>
+    </message>
+    <message>
+        <source>Opened in the browser to search for the selected text, which takes the place of %s.</source>
+        <translation>Opened in the browser to search for the selected text, which takes the place of %s.</translation>
+    </message>
+    <message>
         <source>Trim trailing blanks when pasting one line</source>
         <translation>Trim trailing blanks when pasting one line</translation>
     </message>
@@ -3434,6 +3446,14 @@ This ends these programs.</translation>
     <message>
         <source>Log</source>
         <translation>Log</translation>
+    </message>
+    <message>
+        <source>Copy with formatting</source>
+        <translation>Copy with formatting</translation>
+    </message>
+    <message>
+        <source>Search the web for the selected text</source>
+        <translation>Search the web for the selected text</translation>
     </message>
     <message>
         <source>Paste selection</source>

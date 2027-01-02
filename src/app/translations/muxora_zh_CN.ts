@@ -2749,6 +2749,18 @@ Ctrl+Shift+D     移到轻量浮窗
         <translation>选中的文字直接放进剪贴板。</translation>
     </message>
     <message>
+        <source>Colors, bold text and the font are kept when the text is pasted into a document or a mail.</source>
+        <translation>粘贴到文档或邮件里时保留颜色、粗体和字体。</translation>
+    </message>
+    <message>
+        <source>Web search address</source>
+        <translation>网页搜索地址</translation>
+    </message>
+    <message>
+        <source>Opened in the browser to search for the selected text, which takes the place of %s.</source>
+        <translation>搜索选中的文字时在浏览器里打开这个地址，%s 换成选中的文字。</translation>
+    </message>
+    <message>
         <source>Trim trailing blanks when pasting one line</source>
         <translation>只粘贴一行时去掉末尾空白</translation>
     </message>
@@ -3423,6 +3435,14 @@ This ends these programs.</source>
     <message>
         <source>Log</source>
         <translation>日志</translation>
+    </message>
+    <message>
+        <source>Copy with formatting</source>
+        <translation>带格式复制</translation>
+    </message>
+    <message>
+        <source>Search the web for the selected text</source>
+        <translation>用网页搜索选中的文字</translation>
     </message>
     <message>
         <source>Paste selection</source>

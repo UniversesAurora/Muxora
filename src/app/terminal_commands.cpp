@@ -179,6 +179,17 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
             [](TerminalPane* pane, const CommandContext&) { return pane->copy(); },
             {.path = {u"edit"_s}, .order = 10, .contextOrder = 10});
     bind(u"terminal.copy"_s, {u"Ctrl+Shift+C"_s, u"Ctrl+Ins"_s});
+    const auto hasSelection = [this, terminalFocused](const CommandContext& context) {
+        if (!terminalFocused(context))
+            return false;
+        const TerminalPane* pane = terminalAt(context);
+        return pane && pane->session().terminal()->access([](const terminal_core::Terminal& shown) { return shown.hasSelection(); });
+    };
+    add(u"terminal.copyWithFormatting"_s, QCoreApplication::translate("Muxora", "Copy with formatting"),
+        [](TerminalPane* pane, const CommandContext&) { return pane->copy(true); }, {.path = {u"edit"_s}, .order = 12}, u"edit"_s, hasSelection);
+    add(u"terminal.searchWeb"_s, QCoreApplication::translate("Muxora", "Search the web for the selected text"),
+        [this](TerminalPane* pane, const CommandContext& context) { return searchWeb(*pane, context.window); },
+        {.path = {u"edit"_s}, .order = 13, .contextOrder = 11}, u"edit"_s, hasSelection);
     addEdit(u"terminal.paste"_s, QCoreApplication::translate("Muxora", "Paste"), u"paste"_s,
             [](TerminalPane* pane, const CommandContext&) {
                 pane->paste();
@@ -198,13 +209,7 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
             pane->pasteText(selected);
             return true;
         },
-        {.path = {u"edit"_s}, .order = 20}, u"edit"_s,
-        [this, terminalFocused](const CommandContext& context) {
-            if (!terminalFocused(context))
-                return false;
-            const TerminalPane* pane = terminalAt(context);
-            return pane && pane->session().terminal()->access([](const terminal_core::Terminal& shown) { return shown.hasSelection(); });
-        });
+        {.path = {u"edit"_s}, .order = 20}, u"edit"_s, hasSelection);
     add(u"terminal.pasteSingleLine"_s, QCoreApplication::translate("Muxora", "Paste as single line"),
         [terminalFocused](TerminalPane* pane, const CommandContext& context) {
             if (!terminalFocused(context) || !pane)
@@ -483,6 +488,17 @@ bool TerminalCommands::chooseEncoding(const CommandContext& context)
             applyEncoding(pane, encoding);
     };
     return workspace_.pick(context.window, std::move(request));
+}
+
+bool TerminalCommands::searchWeb(const TerminalPane& pane, WindowId window)
+{
+    const QString text = pane.session().terminal()->access([](const terminal_core::Terminal& shown) { return shown.selectedText(); }).simplified();
+    QString address = windows_.settings().value(u"terminal.searchWebUrl"_s).toString();
+    address.replace(u"%s"_s, QString::fromLatin1(QUrl::toPercentEncoding(text)));
+    if (QDesktopServices::openUrl(QUrl(address)))
+        return true;
+    windows_.setStatus(window, QCoreApplication::translate("Muxora", "Could not open %1.").arg(address));
+    return false;
 }
 
 TerminalPane* TerminalCommands::terminalAt(const CommandContext& context) const

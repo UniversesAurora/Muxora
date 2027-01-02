@@ -1,7 +1,12 @@
 #include "line_reader.hpp"
 
+#include <QRegularExpression>
+#include <QStringList>
 #include <algorithm>
+#include <array>
 #include <utility>
+
+using namespace Qt::StringLiterals;
 
 namespace terminal_core::detail {
 namespace {
@@ -35,6 +40,34 @@ Text formatted(GhosttyTerminal terminal, const GhosttySelection& selection, Ghos
 QString textOf(GhosttyTerminal terminal, const GhosttySelection& selection)
 {
     return formatted<QString>(terminal, selection, GHOSTTY_FORMATTER_FORMAT_PLAIN, [](QByteArrayView text) { return QString::fromUtf8(text); });
+}
+
+QString htmlOf(GhosttyTerminal terminal, const GhosttySelection& selection, const QString& style)
+{
+    QString html = formatted<QString>(terminal, selection, GHOSTTY_FORMATTER_FORMAT_HTML,
+                                      [](QByteArrayView text) { return QString::fromUtf8(text); });
+    if (html.isEmpty())
+        return html;
+    // Word runs lines and blanks together in any other element, and begins a
+    // line with every <div>. The text has neither tags nor quotes of its own.
+    html.replace(u"<div style=\"display: inline;"_s, u"<span style=\""_s).replace(u"</div>"_s, u"</span>"_s);
+    html.replace(html.indexOf(u"<div"), 4, u"<pre"_s).replace(html.lastIndexOf(u"</span>"), 7, u"</pre>"_s);
+    // So what stands between two quotes is an attribute, and the first is the
+    // style of the whole.
+    QStringList parts = html.split(u'"');
+    const auto name = [](const GhosttyColorRgb& color) { return QString::asprintf("#%02x%02x%02x", color.r, color.g, color.b); };
+    std::array<GhosttyColorRgb, 256> palette{};
+    ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_COLOR_PALETTE, palette.data());
+    // Mail and word processors know no variables.
+    static const QRegularExpression variable(u"var\\(--vt-palette-(\\d+)\\)"_s);
+    for (qsizetype i = 3; i < parts.size(); i += 2) {
+        for (auto match = variable.match(parts[i]); match.hasMatch(); match = variable.match(parts[i]))
+            parts[i].replace(match.capturedStart(), match.capturedLength(), name(palette.at(match.captured(1).toUInt())));
+    }
+    parts[1] += u" color: %1; background-color: %2; "_s.arg(name(get<GhosttyColorRgb>(terminal, GHOSTTY_TERMINAL_DATA_COLOR_FOREGROUND)),
+                                                            name(get<GhosttyColorRgb>(terminal, GHOSTTY_TERMINAL_DATA_COLOR_BACKGROUND)))
+        + style.toHtmlEscaped();
+    return parts.join(u'"');
 }
 
 QByteArray styledTextOf(GhosttyTerminal terminal, const GhosttySelection& selection)

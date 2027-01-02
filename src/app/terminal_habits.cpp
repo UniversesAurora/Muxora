@@ -41,6 +41,17 @@ void terminal_habits::declareSettings(SettingsRegistry& settings, const QString&
                   .description = QCoreApplication::translate("Muxora", "Text goes to the clipboard as soon as it is selected."),
                   .defaultValue = true});
     settings.add({.category = category,
+                  .id = u"terminal.copyFormatting"_s,
+                  .title = QCoreApplication::translate("Muxora", "Copy with formatting"),
+                  .description = QCoreApplication::translate("Muxora", "Colors, bold text and the font are kept when the text is pasted into a document or a mail."),
+                  .defaultValue = false});
+    settings.add({.category = category,
+                  .id = u"terminal.searchWebUrl"_s,
+                  .title = QCoreApplication::translate("Muxora", "Web search address"),
+                  .description = QCoreApplication::translate("Muxora", "Opened in the browser to search for the selected text, which takes the place of %s."),
+                  .kind = Kind::Text,
+                  .defaultValue = u"https://www.bing.com/search?q=%22%s%22"_s});
+    settings.add({.category = category,
                   .id = u"terminal.trimPaste"_s,
                   .title = QCoreApplication::translate("Muxora", "Trim trailing blanks when pasting one line"),
                   .description = QCoreApplication::translate("Muxora", "Keeps a line break at the end from running the line at once. Several lines are pasted as they are."),
@@ -141,6 +152,7 @@ TerminalBehavior terminal_habits::behavior(const SettingsRegistry& settings, con
 {
     const auto setting = [&](QLatin1StringView name) { return settings.value("terminal."_L1 + name, own); };
     return {.copyOnSelect = setting("copyOnSelect"_L1).toBool(),
+            .copyFormatting = setting("copyFormatting"_L1).toBool(),
             .trimPaste = setting("trimPaste"_L1).toBool(),
             .confirmMultilinePaste = setting("confirmMultilinePaste"_L1).toBool(),
             .confirmLargePaste = setting("confirmLargePaste"_L1).toBool(),

@@ -169,6 +169,14 @@ QString Selection::text() const
     return textOf(terminal_, selection);
 }
 
+QString Selection::html(const QString& style) const
+{
+    GhosttySelection selection{};
+    if (ghostty_terminal_get(terminal_, GHOSTTY_TERMINAL_DATA_SELECTION, &selection) != GHOSTTY_SUCCESS)
+        return {};
+    return htmlOf(terminal_, selection, style);
+}
+
 void Selection::setPosition(GhosttySelectionGestureEvent event, const Size& size, QPointF position, int shift)
 {
     GhosttyPoint point{};

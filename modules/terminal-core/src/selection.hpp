@@ -39,6 +39,7 @@ public:
     [[nodiscard]] bool selecting() const { return selecting_; }
     [[nodiscard]] bool active() const { return selecting_ || exists(); }
     [[nodiscard]] QString text() const;
+    [[nodiscard]] QString html(const QString& style) const;
 
 private:
     using EventHandle = UniqueHandle<GhosttySelectionGestureEvent, ghostty_selection_gesture_event_free>;
