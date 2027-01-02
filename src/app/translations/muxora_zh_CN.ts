@@ -6604,6 +6604,26 @@ They are kept in %2</source>
         <source>Windows Hello could not tell that it is you.</source>
         <translation>Windows Hello 没能确认是你本人。</translation>
     </message>
+    <message>
+        <source>Marks on the scroll bar</source>
+        <translation>滚动条标记</translation>
+    </message>
+    <message>
+        <source>Where each command is, with shell integration: red when it failed, blue while it runs. Also where a search has found something. A click goes there.</source>
+        <translation>标出每条命令的位置（要有 Shell 集成）：失败的是红色，正在运行的是蓝色。搜索时还标出找到的地方。点一下就到那里。</translation>
+    </message>
+    <message>
+        <source>Show columns and rows while resizing</source>
+        <translation>改变大小时显示行列数</translation>
+    </message>
+    <message>
+        <source>Dim panes without the focus</source>
+        <translation>没有焦点的窗格变暗</translation>
+    </message>
+    <message>
+        <source>By how many percent, where a tab has several panes. What is in them fades into their background.</source>
+        <translation>一个标签里有几个窗格时，变暗百分之几。窗格里的内容会向自己的背景色淡化。</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

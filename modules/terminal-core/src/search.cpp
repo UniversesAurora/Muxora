@@ -220,6 +220,17 @@ SearchProgress Search::progress() const
     return {count(), index < 0 ? -1 : count() - 1 - index, complete()};
 }
 
+QList<qint64> Search::rows() const
+{
+    QList<qint64> rows;
+    for (qsizetype i = 0; i < count(); ++i) {
+        const qint64 row = at(i).first.row - gone_;
+        if (row >= 0 && (rows.isEmpty() || rows.constLast() != row))
+            rows.append(row);
+    }
+    return rows;
+}
+
 QHash<int, QList<Match>> Search::shown(int columns, int rows) const
 {
     const qint64 top = gone_ + shownRow(terminal_);

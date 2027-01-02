@@ -34,6 +34,7 @@
 #include "terminal_find.hpp"
 #include "terminal_macros.hpp"
 #include "terminal_marks.hpp"
+#include "terminal_hints.hpp"
 #include "terminal_histories.hpp"
 #include "terminal_scroll_bar.hpp"
 #include "terminal_setup.hpp"
@@ -127,7 +128,9 @@ int main(int argc, char* argv[])
     muxora::TerminalFind::addCommands(windows, workspace, qml);
     muxora::TerminalMarks::addCommands(windows, workspace, qml);
     QObject::connect(&terminals, &muxora::TerminalSetup::terminalCreated, &qml,
-                     [&](muxora::TerminalPane* terminal) { muxora::addScrolling(*terminal, qml); });
+                     [&](muxora::TerminalPane* terminal) { muxora::addScrolling(*terminal, windows.settings(), qml); });
+    muxora::TerminalHints hints(windows, qml);
+    QObject::connect(&terminals, &muxora::TerminalSetup::terminalCreated, &hints, &muxora::TerminalHints::follow);
     muxora::AgentControl agent(windows, QCoreApplication::applicationDirPath() + "/muxora-agent.exe",
         explicitStateDirectory.isEmpty() ? QStringList() : QStringList{"--user-directory", userDirectory}, // Else it finds it by itself.
         muxora::agentPipeName(userDirectory));

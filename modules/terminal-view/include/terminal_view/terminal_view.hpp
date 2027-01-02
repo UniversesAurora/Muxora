@@ -64,6 +64,9 @@ public:
     // smoothed in grey then: a pixel of the window has only one opacity.
     void setBackgroundTransparency(qreal transparency);
     [[nodiscard]] qreal backgroundTransparency() const { return transparency_; }
+    // How much all that is on the background fades into it, from 0 to 1.
+    void setDimming(qreal dimming);
+    [[nodiscard]] qreal dimming() const { return dimming_; }
     // Where the background goes, in item units, when that is not the item: the
     // cells keep to the item. Empty for the item.
     void setBackgroundArea(const QRectF& area);
@@ -198,6 +201,7 @@ private:
     GlyphOptions glyphOptions_;
     InputOptions inputOptions_;
     BackgroundPicture background_;
+    qreal dimming_ = 0;
     qreal transparency_ = 0;
     QRectF backgroundArea_;
     qreal padding_ = 0;

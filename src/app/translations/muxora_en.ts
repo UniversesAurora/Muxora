@@ -6622,6 +6622,26 @@ They are kept in %2</translation>
         <source>Windows Hello could not tell that it is you.</source>
         <translation>Windows Hello could not tell that it is you.</translation>
     </message>
+    <message>
+        <source>Marks on the scroll bar</source>
+        <translation>Marks on the scroll bar</translation>
+    </message>
+    <message>
+        <source>Where each command is, with shell integration: red when it failed, blue while it runs. Also where a search has found something. A click goes there.</source>
+        <translation>Where each command is, with shell integration: red when it failed, blue while it runs. Also where a search has found something. A click goes there.</translation>
+    </message>
+    <message>
+        <source>Show columns and rows while resizing</source>
+        <translation>Show columns and rows while resizing</translation>
+    </message>
+    <message>
+        <source>Dim panes without the focus</source>
+        <translation>Dim panes without the focus</translation>
+    </message>
+    <message>
+        <source>By how many percent, where a tab has several panes. What is in them fades into their background.</source>
+        <translation>By how many percent, where a tab has several panes. What is in them fades into their background.</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

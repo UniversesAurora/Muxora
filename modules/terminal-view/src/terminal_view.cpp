@@ -376,6 +376,14 @@ void TerminalView::setBackgroundTransparency(qreal transparency)
     repaint();
 }
 
+void TerminalView::setDimming(qreal dimming)
+{
+    if (dimming == dimming_)
+        return;
+    dimming_ = dimming;
+    repaint();
+}
+
 void TerminalView::setBackgroundArea(const QRectF& area)
 {
     if (area == backgroundArea_)
@@ -550,6 +558,7 @@ QSGNode* TerminalView::updatePaintNode(QSGNode* node, UpdatePaintNodeData*)
         picture.glyphOptions.antialiasing = Antialiasing::Grayscale;
     picture.background = background_;
     picture.transparency = transparency_;
+    picture.dimming = dimming_;
     picture.area = backgroundArea_.isEmpty() ? boundingRect() : backgroundArea_;
     picture.origin = origin();
     if (shift_ != 0)

@@ -35,6 +35,8 @@ add_library(TerminalCore STATIC
     src/line_reader.hpp
     src/marking.cpp
     src/marking.hpp
+    src/command_places.cpp
+    src/command_places.hpp
     src/prompt_input.cpp
     src/prompt_input.hpp
     src/search.cpp

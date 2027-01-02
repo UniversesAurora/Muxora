@@ -224,6 +224,16 @@ struct FoundText {
     QString text;
 };
 
+// Of a shell with integration.
+struct Command {
+    enum class State : quint8 { Running, Succeeded, Failed, Ended }; // Ended: the shell did not say how.
+
+    qint64 row = 0; // Of its prompt, from the top of the history.
+    State state = State::Running;
+
+    friend bool operator==(const Command&, const Command&) = default;
+};
+
 struct UnreadMatch {
     qsizetype pattern = 0; // Its place in the list.
     QString line;
@@ -265,6 +275,7 @@ public:
 
     void resize(const Size& size);
     void setColors(const Colors& colors);
+    [[nodiscard]] const Colors& colors() const;
     // Whether new output brings the viewport back from history to the bottom.
     void setScrollOnOutput(bool enabled);
     // Characters that end a word when selecting with the pointer; blanks always do.
@@ -298,6 +309,9 @@ public:
     // To the n-th prompt from the top of what is shown, up when negative. Needs
     // the shell's integration (OSC 133), as does selectOutput().
     void scrollToPrompt(int count);
+    // The newest ones that are still in history and screen, the oldest first.
+    // None while a full-screen program runs.
+    [[nodiscard]] QList<Command> commands() const;
 
     // Selecting with a pointer, at pixels from the corner of the first cell.
     // `shift`: by how many pixels the view has moved all rows up, so that a part
@@ -363,6 +377,8 @@ public:
     // Goes to the next match, the newest first, and round at the end. Shows it.
     bool selectMatch(bool newer = false);
     [[nodiscard]] SearchProgress searchProgress() const;
+    // Where something was found until now, from the top of the history.
+    [[nodiscard]] QList<qint64> matchRows() const;
 
     // Marking gives the user a place of their own in history and screen, which
     // frames show as the cursor, to go through the text and select it with keys.

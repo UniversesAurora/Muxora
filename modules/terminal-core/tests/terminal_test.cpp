@@ -137,6 +137,9 @@ private slots:
     void givesOutFinishedLines();
     void givesTextWithItsLooks();
     void findsPromptsAndOutput();
+    void tellsWhereCommandsAre_data();
+    void tellsWhereCommandsAre();
+    void commandsKeepTheirPlace();
     void findsText();
     void findsPatterns_data();
     void findsPatterns();
@@ -866,6 +869,75 @@ void TerminalTest::findsPromptsAndOutput()
     QCOMPARE(screenText(terminal).first(), u"$ two"_s);
 }
 
+void TerminalTest::tellsWhereCommandsAre_data()
+{
+    using enum Command::State;
+    QTest::addColumn<QByteArray>("output");
+    QTest::addColumn<QList<Command>>("commands");
+
+    const QByteArray prompt = "\x1b]133;A\x07$ \x1b]133;B\x07";
+    const QByteArray start = "\r\n\x1b]133;C\x07";
+    QTest::newRow("only a prompt") << prompt << QList<Command>();
+    QTest::newRow("runs") << prompt + "a" + start + "x" << QList<Command>{{0, Running}};
+    QTest::newRow("ended well, badly and without saying how")
+        << prompt + "a" + start + "\x1b]133;D;0\x07" + prompt + "b" + start + "x\r\n\x1b]133;D;2\x07" + prompt + "c" + start
+            + "\x1b]133;D\x07" + prompt
+        << QList<Command>{{0, Succeeded}, {1, Failed}, {3, Ended}};
+    QTest::newRow("end not told") << prompt + "a" + start + "x\r\n" + prompt << QList<Command>{{0, Ended}};
+    QTest::newRow("a line without a command") << prompt + "a" + start + "\x1b]133;D;0\x07" + prompt + "\r\n\x1b]133;D;0\x07" + prompt
+                                              << QList<Command>{{0, Succeeded}};
+    QTest::newRow("prompt of two rows") << "x\r\n\x1b]133;A\x07~/work\r\n$ \x1b]133;B\x07" "a" + start << QList<Command>{{1, Running}};
+    QTest::newRow("a shell that only reports prompts") << prompt + "a\r\nx\r\n" + prompt + "b\r\n" + prompt
+                                                       << QList<Command>{{0, Ended}, {2, Ended}};
+    QTest::newRow("full-screen program") << prompt + "a" + start + "\x1b[?1049h" << QList<Command>();
+}
+
+void TerminalTest::tellsWhereCommandsAre()
+{
+    QFETCH(const QByteArray, output);
+    Terminal terminal(screen(20, 10));
+    terminal.write(output);
+    QTEST(terminal.commands(), "commands");
+}
+
+void TerminalTest::commandsKeepTheirPlace()
+{
+    Options options = screen(20, 4);
+    options.historyLines = 200;
+    Terminal terminal(options);
+    const auto run = [&](const QByteArray& lines) {
+        terminal.write("\x1b]133;A\x07$ \x1b]133;B\x07run\r\n\x1b]133;C\x07" + lines + "\x1b]133;D;0\x07");
+    };
+    const auto prompts = [&] {
+        const qint64 history = terminal.bufferSize().historyRows;
+        const QStringList rows = terminal.rowTexts(-history, 3);
+        QList<qint64> places;
+        for (qint64 row = 0; row < rows.size(); ++row) {
+            if (rows.at(row).startsWith(u"$ run"_s))
+                places.append(row);
+        }
+        return places;
+    };
+    const auto commands = [&] {
+        QList<qint64> places;
+        for (const Command& command : terminal.commands())
+            places.append(command.row);
+        return places;
+    };
+    run("");
+    run("fifteen letters\r\n");
+    run(QByteArray("more\r\n").repeated(20));
+    QCOMPARE(prompts().size(), 3);
+    QCOMPARE(commands(), prompts());
+    terminal.resize({10, 4, 10, 20});
+    QCOMPARE(prompts().size(), 3);
+    QCOMPARE(commands(), prompts());
+    for (int i = 0; i < 400; ++i)
+        run(QByteArray("more\r\n").repeated(10));
+    QVERIFY(prompts().size() < 400); // The history has dropped the others.
+    QCOMPARE(commands(), prompts());
+}
+
 void TerminalTest::findsText()
 {
     Terminal terminal(screen(10, 3));
@@ -887,6 +959,7 @@ void TerminalTest::findsText()
     terminal.write("\r\napple");
     while (terminal.searchOn()) {}
     QCOMPARE(terminal.searchProgress(), (SearchProgress{3, 2, true}));
+    QCOMPARE(terminal.matchRows(), (QList<qint64>{0, 2, 6}));
     terminal.search({u"pear"_s});
     while (terminal.searchOn()) {}
     QVERIFY(!terminal.selectMatch());

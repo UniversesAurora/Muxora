@@ -1,11 +1,13 @@
 #include "terminal_scroll_bar.hpp"
 
+#include "scroll_bar_marks.hpp"
 #include "terminal/terminal_pane.hpp"
 #include "workspace_host/quick_placeholder.hpp"
 
 #include <glass_ui/glass_ui.hpp>
 #include <glass_ui/wheel_motion.hpp>
 #include <terminal_view/terminal_view.hpp>
+#include <window_system/settings_registry.hpp>
 
 #include <QQuickWindow>
 #include <memory>
@@ -41,14 +43,18 @@ void followWheel(terminal_view::TerminalView& view, QQmlEngine& engine)
 
 } // namespace
 
-void addScrolling(TerminalPane& pane, QQmlEngine& engine)
+void addScrolling(TerminalPane& pane, window_system::SettingsRegistry& settings, QQmlEngine& engine)
 {
     terminal_view::TerminalView& view = pane.view();
     followWheel(view, engine);
-    QObject::connect(&view, &terminal_view::TerminalView::scrollableChanged, &view, [&view, &engine] {
+    QObject::connect(&view, &terminal_view::TerminalView::scrollableChanged, &view, [&view, &settings, &engine] {
         QQuickItem* bar = createPage(engine, u"TerminalScrollBar"_s, {{u"view"_s, QVariant::fromValue<QObject*>(&view)}});
         bar->setParent(&view);
         bar->setParentItem(&view); // Turning the wheel over it still scrolls.
+        auto* marks = new ScrollBarMarks(view, *bar);
+        const auto useSetting = [marks, &settings] { marks->setWanted(settings.value(u"terminal.scrollBarMarks"_s).toBool()); };
+        useSetting();
+        QObject::connect(&settings, &window_system::SettingsRegistry::changed, marks, useSetting);
     }, Qt::SingleShotConnection);
 }
 

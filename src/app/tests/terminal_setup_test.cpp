@@ -4,6 +4,7 @@
 #include "native_input.hpp"
 #include "page_items.hpp"
 #include "terminal_find.hpp"
+#include "terminal_hints.hpp"
 #include "terminal_histories.hpp"
 #include "terminal_scroll_bar.hpp"
 #include "terminal_setup.hpp"
@@ -81,6 +82,7 @@ private slots:
     {
         workspace_.reset();
         histories_.reset();
+        hints_.reset();
         manager_.reset();
     }
 
@@ -315,6 +317,79 @@ private slots:
         const QPoint bottom(from.x(), qFloor(bar()->mapToScene({0, bar()->height()}).y()) - 1);
         QTest::mouseClick(window, Qt::LeftButton, {}, bottom);
         QTRY_VERIFY(view.atEnd());
+    }
+
+    void goesToACommandOnTheScrollBar()
+    {
+        auto& view = terminal(tab_)->view();
+        const auto run = [&](const QByteArray& name, int code) {
+            view.terminal()->write("\x1b]133;A\x07$ \x1b]133;B\x07" + name + "\r\n\x1b]133;C\x07" + QByteArray("more\r\n").repeated(200)
+                                   + "\x1b]133;D;" + QByteArray::number(code) + "\x07");
+        };
+        run("first", 0);
+        run("second", 1);
+        run("third", 0);
+        view.terminal()->write("\x1b]133;A\x07$ \x1b]133;B\x07");
+        const auto [second, rows] = view.terminal()->access([](Terminal& terminal) {
+            const terminal_core::BufferSize size = terminal.bufferSize();
+            return std::pair(terminal.commands().at(terminal.commands().size() - 2).row, size.historyRows + size.rows);
+        });
+        QTRY_VERIFY(view.scrollable());
+        view.scrollTo(0); // The bar shows when something else is seen.
+        QTRY_COMPARE(view.scrollPosition(), 0.0);
+        const auto* marks = view.findChild<QQuickItem*>(u"TerminalScrollBarMarks"_s);
+        QTRY_VERIFY(marks && marks->isVisible());
+        QTest::mouseClick(view.window(), Qt::LeftButton, {},
+                          marks->mapToScene({marks->width() / 2, marks->height() * double(second) / double(rows)}).toPoint());
+        QTRY_COMPARE(qRound64(view.scrollPosition() * double(rows)), second);
+        QVERIFY(manager_->settings().setValue(u"terminal.scrollBarMarks"_s, false));
+        view.scrollTo(0.2);
+        QVERIFY(!marks->isVisible());
+    }
+
+    void dimsPanesWithoutTheFocus()
+    {
+        const PaneId first = manager_->model().panes(tab_).first();
+        QVERIFY(manager_->settings().setValue(u"terminal.dimInactivePanes"_s, 40));
+        QCOMPARE(terminal(first)->view().dimming(), 0.0); // It is alone.
+        const PaneId second = manager_->splitPane(tab_, first, Placement::Right);
+        QTRY_VERIFY(terminal(second));
+        QVERIFY(manager_->focusPane(tab_, second));
+        QTRY_COMPARE(terminal(first)->view().dimming(), 0.4);
+        QCOMPARE(terminal(second)->view().dimming(), 0.0);
+        QVERIFY(manager_->focusPane(tab_, first));
+        QTRY_COMPARE(terminal(second)->view().dimming(), 0.4);
+        QCOMPARE(terminal(first)->view().dimming(), 0.0);
+        manager_->closePane(tab_, second);
+        QTRY_COMPARE(manager_->model().panes(tab_).size(), 1);
+        QCOMPARE(terminal(first)->view().dimming(), 0.0);
+    }
+
+    void saysTheSizeWhileAnEdgeIsDragged()
+    {
+        const PaneId first = manager_->model().panes(tab_).first();
+        const PaneId second = manager_->splitPane(tab_, first, Placement::Right);
+        QTRY_VERIFY(terminal(second) && terminal(second)->view().gridSize().columns > 1);
+        auto* pane = terminal(first);
+        const auto sign = [pane] { return pane->findChild<QQuickItem*>(u"TerminalSizeSign"_s); };
+        QVERIFY(!sign()); // Splitting is no dragging.
+        QQuickWindow* window = pane->window();
+        const QPointF right = pane->mapToScene({pane->width(), pane->height() / 2});
+        const QPointF left = terminal(second)->mapToScene({0, pane->height() / 2});
+        const QPoint edge = ((right + left) / 2).toPoint();
+        const int columns = pane->view().gridSize().columns;
+        QTest::mousePress(window, Qt::LeftButton, {}, edge);
+        QTest::mouseMove(window, edge - QPoint(60, 0));
+        QTest::mouseMove(window, edge - QPoint(120, 0));
+        QTRY_VERIFY(pane->view().gridSize().columns < columns);
+        QTRY_VERIFY(sign() && sign()->isVisible());
+        const terminal_core::Size size = pane->view().gridSize();
+        const auto labels = sign()->findChildren<QQuickItem*>();
+        QVERIFY(std::ranges::any_of(labels, [&](const QQuickItem* label) {
+            return label->property("text").toString() == u"%1 \u00d7 %2"_s.arg(size.columns).arg(size.rows);
+        }));
+        QTest::mouseRelease(window, Qt::LeftButton, {}, edge - QPoint(120, 0));
+        QTRY_VERIFY(!sign()->isVisible());
     }
 
     // The view has no window then, and the program crashed.
@@ -1004,7 +1079,9 @@ private:
         histories_ = std::make_unique<TerminalHistories>(*manager_, histories());
         connect(terminals_, &TerminalSetup::terminalCreated, histories_.get(), &TerminalHistories::follow);
         TerminalFind::addCommands(*manager_, *workspace_, QuickWorkspace::engine());
-        connect(terminals_, &TerminalSetup::terminalCreated, terminals_, [this](TerminalPane* pane) { addScrolling(*pane, QuickWorkspace::engine()); });
+        connect(terminals_, &TerminalSetup::terminalCreated, terminals_, [this](TerminalPane* pane) { addScrolling(*pane, manager_->settings(), QuickWorkspace::engine()); });
+        hints_ = std::make_unique<TerminalHints>(*manager_, QuickWorkspace::engine());
+        connect(terminals_, &TerminalSetup::terminalCreated, hints_.get(), &TerminalHints::follow);
         workspace_->setContentFactory([this](const TabOptions& tab, PaneId pane) { return terminals_->create(tab, pane); });
     }
     [[nodiscard]] QString histories() const { return directory_->filePath(u"histories"_s); }
@@ -1053,6 +1130,7 @@ private:
     std::unique_ptr<QuickWorkspace> workspace_;
     QList<SystemNotification> notifications_;
     std::unique_ptr<TerminalHistories> histories_;
+    std::unique_ptr<TerminalHints> hints_;
     TerminalSetup* terminals_ = nullptr;
     WindowId window_;
     TabId tab_;

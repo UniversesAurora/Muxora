@@ -24,6 +24,7 @@ struct Picture {
     GlyphOptions glyphOptions;
     BackgroundPicture background;
     qreal transparency = 0; // Of the background.
+    qreal dimming = 0;      // Of all that is on it.
     QRectF area; // That the background fills, in item units.
     QPointF origin; // Of the first cell, in item units.
     // Where cells show, while they stand between two rows; else empty.
@@ -97,7 +98,8 @@ private:
     BackgroundNode backgroundPicture_;
     QSGOpacityNode fade_; // Takes as much of both of these away.
     std::unique_ptr<Layer> faded_;
-    QSGClipNode shown_; // All that follows lies in it.
+    QSGOpacityNode dimmed_; // All that follows lies in it,
+    QSGClipNode shown_;     // and in this.
     QSGGeometry shownGeometry_;
     std::vector<Texture> textures_;
     std::array<Images, 3> images_; // By ImageLayer.

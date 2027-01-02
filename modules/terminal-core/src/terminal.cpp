@@ -1,5 +1,6 @@
 #include <terminal_core/terminal.hpp>
 
+#include "command_places.hpp"
 #include "frame_reader.hpp"
 #include "grid.hpp"
 #include "highlighter.hpp"
@@ -113,6 +114,7 @@ public:
         , terminal(newTerminal(options.size))
         , selection(terminal.get())
         , promptInput(terminal.get())
+        , commands(terminal.get())
         , historyLines(size_t(std::max<qsizetype>(options.historyLines, 0)))
         , historyBytes(historyLines > 0 ? size_t(std::max<qsizetype>(options.historyBytes, 0)) : 0)
         , imageBytes(options.imageBytes)
@@ -149,8 +151,9 @@ public:
             marking->check();
     }
 
-    void setColors(const Colors& colors)
+    void setColors(const Colors& chosen)
     {
+        colors = chosen;
         const bool wasDark = dark;
         GhosttyTerminal t = terminal.get();
         const GhosttyColorRgb background = color(colors.background);
@@ -171,6 +174,7 @@ public:
     void forgetCommand()
     {
         promptInput.reset();
+        commands.stop();
         outputStart.cell.reset();
     }
 
@@ -209,6 +213,8 @@ public:
     InputEncoder input;
     Selection selection;
     PromptInput promptInput;
+    CommandPlaces commands;
+    Colors colors;
     CursorPlace outputStart; // Of the command that runs, if any.
     struct {                 // The last row counted, its number, and the highest number ever given out.
         TrackedCell cell;
@@ -443,6 +449,7 @@ void Terminal::Private::connectEvents()
                     d->outputStart.cell.reset();
                 }
                 d->promptInput.follow(*event);
+                d->commands.follow(*event);
                 if (d->events.commandMark)
                     d->events.commandMark(mark);
             }));
@@ -618,6 +625,11 @@ void Terminal::setColors(const Colors& colors)
     d->setColors(colors);
 }
 
+const Colors& Terminal::colors() const
+{
+    return d->colors;
+}
+
 void Terminal::setScrollOnOutput(bool enabled)
 {
     d->scrollOnOutput = enabled;
@@ -725,6 +737,11 @@ void Terminal::scrollToPrompt(int count)
     request.value.delta_prompt = count;
     ghostty_terminal_scroll_viewport(d->terminal.get(), request);
     d->held.reset();
+}
+
+QList<Command> Terminal::commands() const
+{
+    return alternateScreen() ? QList<Command>() : d->commands.now();
 }
 
 void Terminal::pressSelection(QPointF position, qint64 timeNs, qint64 repeatIntervalNs, int shift)
@@ -1152,6 +1169,11 @@ void Terminal::keepMark()
 SearchProgress Terminal::searchProgress() const
 {
     return d->search ? d->search->progress() : SearchProgress();
+}
+
+QList<qint64> Terminal::matchRows() const
+{
+    return d->search ? d->search->rows() : QList<qint64>();
 }
 
 Frame Terminal::frame()

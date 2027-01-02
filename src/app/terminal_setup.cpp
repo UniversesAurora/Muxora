@@ -19,6 +19,7 @@
 #include "terminal_backgrounds.hpp"
 #include "terminal_commands.hpp"
 #include "terminal_habits.hpp"
+#include "terminal_hints.hpp"
 #include "terminal_look.hpp"
 #include "terminal_text.hpp"
 
@@ -314,6 +315,7 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .defaultValue = false,
                   .perContent = true});
     terminal_look::declareSettings(settings, text, colors);
+    TerminalHints::declareSettings(settings, category, colors);
 }
 
 TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, QList<TerminalProfile> detected,

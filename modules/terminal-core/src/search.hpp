@@ -30,6 +30,8 @@ public:
     // more to do. Returns where it begins.
     std::optional<GhosttyPointCoordinate> select(bool newer, const std::optional<GhosttyPointCoordinate>& from = {});
     [[nodiscard]] SearchProgress progress() const;
+    // From the top of the history, each once.
+    [[nodiscard]] QList<qint64> rows() const;
     // By row of what the terminal shows, as of the last advance().
     [[nodiscard]] QHash<int, QList<Match>> shown(int columns, int rows) const;
 
