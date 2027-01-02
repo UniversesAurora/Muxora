@@ -46,6 +46,11 @@ struct SnippetPlaceholder {
 // Those without a value get their default.
 [[nodiscard]] QString expandSnippet(QStringView text, const QHash<QString, QString>& values);
 
+// A snippet without a name that sends what has been typed: without what was
+// taken back again, and with nothing to fill in. None if that had keys that are
+// not text, such as arrows or Tab.
+[[nodiscard]] std::optional<Snippet> snippetOfInput(QByteArrayView bytes);
+
 // The snippets in User/snippets.json. Kept up to date with the file, which the
 // user may edit: comments, layout and unknown fields stay. Entries with
 // mistakes are left out. When the file as a whole is broken, the snippets stay

@@ -6292,6 +6292,62 @@ They are kept in %2</source>
         <source>Delete the snippet “%1”?</source>
         <translation>删除片段“%1”？</translation>
     </message>
+    <message>
+        <source>Record keys</source>
+        <translation>录制按键</translation>
+    </message>
+    <message>
+        <source>Start or stop recording keys</source>
+        <translation>开始或停止录制按键</translation>
+    </message>
+    <message>
+        <source>Play recorded keys</source>
+        <translation>回放录制的按键</translation>
+    </message>
+    <message>
+        <source>How many times; once when omitted.</source>
+        <translation>回放几次；不写时为一次。</translation>
+    </message>
+    <message>
+        <source>Play recorded keys several times…</source>
+        <translation>多次回放录制的按键…</translation>
+    </message>
+    <message>
+        <source>Times</source>
+        <translation>次数</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>回放</translation>
+    </message>
+    <message>
+        <source>Save recorded keys as a snippet…</source>
+        <translation>把录制的按键存为片段…</translation>
+    </message>
+    <message>
+        <source>Click to stop recording</source>
+        <translation>点击停止录制</translation>
+    </message>
+    <message>
+        <source>Nothing was recorded</source>
+        <translation>没有录到内容</translation>
+    </message>
+    <message>
+        <source>The keys are recorded</source>
+        <translation>按键已录好</translation>
+    </message>
+    <message>
+        <source>what was typed when asked for a password is left out</source>
+        <translation>询问密码时键入的内容没有录</translation>
+    </message>
+    <message>
+        <source>Only text can be a snippet, and keys such as arrows or Tab were recorded</source>
+        <translation>只有文字能存为片段，而录制的内容里有方向键、Tab 之类的按键</translation>
+    </message>
+    <message>
+        <source>Recording keys</source>
+        <translation>正在录制按键</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

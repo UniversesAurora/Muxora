@@ -55,7 +55,10 @@ TerminalSession::TerminalSession(const terminal_core::Options& options, Connect 
     , connect_(std::move(connect))
 {
     terminal_core::Events events;
-    events.typed = [this](QByteArrayView bytes) { send(bytes); };
+    events.typed = [this](QByteArrayView bytes) {
+        record(bytes);
+        send(bytes);
+    };
     events.reported = [this](QByteArrayView bytes) { report(bytes); };
     events.clipboardWrite = [this](const QString& text) {
         post(clipboardText_, text, &TerminalSession::clipboardRequested);
@@ -231,7 +234,7 @@ void TerminalSession::beginLogin(const LoginScript& script)
 void TerminalSession::follow(Terminal& terminal)
 {
     terminal_core::Listener listener;
-    if (log_ || !triggers_.isEmpty() || !login_.finished() || !lineWatchers_.isEmpty() || !awaited_.isEmpty()) {
+    if (log_ || !triggers_.isEmpty() || !login_.finished() || !lineWatchers_.isEmpty() || !awaited_.isEmpty() || recorded_) {
         listener.line = [this, &terminal](const QString& text) { lineFinished(terminal, text); };
         listener.bytes = [this, &terminal](QByteArrayView bytes) { outputTaken(terminal, bytes); };
     }
@@ -308,8 +311,43 @@ void TerminalSession::lineFinished(Terminal& terminal, const QString& text)
     lookForAwaited(terminal); // Now, as the line may be gone when all is taken.
 }
 
+void TerminalSession::startRecording()
+{
+    terminal_->access([this](Terminal& terminal) {
+        recorded_.emplace();
+        passwordAsked_ = looksLikePasswordPrompt(terminal.unfinishedLine());
+        follow(terminal);
+    });
+}
+
+TerminalSession::RecordedInput TerminalSession::stopRecording()
+{
+    return terminal_->access([this](Terminal& terminal) {
+        const auto recorded = std::exchange(recorded_, std::nullopt);
+        follow(terminal);
+        return recorded.value_or(RecordedInput());
+    });
+}
+
+void TerminalSession::record(QByteArrayView bytes)
+{
+    if (!recorded_ || transferring_ != ActiveTransfer::None)
+        return;
+    if (passwordAsked_)
+        recorded_->leftOut = true;
+    else
+        recorded_->bytes += bytes;
+}
+
 void TerminalSession::outputTaken(Terminal& terminal, QByteArrayView bytes)
 {
+    if (recorded_) {
+        // Some programs show a star for each character.
+        QString line = terminal.unfinishedLine();
+        while (line.endsWith(u'*'))
+            line.chop(1);
+        passwordAsked_ = looksLikePasswordPrompt(line);
+    }
     if (!echoing_) {
         if (!login_.finished())
             if (const auto answer = login_.answer(terminal.unfinishedLine(), false))

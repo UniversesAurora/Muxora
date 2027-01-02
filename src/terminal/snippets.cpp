@@ -133,6 +133,33 @@ QString expandSnippet(QStringView text, const QHash<QString, QString>& values)
     return result;
 }
 
+std::optional<Snippet> snippetOfInput(QByteArrayView bytes)
+{
+    QString typed = QString::fromUtf8(bytes);
+    typed.remove(u"\x1b[200~"_s).remove(u"\x1b[201~"_s);
+    QString text;
+    for (const QChar letter : std::as_const(typed)) {
+        if (letter == u'\r' || letter == u'\n') {
+            text += u'\n';
+        } else if (letter == u'\x7f' || letter == u'\b') {
+            if (!text.isEmpty() && !text.endsWith(u'\n'))
+                text.chop(text.size() > 1 && text.back().isLowSurrogate() ? 2 : 1);
+        } else if (letter.category() == QChar::Other_Control) {
+            return std::nullopt;
+        } else {
+            text += letter;
+        }
+    }
+    Snippet snippet{.enter = text.endsWith(u'\n')};
+    if (snippet.enter)
+        text.chop(1);
+    if (text.isEmpty())
+        return std::nullopt;
+    static const QRegularExpression special(u"\\$(?=[${])"_s);
+    snippet.text = text.replace(special, u"$$"_s);
+    return snippet;
+}
+
 SnippetStore::SnippetStore(const QString& userDirectory, QObject* parent)
     : QObject(parent), path_(QDir(userDirectory).absoluteFilePath(u"snippets.json"_s))
 {

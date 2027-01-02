@@ -152,6 +152,35 @@ private slots:
         QCOMPARE(expandSnippet(text, values), expectedExpanded);
     }
 
+    void makesASnippetOfWhatWasTyped_data()
+    {
+        QTest::addColumn<QByteArray>("typed");
+        QTest::addColumn<QString>("sent"); // What the snippet sends then.
+        QTest::addColumn<bool>("enter");
+        QTest::newRow("lines") << "cd /srv\rls\r"_ba << u"cd /srv\nls"_s << true;
+        QTest::newRow("no Enter") << "git commit"_ba << u"git commit"_s << false;
+        QTest::newRow("taken back") << "lss\x7f -l\r"_ba << u"ls -l"_s << true;
+        QTest::newRow("pasted") << "\x1b[200~a b\x1b[201~\r"_ba << u"a b"_s << true;
+        QTest::newRow("nothing to fill in") << "echo ${name} $$ $HOME $${x}\r"_ba << u"echo ${name} $$ $HOME $${x}"_s << true;
+        QTest::newRow("arrow") << "ls\x1b[D\r"_ba << QString() << false;
+        QTest::newRow("Tab") << "cd sr\t\r"_ba << QString() << false;
+        QTest::newRow("only Enter") << "\r"_ba << QString() << false;
+    }
+
+    void makesASnippetOfWhatWasTyped()
+    {
+        QFETCH(QByteArray, typed);
+        QFETCH(QString, sent);
+        QFETCH(bool, enter);
+        const auto snippet = snippetOfInput(typed);
+        QCOMPARE(snippet.has_value(), !sent.isEmpty());
+        if (!snippet)
+            return;
+        QVERIFY(snippetPlaceholders(snippet->text).isEmpty());
+        QCOMPARE(expandSnippet(snippet->text, {}), sent);
+        QCOMPARE(snippet->enter, enter);
+    }
+
     void savesUpdatesAndRemovesSnippets()
     {
         SnippetStore store(userDirectory_);

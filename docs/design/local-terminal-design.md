@@ -320,7 +320,7 @@ Windows 的控制台会滤掉协议要用的控制字符，所以本机的 shell
 
 **录制和回放**（对标 iTerm2、SecureCRT、Xshell 录制脚本、Tera Term 的宏）：
 
-- `terminal.macro.record` 开始或停止录制当前终端收到的键入和粘贴，`terminal.macro.play` 回放上一次录的，可以带次数，`terminal.macro.save` 把它存成片段。录制时状态栏写明。
+- `terminal.macro.record` 开始或停止录制当前终端收到的键入和粘贴，`terminal.macro.play` 回放上一次录的（只记到 Muxora 退出），可以带次数，`terminal.macro.playTimes` 先问次数，`terminal.macro.save` 把它存成片段；有方向键、Tab 之类的按键时存不了，并说明原因。录制时状态栏写明，点一下停止。
 - 只录送给程序的内容，不录画面和时间间隔。终端正在问密码时键入的不录，状态栏说明漏了什么；这靠提示的文字认出来，和[命令历史](command-autocomplete-design.md)认密码的办法相同。
 
 ## 20. 滚动条标记和窗格提示

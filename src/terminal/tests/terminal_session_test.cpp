@@ -216,6 +216,41 @@ private slots:
         QCOMPARE(looksLikePasswordPrompt(text), expected);
     }
 
+    // A macro can become a snippet, which is a file that anyone can read.
+    void recordsWhatIsTypedButNoPasswords_data()
+    {
+        QTest::addColumn<QByteArray>("echo"); // For each character of it.
+        QTest::newRow("no echo") << QByteArray();
+        QTest::newRow("stars") << "*"_ba;
+    }
+
+    void recordsWhatIsTypedButNoPasswords()
+    {
+        QFETCH(QByteArray, echo);
+        Harness h;
+        h.startAndOpen();
+        const auto type = [&](const QString& text) {
+            h.session->terminal()->access([&](terminal_core::Terminal& terminal) { terminal.sendText(text); });
+        };
+        type(u"before"_s);
+        h.session->startRecording();
+        h.program->callbacks.received("$ ");
+        type(u"sudo ls\r"_s);
+        h.program->callbacks.received("sudo ls\r\n[sudo] password for me: ");
+        for (const QChar letter : u"secret"_s) {
+            type(letter);
+            h.program->callbacks.received(echo);
+        }
+        type(u"\r"_s);
+        h.program->callbacks.received("\r\nfile\r\n$ ");
+        type(u"id\r"_s);
+        const auto recorded = h.session->stopRecording();
+        type(u"after"_s);
+        QCOMPARE(recorded.bytes, "sudo ls\rid\r"_ba);
+        QVERIFY(recorded.leftOut);
+        QCOMPARE(h.program->sent, "beforesudo ls\rsecret\rid\rafter"_ba);
+    }
+
     void marksSensitiveFinishedCommandsOnPasswordPromptAndEchoOff()
     {
         Harness h;

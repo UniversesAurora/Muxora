@@ -122,7 +122,6 @@
 | 步骤 | 内容 | 设计 |
 | --- | --- | --- |
 | b | 粘贴、鼠标、键盘：去掉空白、大段粘贴先问、`Alt+单击` 移动光标、左中右键和滚轮、选词分隔符、AltGr | [§18](../design/local-terminal-design.md#18-鼠标键盘和粘贴的习惯) |
-| c | 按键录制和回放 | [§19](../design/local-terminal-design.md#19-命令片段和录制) |
 | d | 滚动条上的标记、不活动的窗格变暗、改大小时显示行列数 | [§20](../design/local-terminal-design.md#20-滚动条标记和窗格提示) |
 | e | 带格式复制、用网页搜索选中的文字 | [§18](../design/local-terminal-design.md#18-鼠标键盘和粘贴的习惯) |
 | f | 应用锁 | [§21](../design/local-terminal-design.md#21-锁定应用) |

@@ -6310,6 +6310,62 @@ They are kept in %2</translation>
         <source>Delete the snippet “%1”?</source>
         <translation>Delete the snippet “%1”?</translation>
     </message>
+    <message>
+        <source>Record keys</source>
+        <translation>Record keys</translation>
+    </message>
+    <message>
+        <source>Start or stop recording keys</source>
+        <translation>Start or stop recording keys</translation>
+    </message>
+    <message>
+        <source>Play recorded keys</source>
+        <translation>Play recorded keys</translation>
+    </message>
+    <message>
+        <source>How many times; once when omitted.</source>
+        <translation>How many times; once when omitted.</translation>
+    </message>
+    <message>
+        <source>Play recorded keys several times…</source>
+        <translation>Play recorded keys several times…</translation>
+    </message>
+    <message>
+        <source>Times</source>
+        <translation>Times</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Play</translation>
+    </message>
+    <message>
+        <source>Save recorded keys as a snippet…</source>
+        <translation>Save recorded keys as a snippet…</translation>
+    </message>
+    <message>
+        <source>Click to stop recording</source>
+        <translation>Click to stop recording</translation>
+    </message>
+    <message>
+        <source>Nothing was recorded</source>
+        <translation>Nothing was recorded</translation>
+    </message>
+    <message>
+        <source>The keys are recorded</source>
+        <translation>The keys are recorded</translation>
+    </message>
+    <message>
+        <source>what was typed when asked for a password is left out</source>
+        <translation>what was typed when asked for a password is left out</translation>
+    </message>
+    <message>
+        <source>Only text can be a snippet, and keys such as arrows or Tab were recorded</source>
+        <translation>Only text can be a snippet, and keys such as arrows or Tab were recorded</translation>
+    </message>
+    <message>
+        <source>Recording keys</source>
+        <translation>Recording keys</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

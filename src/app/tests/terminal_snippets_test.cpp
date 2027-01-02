@@ -1,5 +1,6 @@
 #include "page_items.hpp"
 #include "snippet_bar.hpp"
+#include "terminal_macros.hpp"
 #include "terminal_snippets.hpp"
 
 #include "terminal/terminal_pane.hpp"
@@ -191,28 +192,39 @@ private slots:
         QTRY_COMPARE(endpoint.received, "\x1b[24;5~"_ba);
     }
 
+    void playsWhatWasTypedAndKeepsItAsASnippet()
+    {
+        TerminalMacros macros(*windows_, *workspace_, *snippets_);
+        const PaneId pane = openTerminal(u"local"_s);
+        Endpoint& endpoint = *endpoints_.value(pane);
+        QVERIFY(windows_->execute(u"terminal.macro.record"_s, {}, window_));
+        endpoint.pane->session().terminal()->access([](terminal_core::Terminal& terminal) { terminal.sendText(u"make\r"_s); });
+        QVERIFY(windows_->execute(u"terminal.macro.record"_s, {}, window_));
+        endpoint.received.clear();
+        QVERIFY(windows_->execute(u"terminal.macro.play"_s, {{u"times"_s, 2}}, window_));
+        QCOMPARE(endpoint.received, "make\rmake\r"_ba);
+
+        QVERIFY(windows_->execute(u"terminal.macro.save"_s, {}, window_));
+        QQuickWindow* dialog = nullptr;
+        QTRY_VERIFY((dialog = openDialog(u"SnippetDialog"_s)));
+        enterName(dialog, "build");
+        accept(dialog);
+        QTRY_VERIFY(!named(u"build"_s).name.isEmpty());
+        endpoint.received.clear();
+        QVERIFY(windows_->execute(u"terminal.sendSnippet"_s, {{u"snippet"_s, u"build"_s}}, window_));
+        QCOMPARE(endpoint.received, "make\r"_ba);
+    }
+
     void shortcutStaysWithASnippetThatIsRenamedAndGoesWithIt()
     {
         openTerminal(u"local"_s);
-        const auto named = [this](const QString& name) {
-            for (const Snippet& snippet : snippets_->snippetsFor(window_)) {
-                if (snippet.name == name)
-                    return snippet;
-            }
-            return Snippet();
-        };
         const QKeySequence keys(u"Ctrl+Alt+D"_s);
         QVERIFY(windows_->commands().setBindings(u"terminal.sendSnippet"_s,
                                                  {{keys, {{u"snippet"_s, u"disk"_s}}, u"terminalFocus"_s, BindingSource::User}}));
         snippets_->edit(window_, named(u"disk"_s));
         QQuickWindow* dialog = nullptr;
         QTRY_VERIFY((dialog = openDialog(u"SnippetDialog"_s)));
-        QQuickItem* name = itemNamed(dialog->contentItem(), u"SnippetName"_s);
-        QVERIFY(name);
-        name->forceActiveFocus();
-        QTest::keySequence(dialog, QKeySequence::SelectAll);
-        for (const char letter : "disks"_ba)
-            QTest::keyClick(dialog, letter);
+        enterName(dialog, "disks");
         accept(dialog);
         QTRY_COMPARE(snippets_->keysOf(named(u"disks"_s)), keys);
 
@@ -249,6 +261,15 @@ private:
         return workspace_->window(window_)->contentItem()->findChild<SnippetBar*>();
     }
 
+    [[nodiscard]] Snippet named(const QString& name) const // Empty when there is none.
+    {
+        for (const Snippet& snippet : snippets_->snippetsFor(window_)) {
+            if (snippet.name == name)
+                return snippet;
+        }
+        return {};
+    }
+
     [[nodiscard]] QQuickItem* item(const QString& name) const { return itemNamed(workspace_->window(window_)->contentItem(), name); }
 
     static QStringList shownBy(const SnippetBar& bar)
@@ -266,6 +287,15 @@ private:
                 return qobject_cast<QQuickWindow*>(top);
         }
         return nullptr;
+    }
+
+    static void enterName(QQuickWindow* dialog, const QByteArray& name)
+    {
+        QQuickItem* field = itemNamed(dialog->contentItem(), u"SnippetName"_s);
+        QVERIFY(field);
+        QTRY_VERIFY(field->hasActiveFocus()); // What is in it is selected then.
+        for (const char letter : name)
+            QTest::keyClick(dialog, letter);
     }
 
     static void accept(QQuickWindow* dialog)

@@ -121,6 +121,15 @@ public:
     void receiveFiles(TransferProtocol protocol, const QString& target);
     void sendFiles(TransferProtocol protocol, const QStringList& files);
 
+    // What the user types and pastes from here on, as it goes to the program.
+    // Terminal::sendText() sends it again.
+    struct RecordedInput {
+        QByteArray bytes;
+        bool leftOut = false; // What was typed when asked for a password.
+    };
+    void startRecording();
+    RecordedInput stopRecording(); // Empty when nothing was being recorded.
+
     void setActivityOptions(const TerminalActivity::Options& options);
     [[nodiscard]] TerminalActivity activity() const;
     void activitySeen(); // By the user.
@@ -212,6 +221,7 @@ private:
     // Has the terminal report its output if somebody needs it.
     void follow(terminal_core::Terminal& terminal);
     void lineFinished(terminal_core::Terminal& terminal, const QString& text);
+    void record(QByteArrayView bytes);
     void outputTaken(terminal_core::Terminal& terminal, QByteArrayView bytes);
     void type(const QString& text);
 
@@ -234,6 +244,8 @@ private:
     QList<Watcher<terminal_core::UnreadMatch>> awaited_;
     quint64 lastWatcher_ = 0;
     LoginScript login_; // Of this connection.
+    std::optional<RecordedInput> recorded_;
+    bool passwordAsked_ = false; // Kept up to date while recording.
     bool echoing_ = false; // Or triggers would answer what they have sent.
     std::function<bool(int)> retry_;
     QTimer retryTimer_;
