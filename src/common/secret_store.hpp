@@ -19,6 +19,10 @@ public:
     virtual void remove(const QString& name) = 0;
 };
 
+// Nobody can guess it, and it has no characters that shells or addresses treat
+// specially.
+[[nodiscard]] QString newSecret();
+
 #ifdef Q_OS_WIN
 // The credential manager of Windows, where the user can see and delete them.
 class SystemSecretStore final : public SecretStore {

@@ -2,7 +2,6 @@
 
 #include <QCoreApplication>
 #include <QPointer>
-#include <QRandomGenerator>
 #include <QScopeGuard>
 #include <QUrl>
 #include <algorithm>
@@ -15,17 +14,6 @@ namespace {
 QString secretName(const QString& id)
 {
     return u"tunnel/"_s + id;
-}
-
-// Without characters that shells or addresses treat specially.
-QString newPassword()
-{
-    constexpr QLatin1StringView letters("ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789");
-    constexpr int length = 24;
-    QString password;
-    for (int i = 0; i < length; ++i)
-        password += letters[QRandomGenerator::system()->bounded(letters.size())];
-    return password;
 }
 
 } // namespace
@@ -314,7 +302,7 @@ QStringList Tunnels::variables(const Tunnel& tunnel, const QString& password)
 
 QString Tunnels::makePassword()
 {
-    return newPassword();
+    return newSecret();
 }
 
 std::optional<QString> Tunnels::existingPassword(const QString& id, QString* error) const
@@ -331,13 +319,13 @@ QString Tunnels::password(const QString& id, QString* error)
         return *known;
     if (!error->isEmpty())
         return {};
-    const QString password = newPassword();
+    const QString password = newSecret();
     return secrets_->write(secretName(id), password, error) ? password : QString();
 }
 
 bool Tunnels::setPassword(const QString& id, const QString& password, QString* error)
 {
-    if (!secrets_->write(secretName(id), password.isEmpty() ? newPassword() : password, error))
+    if (!secrets_->write(secretName(id), password.isEmpty() ? newSecret() : password, error))
         return false;
     if (running_.contains(id))
         restart(id);

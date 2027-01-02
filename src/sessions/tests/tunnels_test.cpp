@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "sessions/tunnels.hpp"
+#include "../../common/tests/memory_secrets.hpp"
 #include "../../ssh/tests/ssh_test_server.hpp"
 
 #include <QFile>
@@ -13,45 +14,6 @@ using namespace muxora;
 using Step = Tunnels::State::Step;
 
 namespace {
-
-class Secrets final : public SecretStore {
-public:
-    bool failRead = false;
-    bool failWrite = false;
-
-    [[nodiscard]] std::optional<QString> read(const QString& name, QString* error) const override
-    {
-        if (failRead) {
-            if (error)
-                *error = u"Secret store unavailable."_s;
-            return std::nullopt;
-        }
-        return known_.contains(name) ? std::optional(known_[name]) : std::nullopt;
-    }
-    [[nodiscard]] QStringList list(const QString& prefix, QString*) const override
-    {
-        QStringList result;
-        for (auto it = known_.cbegin(); it != known_.cend(); ++it) {
-            if (it.key().startsWith(prefix))
-                result.append(it.key());
-        }
-        return result;
-    }
-    bool write(const QString& name, const QString& secret, QString* error) override
-    {
-        if (failWrite) {
-            if (error)
-                *error = u"Secret store write refused."_s;
-            return false;
-        }
-        known_.insert(name, secret);
-        return true;
-    }
-    void remove(const QString& name) override { known_.remove(name); }
-
-private:
-    QMap<QString, QString> known_;
-};
 
 quint16 freePort()
 {
@@ -73,10 +35,9 @@ private slots:
         configure(server_->port());
         password_ = u"secret"_s;
         retries_ = 100;
-        auto secrets = std::make_unique<Secrets>();
-        secrets_ = secrets.get();
+        secrets_ = {};
         tunnels_ = std::make_unique<Tunnels>(
-            directory_->filePath(u"user"_s), std::move(secrets),
+            directory_->filePath(u"user"_s), std::make_unique<MemorySecrets>(secrets_),
             Tunnels::Options{[this](const QString&, const SshQuestion&, const auto& reply) { reply(QStringList{password_}); },
                              [this](const QString&, int attempt) { return attempt <= retries_; },
                              [this](const QString& server) {
@@ -87,7 +48,6 @@ private slots:
     }
     void cleanup()
     {
-        secrets_ = nullptr;
         tunnels_.reset();
         server_.reset();
     }
@@ -386,14 +346,14 @@ private slots:
         Tunnel tunnel = make(true, {QString::number(port1)});
         tunnel.password = tunnel.environment = true;
         QString error;
-        secrets_->failWrite = true;
+        secrets_.failWrite = true;
         QVERIFY(!tunnels_->save(tunnel, u"pass1"_s, &error));
         QVERIFY(!error.isEmpty());
         QVERIFY(tunnel.id.isEmpty());
         QVERIFY(tunnels_->store().tunnels().isEmpty());
         QVERIFY(QDir(directory_->filePath(u"user/tunnels"_s)).entryList({u"*.json"_s}, QDir::Files).isEmpty());
 
-        secrets_->failWrite = false;
+        secrets_.failWrite = false;
         QVERIFY2(tunnels_->save(tunnel, u"pass1"_s, &error), qPrintable(error));
         QCOMPARE(tunnels_->store().tunnels().size(), 1);
         QCOMPARE(tunnels_->existingPassword(tunnel.id, &error), u"pass1"_s);
@@ -407,7 +367,7 @@ private slots:
 
         Tunnel edited = tunnel;
         edited.name = u"Renamed"_s;
-        secrets_->failWrite = true;
+        secrets_.failWrite = true;
         QVERIFY(!tunnels_->save(edited, u"pass2"_s, &error));
         QVERIFY(!error.isEmpty());
         QFile afterFile(filePath);
@@ -417,7 +377,7 @@ private slots:
         QCOMPARE(tunnels_->store().tunnels()[tunnel.id].name, u"One"_s);
         QCOMPARE(tunnels_->existingPassword(tunnel.id, &error), u"pass1"_s);
 
-        secrets_->failWrite = false;
+        secrets_.failWrite = false;
         QVERIFY2(tunnels_->save(edited, u"pass2"_s, &error), qPrintable(error));
         QCOMPARE(tunnels_->store().tunnels()[edited.id].name, u"Renamed"_s);
         QCOMPARE(tunnels_->existingPassword(edited.id, &error), u"pass2"_s);
@@ -431,14 +391,14 @@ private slots:
         hold2.close();
         Tunnel moved = edited;
         moved.forward.port = port2;
-        secrets_->failWrite = true;
+        secrets_.failWrite = true;
         QVERIFY(!tunnels_->save(moved, u"pass3"_s, &error));
         QCOMPARE(tunnels_->state(edited.id).step, Step::Open);
         QCOMPARE(tunnels_->store().tunnels()[edited.id].forward.port, int(port1));
         QVERIFY(tunnels_->environment(edited.server).contains(u"http_proxy=http://muxora:pass2@127.0.0.1:%1"_s.arg(port1)));
         QVERIFY(!QTcpServer().listen(QHostAddress::LocalHost, port1));
 
-        secrets_->failWrite = false;
+        secrets_.failWrite = false;
         QVERIFY2(tunnels_->save(moved, u"pass3"_s, &error), qPrintable(error));
         QTRY_COMPARE(tunnels_->state(moved.id).step, Step::Open);
         QTRY_VERIFY(tunnels_->environment(moved.server).contains(u"http_proxy=http://muxora:pass3@127.0.0.1:%1"_s.arg(port2)));
@@ -517,7 +477,7 @@ private:
 
     std::unique_ptr<QTemporaryDir> directory_;
     std::unique_ptr<SshTestServer> server_;
-    Secrets* secrets_ = nullptr;
+    MemorySecrets::Kept secrets_;
     std::unique_ptr<Tunnels> tunnels_;
     QString password_;
     int retries_ = 0;

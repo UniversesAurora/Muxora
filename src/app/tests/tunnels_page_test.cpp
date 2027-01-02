@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Port forwarding tunnels, TunnelsPage draft lifecycle, and proxy secrets.
 // Nothing here may copy: the clipboard is the user's.
+#include "../../common/tests/memory_secrets.hpp"
 #include "ssh_workspace.hpp"
 
 #include "tunnels_page.hpp"
@@ -565,18 +566,8 @@ private slots:
         QCOMPARE(tunnels->draft().value(u"secret"_s).toString(), u"keep-secret"_s);
 
         // Secret-store read error reports the error instead of generating a replacement password.
-        class FailingReadSecrets final : public SecretStore {
-        public:
-            std::optional<QString> read(const QString&, QString* err) const override
-            {
-                if (err) *err = u"Keychain locked."_s;
-                return std::nullopt;
-            }
-            QStringList list(const QString&, QString*) const override { return {}; }
-            bool write(const QString&, const QString&, QString*) override { return true; }
-            void remove(const QString&) override {}
-        };
-        Tunnels isolated(ws.filePath(u"user-failread"_s), std::make_unique<FailingReadSecrets>(), {});
+        MemorySecrets::Kept locked{.failRead = true};
+        Tunnels isolated(ws.filePath(u"user-failread"_s), std::make_unique<MemorySecrets>(locked), {});
         Tunnel plain{.name = u"NoPass"_s, .server = SessionCatalog::hostReference(u"box"_s), .forward = {.port = 18231}, .password = false};
         plain.forward.route.toThisComputer = true;
         QVERIFY2(isolated.store().save(plain, &error), qPrintable(error));
@@ -585,7 +576,7 @@ private slots:
         isolatedPage.edit(plain.id);
         isolatedPage.change(u"password"_s, true);
         QCOMPARE(isolatedPage.draft().value(u"secret"_s).toString(), QString());
-        QVERIFY(isolatedPage.problem().contains(u"Keychain locked"_s));
+        QVERIFY(isolatedPage.problem().contains(u"Secret store unavailable"_s));
     }
 
     // Prevents sorting tunnels by dynamic columns (status/connections) from
