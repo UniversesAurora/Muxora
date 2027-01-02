@@ -151,6 +151,33 @@ struct PeerFrame {
 // Speaks the server side (tsz or trz) over an in-memory byte stream.
 class FakeTrzszServer {
 public:
+    class Worker {
+    public:
+        Worker(FakeTrzszServer& server, std::function<void()> run)
+            : server_(server), thread_(std::move(run))
+        {
+        }
+        Worker(const Worker&) = delete;
+        Worker& operator=(const Worker&) = delete;
+        ~Worker() { stop(); }
+
+        void stop()
+        {
+            server_.stop();
+            if (thread_.joinable())
+                thread_.join();
+        }
+
+    private:
+        FakeTrzszServer& server_;
+        std::jthread thread_;
+    };
+
+    explicit FakeTrzszServer(QByteArray newline = "\n")
+        : newline_(std::move(newline))
+    {
+    }
+
     explicit FakeTrzszServer(std::function<void(QByteArrayView)> sendToClient, QByteArray newline = "\n")
         : sendToClient_(std::move(sendToClient)), newline_(std::move(newline))
     {
@@ -161,6 +188,20 @@ public:
         stop();
     }
 
+    void setClient(std::function<void(QByteArrayView)> sendToClient)
+    {
+        sendToClient_ = std::move(sendToClient);
+    }
+
+    [[nodiscard]] Worker start(std::function<void()> run)
+    {
+        {
+            const std::lock_guard lock(mutex_);
+            stopped_ = false;
+        }
+        return {*this, std::move(run)};
+    }
+
     void stop()
     {
         {
@@ -168,8 +209,6 @@ public:
             stopped_ = true;
         }
         cv_.notify_all();
-        if (worker_.joinable())
-            worker_.join();
     }
 
     void receiveFromClient(QByteArrayView bytes)
@@ -254,8 +293,6 @@ public:
     void setWindowsConPtyNoise(bool noise) { windowsConPtyNoise_ = noise; }
     void setNewline(QByteArray nl) { newline_ = std::move(nl); }
 
-    std::jthread worker_;
-
 private:
     std::function<void(QByteArrayView)> sendToClient_;
     QByteArray newline_;
@@ -275,10 +312,13 @@ struct End {
     std::function<void()> progressed;
     std::unique_ptr<FileTransfer> transfer;
 
-    End(TrzszTrigger trigger, std::function<bool(QByteArrayView)> send)
+    End(FakeTrzszServer& server, TrzszTrigger trigger)
         : transfer(std::make_unique<FileTransfer>(
               FileTransfer::Callbacks{
-                  std::move(send),
+                  [&server](QByteArrayView bytes) {
+                      server.receiveFromClient(bytes);
+                      return true;
+                  },
                   [] { return qsizetype(0); },
                   [](bool) {},
                   [this](const QString& text, bool stays) {
@@ -291,6 +331,7 @@ struct End {
                   [this] { finished = true; }},
               std::move(trigger)))
     {
+        server.setClient([this](QByteArrayView bytes) { transfer->received(bytes); });
     }
 };
 
@@ -465,17 +506,14 @@ private slots:
                                                                  }
                                                                : QList<QPair<QString, QByteArray>>{{u"single.txt"_s, "one file content\n"}};
 
-        std::unique_ptr<End> client;
-        FakeTrzszServer server([&](QByteArrayView bytes) { client->transfer->received(bytes); },
-                               windowsServer ? QByteArray("!\n") : QByteArray("\n"));
+        FakeTrzszServer server(windowsServer ? QByteArray("!\n") : QByteArray("\n"));
         server.setInjectTmuxJunk(tmuxJunk);
         server.setWindowsConPtyNoise(windowsServer || console);
-        client = std::make_unique<End>(TrzszTrigger{true, false, windowsServer, console},
-                                       [&](QByteArrayView bytes) { server.receiveFromClient(bytes); return true; });
+        End client(server, TrzszTrigger{true, false, windowsServer, console});
 
         std::atomic<bool> handshakeChecked = false;
         std::atomic<bool> serverCompleted = false;
-        server.worker_ = std::jthread([&] {
+        FakeTrzszServer::Worker worker = server.start([&] {
             const auto act = server.recvFrame();
             if (!act || act->type != "ACT")
                 return;
@@ -546,9 +584,9 @@ private slots:
                 serverCompleted = true;
         });
 
-        client->transfer->receive(to({}));
-        QTRY_VERIFY_WITH_TIMEOUT(client->finished && serverCompleted, 30'000);
-        server.stop();
+        client.transfer->receive(to({}));
+        QTRY_VERIFY_WITH_TIMEOUT(client.finished && serverCompleted, 30'000);
+        worker.stop();
         QVERIFY(handshakeChecked);
         for (const auto& [name, content] : expected)
             QCOMPARE(readFile(to(name)), content);
@@ -567,21 +605,19 @@ private slots:
             {0, {u"project"_s, u"src"_s, u"main.bin"_s}, false, everyByte(40'000)},
         };
 
-        std::unique_ptr<End> client;
-        FakeTrzszServer server([&](QByteArrayView bytes) { client->transfer->received(bytes); });
-        client = std::make_unique<End>(TrzszTrigger{.programSends = true},
-                                       [&](QByteArrayView bytes) { server.receiveFromClient(bytes); return true; });
+        FakeTrzszServer server;
+        End client(server, TrzszTrigger{.programSends = true});
 
         std::atomic<bool> serverCompleted = false;
-        server.worker_ = std::jthread([&] {
+        FakeTrzszServer::Worker worker = server.start([&] {
             if (!runTszDirectoryOffer(server, tree, false))
                 return;
             serverCompleted = true;
         });
 
-        client->transfer->receive(to({}));
-        QTRY_VERIFY_WITH_TIMEOUT(client->finished && serverCompleted, 30'000);
-        server.stop();
+        client.transfer->receive(to({}));
+        QTRY_VERIFY_WITH_TIMEOUT(client.finished && serverCompleted, 30'000);
+        worker.stop();
 
         QVERIFY(QFileInfo(to(u"project/empty_dir"_s)).isDir());
         QCOMPARE(readFile(to(u"project/README.md"_s)), "# Project\n");
@@ -602,26 +638,62 @@ private slots:
             {1, {u"report.txt"_s}, false, "new file"},
         };
 
-        std::unique_ptr<End> client;
-        FakeTrzszServer server([&](QByteArrayView bytes) { client->transfer->received(bytes); });
-        client = std::make_unique<End>(TrzszTrigger{.programSends = true},
-                                       [&](QByteArrayView bytes) { server.receiveFromClient(bytes); return true; });
+        FakeTrzszServer server;
+        End client(server, TrzszTrigger{.programSends = true});
 
         std::atomic<bool> serverCompleted = false;
-        server.worker_ = std::jthread([&] {
+        FakeTrzszServer::Worker worker = server.start([&] {
             // Even if the remote side asks for overwrite (-y), local files are kept.
             if (runTszDirectoryOffer(server, offered, true))
                 serverCompleted = true;
         });
 
-        client->transfer->receive(to({}));
-        QTRY_VERIFY_WITH_TIMEOUT(client->finished && serverCompleted, 30'000);
-        server.stop();
+        client.transfer->receive(to({}));
+        QTRY_VERIFY_WITH_TIMEOUT(client.finished && serverCompleted, 30'000);
+        worker.stop();
 
         QCOMPARE(readFile(to(u"report.txt"_s)), "original file");
         QCOMPARE(readFile(to(u"report (2).txt"_s)), "new file");
         QCOMPARE(readFile(to(u"bundle/keep.txt"_s)), "original folder content");
         QCOMPARE(readFile(to(u"bundle (2)/keep.txt"_s)), "new folder content");
+    }
+
+    void keepsCollidingRemoteFoldersApart()
+    {
+        const QList<OfferedEntry> offered{
+            {0, {u"project"_s}, true, {}},
+            {0, {u"project"_s, u"sub"_s}, true, {}},
+            {0, {u"project"_s, u"sub"_s, u"only_lower.txt"_s}, false, "lower"},
+            {0, {u"project"_s, u"Sub"_s}, true, {}},
+            {0, {u"project"_s, u"Sub"_s, u"only_upper.txt"_s}, false, "upper"},
+            {0, {u"project"_s, u"a:b"_s}, true, {}},
+            {0, {u"project"_s, u"a:b"_s, u"file.txt"_s}, false, "colon"},
+            {0, {u"project"_s, u"a%3Ab"_s}, true, {}},
+            {0, {u"project"_s, u"a%3Ab"_s, u"file.txt"_s}, false, "escaped"},
+        };
+
+        FakeTrzszServer server;
+        End client(server, TrzszTrigger{.programSends = true});
+
+        std::atomic<bool> serverCompleted = false;
+        FakeTrzszServer::Worker worker = server.start([&] {
+            if (runTszDirectoryOffer(server, offered, false))
+                serverCompleted = true;
+        });
+
+        client.transfer->receive(to({}));
+        QTRY_VERIFY_WITH_TIMEOUT(client.finished && serverCompleted, 30'000);
+        worker.stop();
+
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+        QCOMPARE(readFile(to(u"project/sub/only_lower.txt"_s)), "lower");
+        QVERIFY(!QFileInfo::exists(to(u"project/sub/only_upper.txt"_s)));
+        QCOMPARE(readFile(to(u"project/Sub (2)/only_upper.txt"_s)), "upper");
+#endif
+#ifdef Q_OS_WIN
+        QCOMPARE(readFile(to(u"project/a%3Ab/file.txt"_s)), "colon");
+        QCOMPARE(readFile(to(u"project/a%3Ab (2)/file.txt"_s)), "escaped");
+#endif
     }
 
     void rejectsBadFileNames_data()
@@ -644,13 +716,11 @@ private slots:
         QFETCH(const bool, directoryMode);
         QFETCH(const QStringList, pathComponents);
 
-        std::unique_ptr<End> client;
-        FakeTrzszServer server([&](QByteArrayView bytes) { client->transfer->received(bytes); });
-        client = std::make_unique<End>(TrzszTrigger{.programSends = true},
-                                       [&](QByteArrayView bytes) { server.receiveFromClient(bytes); return true; });
+        FakeTrzszServer server;
+        End client(server, TrzszTrigger{.programSends = true});
 
         std::atomic<bool> peerGotFail = false;
-        server.worker_ = std::jthread([&] {
+        FakeTrzszServer::Worker worker = server.start([&] {
             const auto act = server.recvFrame();
             if (!act || act->type != "ACT")
                 return;
@@ -673,13 +743,13 @@ private slots:
                 peerGotFail = true;
         });
 
-        client->transfer->receive(to({}));
-        QTRY_VERIFY_WITH_TIMEOUT(client->finished && peerGotFail, 15'000);
-        server.stop();
+        client.transfer->receive(to({}));
+        QTRY_VERIFY_WITH_TIMEOUT(client.finished && peerGotFail, 15'000);
+        worker.stop();
 
         QVERIFY(!QFileInfo::exists(directory_->filePath(u"outside.txt"_s)));
         QVERIFY(QDir(to({})).isEmpty(QDir::Files));
-        QVERIFY(client->said.contains(u"The transfer failed."_s));
+        QVERIFY(client.said.contains(u"The transfer failed."_s));
     }
 
     void sendsFilesAndFolders_data()
@@ -709,14 +779,12 @@ private slots:
             toSend = {from(u"pkg"_s)};
         }
 
-        std::unique_ptr<End> client;
-        FakeTrzszServer server([&](QByteArrayView bytes) { client->transfer->received(bytes); });
-        client = std::make_unique<End>(TrzszTrigger{.directory = directoryMode},
-                                       [&](QByteArrayView bytes) { server.receiveFromClient(bytes); return true; });
+        FakeTrzszServer server;
+        End client(server, TrzszTrigger{.directory = directoryMode});
 
         QList<ReceivedByPeer> receivedByServer;
         std::atomic<bool> serverCompleted = false;
-        server.worker_ = std::jthread([&] {
+        FakeTrzszServer::Worker worker = server.start([&] {
             const auto act = server.recvFrame();
             if (!act || act->type != "ACT")
                 return;
@@ -804,9 +872,9 @@ private slots:
                 serverCompleted = true;
         });
 
-        client->transfer->send(toSend);
-        QTRY_VERIFY_WITH_TIMEOUT(client->finished && serverCompleted, 30'000);
-        server.stop();
+        client.transfer->send(toSend);
+        QTRY_VERIFY_WITH_TIMEOUT(client.finished && serverCompleted, 30'000);
+        worker.stop();
 
         if (!directoryMode) {
             QCOMPARE(receivedByServer.size(), 2);
@@ -830,13 +898,11 @@ private slots:
     {
         // 1. Canceling at file selection sends #ACT with confirm=false (never 0x18 CAN).
         {
-            std::unique_ptr<End> client;
-            FakeTrzszServer server([&](QByteArrayView bytes) { client->transfer->received(bytes); });
-            client = std::make_unique<End>(TrzszTrigger{.programSends = true},
-                                           [&](QByteArrayView bytes) { server.receiveFromClient(bytes); return true; });
+            FakeTrzszServer server;
+            End client(server, TrzszTrigger{.programSends = true});
 
             std::atomic<bool> declinedCleanly = false;
-            server.worker_ = std::jthread([&] {
+            FakeTrzszServer::Worker worker = server.start([&] {
                 const auto act = server.recvFrame();
                 if (!act || act->type != "ACT")
                     return;
@@ -849,27 +915,25 @@ private slots:
                 }
             });
 
-            client->transfer->cancel();
-            QTRY_VERIFY(client->finished && declinedCleanly);
-            server.stop();
+            client.transfer->cancel();
+            QTRY_VERIFY(client.finished && declinedCleanly);
+            worker.stop();
             QVERIFY(!server.rawReceived().contains('\x18'));
-            QCOMPARE(client->said, QStringList{u"The transfer was canceled."_s});
-            QCOMPARE(client->transfer->rest(), QByteArray("$ "));
+            QCOMPARE(client.said, QStringList{u"The transfer was canceled."_s});
+            QCOMPARE(client.transfer->rest(), QByteArray("$ "));
         }
 
         // 2. Canceling mid-transfer removes partial .filepart, sends #fail, and preserves prompt.
         {
-            std::unique_ptr<End> client;
-            FakeTrzszServer server([&](QByteArrayView bytes) { client->transfer->received(bytes); });
-            client = std::make_unique<End>(TrzszTrigger{.programSends = true},
-                                           [&](QByteArrayView bytes) { server.receiveFromClient(bytes); return true; });
-            client->progressed = [&] {
-                client->progressed = {};
-                client->transfer->cancel();
+            FakeTrzszServer server;
+            End client(server, TrzszTrigger{.programSends = true});
+            client.progressed = [&] {
+                client.progressed = {};
+                client.transfer->cancel();
             };
 
             std::atomic<bool> serverGotCancel = false;
-            server.worker_ = std::jthread([&] {
+            FakeTrzszServer::Worker worker = server.start([&] {
                 const auto act = server.recvFrame();
                 if (!act || act->type != "ACT")
                     return;
@@ -898,24 +962,22 @@ private slots:
                 }
             });
 
-            client->transfer->receive(to({}));
-            QTRY_VERIFY_WITH_TIMEOUT(client->finished && serverGotCancel, 15'000);
-            server.stop();
+            client.transfer->receive(to({}));
+            QTRY_VERIFY_WITH_TIMEOUT(client.finished && serverGotCancel, 15'000);
+            worker.stop();
             QVERIFY(!server.rawReceived().contains('\x18'));
             QVERIFY(QDir(to({})).isEmpty(QDir::Files));
-            QCOMPARE(client->said, QStringList{u"The transfer was canceled."_s});
-            QCOMPARE(client->transfer->rest(), QByteArray("$ "));
+            QCOMPARE(client.said, QStringList{u"The transfer was canceled."_s});
+            QCOMPARE(client.transfer->rest(), QByteArray("$ "));
         }
     }
 
     void stopsCleanlyWhenPeerFailsMidTransfer()
     {
-        std::unique_ptr<End> client;
-        FakeTrzszServer server([&](QByteArrayView bytes) { client->transfer->received(bytes); });
-        client = std::make_unique<End>(TrzszTrigger{.programSends = true},
-                                       [&](QByteArrayView bytes) { server.receiveFromClient(bytes); return true; });
+        FakeTrzszServer server;
+        End client(server, TrzszTrigger{.programSends = true});
 
-        server.worker_ = std::jthread([&] {
+        FakeTrzszServer::Worker worker = server.start([&] {
             if (!server.recvFrame())
                 return;
             server.sendEncoded("CFG", R"({"protocol":1})");
@@ -935,21 +997,23 @@ private slots:
             server.sendRaw("$ ");
         });
 
-        client->transfer->receive(to({}));
-        QTRY_VERIFY_WITH_TIMEOUT(client->finished, 15'000);
-        server.stop();
+        client.transfer->receive(to({}));
+        QTRY_VERIFY_WITH_TIMEOUT(client.finished, 15'000);
+        worker.stop();
 
         QVERIFY(QDir(to({})).isEmpty(QDir::Files));
         QVERIFY(!server.rawReceived().contains("#fail:"));
         QVERIFY(!server.rawReceived().contains("#FAIL:"));
-        QVERIFY(client->said.contains(u"Remote disk read error"_s));
-        QVERIFY(client->said.contains(u"The transfer failed."_s));
-        QCOMPARE(client->transfer->rest(), QByteArray("$ "));
+        QVERIFY(client.said.contains(u"Remote disk read error"_s));
+        QVERIFY(client.said.contains(u"The transfer failed."_s));
+        QCOMPARE(client.transfer->rest(), QByteArray("$ "));
     }
 
     void integratesWithTerminalSession()
     {
         std::shared_ptr<FakeProgram> program;
+        FakeTrzszServer server([&](QByteArrayView bytes) { program->callbacks.received(bytes); });
+        FakeTrzszServer dirServer([&](QByteArrayView bytes) { program->callbacks.received(bytes); });
         TerminalSession session(
             terminal_core::Options{.size = {80, 24, 8, 16}},
             [&](const terminal_core::Size&, TerminalTransport::Callbacks callbacks, QString*) {
@@ -962,12 +1026,11 @@ private slots:
         QSignalSpy offered(&session, &TerminalSession::filesOffered);
         QSignalSpy requested(&session, &TerminalSession::filesRequested);
 
-        FakeTrzszServer server([&](QByteArrayView bytes) { program->callbacks.received(bytes); });
         program->onWrite = [&](QByteArrayView bytes) { server.receiveFromClient(bytes); };
 
         // 1. tsz offer -> receive -> serverExit \x1b[u\x1b[0J must not erase "Received ...".
         std::atomic<bool> tszDone = false;
-        server.worker_ = std::jthread([&] {
+        FakeTrzszServer::Worker tszWorker = server.start([&] {
             if (!runTszDirectoryOffer(server, {{0, {u"hello.txt"_s}, false, "world"}}, false))
                 return;
             server.sendRaw("\x1b[u\x1b[0J\r\n\x1b[?25h$ ");
@@ -981,7 +1044,7 @@ private slots:
 
         session.receiveFiles(offered.takeFirst().constFirst().toInt(), to({}));
         QTRY_VERIFY_WITH_TIMEOUT(tszDone && session.acceptsInput(), 15'000);
-        server.stop();
+        tszWorker.stop();
         QCOMPARE(readFile(to(u"hello.txt"_s)), QByteArray("world"));
 
         const QString screenAfterTsz = session.terminal()->access([](const terminal_core::Terminal& t) {
@@ -991,10 +1054,9 @@ private slots:
         QVERIFY(screenAfterTsz.trimmed().endsWith(u'$'));
 
         // 2. trz -d emits filesRequested(transfer, true); user canceling restores prompt.
-        FakeTrzszServer dirServer([&](QByteArrayView bytes) { program->callbacks.received(bytes); });
         program->onWrite = [&](QByteArrayView bytes) { dirServer.receiveFromClient(bytes); };
         std::atomic<bool> canceledOnServer = false;
-        dirServer.worker_ = std::jthread([&] {
+        FakeTrzszServer::Worker dirWorker = dirServer.start([&] {
             const auto act = dirServer.recvFrame();
             if (!act || act->type != "ACT")
                 return;
@@ -1012,7 +1074,7 @@ private slots:
 
         session.sendFiles(args.at(0).toInt(), {});
         QTRY_VERIFY_WITH_TIMEOUT(canceledOnServer && session.acceptsInput(), 15'000);
-        dirServer.stop();
+        dirWorker.stop();
     }
 
 private:

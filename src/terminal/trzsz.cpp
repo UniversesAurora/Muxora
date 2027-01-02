@@ -89,21 +89,26 @@ std::optional<TrzszStart::Found> TrzszStart::find(QByteArrayView output)
         return {};
     // Up to where the line ends, or, in tmux, where the cursor goes elsewhere.
     static const QRegularExpression trigger(u"^::TRZSZ:TRANSFER:([SRD]):\\d+\\.\\d+\\.\\d+(?::(\\d{1,32}))?(?::\\d{1,5})?(?:#R)?(?:\\r\\n|\\r|\\n|(?=\\x1b))"_s);
-    const QByteArray all = begun_ + output;
-    const qsizetype shown = std::exchange(begun_, {}).size();
+    QByteArray combined;
+    QByteArrayView all = output;
+    const qsizetype shown = begun_.size();
+    if (!begun_.isEmpty()) {
+        combined = std::exchange(begun_, {}) + output;
+        all = combined;
+    }
     for (qsizetype at = all.indexOf(triggerStart); at >= 0; at = all.indexOf(triggerStart, at + 2)) {
-        const QByteArray text = all.sliced(at, std::min(longestTrigger, all.size() - at));
+        const QByteArrayView text = all.sliced(at, std::min(longestTrigger, all.size() - at));
         const auto match = trigger.match(QString::fromLatin1(text), 0, QRegularExpression::PartialPreferFirstMatch);
         if (match.hasPartialMatch() && text.size() < longestTrigger) {
-            begun_ = text;
+            begun_ = text.toByteArray();
             return {};
         }
         if (!match.hasMatch())
             continue;
-        Found found{.before = std::max<qsizetype>(0, at - shown), .rest = all.sliced(at + match.capturedEnd())};
+        const QByteArrayView rest = all.sliced(at + match.capturedEnd());
         // What a transfer that is over has left on the screen of tmux.
         constexpr std::array<QByteArrayView, 5> later{"#CFG:", "Saved", "Cancelled", "Stopped", "Interrupted"};
-        if (std::ranges::any_of(later, [&](QByteArrayView word) { return found.rest.contains(word); }))
+        if (std::ranges::any_of(later, [&](QByteArrayView word) { return rest.contains(word); }))
             continue;
         // tmux may also write the same once more. The programs say with the
         // last digits where they run: 00 is elsewhere, 10 is on Windows.
@@ -114,14 +119,17 @@ std::optional<TrzszStart::Found> TrzszStart::find(QByteArrayView output)
                 continue;
             seen_.append(id);
         }
-        found.trigger = {.programSends = match.capturedView(1) == u'S',
-                         .directory = match.capturedView(1) == u'D',
-                         .windowsServer = id == u'1' || endsWith(u"10")};
-        return found;
+        return Found{
+            .trigger = {.programSends = match.capturedView(1) == u'S',
+                        .directory = match.capturedView(1) == u'D',
+                        .windowsServer = id == u'1' || endsWith(u"10")},
+            .before = std::max<qsizetype>(0, at - shown),
+            .rest = rest.toByteArray(),
+        };
     }
     for (qsizetype size = std::min(triggerStart.size() - 1, all.size()); size > 0; --size) {
         if (all.endsWith(triggerStart.first(size))) {
-            begun_ = all.last(size);
+            begun_ = all.last(size).toByteArray();
             break;
         }
     }
@@ -185,7 +193,9 @@ public:
             const auto path = entry ? place(*entry) : std::nullopt;
             if (!path)
                 return false;
-            const QByteArray root = entry->names.size() > 1 ? directories_[entry->id].name() : path->name();
+            const QByteArray root = entry->names.size() > 1
+                                        ? directories_.value({entry->id, entry->names.constFirst()}).name()
+                                        : path->name();
             if (!sendText("SUCC", root) || (!entry->directory && !receiveFile(*path, entry->names.join('/'))))
                 return false;
             keepName(root);
@@ -467,8 +477,8 @@ private:
     std::optional<FilePath> place(const Entry& entry)
     {
         FileError error;
-        const FilePath wanted = folder_.child(files_.nameFor(entry.names.constFirst()));
         if (!entry.directory && entry.names.size() == 1) {
+            const FilePath wanted = folder_.child(files_.nameFor(entry.names.constFirst()));
             const auto path = files_.stat(wanted, false, &error) ? freeName(files_, wanted, &error) : wanted;
             if (!path)
                 fail(entry.names.constFirst(), error.text);
@@ -478,22 +488,28 @@ private:
             fail(entry.names.join('/'), error.text);
             return std::nullopt;
         };
-        if (!directories_.contains(entry.id)) {
+        const qsizetype folders = entry.names.size() - (entry.directory ? 0 : 1);
+        FilePath parent = folder_;
+        QByteArray remote;
+        for (qsizetype i = 0; i < folders; ++i) {
+            if (i > 0)
+                remote += '/';
+            remote += entry.names[i];
+            const std::pair key{entry.id, remote};
+            if (const auto existing = directories_.constFind(key); existing != directories_.cend()) {
+                parent = *existing;
+                continue;
+            }
+            const FilePath wanted = parent.child(files_.nameFor(entry.names[i]));
             std::optional<FilePath> path = wanted;
             while (!files_.makeDirectory(*path, &error)) {
                 if (error.kind != FileError::Kind::Exists || !(path = freeName(files_, wanted, &error)))
                     return failed();
             }
-            directories_.insert(entry.id, *path);
+            directories_.insert(key, *path);
+            parent = *path;
         }
-        FilePath path = directories_[entry.id];
-        for (qsizetype i = 1; i < entry.names.size(); ++i) {
-            path = path.child(files_.nameFor(entry.names[i]));
-            const bool directory = entry.directory || i + 1 < entry.names.size();
-            if (directory && !files_.makeDirectory(path, &error) && error.kind != FileError::Kind::Exists)
-                return failed();
-        }
-        return path;
+        return entry.directory ? parent : parent.child(files_.nameFor(entry.names.constLast()));
     }
 
     bool receiveFile(const FilePath& path, const QByteArray& name)
@@ -674,7 +690,7 @@ private:
     const bool throughConsole_;
     LocalFiles files_;
     FilePath folder_; // For what is received.
-    QHash<int, FilePath> directories_; // That were made in it, for the entries with that number.
+    QHash<std::pair<int, QByteArray>, FilePath> directories_; // Made in it, by remote folder (id and path).
     QStringList names_; // Of what was transferred, as it is called where it is now.
     QString failure_;
     bool answered_ = false;
