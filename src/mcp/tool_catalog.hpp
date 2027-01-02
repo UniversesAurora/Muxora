@@ -14,4 +14,12 @@ namespace muxora {
 // What is wrong with them for the AI to correct, or empty.
 [[nodiscard]] QString wrongArguments(const QJsonObject& tool, const QJsonObject& arguments);
 
+// The pipe of a running application that lets AI programs in. Each side sends
+// JSON objects, one to a line:
+//   {"id", "tool", "arguments", "client", "terminal"}  A call. "terminal" is
+//       the pane whose program started the AI program, if there is one.
+//   {"cancel"}  The id of a call that nobody waits for any more.
+//   {"id", "content", "isError"}  The result of a call.
+[[nodiscard]] QString aiPipeName(qint64 process);
+
 } // namespace muxora

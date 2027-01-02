@@ -2,7 +2,6 @@
 
 #include "ai_targets.hpp"
 
-#include "mcp/app_link.hpp"
 #include "mcp/tool_catalog.hpp"
 
 #include <window_system/quick_workspace.hpp>

@@ -107,4 +107,9 @@ QString wrongArguments(const QJsonObject& tool, const QJsonObject& arguments)
     return wrongValue(tool["inputSchema"_L1], arguments, {});
 }
 
+QString aiPipeName(qint64 process)
+{
+    return u"muxora-ai-%1"_s.arg(process);
+}
+
 } // namespace muxora

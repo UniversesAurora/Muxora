@@ -22,7 +22,10 @@ public:
         process_.setProcessEnvironment(environment);
         process_.start(QStringLiteral(MUXORA_MCP_PATH), {u"--state-dir"_s, stateDirectory});
         send({{u"id"_s, 0}, {u"method"_s, u"initialize"_s},
-              {u"params"_s, QJsonObject{{u"protocolVersion"_s, u"2025-11-25"_s}, {u"clientInfo"_s, QJsonObject{{u"name"_s, u"test"_s}}}}}});
+              {u"params"_s, QJsonObject{{u"protocolVersion"_s, u"2025-11-25"_s},
+                                        {u"capabilities"_s, QJsonObject()},
+                                        {u"clientInfo"_s, QJsonObject{{u"name"_s, u"test"_s}, {u"version"_s, u"1.0"_s}}}}}});
+        send({{u"method"_s, u"notifications/initialized"_s}});
     }
     ~AiProgram()
     {
@@ -55,7 +58,7 @@ public:
         // The application is this process, so events have to go on.
         [&] { QTRY_VERIFY_WITH_TIMEOUT(hasReply(id), 10000); }();
         const QJsonObject result = results_.take(id);
-        Reply reply{.ok = !result["isError"_L1].toBool(true)};
+        Reply reply{.ok = !result.isEmpty() && !result["isError"_L1].toBool()};
         for (const QJsonValue& content : result["content"_L1].toArray()) {
             if (content["type"_L1] == "image"_L1)
                 reply.picture.loadFromData(QByteArray::fromBase64(content["data"_L1].toString().toLatin1()));

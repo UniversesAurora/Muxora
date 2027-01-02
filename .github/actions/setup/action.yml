@@ -1,9 +1,13 @@
-name: Set up Qt and vcpkg
-description: Installs Qt 6.12 and restores the vcpkg archive cache.
+name: Set up Qt, Go and vcpkg
+description: Installs Qt 6.12 and Go, and restores the vcpkg archive cache.
 
 runs:
   using: composite
   steps:
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version: stable
+        cache-dependency-path: src/mcp/go.sum
     - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
       with:
         version: 6.12.0

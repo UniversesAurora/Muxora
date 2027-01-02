@@ -2,7 +2,8 @@
 #   cmake --install <build directory> --component Muxora --prefix <directory>
 # CPack packs that directory. Nothing in it says where settings go: they are
 # in the places the system has for them.
-install(TARGETS muxora muxora-agent muxora-mcp RUNTIME DESTINATION . COMPONENT Muxora)
+install(TARGETS muxora muxora-agent RUNTIME DESTINATION . COMPONENT Muxora)
+install(PROGRAMS "${CMAKE_BINARY_DIR}/bin/muxora-mcp${CMAKE_EXECUTABLE_SUFFIX}" DESTINATION . COMPONENT Muxora)
 get_property(muxora_terminal_files GLOBAL PROPERTY MUXORA_TERMINAL_FILES)
 get_property(muxora_ssh_files GLOBAL PROPERTY MUXORA_SSH_FILES)
 install(FILES ${muxora_terminal_files} ${muxora_ssh_files} DESTINATION . COMPONENT Muxora)
