@@ -38,6 +38,34 @@ private slots:
         QCOMPARE(cursor.look().offset, QPointF());
     }
 
+    void slidesOnWhileOutputArrivesAtTheSamePlace()
+    {
+        CursorAnimation cursor;
+        CursorAnimation undisturbed;
+        cursor.moveTo(at(0, 0), cell, CursorMotion::Jump);
+        undisturbed.moveTo(at(0, 0), cell, CursorMotion::Jump);
+        cursor.moveTo(at(5, 0), cell, CursorMotion::Slide);
+        undisturbed.moveTo(at(5, 0), cell, CursorMotion::Slide);
+
+        for (int i = 0; i < 10 && undisturbed.active(); ++i) {
+            undisturbed.advance(frame);
+            cursor.advance(frame);
+            cursor.moveTo(at(5, 0), cell, CursorMotion::Slide);
+            QCOMPARE(cursor.look().offset, undisturbed.look().offset);
+            QCOMPARE(cursor.active(), undisturbed.active());
+        }
+        QVERIFY(!cursor.active());
+
+        // Scrolling or losing focus at that same place still stops the slide at once.
+        cursor.moveTo(at(0, 0), cell, CursorMotion::Jump);
+        cursor.moveTo(at(5, 0), cell, CursorMotion::Slide);
+        cursor.advance(frame);
+        QVERIFY(cursor.active());
+        cursor.moveTo(at(5, 0), cell, CursorMotion::Jump);
+        QVERIFY(!cursor.active());
+        QCOMPARE(cursor.look().offset, QPointF());
+    }
+
     void leavesATrail()
     {
         CursorAnimation cursor;

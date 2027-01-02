@@ -72,9 +72,11 @@ void CursorAnimation::moveTo(const QRectF& area, const QSizeF& cell, CursorMotio
     case CursorMotion::Jump:
         break;
     case CursorMotion::Slide:
-        slideFrom_ = from - area.topLeft();
-        slideTime_ = 0;
-        sliding_ = !slideFrom_.isNull();
+        if (area.topLeft() != previous.topLeft()) {
+            slideFrom_ = from - area.topLeft();
+            slideTime_ = 0;
+            sliding_ = !slideFrom_.isNull();
+        }
         break;
     case CursorMotion::Trail: {
         const QPointF way = area.topLeft() - previous.topLeft();

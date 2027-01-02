@@ -531,7 +531,7 @@ void TerminalViewTest::bringsTheCursorToItsPlace_data()
     QTest::newRow("trail") << CursorMotion::Trail;
 }
 
-// And leaves nothing on the way.
+// Not at once, and with nothing left on the way.
 void TerminalViewTest::bringsTheCursorToItsPlace()
 {
     QFETCH(CursorMotion, motion);
@@ -541,12 +541,18 @@ void TerminalViewTest::bringsTheCursorToItsPlace()
     view_->setCursorOptions({.motion = motion});
     (void)picture();
     write("\x1b[3;12H");
+
+    // Before the animation clock ticks: a sliding cursor is still at its start,
+    // and a trailing cursor is at the destination with its trail at the start.
+    const QImage first = window_->grabWindow().convertToFormat(QImage::Format_RGB32);
+    const int whole = cells(first, 0, 0).width() * cells(first, 0, 0).height();
+    QCOMPARE(count(cells(first, 0, 0), ink), whole);
+    QCOMPARE(count(cells(first, 11, 2), ink), motion == CursorMotion::Trail ? whole : 0);
+
     // All of it there, and nothing anywhere else.
     QTRY_VERIFY([&] {
         const QImage image = picture();
-        const QImage there = cells(image, 11, 2);
-        const int whole = there.width() * there.height();
-        return count(there, ink) == whole && count(image, ink) == whole;
+        return count(cells(image, 11, 2), ink) == whole && count(image, ink) == whole;
     }());
 }
 
