@@ -73,6 +73,7 @@ private:
     QString error_; // Why it is still locked.
     QByteArray password_; // As it was kept when it was locked.
     std::chrono::milliseconds minute_;
+    std::chrono::milliseconds wait_{}; // So long without use; idle_ may have less left.
     QTimer idle_;
     QElapsedTimer used_;
     bool locked_ = false;

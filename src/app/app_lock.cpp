@@ -136,7 +136,7 @@ AppLock::AppLock(WindowManager& windows, std::unique_ptr<SecretStore> secrets, s
     idle_.setSingleShot(true);
     connect(&idle_, &QTimer::timeout, this, [this] {
         // Not started again at each movement of the mouse.
-        if (const auto left = idle_.intervalAsDuration() - used_.durationElapsed(); left > std::chrono::milliseconds(0))
+        if (const auto left = wait_ - used_.durationElapsed(); left > std::chrono::milliseconds(0))
             idle_.start(std::chrono::ceil<std::chrono::milliseconds>(left));
         else
             lock();
@@ -175,14 +175,14 @@ AppLock::~AppLock() = default;
 
 void AppLock::follow()
 {
-    const auto time = minute_ * windows_.settings().value(afterMinutes).toInt();
-    const bool watches = !locked_ && time > std::chrono::milliseconds(0);
+    wait_ = minute_ * windows_.settings().value(afterMinutes).toInt();
+    const bool watches = !locked_ && wait_ > std::chrono::milliseconds(0);
     qApp->removeEventFilter(this);
     if (watches || locked_)
         qApp->installEventFilter(this); // As the last one it is the first to be asked.
     if (watches) {
         used_.start();
-        idle_.start(time);
+        idle_.start(wait_);
     } else {
         idle_.stop();
     }

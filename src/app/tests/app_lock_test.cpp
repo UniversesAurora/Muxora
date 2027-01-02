@@ -128,6 +128,22 @@ private slots:
         QTRY_VERIFY(lock_->isLocked());
     }
 
+    void waitsInFullAfterEachUse()
+    {
+        user_.known = true;
+        QElapsedTimer used;
+        std::chrono::nanoseconds unused{};
+        connect(lock_.get(), &AppLock::changed, this, [&] { unused = used.durationElapsed(); });
+        QVERIFY(windows_->settings().setValue(u"app.lock.afterMinutes"_s, 8)); // 400 ms here.
+        for (int i = 0; i < 2 && !lock_->isLocked(); ++i) {
+            QTest::qWait(250);
+            used.start();
+            QTest::keyClick(shown(), Qt::Key_F6);
+        }
+        QTRY_VERIFY(lock_->isLocked());
+        QVERIFY(unused >= 390ms); // Timers may fire a little early.
+    }
+
     // Such as the password that a server asks for when it connects again.
     void aQuestionOfAnotherKindWaitsUntilItIsUnlocked()
     {
