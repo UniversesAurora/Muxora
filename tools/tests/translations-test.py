@@ -125,11 +125,13 @@ def main():
             (lambda: fixture.change_source('modules/window-system/src/commands/tab_group_commands.cpp',
                 lambda text: text.replace('QT_TRANSLATE_NOOP("WindowSystem", "Name: A to Z")', '"Name: A to Z"')),
              'message no longer extracted: WindowSystem | Name: A to Z')])
+        # Whichever there is, as the texts of the product come and go.
+        placeholder = next(source.text for source in ElementTree.parse(fixture.root / CATALOG).iter('source')
+                           if source.text.count('%1') == 1)
         fixture.check('broken catalog', [
             (catalog('Settings', lambda context, message: context.remove(message)),
              'missing extracted message: WindowSystem | Settings'),
-            (catalog('Command was not executed: %1', set_translation('命令未执行')),
-             'placeholders differ: Command was not executed: %1'),
+            (catalog(placeholder, set_translation('没有')), f'placeholders differ: {placeholder}'),
             (catalog('Name: A to Z', lambda context, message: message.find('translation').set('type', 'unfinished')),
              'missing or unfinished translation: Name: A to Z'),
             (catalog('Name: Z to A', set_translation('')), 'empty translation: Name: Z to A'),
