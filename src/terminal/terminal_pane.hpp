@@ -106,8 +106,9 @@ public:
     // Whether submit() can do something now.
     [[nodiscard]] bool takesText() const;
     // Sends text that the user has decided on, without asking, and then Enter
-    // if that is wanted. Only here.
-    void submit(const QString& text, bool enter);
+    // if that is wanted. Takes the place of so many characters before the
+    // cursor. Only here.
+    void submit(const QString& text, bool enter, qsizetype replaced = 0);
     // Others that get what is typed and pasted here too.
     void setCompanions(const QList<TerminalPane*>& panes);
     [[nodiscard]] QList<TerminalPane*> companions() const;

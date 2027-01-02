@@ -249,9 +249,11 @@ bool TerminalPane::takesText() const
     return session_->acceptsInput() && !session_->connecting() && !view_->marking();
 }
 
-void TerminalPane::submit(const QString& text, bool enter)
+void TerminalPane::submit(const QString& text, bool enter, qsizetype replaced)
 {
     session_->terminal()->access([&](Terminal& terminal) {
+        for (qsizetype i = 0; i < replaced; ++i)
+            terminal.sendKey({.action = terminal_core::KeyInput::Action::Press, .key = Qt::Key_Backspace});
         (void)terminal.paste(text, true);
         if (enter) {
             terminal.sendKey({.action = terminal_core::KeyInput::Action::Press, .key = Qt::Key_Return});

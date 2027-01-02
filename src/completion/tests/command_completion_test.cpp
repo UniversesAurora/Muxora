@@ -1114,6 +1114,34 @@ private slots:
         lockFile.close();
     }
 
+    void findsSnippetsByNameAndText_data()
+    {
+        QTest::addColumn<QString>("typed");
+        QTest::addColumn<QStringList>("found");
+        QTest::newRow("name") << u"disk"_s << QStringList{u"Disk space"_s};
+        QTest::newRow("what it says") << u"df"_s << QStringList{u"Disk space"_s};
+        QTest::newRow("a word in the middle") << u"nginx"_s << QStringList{u"Restart web"_s};
+        QTest::newRow("nothing") << u"xyz"_s << QStringList();
+    }
+
+    void findsSnippetsByNameAndText()
+    {
+        QFETCH(QString, typed);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        CommandCompletion completion(dir.path());
+        const auto session = completion.addSession({.host = [] { return u"ssh:dev@box:22"_s; }});
+        const auto result = completion.complete(session, {
+            .commandLine = CommandLine{.text = typed, .integrated = true},
+            .sources = CommandCompletion::Source::Snippets,
+            .snippets = {{u"Disk space"_s, u"df -h"_s}, {u"Restart web"_s, u"sudo nginx -t\nsudo systemctl restart nginx"_s}},
+        });
+        QStringList found;
+        for (const auto& candidate : result.candidates)
+            found << candidate.text;
+        QTEST(found, "found");
+    }
+
     void externalQueryRunsOnlyWhenSetAndMergesCandidates()
     {
         QTemporaryDir dir;

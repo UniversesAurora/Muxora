@@ -105,11 +105,10 @@
 
 设计见 [终端命令补全设计](../design/command-autocomplete-design.md)（参考 Termius 的 Autocomplete）。可选功能，默认关闭；关闭时不加载任何相关代码和数据。
 
-弹窗、行内提示、历史、路径、参数规格、只读命令列出的参数、密码提示、Shell 集成注入和 Lua 来源都能用了（`src/completion/`、`src/app/terminal_autocomplete.hpp`、`src/ssh/remote_completion.hpp`）。剩余工作：
+弹窗、行内提示、历史、路径、参数规格、只读命令列出的参数、密码提示、命令片段、Shell 集成注入和 Lua 来源都能用了（`src/completion/`、`src/app/terminal_autocomplete.hpp`、`src/ssh/remote_completion.hpp`）。剩余工作：
 
-1. **片段来源**：接上[命令片段](../design/local-terminal-design.md#19-命令片段和录制)。
-2. 在 tmux 里不自动弹出，只能手动打开；要不要另想办法，试用后再定。
-3. 在下面的真实主机上验证。
+1. 在 tmux 里不自动弹出，只能手动打开；要不要另想办法，试用后再定。
+2. 在下面的真实主机上验证。
 
 **验证**：设计文档 §5；真实主机为本机 Windows OpenSSH、WSL、Ubuntu 虚拟机，测试中对 `~/.ssh/config` 和服务器的任何临时改动在结束后还原。
 

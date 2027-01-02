@@ -146,6 +146,12 @@ int main(int argc, char* argv[])
         names.removeDuplicates();
         return muxora::TerminalSnippets::Place{names, description.host.isEmpty() ? QSysInfo::machineHostName() : description.host};
     });
+    autocomplete.setSnippets({
+        .list = [&snippets](const muxora::TerminalPane& terminal) { return snippets.snippetsFor(terminal); },
+        .insert = [&snippets](window_system::PaneId pane, const muxora::Snippet& snippet, qsizetype replaced) {
+            return snippets.send(pane, snippet, false, replaced);
+        },
+    });
     const muxora::TerminalMacros macros(windows, workspace, snippets);
     muxora::ConfigSync configSync(windows, ssh.catalog(), agent, ssh.configBackups());
     muxora::SessionRestore sessions(windows, workspace);

@@ -202,7 +202,12 @@ bool TerminalSnippets::hasTerminal(WindowId window) const
 QList<Snippet> TerminalSnippets::snippetsFor(WindowId window) const
 {
     const TerminalPane* terminal = terminalAt(workspace_, windows_.context(window).pane);
-    return terminal ? store_.forHost(placeOf_(*terminal).names) : store_.snippets();
+    return terminal ? snippetsFor(*terminal) : store_.snippets();
+}
+
+QList<Snippet> TerminalSnippets::snippetsFor(const TerminalPane& terminal) const
+{
+    return store_.forHost(placeOf_(terminal).names);
 }
 
 bool TerminalSnippets::choose(const CommandContext& context)
@@ -276,7 +281,7 @@ QHash<QString, QString> TerminalSnippets::knownValues(const TerminalPane& termin
     return values;
 }
 
-bool TerminalSnippets::send(PaneId pane, const Snippet& snippet, bool enter)
+bool TerminalSnippets::send(PaneId pane, const Snippet& snippet, bool enter, qsizetype replaced)
 {
     const TerminalPane* terminal = terminalAt(workspace_, pane);
     if (!terminal)
@@ -284,7 +289,7 @@ bool TerminalSnippets::send(PaneId pane, const Snippet& snippet, bool enter)
     const QHash<QString, QString> known = knownValues(*terminal, snippet.text);
     const QList<SnippetPlaceholder> missing = snippetPlaceholders(snippet.text);
     if (missing.isEmpty()) {
-        sendFilled(pane, snippet, known, enter);
+        sendFilled(pane, snippet, known, enter, replaced);
         return true;
     }
     DialogRequest question;
@@ -296,19 +301,20 @@ bool TerminalSnippets::send(PaneId pane, const Snippet& snippet, bool enter)
     question.acceptText = enter ? QCoreApplication::translate("Muxora", "Send") : QCoreApplication::translate("Muxora", "Insert");
     question.minimumSize = QSize(420, 0);
     question.applies = [this, pane] { return !windows_.model().tabForPane(pane).isNull(); };
-    question.accepted = [guard = QPointer(this), pane, snippet, known, enter](const QVariantMap& values) {
+    question.accepted = [guard = QPointer(this), pane, snippet, known, enter, replaced](const QVariantMap& values) {
         if (!guard)
             return;
         auto all = known;
         for (const auto& [name, value] : values.asKeyValueRange())
             all.insert(name, value.toString());
-        guard->sendFilled(pane, snippet, all, enter);
+        guard->sendFilled(pane, snippet, all, enter, replaced);
     };
     const auto* group = windows_.model().group(windows_.model().groupForTab(windows_.model().tabForPane(pane)));
     return group && windows_.openDialog(group->windowId, std::move(question)) != 0;
 }
 
-void TerminalSnippets::sendFilled(PaneId pane, const Snippet& snippet, const QHash<QString, QString>& values, bool enter)
+void TerminalSnippets::sendFilled(PaneId pane, const Snippet& snippet, const QHash<QString, QString>& values, bool enter,
+                                  qsizetype replaced)
 {
     TerminalPane* terminal = terminalAt(workspace_, pane);
     if (!terminal)
@@ -319,7 +325,7 @@ void TerminalSnippets::sendFilled(PaneId pane, const Snippet& snippet, const QHa
         windows_.setStatus(windows_.context().window, QCoreApplication::translate("Muxora", "Nothing was sent: no terminal there can receive it now"));
     const QString text = expandSnippet(snippet.text, values);
     for (TerminalPane* each : std::as_const(panes))
-        each->submit(text, enter && snippet.enter);
+        each->submit(text, enter && snippet.enter, replaced);
 }
 
 void TerminalSnippets::edit(WindowId window, const Snippet& snippet)

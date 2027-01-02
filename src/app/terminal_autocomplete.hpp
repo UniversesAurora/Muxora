@@ -1,6 +1,7 @@
 #pragma once
 
 #include "completion/command_completion.hpp"
+#include "terminal/snippets.hpp"
 
 #include <window_system/quick_workspace.hpp>
 #include <window_system/settings_registry.hpp>
@@ -51,6 +52,12 @@ public:
         // Reads the secret directly from the credential store for this pane's current host and writes it to the terminal.
         std::function<bool(const QString& credentialId)> sendCredential;
     };
+    // What the user has saved for a terminal, and how to put one at the cursor,
+    // where it takes the place of so many characters.
+    struct Snippets {
+        std::function<QList<Snippet>(const TerminalPane&)> list;
+        std::function<bool(window_system::PaneId, const Snippet&, qsizetype replaced)> insert;
+    };
     using Provider = std::function<PaneBinding(TerminalPane* pane, window_system::PaneId paneId)>;
 
     static void declareSettings(window_system::SettingsRegistry& settings);
@@ -65,6 +72,7 @@ public:
     void registerProvider(const QString& contentType, Provider provider);
     // Installs or clears the optional Lua completion provider query hook; empty incurs zero overhead.
     void setLuaCompletionQuery(CommandCompletion::QueryExternal query);
+    void setSnippets(Snippets snippets) { snippets_ = std::move(snippets); }
     // True when autocomplete is enabled for `own` and requests inline shell integration injection.
     [[nodiscard]] bool injectsShellIntegration(const QJsonObject& own) const;
     // Attaches only when autocomplete is enabled for this pane; allocates nothing otherwise.
@@ -109,6 +117,7 @@ private:
     int loadedHistoryLimit_ = 0;
     QHash<QString, Provider> providers_;
     CommandCompletion::QueryExternal luaQuery_;
+    Snippets snippets_;
     std::unique_ptr<CommandCompletion> completion_;
     std::unordered_map<TerminalPane*, std::unique_ptr<TerminalAutocompletePane>> active_;
 };

@@ -54,6 +54,7 @@ public:
         Paths = 1 << 2,
         Specs = 1 << 3,
         Lua = 1 << 4,
+        Snippets = 1 << 5,
     };
     Q_DECLARE_FLAGS(Sources, Source)
 
@@ -114,11 +115,18 @@ public:
         RunCommand runCommand;
     };
 
+    // Saved by the user; may have several lines.
+    struct Snippet {
+        QString name;
+        QString text;
+    };
+
     struct Request {
         std::optional<terminal_core::CommandLine> commandLine;
         QString textAfterCursor;
         QString directory;
-        Sources sources{Source::History, Source::RemoteHistory, Source::Paths, Source::Specs, Source::Lua};
+        Sources sources{Source::History, Source::RemoteHistory, Source::Paths, Source::Specs, Source::Lua, Source::Snippets};
+        QList<Snippet> snippets;
         bool manual = false;
         bool broadcasting = false;
         int limit = 0; // <= 0 returns all matching candidates.
@@ -132,6 +140,7 @@ public:
             Subcommand,
             Option,
             Value,
+            Snippet, // `text` is its name, `insertText` what it says.
         };
 
         Kind kind = Kind::History;

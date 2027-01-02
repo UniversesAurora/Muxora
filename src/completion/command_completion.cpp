@@ -991,11 +991,11 @@ CommandCompletion::Result CommandCompletion::complete(SessionId id, const Reques
     // When a remote host refused auxiliary exec, fall back to local sources per design §3.5.
     Sources activeSources = line.integrated
         ? request.sources
-        : (request.sources & (Sources(Source::History) | Source::RemoteHistory | Source::Lua));
+        : (request.sources & (Sources(Source::History) | Source::RemoteHistory | Source::Lua | Source::Snippets));
     if (cache.remoteDegraded)
-        activeSources &= (Sources(Source::History) | Source::Lua);
+        activeSources &= (Sources(Source::History) | Source::Lua | Source::Snippets);
     if (multiLine)
-        activeSources &= ~(Sources(Source::History) | Source::RemoteHistory);
+        activeSources &= ~(Sources(Source::History) | Source::RemoteHistory | Source::Snippets);
 
     struct ScoredCandidate {
         Candidate candidate;
@@ -1435,6 +1435,39 @@ CommandCompletion::Result CommandCompletion::complete(SessionId id, const Reques
         }
     }
 
+    // 6. Snippets, by what they are called or what they say.
+    if (activeSources.testFlag(Source::Snippets)) {
+        const QString typed = historyInput.toCaseFolded();
+        const auto words = splitFuzzyWords(typed);
+        const std::span<const QStringView> wordSpan(words.constData(), size_t(words.size()));
+        int order = 0;
+        for (const Snippet& snippet : request.snippets) {
+            const QString name = snippet.name.toCaseFolded();
+            const QString text = snippet.text.toCaseFolded();
+            const bool prefix = name.startsWith(typed) || text.startsWith(typed);
+            const auto byName = fuzzyScore(snippet.name, name, wordSpan);
+            const auto byText = fuzzyScore(snippet.text, text, wordSpan);
+            if (!prefix && !byName && !byText)
+                continue;
+            merged.push_back({
+                .candidate = {
+                    .kind = Candidate::Kind::Snippet,
+                    .text = snippet.name,
+                    .insertText = snippet.text,
+                    .detail = snippet.text.simplified(),
+                    .replaceOffset = historyOffset,
+                    .replaceLength = line.text.size() - historyOffset,
+                    .matchRanges = {},
+                },
+                .matchQuery = name.startsWith(typed) || byName ? historyInput : QString(),
+                .prefix = prefix,
+                .hasTypedMatch = !typed.isEmpty(),
+                .fuzzy = std::max(byName.value_or(0), byText.value_or(0)),
+                .specOrder = order++,
+            });
+        }
+    }
+
     const auto key = [](const ScoredCandidate& s) {
         return std::tuple(
             s.prefix,
@@ -1470,7 +1503,7 @@ CommandCompletion::Result CommandCompletion::complete(SessionId id, const Reques
     for (size_t i = 0; i < wanted; ++i) {
         ScoredCandidate& item = merged[i];
         if (!item.matchQuery.isEmpty()) {
-            if (item.prefix) {
+            if (item.prefix && item.candidate.text.startsWith(item.matchQuery, Qt::CaseInsensitive)) {
                 item.candidate.matchRanges = {{0, std::min(item.matchQuery.size(), item.candidate.text.size())}};
             } else if (const auto fm = fuzzyMatch(item.candidate.text, item.matchQuery)) {
                 item.candidate.matchRanges = fm->ranges;

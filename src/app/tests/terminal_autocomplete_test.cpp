@@ -653,6 +653,25 @@ private slots:
         QCOMPARE(shellState_->line, expectedLine);
     }
 
+    void snippetTakesThePlaceOfWhatWasTyped()
+    {
+        autocomplete_->setSnippets({
+            .list = [](const TerminalPane&) { return QList<Snippet>{{.name = u"disk space"_s, .text = u"df -h"_s}}; },
+            .insert = [this](PaneId, const Snippet& snippet, qsizetype replaced) {
+                pane_->submit(snippet.text, false, replaced);
+                return true;
+            },
+        });
+        setSetting(u"terminal.autocomplete.enabled"_s, true);
+        shellState_->echo = true;
+        emitPrompt(u"/work"_s);
+        typeText(u"disk"_s);
+        QTRY_VERIFY(popup() && popup()->isVisible());
+        QTest::keyClick(pane_->window(), Qt::Key_Tab);
+        QTRY_VERIFY(!popup());
+        QCOMPARE(shellState_->line, u"df -h"_s);
+    }
+
     void inlineHintAcceptsWithRightOnlyWhenVisibleAtLineEnd()
     {
         setSetting(u"terminal.autocomplete.enabled"_s, true);

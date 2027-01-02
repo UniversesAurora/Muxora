@@ -126,6 +126,18 @@ private slots:
         QTRY_COMPARE(endpoints_.value(pane)->received, "service api restart\r"_ba);
     }
 
+    // The typed text has to stay until it is clear what comes in its place.
+    void replacesWhatWasTypedOnceEverythingIsFilledIn()
+    {
+        const PaneId pane = openTerminal(u"local"_s);
+        QVERIFY(snippets_->send(pane, {.name = u"restart"_s, .text = u"service ${service:api} restart"_s}, false, 3));
+        QQuickWindow* dialog = nullptr;
+        QTRY_VERIFY((dialog = openDialog(u"SnippetValuesDialog"_s)));
+        QCOMPARE(endpoints_.value(pane)->received, QByteArray());
+        accept(dialog);
+        QTRY_COMPARE(endpoints_.value(pane)->received, "\x7f\x7f\x7fservice api restart"_ba);
+    }
+
     // Otherwise a command for one machine is a click away on another.
     void barHasOnlyWhatIsForTheTerminalInFront()
     {

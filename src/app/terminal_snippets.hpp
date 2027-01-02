@@ -40,9 +40,10 @@ public:
     [[nodiscard]] bool hasTerminal(window_system::WindowId window) const; // In front.
     // For the terminal in front of a window, or all where there is none.
     [[nodiscard]] QList<Snippet> snippetsFor(window_system::WindowId window) const;
+    [[nodiscard]] QList<Snippet> snippetsFor(const TerminalPane& terminal) const;
     // Asks for what has to be filled in first. Without `enter` it is only put
-    // at the cursor.
-    bool send(window_system::PaneId pane, const Snippet& snippet, bool enter);
+    // at the cursor, in place of so many characters before it.
+    bool send(window_system::PaneId pane, const Snippet& snippet, bool enter, qsizetype replaced = 0);
     // One without a name is new.
     void edit(window_system::WindowId window, const Snippet& snippet);
     void askToRemove(window_system::WindowId window, const Snippet& snippet);
@@ -59,7 +60,8 @@ private:
     bool choose(const window_system::CommandContext& context);
     bool chooseToEdit(window_system::WindowId window);
     bool openFile(window_system::WindowId window);
-    void sendFilled(window_system::PaneId pane, const Snippet& snippet, const QHash<QString, QString>& values, bool enter);
+    void sendFilled(window_system::PaneId pane, const Snippet& snippet, const QHash<QString, QString>& values, bool enter,
+                    qsizetype replaced);
     [[nodiscard]] QHash<QString, QString> knownValues(const TerminalPane& terminal, const QString& text) const;
     void store(window_system::WindowId window, const Snippet& before, const Snippet& after, const QKeySequence& keys);
     // Empty `after` takes the keys of the snippet away.

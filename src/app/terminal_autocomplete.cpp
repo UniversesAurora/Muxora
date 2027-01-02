@@ -46,11 +46,12 @@ struct SourceEntry {
     bool password = false;
 };
 
-constexpr std::array<SourceEntry, 6> sourceTable{{
+constexpr std::array<SourceEntry, 7> sourceTable{{
     {"history"_L1, CommandCompletion::Source::History, false},
     {"remoteHistory"_L1, CommandCompletion::Source::RemoteHistory, false},
     {"paths"_L1, CommandCompletion::Source::Paths, false},
     {"specs"_L1, CommandCompletion::Source::Specs, false},
+    {"snippets"_L1, CommandCompletion::Source::Snippets, false},
     {"passwords"_L1, std::nullopt, true},
     {"lua"_L1, CommandCompletion::Source::Lua, false},
 }};
@@ -129,7 +130,8 @@ QString symbolForKind(CommandCompletion::Candidate::Kind kind)
     case Kind::File: return u"file"_s;
     case Kind::Subcommand: return u"terminal"_s;
     case Kind::Option: return u"wrench"_s;
-    case Kind::Value: return u"code"_s;
+    case Kind::Value: return u"list"_s;
+    case Kind::Snippet: return u"code"_s;
     }
     return u"code"_s;
 }
@@ -898,11 +900,17 @@ private:
         passwordCredentials_.clear();
         passwordAnchor_.reset();
         setCursorRect(snap.cursorRect);
+        QList<CommandCompletion::Snippet> snippets;
+        if (owner_.snippets_.list && settings_.sources.testFlag(CommandCompletion::Source::Snippets)) {
+            for (const Snippet& snippet : owner_.snippets_.list(*pane_))
+                snippets.append({snippet.name, snippet.text});
+        }
         const CommandCompletion::Result result = completion_->complete(sessionId_, {
             .commandLine = snap.commandLine,
             .textAfterCursor = snap.right,
             .directory = currentDirectory(),
             .sources = settings_.sources,
+            .snippets = std::move(snippets),
             .manual = manual,
             .broadcasting = pane_->session().broadcasting(),
             .limit = maxPopupCandidates,
@@ -920,7 +928,8 @@ private:
         std::optional<CommandCompletion::Candidate> nextHintCand;
         if (settings_.inlineHint && snap.right.isEmpty() && !result.candidates.isEmpty()) {
             const CommandCompletion::Candidate& top = result.candidates.first();
-            if (top.replaceOffset + top.replaceLength == snap.commandLine->text.size()) {
+            // A snippet may have something to fill in and is known by its name.
+            if (top.kind != CommandCompletion::Candidate::Kind::Snippet && top.replaceOffset + top.replaceLength == snap.commandLine->text.size()) {
                 const auto acc = CommandCompletion::computeAcceptance(snap.commandLine->text, top);
                 if (acc.backspaces == 0 && !acc.text.isEmpty()) {
                     nextHint = acc.text;
@@ -996,6 +1005,12 @@ private:
             || candidate.replaceOffset + candidate.replaceLength > snap.commandLine->text.size()) {
             dismiss();
             return false;
+        }
+        if (candidate.kind == CommandCompletion::Candidate::Kind::Snippet) {
+            const Snippet snippet{.name = candidate.text, .text = candidate.insertText};
+            const qsizetype typed = snap.commandLine->text.sliced(candidate.replaceOffset, candidate.replaceLength).toUcs4().size();
+            dismiss();
+            return owner_.snippets_.insert(paneId_, snippet, typed);
         }
         const auto acc = CommandCompletion::computeAcceptance(snap.commandLine->text, candidate);
         QString expectedLeft = snap.commandLine->text;
