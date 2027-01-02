@@ -724,6 +724,11 @@ void TerminalSession::take(QByteArrayView bytes)
     beginTransfer(zmodem ? ActiveTransfer::Zmodem : ActiveTransfer::Trzsz, trzsz ? std::optional(trzsz->trigger) : std::nullopt);
     transfer_->received(zmodem ? zmodem->rest : trzsz->rest);
     QMetaObject::invokeMethod(this, [this, programSends, directory, number = transferNumber_] {
+        {
+            const std::lock_guard lock(transferMutex_);
+            if (!transfer_ || number != transferNumber_) // The connection has ended since.
+                return;
+        }
         if (programSends)
             emit filesOffered(number);
         else
