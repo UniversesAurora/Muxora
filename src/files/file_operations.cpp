@@ -151,9 +151,8 @@ namespace {
 std::optional<FilePath> typedPath(const FilePlace& place, FileSystem& files, const QString& text,
                                   const FilePath& current, FileError* error)
 {
-    const QString address = text.trimmed();
-    const bool fromHome = address == u"~" || address.startsWith(u"~/") || address.startsWith(u"~\\");
-    const FilePath path = address.isEmpty() ? FilePath{} : place.path(fromHome ? address.sliced(1) : address);
+    const bool fromHome = text == u"~" || text.startsWith(u"~/") || text.startsWith(u"~\\");
+    const FilePath path = text.isEmpty() ? FilePath{} : place.path(fromHome ? text.sliced(1) : text);
     if (!fromHome && path.bytes.startsWith('/'))
         return path;
     auto base = fromHome || current.bytes.isEmpty() ? files.home(error) : std::optional(current);
@@ -188,7 +187,7 @@ std::optional<FilePath> resolveEntry(const FilePlace& place, FileSystem& files, 
                                      const FilePath& current, FileError* error)
 {
     // Elsewhere no text means the current folder. Here it would be deleted.
-    if (text.trimmed().isEmpty()) {
+    if (text.isEmpty()) {
         *error = {FileError::Kind::NotFound, QCoreApplication::translate("Muxora", "No file or folder was given.")};
         return {};
     }

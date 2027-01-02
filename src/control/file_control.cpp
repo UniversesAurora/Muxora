@@ -566,12 +566,11 @@ bool replaceInTextFile(FileSystem& files, const FilePath& path, const QString& o
 std::optional<FilePath> moveEntry(const FilePlace& place, FileSystem& files, const FilePath& from, const QString& to,
                                   const FilePath& current, FileError* error)
 {
-    const QString trimmed = to.trimmed();
     if (!files.stat(from, false, error))
         return {};
-    const bool bareName = !trimmed.contains(u'/') && !trimmed.contains(u'\\') && !trimmed.startsWith(u'~')
-        && trimmed != "."_L1 && trimmed != ".."_L1;
-    auto dest = resolvePath(place, files, trimmed, bareName ? from.parent() : current, false, error);
+    const bool bareName = !to.contains(u'/') && !to.contains(u'\\') && !to.startsWith(u'~')
+        && to != "."_L1 && to != ".."_L1;
+    auto dest = resolvePath(place, files, to, bareName ? from.parent() : current, false, error);
     if (!dest)
         return {};
 
@@ -724,8 +723,7 @@ std::optional<ResolvedTransferDestination> resolveTransferDestination(
     const FilePlace& place, FileSystem& files, const QString& to, const FilePath& current,
     qsizetype sourceCount, FileError* error)
 {
-    const QString trimmed = to.trimmed();
-    const auto resolved = resolvePath(place, files, trimmed, current, false, error);
+    const auto resolved = resolvePath(place, files, to, current, false, error);
     if (!resolved)
         return {};
     FileError statError;
@@ -736,7 +734,7 @@ std::optional<ResolvedTransferDestination> resolveTransferDestination(
     }
     if (existing && existing->kind == FileInfo::Kind::Directory)
         return ResolvedTransferDestination{.folder = *resolved};
-    if (sourceCount == 1 && !trimmed.endsWith(u'/') && !trimmed.endsWith(u'\\') && resolved->parent() != *resolved)
+    if (sourceCount == 1 && !to.endsWith(u'/') && !to.endsWith(u'\\') && resolved->parent() != *resolved)
         return ResolvedTransferDestination{.folder = resolved->parent(), .as = {*resolved}};
     return ResolvedTransferDestination{.folder = *resolved};
 }

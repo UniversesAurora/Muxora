@@ -412,6 +412,22 @@ private slots:
             QCOMPARE(read(u"server/batch/part_%1.dat"_s.arg(i, 2, 10, u'0')), eachBytes);
     }
 
+    void keepsSpacesOfNames()
+    {
+        logIntoServer();
+        put(u"server/docs/report"_s, "another");
+        put(u"server/docs/%"_s + QString::fromLatin1("report "_ba.toHex()), "this");
+        const auto deleted = evalLua(uR"lua(
+            for _, file in ipairs(muxora.sftp.list('box', '/docs').files) do
+              if file.name:match('^report.') then muxora.sftp.delete('box', '/docs/' .. file.name) end
+            end
+            return #muxora.sftp.list('box', '/docs', { mask = 'report*' }).files
+        )lua"_s);
+        QVERIFY2(deleted.ok, qPrintable(deleted.error));
+        QCOMPARE(deleted.values.value(0).toInt(), 1);
+        QCOMPARE(read(u"server/docs/report"_s), "another");
+    }
+
     void stoppingOrReloadingScriptSuppressesCallbacksWithoutCancellingTransfer()
     {
         logIntoServer();

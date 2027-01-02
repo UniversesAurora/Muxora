@@ -45,6 +45,7 @@ bool changePermissions(FileSystem& files, const FilePath& path, const Permission
 
 // Turns a typed path (absolute, relative to `current`, or starting with "~")
 // into one of `place`, resolving it when it exists (or requiring it when `mustExist`).
+// Spaces belong to the name; whoever reads what the user types removes them.
 [[nodiscard]] std::optional<FilePath> resolvePath(const FilePlace& place, FileSystem& files, const QString& text,
                                                   const FilePath& current, bool mustExist, FileError* error);
 // The same for what is to be moved, copied or deleted: a link stays itself

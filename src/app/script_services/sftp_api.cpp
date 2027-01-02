@@ -54,7 +54,7 @@ bool readRequiredPath(const QVariant& value, QString* out)
     if (!isText(value))
         return false;
     const QString text = value.toString();
-    if (text.trimmed().isEmpty() || text.contains(QChar::Null))
+    if (text.isEmpty() || text.contains(QChar::Null))
         return false;
     *out = text;
     return true;
