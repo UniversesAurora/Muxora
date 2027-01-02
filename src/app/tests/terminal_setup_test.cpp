@@ -343,6 +343,14 @@ private slots:
         QTest::mouseClick(view.window(), Qt::LeftButton, {},
                           marks->mapToScene({marks->width() / 2, marks->height() * double(second) / double(rows)}).toPoint());
         QTRY_COMPARE(qRound64(view.scrollPosition() * double(rows)), second);
+        // Something found in the command before, next to where that one's mark is.
+        view.scrollTo(1);
+        view.search({u"second"_s});
+        QTRY_VERIFY(view.searchProgress().found > 0);
+        QVERIFY(QQuickTest::qWaitForPolish(view.window()));
+        QTest::mouseClick(view.window(), Qt::LeftButton, {},
+                          marks->mapToScene({marks->width() / 4, marks->height() * double(second) / double(rows)}).toPoint());
+        QTRY_COMPARE(qRound64(view.scrollPosition() * double(rows)), second);
         QVERIFY(manager_->settings().setValue(u"terminal.scrollBarMarks"_s, false));
         view.scrollTo(0.2);
         QVERIFY(!marks->isVisible());

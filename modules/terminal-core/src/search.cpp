@@ -220,13 +220,13 @@ SearchProgress Search::progress() const
     return {count(), index < 0 ? -1 : count() - 1 - index, complete()};
 }
 
-QList<qint64> Search::rows() const
+QList<qint64> Search::rows(qint64 apart) const
 {
     QList<qint64> rows;
-    for (qsizetype i = 0; i < count(); ++i) {
-        const qint64 row = at(i).first.row - gone_;
-        if (row >= 0 && (rows.isEmpty() || rows.constLast() != row))
-            rows.append(row);
+    for (qsizetype i = indexFrom({gone_, 0}); i < count();) {
+        const qint64 row = at(i).first.row;
+        rows.append(std::max<qint64>(row - gone_, 0));
+        i = std::max(i + 1, indexFrom({row + apart, 0}));
     }
     return rows;
 }

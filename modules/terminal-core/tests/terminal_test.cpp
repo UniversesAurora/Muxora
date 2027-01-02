@@ -962,6 +962,7 @@ void TerminalTest::findsText()
     while (terminal.searchOn()) {}
     QCOMPARE(terminal.searchProgress(), (SearchProgress{3, 2, true}));
     QCOMPARE(terminal.matchRows(), (QList<qint64>{0, 2, 6}));
+    QCOMPARE(terminal.matchRows(3), (QList<qint64>{0, 6}));
     terminal.search({u"pear"_s});
     while (terminal.searchOn()) {}
     QVERIFY(!terminal.selectMatch());

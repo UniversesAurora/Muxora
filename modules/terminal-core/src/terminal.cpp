@@ -1212,9 +1212,9 @@ SearchProgress Terminal::searchProgress() const
     return d->search ? d->search->progress() : SearchProgress();
 }
 
-QList<qint64> Terminal::matchRows() const
+QList<qint64> Terminal::matchRows(qint64 apart) const
 {
-    return d->search ? d->search->rows() : QList<qint64>();
+    return d->search ? d->search->rows(apart) : QList<qint64>();
 }
 
 Frame Terminal::frame()

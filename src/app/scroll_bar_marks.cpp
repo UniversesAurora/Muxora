@@ -7,7 +7,9 @@
 #include <QQuickWindow>
 #include <QSGGeometryNode>
 #include <QSGVertexColorMaterial>
+#include <algorithm>
 #include <cmath>
+#include <utility>
 
 using terminal_core::Command;
 using terminal_core::Terminal;
@@ -73,12 +75,14 @@ const ScrollBarMarks::Mark* ScrollBarMarks::markAt(const QPointF& point) const
     if (!QQuickItem::contains(point) || knob_->contains(mapToItem(knob_, point)))
         return nullptr;
     const Mark* nearest = nullptr;
-    qreal distance = inset(); // They are thin.
+    std::pair distance(true, inset()); // They are thin. In the same column first.
     for (const Mark& mark : marks_) {
-        const qreal away = std::abs(rectangle(mark).center().y() - point.y());
-        if (away <= distance) {
+        const QRectF line = rectangle(mark);
+        const qreal away = std::abs(line.center().y() - point.y());
+        const std::pair to(point.x() < line.left() || point.x() > line.right(), away);
+        if (away <= inset() && to <= distance) {
             nearest = &mark;
-            distance = away;
+            distance = to;
         }
     }
     return nearest;
@@ -116,7 +120,8 @@ void ScrollBarMarks::updatePolish()
                                                                      : colors.foreground;
             marks_.append({command.row, QColor::fromRgba(color)});
         }
-        for (const qint64 row : terminal.matchRows())
+        // Of more than one on a line of pixels only one shows.
+        for (const qint64 row : terminal.matchRows(std::max<qint64>(1, totalRows_ / std::max(1, int(height())))))
             marks_.append({row, QColor::fromRgba(colors.palette[3]), true});
     });
     update();

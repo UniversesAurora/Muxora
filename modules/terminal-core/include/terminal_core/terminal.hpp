@@ -383,7 +383,7 @@ public:
     bool selectMatch(bool newer = false);
     [[nodiscard]] SearchProgress searchProgress() const;
     // Where something was found until now, from the top of the history.
-    [[nodiscard]] QList<qint64> matchRows() const;
+    [[nodiscard]] QList<qint64> matchRows(qint64 apart = 1) const;
 
     // Marking gives the user a place of their own in history and screen, which
     // frames show as the cursor, to go through the text and select it with keys.
