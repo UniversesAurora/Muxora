@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // All settings for programs that read and change them: scripts, AI programs.
+#include "setting_description.hpp"
 #include <window_system/interface_appearance.hpp>
 #include <window_system/localization.hpp>
 #include <window_system/window_manager.hpp>
@@ -7,6 +8,8 @@
 #include <QCoreApplication>
 #include <QJsonObject>
 #include <QPointer>
+
+#include <algorithm>
 
 namespace window_system {
 namespace {
@@ -34,6 +37,28 @@ QJsonObject WindowManager::settingValues()
         for (auto it = now.begin(); it != now.end(); ++it) values.insert(it.key(), *it);
     }
     return values;
+}
+
+std::optional<SettingDefinition> WindowManager::settingDefinition(const QString& id)
+{
+    if (const auto* declared = settings().find(id)) return *declared;
+    const auto rows = describeSettings(this, [] { return WindowId(); });
+    const auto row = std::ranges::find(rows, id, &SettingDescription::id);
+    if (row == rows.end() || !settingValues().contains(id)) return {};
+    SettingDefinition result{.category = row->category, .id = id, .title = row->title, .description = row->description,
+                             .defaultValue = QJsonValue::fromVariant(row->defaultValue), .minimum = row->minimum, .maximum = row->maximum,
+                             .decimals = row->decimals, .suffix = row->suffix};
+    using Kind = SettingDefinition::Kind;
+    result.kind = id == languageId ? Kind::Choice : id == familyId ? Kind::Text : id == sizeId ? Kind::Integer : Kind::Real;
+    for (const auto& choice : row->choices) result.choices.append({choice.label, QJsonValue::fromVariant(choice.value)});
+    if (id == zoomId) { // The page shows percent.
+        result.description = QCoreApplication::translate("WindowSystem", "In steps of 20 %: 0 is 100 %, 1 is 120 %.");
+        result.defaultValue = InterfaceAppearance().zoomLevel;
+        result.minimum = InterfaceAppearance::minimumZoomLevel;
+        result.maximum = InterfaceAppearance::maximumZoomLevel;
+        result.suffix.clear();
+    }
+    return result;
 }
 
 bool WindowManager::changeSettings(const QJsonObject& changes, QString* error)

@@ -65,6 +65,15 @@ QJsonObject whereFacts(const Place& where, const FilePath& path)
     return facts;
 }
 
+// The user has to see where, also when the AI program left it open. `name` is
+// the argument for it.
+void describePlace(const AiCall& call, QJsonObject& arguments, const QString& name, const Services& services)
+{
+    const Place where = placeOf(call.arguments[name].toString(), call, services);
+    const QString folder = where.current.bytes.isEmpty() ? QString() : u" ("_s + where.place->text(where.current) + u')';
+    arguments.insert(name, services.files.placeName(where.place->id()) + folder);
+}
+
 QJsonObject loginWaitFacts(const Place& where, const QString& title)
 {
     QJsonObject facts{{u"place"_s, where.place->id()},
@@ -498,14 +507,19 @@ void addFileTools(AiAccess& access, WindowManager& windows, const QuickWorkspace
             runner->clear();
     });
     const Services services{windows, workspace, files, *runner};
-    access.addTool(u"file_list"_s, AiPermission::ReadFiles, QCoreApplication::translate("Muxora", "look at a folder"), [services](const AiCall& call, AiAnswer& answer) { listFiles(call, answer, services); });
-    access.addTool(u"file_read"_s, AiPermission::ReadFiles, QCoreApplication::translate("Muxora", "read a file"), [services](const AiCall& call, AiAnswer& answer) { readFile(call, answer, services); });
+    const auto place = [services](const AiCall& call, QJsonObject& arguments) { describePlace(call, arguments, u"place"_s, services); };
+    access.addTool(u"file_list"_s, AiPermission::ReadFiles, QCoreApplication::translate("Muxora", "look at a folder"), [services](const AiCall& call, AiAnswer& answer) { listFiles(call, answer, services); }, place);
+    access.addTool(u"file_read"_s, AiPermission::ReadFiles, QCoreApplication::translate("Muxora", "read a file"), [services](const AiCall& call, AiAnswer& answer) { readFile(call, answer, services); }, place);
     access.addTool(u"file_write"_s, AiPermission::ChangeFiles, QCoreApplication::translate("Muxora", "write or edit a file"),
-                   [services](const AiCall& call, AiAnswer& answer) { writeFile(call, answer, services); });
+                   [services](const AiCall& call, AiAnswer& answer) { writeFile(call, answer, services); }, place);
     access.addTool(u"file_change"_s, AiPermission::ChangeFiles, QCoreApplication::translate("Muxora", "create, move, delete or change permissions of files"),
-                   [services](const AiCall& call, AiAnswer& answer) { changeFile(call, answer, services); });
+                   [services](const AiCall& call, AiAnswer& answer) { changeFile(call, answer, services); }, place);
     access.addTool(u"transfer_start"_s, AiPermission::ChangeFiles, QCoreApplication::translate("Muxora", "transfer files"),
-                   [services](const AiCall& call, AiAnswer& answer) { startTransfer(call, answer, services); });
+                   [services](const AiCall& call, AiAnswer& answer) { startTransfer(call, answer, services); },
+                   [services](const AiCall& call, QJsonObject& arguments) {
+                       describePlace(call, arguments, u"from_place"_s, services);
+                       describePlace(call, arguments, u"to_place"_s, services);
+                   });
     access.addTool(u"transfer_list"_s, AiPermission::ReadFiles, QCoreApplication::translate("Muxora", "look at the file transfers"), [services](const AiCall& call, AiAnswer& answer) { listTransfers(call, answer, services); });
 }
 

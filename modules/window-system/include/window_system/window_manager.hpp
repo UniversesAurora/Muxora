@@ -374,6 +374,7 @@ public:
     // font and zoom of the interface, which have owners of their own. Null
     // goes back to the default. All changes are made, or none with the reason.
     [[nodiscard]] QJsonObject settingValues();
+    [[nodiscard]] std::optional<SettingDefinition> settingDefinition(const QString& id);
     [[nodiscard]] bool changeSettings(const QJsonObject& changes, QString* error);
     bool execute(const QString& commandId, const QVariantMap& args = {}, WindowId window = {});
     bool executeInContext(const QString& commandId, const CommandContext& context);

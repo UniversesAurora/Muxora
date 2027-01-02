@@ -2225,6 +2225,10 @@ The current window or content does not meet this command&apos;s conditions.</tra
         <translation>Unsupported setting type: %1</translation>
     </message>
     <message>
+        <source>In steps of 20 %: 0 is 100 %, 1 is 120 %.</source>
+        <translation>In steps of 20 %: 0 is 100 %, 1 is 120 %.</translation>
+    </message>
+    <message>
         <source>Unknown setting</source>
         <translation>Unknown setting</translation>
     </message>

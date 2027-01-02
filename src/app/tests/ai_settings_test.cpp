@@ -74,7 +74,9 @@ private slots:
         InterfaceAppearanceController look;
         QVERIFY(program_->call(u"setting_write"_s, {{u"values"_s, QJsonObject{{u"workbench.fontSize"_s, 15}}}}).second);
         QCOMPARE(look.appearance().fontSize, 15);
-        QCOMPARE(program_->read(u"setting_read"_s, {{u"query"_s, u"workbench.fontSize"_s}})["settings"_L1][0]["value"_L1].toInt(), 15);
+        const QJsonValue found = program_->read(u"setting_read"_s, {{u"query"_s, u"workbench.fontSize"_s}})["settings"_L1][0];
+        QCOMPARE(found["value"_L1].toInt(), 15);
+        QCOMPARE(found["maximum"_L1].toInt(), InterfaceAppearance::maximumFontSize);
     }
 
     void changesNothingWhenOneIsWrong_data()

@@ -267,12 +267,7 @@ QQuickItem* FilesSetup::create(const TabOptions& options, PaneId pane)
     if (options.contentType == ComparePage::contentType)
         return createComparison(options.state, pane);
     if (options.contentType == TransfersPage::contentType) {
-        auto* page = new TransfersPage(windows_, transfers_, [this](const QString& id) {
-            if (id == LocalPlace::localId)
-                return QCoreApplication::translate("Muxora", "This computer");
-            const auto server = ssh_.catalog().find(id);
-            return server ? server->name : id;
-        });
+        auto* page = new TransfersPage(windows_, transfers_, std::bind_front(&FilesSetup::placeName, this));
         connect(&ssh_.catalog(), &SessionCatalog::changed, page, &TransfersPage::refresh);
         QQuickItem* item = createPage(engine_, u"TransfersPage"_s, {{u"transfers"_s, QVariant::fromValue<QObject*>(page)}});
         page->setParent(item);
@@ -286,6 +281,14 @@ QQuickItem* FilesSetup::create(const TabOptions& options, PaneId pane)
         return item;
     }
     return nullptr;
+}
+
+QString FilesSetup::placeName(const QString& id) const
+{
+    if (id == LocalPlace::localId)
+        return QCoreApplication::translate("Muxora", "This computer");
+    const auto server = ssh_.catalog().find(id);
+    return server ? server->name : id;
 }
 
 void FilesSetup::copyHere(const QStringList& files, const QString& folder, bool keepBoth)

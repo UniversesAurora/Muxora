@@ -65,16 +65,12 @@ QJsonObject readSettings(const AiCall& call, WindowManager& windows)
             groups.insert(group, count);
         return {{u"groups"_s, groups}};
     }
-    const SettingsRegistry& settings = windows.settings();
     const auto found = bestMatches(QList<QString>(values.keys()), words, [&](const QString& id) {
-        const SettingDefinition* setting = settings.find(id);
-        return setting ? id + u' ' + setting->title : id;
+        return id + u' ' + windows.settingDefinition(id)->title;
     });
     QJsonArray shown;
-    for (const QString& id : found.items.first(std::min(found.items.size(), mostSettings))) {
-        const SettingDefinition* setting = settings.find(id);
-        shown.append(setting ? describe(*setting, values[id]) : QJsonObject{{u"id"_s, id}, {u"value"_s, values[id]}});
-    }
+    for (const QString& id : found.items.first(std::min(found.items.size(), mostSettings)))
+        shown.append(describe(*windows.settingDefinition(id), values[id]));
     QJsonObject result{{u"settings"_s, shown}};
     if (!found.all)
         result.insert("note"_L1, notAllWords);
@@ -107,11 +103,11 @@ QString forUser(const SettingDefinition& setting, const QJsonValue& value)
 
 // The names and values as the settings page has them. The id too, as several
 // can have the same name.
-void describeChanges(QJsonObject& arguments, const SettingsRegistry& settings)
+void describeChanges(QJsonObject& arguments, WindowManager& windows)
 {
     const QJsonObject changes = arguments.take("values"_L1).toObject();
     for (const QString& id : changes.keys()) {
-        if (const SettingDefinition* setting = settings.find(id))
+        if (const auto setting = windows.settingDefinition(id))
             arguments.insert(u"%1 (%2)"_s.arg(setting->title, id), forUser(*setting, changes[id]));
         else
             arguments.insert(id, changes[id]);
@@ -125,7 +121,7 @@ void addSettingTools(AiAccess& access, WindowManager& windows)
     access.addTool(u"setting_read"_s, [&windows](const AiCall& call, AiAnswer& answer) { answer.give(readSettings(call, windows)); });
     access.addTool(u"setting_write"_s, AiPermission::ChangeSettings, QCoreApplication::translate("Muxora", "change settings"),
                    [&windows](const AiCall& call, AiAnswer& answer) { answer.give(writeSettings(call, windows)); },
-                   [&windows](QJsonObject& arguments) { describeChanges(arguments, windows.settings()); });
+                   [&windows](const AiCall&, QJsonObject& arguments) { describeChanges(arguments, windows); });
 }
 
 } // namespace muxora

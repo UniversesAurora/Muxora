@@ -5799,20 +5799,32 @@ They are kept in %2</source>
         <translation>这会改变 AI 程序能做什么。</translation>
     </message>
     <message>
-        <source>“Always allow” is for “%1” in this terminal, and ends when it disconnects.</source>
-        <translation>选“一直允许”后，它在这个终端里做“%1”这类事都不再问，直到断开。</translation>
-    </message>
-    <message>
-        <source>“Always allow” is for all of “%1”, and ends when it disconnects.</source>
-        <translation>选“一直允许”后，“%1”这类事都不再问，直到它断开。</translation>
-    </message>
-    <message>
         <source>Always allow</source>
         <translation>一直允许</translation>
     </message>
     <message>
         <source>Where</source>
         <translation>在哪里</translation>
+    </message>
+    <message>
+        <source>“Always allow” is for all of “%1”.</source>
+        <translation>选“一直允许”后，“%1”这类事都不再问。</translation>
+    </message>
+    <message>
+        <source>“Always allow” is for “%1” in this terminal.</source>
+        <translation>选“一直允许”后，它在这个终端里做“%1”这类事都不再问。</translation>
+    </message>
+    <message>
+        <source>“Always allow” is for “%1” in these terminals.</source>
+        <translation>选“一直允许”后，它在这几个终端里做“%1”这类事都不再问。</translation>
+    </message>
+    <message>
+        <source>It is also for other programs with this name at the same address, and ends when Muxora or its network access is closed.</source>
+        <translation>同一地址上同名的程序也一样，直到 Muxora 或网络访问关闭。</translation>
+    </message>
+    <message>
+        <source>It ends when the program disconnects.</source>
+        <translation>直到这个程序断开。</translation>
     </message>
     <message>
         <source>Allow once</source>

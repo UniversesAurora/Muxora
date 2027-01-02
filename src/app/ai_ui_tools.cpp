@@ -468,7 +468,7 @@ void addUiTools(AiAccess& access, WindowManager& windows, const QuickWorkspace& 
         AiPermission::Control,
         QCoreApplication::translate("Muxora", "use a control in a window"),
         [refs](const AiCall& call, AiAnswer& answer) { actOnUi(*refs, call, answer); },
-        [refs](QJsonObject& arguments) {
+        [refs](const AiCall&, QJsonObject& arguments) {
             QAccessible::setActive(true);
             QObject* target = refs->objects.value(arguments["id"_L1].toString().trimmed());
             if (!target) return;

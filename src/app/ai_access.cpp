@@ -206,7 +206,7 @@ void AiAccess::addTool(const QString& name, AiTool tool)
     tools_.insert(name, {{}, {}, std::move(tool), {}});
 }
 
-void AiAccess::addTool(const QString& name, AiPermission permission, const QString& action, AiTool tool, std::function<void(QJsonObject&)> describe)
+void AiAccess::addTool(const QString& name, AiPermission permission, const QString& action, AiTool tool, std::function<void(const AiCall&, QJsonObject&)> describe)
 {
     Q_ASSERT(!mcpTool(name).isEmpty() && !tools_.contains(name));
     tools_.insert(name, {permission, action, std::move(tool), std::move(describe)});
@@ -293,7 +293,7 @@ void AiAccess::call(QLocalSocket* socket, const QJsonObject& message)
     if (const QString reason = whyNot(name); !reason.isEmpty())
         return answer->fail(reason);
     const AiCall call{message["arguments"_L1].toObject(), message["client"_L1].toString(), PaneId(message["terminal"_L1].toString()),
-                      windows_.context().pane};
+                      windows_.context().pane, message["network"_L1].toBool()};
     if (const QString wrong = wrongArguments(tool, call.arguments); !wrong.isEmpty())
         return answer->fail(wrong);
     if (settings_.value(accessSetting) == limited && run->permission
@@ -342,7 +342,7 @@ void AiAccess::ask(QLocalSocket* socket, const QString& name, const AiCall& call
 
     QJsonObject arguments = call.arguments;
     if (tool.describe)
-        tool.describe(arguments);
+        tool.describe(call, arguments);
     QStringList given;
     for (const QString& argument : arguments.keys()) {
         if (argument != "target"_L1 && argument != "targets"_L1)
@@ -359,12 +359,16 @@ void AiAccess::ask(QLocalSocket* socket, const QString& name, const AiCall& call
     }
     if (!given.isEmpty())
         request.fields << DialogField{.id = u"arguments"_s, .label = QCoreApplication::translate("Muxora", "Details"), .kind = DialogField::Kind::Lines, .value = given.join(u'\n'), .readOnly = true};
-    if (everyTime)
+    if (everyTime) {
         request.text = QCoreApplication::translate("Muxora", "This changes what AI programs may do.");
-    else if (inTerminal)
-        request.text = QCoreApplication::translate("Muxora", "“Always allow” is for “%1” in this terminal, and ends when it disconnects.").arg(permission.title);
-    else
-        request.text = QCoreApplication::translate("Muxora", "“Always allow” is for all of “%1”, and ends when it disconnects.").arg(permission.title);
+    } else {
+        const QString what = !inTerminal ? QCoreApplication::translate("Muxora", "“Always allow” is for all of “%1”.")
+            : places.size() == 1         ? QCoreApplication::translate("Muxora", "“Always allow” is for “%1” in this terminal.")
+                                         : QCoreApplication::translate("Muxora", "“Always allow” is for “%1” in these terminals.");
+        request.text = what.arg(permission.title) + u'\n'
+            + (call.network ? QCoreApplication::translate("Muxora", "It is also for other programs with this name at the same address, and ends when Muxora or its network access is closed.")
+                            : QCoreApplication::translate("Muxora", "It ends when the program disconnects."));
+    }
     request.unexpected = true;
     request.acceptText = QCoreApplication::translate("Muxora", "Allow once");
     if (!everyTime)

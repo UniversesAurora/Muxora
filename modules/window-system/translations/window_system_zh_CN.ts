@@ -2220,6 +2220,10 @@ The current window or content does not meet this command&apos;s conditions.</sou
         <translation>不支持的设置类型：%1</translation>
     </message>
     <message>
+        <source>In steps of 20 %: 0 is 100 %, 1 is 120 %.</source>
+        <translation>每级 20%：0 是 100%，1 是 120%。</translation>
+    </message>
+    <message>
         <source>Unknown setting</source>
         <translation>未知的设置项</translation>
     </message>

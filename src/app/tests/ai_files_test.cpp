@@ -528,6 +528,16 @@ private slots:
         QVERIFY(QFileInfo::exists(directory_->filePath(u"server/a.txt"_s)));
     }
 
+    void showsTheUserWhereItWouldBe()
+    {
+        QVERIFY(windows_->settings().setValue(u"ai.access"_s, u"limited"_s));
+        program_->start(u"file_change"_s, {{u"what"_s, u"mkdir"_s}, {u"path"_s, u"new"_s}});
+        QQuickWindow* dialog = nullptr;
+        QTRY_VERIFY((dialog = dialogNamed(u"AiRequest"_s)));
+        QVERIFY(itemNamed(dialog->contentItem(), u"arguments"_s)->property("text").toString().contains(files_->placeName(LocalPlace::localId)));
+        clickItem(itemNamed(dialog->contentItem(), u"DialogCancel"_s));
+    }
+
     void changesNothingWithoutAPath()
     {
         logIntoServer();

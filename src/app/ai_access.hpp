@@ -29,6 +29,7 @@ struct AiCall {
     QString client;                 // What the AI program calls itself.
     window_system::PaneId terminal; // Where the AI program runs; null elsewhere.
     window_system::PaneId shown;    // What the user was looking at when it came.
+    bool network = false;           // Others with the same name and address share its connection.
 };
 
 // A tool throws it when it cannot do what it was asked. The text is for the
@@ -89,14 +90,14 @@ public:
     // `action` is what it does, for the question "Let … %2?". `describe` makes
     // its arguments something the user understands.
     void addTool(const QString& name, AiPermission permission, const QString& action, AiTool tool,
-                 std::function<void(QJsonObject&)> describe = {});
+                 std::function<void(const AiCall&, QJsonObject&)> describe = {});
 
 private:
     struct Tool {
         std::optional<AiPermission> permission;
         QString action;
         AiTool run;
-        std::function<void(QJsonObject&)> describe;
+        std::function<void(const AiCall&, QJsonObject&)> describe;
     };
 
     void apply();

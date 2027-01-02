@@ -5816,20 +5816,32 @@ They are kept in %2</translation>
         <translation>This changes what AI programs may do.</translation>
     </message>
     <message>
-        <source>“Always allow” is for “%1” in this terminal, and ends when it disconnects.</source>
-        <translation>“Always allow” is for “%1” in this terminal, and ends when it disconnects.</translation>
-    </message>
-    <message>
-        <source>“Always allow” is for all of “%1”, and ends when it disconnects.</source>
-        <translation>“Always allow” is for all of “%1”, and ends when it disconnects.</translation>
-    </message>
-    <message>
         <source>Always allow</source>
         <translation>Always allow</translation>
     </message>
     <message>
         <source>Where</source>
         <translation>Where</translation>
+    </message>
+    <message>
+        <source>“Always allow” is for all of “%1”.</source>
+        <translation>“Always allow” is for all of “%1”.</translation>
+    </message>
+    <message>
+        <source>“Always allow” is for “%1” in this terminal.</source>
+        <translation>“Always allow” is for “%1” in this terminal.</translation>
+    </message>
+    <message>
+        <source>“Always allow” is for “%1” in these terminals.</source>
+        <translation>“Always allow” is for “%1” in these terminals.</translation>
+    </message>
+    <message>
+        <source>It is also for other programs with this name at the same address, and ends when Muxora or its network access is closed.</source>
+        <translation>It is also for other programs with this name at the same address, and ends when Muxora or its network access is closed.</translation>
+    </message>
+    <message>
+        <source>It ends when the program disconnects.</source>
+        <translation>It ends when the program disconnects.</translation>
     </message>
     <message>
         <source>Allow once</source>
