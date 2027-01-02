@@ -3,6 +3,7 @@
 #include "ai_script_tools.hpp"
 #include "ai_setting_tools.hpp"
 #include "ai_window_tools.hpp"
+#include "mcp/tool_catalog.hpp"
 #include "page_items.hpp"
 #include "running_instance.hpp"
 
@@ -13,6 +14,7 @@
 #include <window_system/window_manager.hpp>
 #include <window_system_lua/script_host.hpp>
 
+#include <QLocalSocket>
 #include <QTemporaryDir>
 
 using namespace muxora;
@@ -121,11 +123,22 @@ private slots:
 
     void staysOffForWhatHasBeenSentAlready()
     {
-        const auto write = [&](const QString& access) { return program_->start(u"setting_write"_s, {{u"values"_s, QJsonObject{{u"ai.access"_s, access}}}}); };
-        const int off = write(u"off"_s);
-        const int on = write(u"full"_s);
-        QVERIFY(program_->reply(off).ok);
-        QVERIFY(!program_->reply(on).ok);
+        // Straight to Muxora, which keeps to the order; muxora-mcp passes calls on side by side.
+        QLocalSocket program;
+        program.connectToServer(aiPipeName(QCoreApplication::applicationPid()));
+        QVERIFY(program.waitForConnected());
+        const auto call = [](int id, const QString& access) {
+            const QJsonObject arguments{{u"values"_s, QJsonObject{{u"ai.access"_s, access}}}};
+            return QJsonDocument(QJsonObject{{u"id"_s, id}, {u"tool"_s, u"setting_write"_s}, {u"arguments"_s, arguments}}).toJson(QJsonDocument::Compact) + '\n';
+        };
+        program.write(call(1, u"off"_s) + call(2, u"full"_s));
+        QList<bool> failed;
+        QVERIFY(QTest::qWaitFor([&] {
+            while (program.canReadLine())
+                failed << QJsonDocument::fromJson(program.readLine()).object()["isError"_L1].toBool();
+            return failed.size() == 2;
+        }));
+        QCOMPARE(failed, (QList<bool>{false, true}));
         QCOMPARE(windows_->settings().value(u"ai.access"_s), QJsonValue(u"off"_s));
     }
 
