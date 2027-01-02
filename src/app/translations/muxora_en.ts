@@ -2219,6 +2219,26 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Listens at</translation>
     </message>
     <message>
+        <source>Network access</source>
+        <translation>Network access</translation>
+    </message>
+    <message>
+        <source>For AI programs on other computers, in virtual machines and containers, and for those that take an address. They may do the same as AI programs on this computer. On the local network nothing is encrypted, not even the key: where you do not trust everyone, use a VPN or an SSH tunnel.</source>
+        <translation>For AI programs on other computers, in virtual machines and containers, and for those that take an address. They may do the same as AI programs on this computer. On the local network nothing is encrypted, not even the key: where you do not trust everyone, use a VPN or an SSH tunnel.</translation>
+    </message>
+    <message>
+        <source>Can be reached from</source>
+        <translation>Can be reached from</translation>
+    </message>
+    <message>
+        <source>Nowhere</source>
+        <translation>Nowhere</translation>
+    </message>
+    <message>
+        <source>Local network</source>
+        <translation>Local network</translation>
+    </message>
+    <message>
         <source>Port</source>
         <translation>Port</translation>
     </message>
@@ -2303,10 +2323,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>A proxy for HTTP and SOCKS; this computer connects.</translation>
     </message>
     <message>
-        <source>Connect an AI program</source>
-        <translation>Connect an AI program</translation>
-    </message>
-    <message>
         <source>Run the command once in a terminal. An AI program in WSL needs the path as WSL has it: /mnt/c/…</source>
         <translation>Run the command once in a terminal. An AI program in WSL needs the path as WSL has it: /mnt/c/…</translation>
     </message>
@@ -2319,8 +2335,60 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Copied.</translation>
     </message>
     <message>
+        <source>Generate</source>
+        <translation>Generate</translation>
+    </message>
+    <message>
+        <source>Only letters, digits and - . _ ~ + / are possible, and = at the end.</source>
+        <translation>Only letters, digits and - . _ ~ + / are possible, and = at the end.</translation>
+    </message>
+    <message>
+        <source>Whoever guesses it can do what AI programs may do. Long and random is best.</source>
+        <translation>Whoever guesses it can do what AI programs may do. Long and random is best.</translation>
+    </message>
+    <message>
+        <source>Connect an AI program on this computer</source>
+        <translation>Connect an AI program on this computer</translation>
+    </message>
+    <message>
         <source>Others, in their configuration</source>
         <translation>Others, in their configuration</translation>
+    </message>
+    <message>
+        <source>It cannot be opened: %1</source>
+        <translation>It cannot be opened: %1</translation>
+    </message>
+    <message>
+        <source>Not open.</source>
+        <translation>Not open.</translation>
+    </message>
+    <message>
+        <source>In other networks of this computer: %1</source>
+        <translation>In other networks of this computer: %1</translation>
+    </message>
+    <message>
+        <source>Every AI program has to send it: Authorization: Bearer …</source>
+        <translation>Every AI program has to send it: Authorization: Bearer …</translation>
+    </message>
+    <message>
+        <source>Change the key</source>
+        <translation>Change the key</translation>
+    </message>
+    <message>
+        <source>AI programs that have the old one can no longer connect.</source>
+        <translation>AI programs that have the old one can no longer connect.</translation>
+    </message>
+    <message>
+        <source>Type one of your own, or have a new one generated.</source>
+        <translation>Type one of your own, or have a new one generated.</translation>
+    </message>
+    <message>
+        <source>Change…</source>
+        <translation>Change…</translation>
+    </message>
+    <message>
+        <source>Codex, in config.toml</source>
+        <translation>Codex, in config.toml</translation>
     </message>
     <message>
         <source>Another one</source>
@@ -5636,6 +5704,10 @@ They are kept in %2</translation>
         <translation>AI programs may</translation>
     </message>
     <message>
+        <source>For AI programs that are connected with Muxora, such as Claude Code or Codex. What they read goes to the AI service they use. With control of everything they can do all that you can, without asking: run commands in your terminals, also on servers, answer every window, type passwords and change any setting.</source>
+        <translation>For AI programs that are connected with Muxora, such as Claude Code or Codex. What they read goes to the AI service they use. With control of everything they can do all that you can, without asking: run commands in your terminals, also on servers, answer every window, type passwords and change any setting.</translation>
+    </message>
+    <message>
         <source>Do nothing</source>
         <translation>Do nothing</translation>
     </message>
@@ -5702,10 +5774,6 @@ They are kept in %2</translation>
     <message>
         <source>Run the commands of Muxora and Lua scripts, and use any control in a window. In this way it can do everything above, whatever you have chosen there.</source>
         <translation>Run the commands of Muxora and Lua scripts, and use any control in a window. In this way it can do everything above, whatever you have chosen there.</translation>
-    </message>
-    <message>
-        <source>For AI programs on this computer that are connected with muxora-mcp, such as Claude Code or Codex. What they read goes to the AI service they use. With control of everything they can do all that you can, without asking: run commands in your terminals, also on servers, answer every window, type passwords and change any setting.</source>
-        <translation>For AI programs on this computer that are connected with muxora-mcp, such as Claude Code or Codex. What they read goes to the AI service they use. With control of everything they can do all that you can, without asking: run commands in your terminals, also on servers, answer every window, type passwords and change any setting.</translation>
     </message>
     <message>
         <source>Do what is allowed below</source>

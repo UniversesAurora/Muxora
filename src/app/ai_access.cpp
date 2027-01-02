@@ -137,7 +137,7 @@ void AiAccess::declareSettings(SettingsRegistry& settings)
     settings.add({.category = category,
                   .id = accessSetting,
                   .title = QCoreApplication::translate("Muxora", "AI programs may"),
-                  .description = QCoreApplication::translate("Muxora", "For AI programs on this computer that are connected with muxora-mcp, such as Claude Code or Codex. What they read goes to the AI service they use. With control of everything they can do all that you can, without asking: run commands in your terminals, also on servers, answer every window, type passwords and change any setting."),
+                  .description = QCoreApplication::translate("Muxora", "For AI programs that are connected with Muxora, such as Claude Code or Codex. What they read goes to the AI service they use. With control of everything they can do all that you can, without asking: run commands in your terminals, also on servers, answer every window, type passwords and change any setting."),
                   .kind = SettingDefinition::Kind::Choice,
                   .defaultValue = off,
                   .choices = {{QCoreApplication::translate("Muxora", "Do nothing"), off, {}},
@@ -160,6 +160,11 @@ void AiAccess::declareSettings(SettingsRegistry& settings)
                                   {QCoreApplication::translate("Muxora", "Allow"), allowed, {}}},
                       .enabled = [&settings] { return settings.value(accessSetting) == limited; }});
     }
+}
+
+bool AiAccess::isOn(const SettingsRegistry& settings)
+{
+    return settings.value(accessSetting) != off;
 }
 
 AiAccess::AiAccess(WindowManager& windows, const QuickWorkspace& workspace, QObject* parent)
@@ -187,7 +192,7 @@ AiAccess::AiAccess(WindowManager& windows, const QuickWorkspace& workspace, QObj
         }
         if (!ids.contains(accessSetting))
             return;
-        if (settings_.value(accessSetting) == off) // An AI program can do that, and its call has to end first.
+        if (!isOn(settings_)) // An AI program can do that, and its call has to end first.
             QMetaObject::invokeMethod(this, &AiAccess::apply, Qt::QueuedConnection);
         else
             apply();
@@ -209,7 +214,7 @@ void AiAccess::addTool(const QString& name, AiPermission permission, const QStri
 
 void AiAccess::apply()
 {
-    if (settings_.value(accessSetting) == off) {
+    if (!isOn(settings_)) {
         server_.close();
         for (QLocalSocket* socket : server_.findChildren<QLocalSocket*>()) {
             disconnect(socket, &QLocalSocket::readyRead, this, nullptr);
@@ -331,9 +336,9 @@ void AiAccess::ask(QLocalSocket* socket, const QString& name, const AiCall& call
     if (!everyTime && std::ranges::all_of(asked, [&](const QString& one) { return before.contains(one); }))
         return run(tool.run, call, answer);
     // What the user allows is for this one, whatever is in front by then.
-    AiCall allowed = call;
+    AiCall confirmed = call;
     if (!call.arguments["target"_L1].toString().isEmpty() && !target.pane.isNull())
-        allowed.arguments.insert("target"_L1, target.pane.toString(QUuid::WithoutBraces));
+        confirmed.arguments.insert("target"_L1, target.pane.toString(QUuid::WithoutBraces));
 
     QJsonObject arguments = call.arguments;
     if (tool.describe)
@@ -366,12 +371,12 @@ void AiAccess::ask(QLocalSocket* socket, const QString& name, const AiCall& call
         request.discardText = QCoreApplication::translate("Muxora", "Always allow");
     request.cancelText = QCoreApplication::translate("Muxora", "Don't allow");
     const auto undecided = std::make_shared<bool>(true);
-    const auto allow = [this, undecided, answer = QPointer(&answer), name, run = tool.run, allowed] {
+    const auto allow = [this, undecided, answer = QPointer(&answer), name, run = tool.run, confirmed] {
         if (!std::exchange(*undecided, false) || !answer)
             return;
         if (const QString reason = whyNot(name); !reason.isEmpty())
             return answer->fail(reason);
-        this->run(run, allowed, *answer);
+        this->run(run, confirmed, *answer);
     };
     request.accepted = [allow](const QVariantMap&) { allow(); };
     request.discarded = [allow, asked, socket = QPointer(socket)] {

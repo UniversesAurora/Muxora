@@ -2209,6 +2209,26 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>监听</translation>
     </message>
     <message>
+        <source>Network access</source>
+        <translation>网络访问</translation>
+    </message>
+    <message>
+        <source>For AI programs on other computers, in virtual machines and containers, and for those that take an address. They may do the same as AI programs on this computer. On the local network nothing is encrypted, not even the key: where you do not trust everyone, use a VPN or an SSH tunnel.</source>
+        <translation>给别的电脑上、虚拟机和容器里的 AI 程序，以及只认网址的程序用。它们能做的和这台电脑上的 AI 程序一样。局域网里传输的内容不加密，密钥也是明文：网络里有不信任的人时，请用 VPN 或 SSH 隧道。</translation>
+    </message>
+    <message>
+        <source>Can be reached from</source>
+        <translation>可以从哪里连接</translation>
+    </message>
+    <message>
+        <source>Nowhere</source>
+        <translation>不能连接</translation>
+    </message>
+    <message>
+        <source>Local network</source>
+        <translation>局域网</translation>
+    </message>
+    <message>
         <source>Port</source>
         <translation>端口</translation>
     </message>
@@ -2293,10 +2313,6 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>HTTP 和 SOCKS 代理，流量从这台电脑出去。</translation>
     </message>
     <message>
-        <source>Connect an AI program</source>
-        <translation>接入 AI 程序</translation>
-    </message>
-    <message>
         <source>Run the command once in a terminal. An AI program in WSL needs the path as WSL has it: /mnt/c/…</source>
         <translation>在终端里运行一次命令。AI 程序装在 WSL 里时，把路径改成 WSL 的写法：/mnt/c/…</translation>
     </message>
@@ -2309,8 +2325,60 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>已复制。</translation>
     </message>
     <message>
+        <source>Generate</source>
+        <translation>重新生成</translation>
+    </message>
+    <message>
+        <source>Only letters, digits and - . _ ~ + / are possible, and = at the end.</source>
+        <translation>只能用字母、数字和 - . _ ~ + /，末尾可以有 =。</translation>
+    </message>
+    <message>
+        <source>Whoever guesses it can do what AI programs may do. Long and random is best.</source>
+        <translation>猜出它的人能做 AI 程序能做的一切，最好又长又随机。</translation>
+    </message>
+    <message>
+        <source>Connect an AI program on this computer</source>
+        <translation>接入这台电脑上的 AI 程序</translation>
+    </message>
+    <message>
         <source>Others, in their configuration</source>
         <translation>其他程序，写进它的配置文件</translation>
+    </message>
+    <message>
+        <source>It cannot be opened: %1</source>
+        <translation>打不开：%1</translation>
+    </message>
+    <message>
+        <source>Not open.</source>
+        <translation>没有打开。</translation>
+    </message>
+    <message>
+        <source>In other networks of this computer: %1</source>
+        <translation>这台电脑在其他网络里的地址：%1</translation>
+    </message>
+    <message>
+        <source>Every AI program has to send it: Authorization: Bearer …</source>
+        <translation>每个 AI 程序都要带上它：Authorization: Bearer …</translation>
+    </message>
+    <message>
+        <source>Change the key</source>
+        <translation>更换密钥</translation>
+    </message>
+    <message>
+        <source>AI programs that have the old one can no longer connect.</source>
+        <translation>用旧密钥的 AI 程序不能再连接。</translation>
+    </message>
+    <message>
+        <source>Type one of your own, or have a new one generated.</source>
+        <translation>自己填一个，或者重新生成。</translation>
+    </message>
+    <message>
+        <source>Change…</source>
+        <translation>更换…</translation>
+    </message>
+    <message>
+        <source>Codex, in config.toml</source>
+        <translation>Codex，写进 config.toml</translation>
     </message>
     <message>
         <source>Another one</source>
@@ -5619,6 +5687,10 @@ They are kept in %2</source>
         <translation>AI 程序可以</translation>
     </message>
     <message>
+        <source>For AI programs that are connected with Muxora, such as Claude Code or Codex. What they read goes to the AI service they use. With control of everything they can do all that you can, without asking: run commands in your terminals, also on servers, answer every window, type passwords and change any setting.</source>
+        <translation>指接入 Muxora 的 AI 程序，例如 Claude Code 或 Codex。它们读到的内容会发给各自用的 AI 服务。选“控制一切”后，你能做的它们都能做，而且不经询问：在终端里执行命令（包括在服务器上）、回答每个窗口、输入密码、修改任何设置。</translation>
+    </message>
+    <message>
         <source>Do nothing</source>
         <translation>什么都不能做</translation>
     </message>
@@ -5685,10 +5757,6 @@ They are kept in %2</source>
     <message>
         <source>Run the commands of Muxora and Lua scripts, and use any control in a window. In this way it can do everything above, whatever you have chosen there.</source>
         <translation>运行 Muxora 的命令和 Lua 脚本，使用窗口里的任何控件。这样能做到上面所有的事，不管上面怎么选。</translation>
-    </message>
-    <message>
-        <source>For AI programs on this computer that are connected with muxora-mcp, such as Claude Code or Codex. What they read goes to the AI service they use. With control of everything they can do all that you can, without asking: run commands in your terminals, also on servers, answer every window, type passwords and change any setting.</source>
-        <translation>指本机上通过 muxora-mcp 接入的 AI 程序，例如 Claude Code 或 Codex。它们读到的内容会发给各自用的 AI 服务。选“控制一切”后，你能做的它们都能做，而且不经询问：在终端里执行命令（包括在服务器上）、回答每个窗口、输入密码、修改任何设置。</translation>
     </message>
     <message>
         <source>Do what is allowed below</source>

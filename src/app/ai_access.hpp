@@ -80,6 +80,7 @@ class AiAccess final : public QObject {
 
 public:
     static void declareSettings(window_system::SettingsRegistry& settings);
+    [[nodiscard]] static bool isOn(const window_system::SettingsRegistry& settings);
 
     AiAccess(window_system::WindowManager& windows, const window_system::QuickWorkspace& workspace, QObject* parent = nullptr);
 
