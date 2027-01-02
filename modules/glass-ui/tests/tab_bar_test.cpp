@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 #include "items/tab_flow.hpp"
+#include "motion/animation_pace.hpp"
 
 #include <glass_ui/glass_ui.hpp>
 
+#include <QAnimationDriver>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickView>
@@ -13,6 +15,31 @@
 #include <memory>
 
 using namespace glass_ui;
+
+// The time of the animations goes on only as a test says.
+class Clock : public QAnimationDriver {
+public:
+    Clock()
+    {
+        paceAnimationsByTimer(true);
+        install();
+    }
+    ~Clock() override
+    {
+        uninstall();
+        paceAnimationsByTimer(false);
+    }
+    qint64 elapsed() const override { return now_; }
+    void pass(int milliseconds) { now_ += milliseconds; }
+    void frame()
+    {
+        pass(16);
+        advance();
+    }
+
+private:
+    qint64 now_ = 0;
+};
 
 // A TabBar over a model that follows what it asks for.
 class TabBarTest : public QObject {
@@ -55,6 +82,7 @@ private slots:
     void stationaryHeldTabStopsFrameTicksAndResumesAtEdge();
     void closeButtonOnlyCloses();
     void closedTabIsNotThereForThePointer();
+    void closedTabMayFadeOutWhileTheOthersAreArranged();
     void foldedSheetStaysOutWhileItsWidthIsChanged();
     void sheetFoldsWhenItsEdgeIsMovedFarIn();
     void sheetSafetyZoneHoldsMinimumWidthAndFoldsPastThreshold_data();
@@ -750,6 +778,38 @@ void TabBarTest::closedTabIsNotThereForThePointer()
     // The one below, or none: not the closed one again.
     QVERIFY(!view_->rootObject()->property("asked").toString().contains("undefined"));
     QTRY_VERIFY(!tab(4));
+}
+
+// What a tab shows may start an animation as the tabs are arranged, and that
+// brings the one of the bar up to date in the middle of it, see Ticker.
+void TabBarTest::closedTabMayFadeOutWhileTheOthersAreArranged()
+{
+    QQmlComponent component(engine_.get());
+    component.setData(R"(
+        import QtQuick
+        Item {
+            id: root
+            property Item tab
+            opacity: tab.current ? 1 : 0.5
+            Behavior on opacity { NumberAnimation {} }
+            Timer { running: true; interval: 600000 }
+        })", QUrl());
+    const std::unique_ptr<QObject> watcher(component.createWithInitialProperties({{"tab", QVariant::fromValue(tab(3))}}));
+    QVERIFY2(watcher, qPrintable(component.errorString()));
+    Clock clock;
+    QMetaObject::invokeMethod(view_->rootObject(), "remove", QVariant(4));
+    flow_->ensurePolished();
+    // Until it is the only thing that still moves.
+    for (int i = 0; i < 15; ++i) {
+        QCoreApplication::processEvents(); // Qt starts animations from there.
+        clock.frame();
+    }
+    QVERIFY(tab(4) && tab(4)->opacity() < 1);
+    clock.pass(5000); // The next frame is late: it has faded out long since.
+    bar_->setProperty("current", 5);
+    flow_->ensurePolished();
+    QTRY_VERIFY(!tab(4));
+    QVERIFY(tab(5)->current());
 }
 
 void TabBarTest::foldedSheetStaysOutWhileItsWidthIsChanged()

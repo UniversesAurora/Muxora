@@ -214,6 +214,7 @@ private:
     Tab* create(int index);
     void letGo(Tab* tab);
     void destroy(Tab* tab);
+    void clearGone(); // those that have faded out
     Tab* find(const QQuickItem* item) const;
     Tab* currentTab() const;
     Tabs shownOrder() const;

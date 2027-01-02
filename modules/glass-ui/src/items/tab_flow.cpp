@@ -587,18 +587,21 @@ void TabFlow::step(double seconds)
             lifted_ = nullptr;
         ticker_.stop();
     }
-    const Tabs gone = [&] {
-        Tabs tabs;
-        std::ranges::copy_if(leaving_, std::back_inserter(tabs), [](const Tab* tab) { return tab->motion.gone(); });
-        return tabs;
-    }();
-    for (Tab* tab : gone) {
-        std::erase(leaving_, tab);
-        destroy(tab);
-    }
+    // Later: this may run while something goes through the tabs, see Ticker.
+    if (std::ranges::any_of(leaving_, [](const Tab* tab) { return tab->motion.gone(); }))
+        QMetaObject::invokeMethod(this, &TabFlow::clearGone, Qt::QueuedConnection);
     if (held_)
         followPointer();
     showNow();
+}
+
+void TabFlow::clearGone()
+{
+    const auto gone = std::ranges::stable_partition(leaving_, [](const Tab* tab) { return !tab->motion.gone(); });
+    const Tabs tabs(gone.begin(), gone.end());
+    leaving_.erase(gone.begin(), gone.end());
+    for (Tab* tab : tabs)
+        destroy(tab);
 }
 
 // The width of a column changes in its own time, while tabs may be on their way

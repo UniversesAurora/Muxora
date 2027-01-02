@@ -8,6 +8,10 @@ namespace glass_ui {
 
 // Calls `advance` with the seconds that have passed for every frame Qt Quick
 // draws, in step with its own animations. Costs nothing while stopped.
+// Between frames as well: while only Timers wait, Qt brings all animations up to
+// date as soon as a binding starts another one. So `advance` may come in the
+// middle of whatever emits a signal to QML, and must not take away what that
+// goes through.
 class Ticker final : public QAbstractAnimation {
 public:
     template <typename Advance>
