@@ -18,15 +18,20 @@
 #include <QTimer>
 #include <private/qquickwindow_p.h>
 #include <algorithm>
+#include <chrono>
 #include <memory>
 
 using namespace Qt::StringLiterals;
+using namespace std::chrono_literals;
 using namespace window_system;
 
 namespace muxora {
 namespace {
 
 constexpr qsizetype maxValuePreview = 200;
+// How long something may take to unfold before one can read it at most.
+constexpr auto unfoldTime = 500ms;
+constexpr auto unfoldLooks = 50ms;
 
 struct UiRefs {
     QHash<QString, QPointer<QObject>> objects;
@@ -329,6 +334,34 @@ bool showsSomething(QAccessibleInterface* iface)
     return false;
 }
 
+// A dialog has just opened and is still clear, so reading would miss it.
+bool dialogUnfolds()
+{
+    return std::ranges::any_of(QGuiApplication::topLevelWindows(), [](QWindow* top) {
+        if (!top->isVisible() || top->modality() == Qt::NonModal) return false;
+        QAccessibleInterface* iface = QAccessible::queryAccessibleInterface(top);
+        return iface && !showsSomething(iface);
+    });
+}
+
+void readOpenedUi(UiRefs& refs, WindowManager& windows, const QuickWorkspace& workspace, const AiCall& call, AiAnswer& answer)
+{
+    QAccessible::setActive(true);
+    layOutWindows();
+    if (!dialogUnfolds()) return readUi(refs, windows, workspace, call, answer);
+    auto* look = new QTimer(&answer);
+    QObject::connect(look, &QTimer::timeout, &answer, [&, look, call, opening = QDeadlineTimer(unfoldTime)] {
+        if (dialogUnfolds() && !opening.hasExpired()) return;
+        look->stop();
+        try {
+            readUi(refs, windows, workspace, call, answer);
+        } catch (const AiError& error) {
+            answer.fail(error.text);
+        }
+    });
+    look->start(unfoldLooks);
+}
+
 QHash<QObject*, QPair<QString, QString>> visibleSurfaces()
 {
     layOutWindows();
@@ -399,7 +432,7 @@ void actOnUi(UiRefs& refs, const AiCall& call, AiAnswer& answer)
     performAction(iface, action, call.arguments);
 
     // What a press opens is there only once it has unfolded.
-    const QDeadlineTimer opening(action == "press"_L1 || action == "showMenu"_L1 ? 500 : 0);
+    const QDeadlineTimer opening(action == "press"_L1 || action == "showMenu"_L1 ? unfoldTime : 0ms);
     auto* look = new QTimer(&answer);
     QObject::connect(look, &QTimer::timeout, &answer, [&refs, &answer, look, opening, id, action, watched, before] {
         QJsonArray opened;
@@ -419,7 +452,7 @@ void actOnUi(UiRefs& refs, const AiCall& call, AiAnswer& answer)
         if (!opened.isEmpty()) result.insert("opened"_L1, opened);
         answer.give(result);
     });
-    look->start(50);
+    look->start(unfoldLooks);
 }
 
 } // namespace
@@ -428,7 +461,7 @@ void addUiTools(AiAccess& access, WindowManager& windows, const QuickWorkspace& 
 {
     const auto refs = std::make_shared<UiRefs>();
     access.addTool(u"ui_read"_s, AiPermission::SeeWindows, QCoreApplication::translate("Muxora", "read the controls of a window"), [refs, &windows, &workspace](const AiCall& call, AiAnswer& answer) {
-        readUi(*refs, windows, workspace, call, answer);
+        readOpenedUi(*refs, windows, workspace, call, answer);
     });
     access.addTool(
         u"ui_act"_s,

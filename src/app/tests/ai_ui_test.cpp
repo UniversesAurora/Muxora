@@ -12,6 +12,7 @@
 #include "ssh_setup.hpp"
 #include "startup_requests.hpp"
 #include "terminal/terminal_pane.hpp"
+#include "test_environment.hpp"
 #include "terminal_setup.hpp"
 #include "workspace_host/quick_placeholder.hpp"
 
@@ -238,6 +239,21 @@ private slots:
         // Notes tab reports document role without exposing editor body text.
         const QString notesTree = program.ask(u"ui_read"_s).text();
         QVERIFY2(notesTree.contains("document \"Notes\""_L1) && !notesTree.contains("ssh-keygen"_L1), qPrintable(notesTree));
+    }
+
+    // What just opened unfolds, and has nothing to read yet at its beginning.
+    void readsADialogThatHasJustOpened()
+    {
+        const SystemAnimations animations;
+        AiProgram program(directory_->filePath(u"state"_s));
+        QVERIFY(program.ask(u"ui_read"_s).ok);
+
+        DialogRequest request;
+        request.title = u"Just opened"_s;
+        request.acceptText = u"Fine"_s;
+        QVERIFY(windows_->openDialog(window_, std::move(request)));
+        const QString tree = program.ask(u"ui_read"_s).text();
+        QVERIFY2(!findRef(tree, u"button"_s, u"\"Fine\""_s).isEmpty(), qPrintable(tree));
     }
 
     void scrollsAListDownAndPressesAnItem()
