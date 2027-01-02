@@ -99,6 +99,7 @@ muxora.keymap.set({ 'ctrl+alt+k ctrl+alt+j', 'ctrl+alt+f8' },
 | `layout` | `snapshot()` / `restore(snapshot)`，保持宿主内容工厂与布局校验。 |
 | `settings` / `theme` | 按设置 ID 读写与声明设置项；主题令牌和尺寸；语言请求重启生效。 |
 | `sessions` / `local_terminals` | 列出、查询、新建、部分修改、删除会话与 OpenSSH 主机（受 `ssh.config.allowEditing` 约束），连接、断开、重连并经 `events.on` 发布 `session.connected`、`session.disconnected`、`session.login_required`、`session.failed`；列出本地终端配置并按配置打开终端。 |
+| `sftp` | 列出服务器或本机的目录，新建目录、改名、删除、上传、下载；传输进入用户的传输队列，进度经 `events.on` 发布 `sftp.progress`。参数和返回值见[设计 §7.1](design/lua-extension-api-design.md#71-sftp-接口)。 |
 | `terminal` | 列出终端、读取屏幕／历史／单元格／选区与查找、发送文本／按键／粘贴／清屏／滚动、订阅输出与事件、`expect` 等待，以及注册终端命令补全来源。 |
 | `storage` / `clipboard` | 每个脚本独立的 JSON 键值持久化存储（`User/lua-storage/<相对路径>.json`）；读写系统剪贴板纯文本。 |
 | `files` / `http` | 监听本地文件或目录变化（`watch`／`unwatch`）；异步 HTTP／HTTPS 请求（`http.request`）。 |

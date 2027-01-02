@@ -5847,6 +5847,58 @@ They are kept in %2</translation>
         <source>take a picture of a window</source>
         <translation>take a picture of a window</translation>
     </message>
+    <message>
+        <source>Invalid file mask &quot;%1&quot;: %2</source>
+        <translation>Invalid file mask &quot;%1&quot;: %2</translation>
+    </message>
+    <message>
+        <source>Waiting for the user to log in (%1).</source>
+        <translation>Waiting for the user to log in (%1).</translation>
+    </message>
+    <message>
+        <source>File or folder not found.</source>
+        <translation>File or folder not found.</translation>
+    </message>
+    <message>
+        <source>Permission denied.</source>
+        <translation>Permission denied.</translation>
+    </message>
+    <message>
+        <source>A file or folder with this name already exists.</source>
+        <translation>A file or folder with this name already exists.</translation>
+    </message>
+    <message>
+        <source>Operation is not supported.</source>
+        <translation>Operation is not supported.</translation>
+    </message>
+    <message>
+        <source>No space left on device.</source>
+        <translation>No space left on device.</translation>
+    </message>
+    <message>
+        <source>Connection lost.</source>
+        <translation>Connection lost.</translation>
+    </message>
+    <message>
+        <source>File operation failed.</source>
+        <translation>File operation failed.</translation>
+    </message>
+    <message>
+        <source>Pane &quot;%1&quot; has no files.</source>
+        <translation>Pane &quot;%1&quot; has no files.</translation>
+    </message>
+    <message>
+        <source>Unknown place &quot;%1&quot;.</source>
+        <translation>Unknown place &quot;%1&quot;.</translation>
+    </message>
+    <message>
+        <source>This path is not a folder.</source>
+        <translation>This path is not a folder.</translation>
+    </message>
+    <message>
+        <source>Source and destination are the same.</source>
+        <translation>Source and destination are the same.</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

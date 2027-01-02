@@ -547,6 +547,33 @@ constexpr LuaApiParameter localTerminalsOpenParams[] = {
     {"options", "table", true, "Optional { place, window, group, tab, pane, directory, timeout_ms } placement and wait options."},
 };
 
+constexpr LuaApiParameter sftpListParams[] = {
+    {"place", "string", true, "'local', a server reference (host alias, 'host::alias', 'session:id' or 'user@host'), or a files/terminal pane ID; nil uses the active files/terminal pane, else 'local'."},
+    {"path", "string", true, "Folder path on place; nil or empty uses the pane's current folder, else home."},
+    {"options", "table", true, "Optional { mask?, from?, limit? } filter mask and 0-based slice options."},
+};
+constexpr LuaApiParameter sftpPathParams[] = {
+    {"place", "string", true, "Target place or pane ID, or nil for the active files/terminal pane (else 'local')."},
+    {"path", "string", false, "Target file or folder path on place."},
+};
+constexpr LuaApiParameter sftpRenameParams[] = {
+    {"place", "string", true, "Target place or pane ID, or nil for the active files/terminal pane (else 'local')."},
+    {"path", "string", false, "Existing file or folder path on place."},
+    {"to", "string", false, "New name, new path, or existing destination folder on place."},
+};
+constexpr LuaApiParameter sftpUploadParams[] = {
+    {"place", "string", true, "Destination server or place (or pane ID), or nil for the active files/terminal pane (else 'local')."},
+    {"from", "string|string[]", false, "Local file or folder path, or list of local paths, to upload."},
+    {"to", "string", true, "Destination folder or file path on place; nil or empty uses the pane's current folder, else home."},
+    {"options", "table", true, "Optional { when_exists?, mask?, wait? } transfer options (wait defaults to true)."},
+};
+constexpr LuaApiParameter sftpDownloadParams[] = {
+    {"place", "string", true, "Source server or place (or pane ID), or nil for the active files/terminal pane (else 'local')."},
+    {"from", "string|string[]", false, "File or folder path on place, or list of paths, to download."},
+    {"to", "string", true, "Local destination folder or file path; nil or empty uses the local home folder."},
+    {"options", "table", true, "Optional { when_exists?, mask?, wait? } transfer options (wait defaults to true)."},
+};
+
 constexpr LuaApiFunction catalog[] = {
     {"", "context", {}, "table",
      "Return the active window, group, tab, pane IDs and arguments for the source window.",
@@ -1089,6 +1116,25 @@ constexpr LuaApiFunction catalog[] = {
      "", true},
     {"local_terminals", "open", localTerminalsOpenParams, "table",
      "Open a local terminal using the specified or default profile and return { pane, tab, window, status, directory?, error? }.",
+     "", true},
+
+    {"sftp", "list", sftpListParams, "table",
+     "List a folder on a server or this computer and return { place, path, pane?, files, total, from? }.",
+     "", true},
+    {"sftp", "make_folder", sftpPathParams, "table",
+     "Create a folder (with any missing parent folders) and return { place, path, pane? }.",
+     "", true},
+    {"sftp", "rename", sftpRenameParams, "table",
+     "Rename or move a file or folder within one place and return { place, path, to, pane? }.",
+     "", true},
+    {"sftp", "delete", sftpPathParams, "table",
+     "Delete a file or folder (moving to the recycle bin when local) and return { place, path, recoverable, pane? }.",
+     "", true},
+    {"sftp", "upload", sftpUploadParams, "table",
+     "Queue an upload through the transfer queue, wait by default, and return its transfer status table.",
+     "", true},
+    {"sftp", "download", sftpDownloadParams, "table",
+     "Queue a download through the transfer queue, wait by default, and return its transfer status table.",
      "", true},
 };
 

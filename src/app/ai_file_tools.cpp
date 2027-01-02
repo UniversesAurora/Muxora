@@ -6,22 +6,15 @@
 #include "files/file_copy.hpp"
 #include "files/file_masks.hpp"
 #include "files/file_operations.hpp"
-#include "files/local_files.hpp"
-#include "files_page.hpp"
 #include "files_setup.hpp"
-#include "ssh_setup.hpp"
-#include "terminal_setup.hpp"
 
 #include <window_system/quick_workspace.hpp>
 #include <window_system/settings_registry.hpp>
 #include <window_system/window_manager.hpp>
 
 #include <QCoreApplication>
-#include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
-#include <QQuickItem>
-#include <QTimeZone>
 #include <QTimer>
 #include <algorithm>
 
@@ -38,13 +31,8 @@ constexpr qsizetype usualMatches = 50;
 constexpr qsizetype mostMatches = 200;
 constexpr int mostContext = 50;
 constexpr int usualSeconds = 30;
-constexpr qsizetype mostFailures = 20;
 
-struct Place {
-    std::shared_ptr<FilePlace> place;
-    FilePath current;
-    PaneId pane;
-};
+using Place = ResolvedFilePlace;
 
 struct Services {
     WindowManager& windows;
@@ -53,44 +41,20 @@ struct Services {
     FileRunner& runner;
 };
 
-Place fromPane(PaneId pane, bool explicitPane, const Services& services)
-{
-    const TabOptions options = services.windows.paneOptions(pane);
-    if (options.contentType == FilesPage::contentType) {
-        const QQuickItem* item = services.workspace.content(pane);
-        if (const auto* page = item ? qobject_cast<const FilesPage*>(item->property("files").value<QObject*>()) : nullptr) {
-            const FileBrowser* side = page->active() == 1 && page->right() ? page->right() : page->left();
-            return {side->place(), side->folder(), pane};
-        }
-        auto place = services.files.place(options.state.value(u"place"_s).toString());
-        return {place ? place : services.files.place(LocalPlace::localId),
-                FilePath::decoded(options.state.value(u"folder"_s).toString()), pane};
-    }
-    if (options.contentType == "terminal.ssh"_L1 || options.contentType == "terminal.local"_L1) {
-        const QString id = options.contentType == "terminal.local"_L1 ? LocalPlace::localId : SshSetup::serverOf(options);
-        if (const auto place = id.isEmpty() ? nullptr : services.files.place(id)) {
-            const QString directory = options.state.value(TerminalSetup::directoryKey).toString();
-            return {place, directory.isEmpty() ? FilePath{} : place->path(directory), pane};
-        }
-    }
-    if (explicitPane)
-        throw AiError{u"Pane \"%1\" has no files."_s.arg(shortId(pane))};
-    return {services.files.place(LocalPlace::localId), {}, {}};
-}
-
 Place placeOf(const QString& written, const AiCall& call, const Services& services)
 {
     const QString wanted = written.trimmed();
-    if (wanted.isEmpty()) {
-        const PaneId pane = targetOf({{}, {}, call.terminal, call.shown}, services.windows).pane;
-        return pane.isNull() ? Place{services.files.place(LocalPlace::localId), {}, {}} : fromPane(pane, false, services);
-    }
-    const PaneId pane(fullId(wanted, services.windows));
-    if (!services.windows.model().tabForPane(pane).isNull())
-        return fromPane(pane, true, services);
-    if (const auto place = services.files.place(wanted))
-        return {place, {}, {}};
-    throw AiError{u"Unknown place \"%1\"."_s.arg(wanted)};
+    const PaneId defaultPane = wanted.isEmpty() ? targetOf({{}, {}, call.terminal, call.shown}, services.windows).pane : PaneId{};
+    const PaneId matchedPane = wanted.isEmpty() ? PaneId{} : PaneId(fullId(wanted, services.windows));
+    FilePlaceError problem = FilePlaceError::None;
+    const Place resolved = resolveFilePlace(
+        wanted, matchedPane, defaultPane, services.windows, services.workspace,
+        [&files = services.files](const QString& id) { return files.place(id); }, &problem);
+    if (problem == FilePlaceError::NoFilesInPane)
+        throw AiError{u"Pane \"%1\" has no files."_s.arg(shortId(resolved.pane))};
+    if (problem == FilePlaceError::UnknownPlace)
+        throw AiError{u"Unknown place \"%1\"."_s.arg(wanted)};
+    return resolved;
 }
 
 QJsonObject whereFacts(const Place& where, const FilePath& path)
@@ -111,22 +75,6 @@ QJsonObject loginWaitFacts(const Place& where, const QString& title)
     return facts;
 }
 
-QString errorText(const FileError& error)
-{
-    if (!error.text.isEmpty())
-        return error.text;
-    switch (error.kind) {
-    case FileError::Kind::NotFound: return u"Not found."_s;
-    case FileError::Kind::Denied: return u"Permission denied."_s;
-    case FileError::Kind::Exists: return u"Already exists."_s;
-    case FileError::Kind::Unsupported: return u"Not supported."_s;
-    case FileError::Kind::Full: return u"No space left."_s;
-    case FileError::Kind::Lost: return u"Connection lost."_s;
-    case FileError::Kind::Other: break;
-    }
-    return u"File operation failed."_s;
-}
-
 template <typename T, typename Work, typename Done>
 void runAt(AiAnswer& answer, const Services& services, const Place& where, Work&& work, Done&& done)
 {
@@ -135,7 +83,7 @@ void runAt(AiAnswer& answer, const Services& services, const Place& where, Work&
             if (!asksUser.isEmpty())
                 return answer.give(loginWaitFacts(where, asksUser));
             if (!value)
-                return answer.fail(errorText(error));
+                return answer.fail(fileErrorText(error));
             done(std::move(*value));
         });
 }
@@ -154,29 +102,6 @@ QJsonArray fitJsonArray(const QList<T>& entries, qsizetype overhead, Describe&& 
         items.append(shown);
     }
     return items;
-}
-
-QString kindName(FileInfo::Kind kind)
-{
-    switch (kind) {
-    case FileInfo::Kind::File: return u"file"_s;
-    case FileInfo::Kind::Directory: return u"directory"_s;
-    case FileInfo::Kind::Link: return u"link"_s;
-    case FileInfo::Kind::Other: break;
-    }
-    return u"other"_s;
-}
-
-QJsonObject describeEntry(const FileInfo& info)
-{
-    QJsonObject item{{u"name"_s, QString::fromUtf8(info.name)}, {u"kind"_s, kindName(info.kind)}, {u"size"_s, qint64(info.size)}};
-    if (!info.name.isValidUtf8())
-        item.insert("unreadable_name"_L1, true);
-    if (info.modified)
-        item.insert("modified"_L1, QDateTime::fromSecsSinceEpoch(*info.modified, QTimeZone::UTC).toString(Qt::ISODate));
-    if (info.permissions)
-        item.insert("permissions"_L1, formatOctalPermissions(*info.permissions));
-    return item;
 }
 
 std::optional<FileMasks> parseMask(const QString& text)
@@ -204,7 +129,7 @@ void listFiles(const AiCall& call, AiAnswer& answer, const Services& services)
         },
         [&answer, where, from](const DirectorySlice& slice) {
             QJsonObject facts = whereFacts(where, slice.folder);
-            const QJsonArray items = fitJsonArray(slice.entries, 256, describeEntry);
+            const QJsonArray items = fitJsonArray(slice.entries, 256, describeFileEntry);
             facts.insert("files"_L1, items);
             facts.insert("total"_L1, slice.total);
             if (from > 0)
@@ -448,72 +373,16 @@ void changeFile(const AiCall& call, AiAnswer& answer, const Services& services)
         });
 }
 
-WhenExists parseWhenExists(const QString& text)
-{
-    if (text == "skip"_L1) return WhenExists::Skip;
-    if (text == "replace"_L1) return WhenExists::Replace;
-    if (text == "keep_both"_L1) return WhenExists::KeepBoth;
-    if (text == "replace_older"_L1) return WhenExists::ReplaceOlder;
-    if (text == "replace_other_size"_L1) return WhenExists::ReplaceOtherSize;
-    if (text == "continue"_L1) return WhenExists::Continue;
-    return WhenExists::Ask;
-}
-
-QString stateName(TransferQueue::State state)
-{
-    using State = TransferQueue::State;
-    switch (state) {
-    case State::Waiting: return u"waiting"_s;
-    case State::Running: return u"running"_s;
-    case State::Paused: return u"paused"_s;
-    case State::Asking: return u"asking"_s;
-    case State::Retrying: return u"retrying"_s;
-    case State::Failed: return u"failed"_s;
-    case State::Done: return u"done"_s;
-    }
-    return u"waiting"_s;
-}
-
 QString loginQuestion(const TransferQueue::Status& status, const FilesSetup& files)
 {
-    using State = TransferQueue::State;
-    if (status.state == State::Done || status.state == State::Failed || status.state == State::Paused)
-        return {};
-    const QString source = files.questionAbout(status.source);
-    return source.isEmpty() ? files.questionAbout(status.target) : source;
+    return transferLoginQuestion(status, [&files](const QString& place) { return files.questionAbout(place); });
 }
 
 QJsonObject describeTransfer(const TransferQueue::Status& status, FilesSetup& filesSetup)
 {
     TransferQueue& queue = filesSetup.transfers();
-    const auto sourcePlace = filesSetup.place(status.source);
-    QJsonObject shown{{u"id"_s, qint64(status.id)},
-                      {u"state"_s, stateName(status.state)},
-                      {u"from_place"_s, status.source},
-                      {u"to_place"_s, status.target},
-                      {u"from"_s, sourcePlace ? sourcePlace->text(status.from) : status.from.text()},
-                      {u"to"_s, status.toText},
-                      {u"bytes"_s, qint64(status.bytes)},
-                      {u"total_bytes"_s, qint64(status.allBytes)},
-                      {u"files"_s, status.files},
-                      {u"total_files"_s, status.allFiles},
-                      {u"bytes_per_second"_s, status.bytesPerSecond}};
-    if (status.roots > 1)
-        shown.insert("items"_L1, status.roots);
-    if (status.counting)
-        shown.insert("counting"_L1, true);
-    if (status.skipped > 0)
-        shown.insert("skipped"_L1, status.skipped);
-    if (!status.text.isEmpty())
-        shown.insert("error"_L1, status.text);
-    if (status.failed > 0) {
-        shown.insert("failed_files"_L1, status.failed);
-        QJsonArray failures;
-        const QList<TransferQueue::Failure> all = queue.failures(status.id);
-        for (const TransferQueue::Failure& failure : all.first(std::min(all.size(), mostFailures)))
-            failures.append(QJsonObject{{u"file"_s, failure.file}, {u"error"_s, failure.text}});
-        shown.insert("failures"_L1, failures);
-    }
+    QJsonObject shown = QJsonObject::fromVariantMap(describeTransferVariant(
+        status, queue, [&filesSetup](const QString& id) { return filesSetup.place(id); }));
     if (status.state == TransferQueue::State::Asking) {
         const auto question = queue.question();
         const QString which = question && question->id == status.id ? u" for \"%1\""_s.arg(question->toText) : QString();
@@ -530,26 +399,19 @@ void startTransfer(const AiCall& call, AiAnswer& answer, const Services& service
     if (fromTexts.isEmpty())
         throw AiError{u"\"from\" must list at least one file or folder."_s};
     const QString toText = call.arguments["to"_L1].toString();
-    const WhenExists whenExists = parseWhenExists(call.arguments["when_exists"_L1].toString());
+    const WhenExists whenExists = parseWhenExists(call.arguments["when_exists"_L1].toString()).value_or(WhenExists::Ask);
     QString mask = call.arguments["mask"_L1].toString().trimmed();
     if (!mask.isEmpty())
         (void)parseMask(mask);
     else
-        mask = FileMasks::asExclude(services.windows.settings().value(u"files.exclude"_s).toString());
+        mask = defaultTransferMask(services.windows.settings());
 
     const Place source = placeOf(call.arguments["from_place"_L1].toString(), call, services);
     const Place target = placeOf(call.arguments["to_place"_L1].toString(), call, services);
 
     runAt<QList<FilePath>>(answer, services, source,
-        [place = source.place, current = source.current, fromTexts](FileSystem& files, const std::stop_token&, FileError* error) -> std::optional<QList<FilePath>> {
-            QList<FilePath> resolved;
-            for (const QString& item : fromTexts) {
-                const auto path = resolveEntry(*place, files, item, current, error);
-                if (!path)
-                    return {};
-                resolved.append(*path);
-            }
-            return resolved;
+        [source, fromTexts](FileSystem& files, const std::stop_token& stop, FileError* error) {
+            return resolveTransferSources(*source.place, files, fromTexts, source.current, stop, error);
         },
         [&answer, services, source, target, toText, whenExists, mask](QList<FilePath> fromPaths) {
             runAt<FilePath>(answer, services, target,
@@ -592,12 +454,8 @@ void listTransfers(const AiCall& call, AiAnswer& answer, const Services& service
         return answer.give(describeTransfer(*initial, services.files));
 
     const auto stopped = [services, id] {
-        TransferQueue& transfers = services.files.transfers();
-        const auto status = transfers.status(id);
-        using State = TransferQueue::State;
-        return !status || status->state == State::Done || status->state == State::Failed
-            || status->state == State::Asking || status->state == State::Paused || transfers.allPaused()
-            || !loginQuestion(*status, services.files).isEmpty();
+        return isTransferStopped(services.files.transfers(), id,
+                                 [&files = services.files](const QString& place) { return files.questionAbout(place); });
     };
     if (stopped())
         return answer.give(describeTransfer(*queue.status(id), services.files));

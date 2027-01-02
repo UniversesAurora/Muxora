@@ -165,7 +165,7 @@ QML 或嵌入浏览器（WebView）都能做任意界面，但会带来另一套
 | `windows`／`tabs`／`groups`／`panes`／`sidebar`／`layout` | 已有：创建、移动、拆分、合并、固定、保存与恢复布局 |
 | `sessions` | 列出、查询、新建、修改（受 SSH config 开关约束）、删除、连接、断开、重连；事件：连接、断开、需要登录、失败 |
 | `local_terminals` | 本地终端配置列表，用某个配置打开终端 |
-| `sftp` | 列目录、上传、下载、删除、重命名、创建目录；传输任务的进度事件 |
+| `sftp` | 列目录、新建目录、改名、删除、上传、下载；经 `events.on('sftp.progress', ...)` 发布传输进度事件（见 §7.1） |
 | `files` | 监听文件和目录变化（`watch`）。读写文件、列目录用标准库 `io`／`os`，不提供重复接口 |
 | `clipboard` | 读写剪贴板文字 |
 | `storage` | 每个脚本独立的持久化键值存储（JSON 值，每脚本上限 10 MiB），按脚本相对 `User` 的路径保存在 `User/lua-storage/` 下 |
@@ -175,6 +175,23 @@ QML 或嵌入浏览器（WebView）都能做任意界面，但会带来另一套
 | `settings`／`theme` | 已有读写与声明设置项；新增主题颜色覆盖（阶段 2.8） |
 | `events` | 统一事件：窗口、标签、焦点、布局、主题、设置变化、会话、终端、传输 |
 | `timers`／`clock` | 已有 |
+
+### 7.1 SFTP 接口
+
+操作服务器和本机上的文件，全部异步执行，不阻塞界面线程和其他脚本任务。`place` 传 `'local'`、服务器引用（OpenSSH 主机别名、`'host::别名'`、`'session:<id>'` 或 `'user@host[:port]'`）或文件／终端窗格 ID；传 `nil`（或在 `sftp.list` 中省略）时取来源窗口当前活动的文件或终端窗格，没有时为 `'local'`。相对路径按该窗格的当前目录解析，没有窗格时按该地点的主目录解析。目标服务器需要用户先在界面完成登录时立即报错，说明正在等待用户登录，不无限挂起任务。
+
+| API | 说明 |
+| --- | --- |
+| `sftp.list(place, path, { mask, from, limit })` | 列出目录（`path` 省略或空字符串时为当前目录或主目录；`mask` 为 WinSCP 文件掩码，`from` 为 0 基起始下标，`limit` 为 `1..10000`，默认 `10000`），返回 `{ place, path, pane?, files, total, from? }`。`files` 每项为 `{ name, kind, size, modified?, permissions?, unreadable_name? }`（`kind` 取 `'file'`、`'directory'`、`'link'`、`'other'`，`modified` 为 UTC ISO 8601 时间，`permissions` 为八进制字符串） |
+| `sftp.make_folder(place, path)` | 创建目录及缺失的上级目录，返回 `{ place, path, pane? }` |
+| `sftp.rename(place, path, to)` | 在同一地点内改名或移动（`to` 为新名称、新路径或已存在的目标目录），返回 `{ place, path, to, pane? }` |
+| `sftp.delete(place, path)` | 删除文件或目录（本机非网络路径移入系统回收站，服务器和网络路径直接删除），返回 `{ place, path, recoverable, pane? }` |
+| `sftp.upload(place, from, to, { when_exists, mask, wait })` | 将本机单个路径或路径列表 `from` 上传到 `place` 的目标目录或文件路径 `to`（省略或为空时为当前目录或主目录），加入用户的传输队列 |
+| `sftp.download(place, from, to, { when_exists, mask, wait })` | 将 `place` 上的单个路径或路径列表 `from` 下载到本机目标目录或文件路径 `to`（省略或为空时为本机主目录），加入用户的传输队列 |
+
+`upload` 与 `download` 的 `when_exists` 取 `'ask'`、`'skip'`、`'replace'`、`'keep_both'`、`'replace_older'`、`'replace_other_size'` 或 `'continue'`（省略时跟随传输设置），`mask` 省略时跟随全局排除掩码。`wait` 默认为 `true`，等待传输完成、失败、暂停或等待用户处理同名冲突后返回传输状态表；设为 `false` 时入队后立即返回。传输状态表含 `{ id, state, from_place, to_place, from, to, bytes, total_bytes, files, total_files, bytes_per_second }` 及按需出现的 `items`、`counting`、`skipped`、`error`、`failed_files`、`failures`（`{ file, error }` 列表），`state` 取 `'waiting'`、`'running'`、`'paused'`、`'asking'`、`'retrying'`、`'failed'`、`'done'` 或 `'cancelled'`。
+
+传输进度通过 `events.on('sftp.progress', fn)` 订阅，`event.data` 与上述传输状态表结构一致。进度事件每秒最多发送 10 次，同一传输在间隔内的多次变化合并为最新状态；完成时以 `state = 'done'`（或 `'failed'`／`'cancelled'`）结束。脚本停止、重载或卸载后不再触发回调，也不取消用户在传输面板中看得到的传输任务。
 
 ## 8. 开发体验
 

@@ -2,19 +2,50 @@
 
 #include "files/file_masks.hpp"
 #include "files/file_place.hpp"
+#include "files/transfer_queue.hpp"
+
+#include <window_system/window_manager.hpp>
 
 #include <QHash>
+#include <QJsonObject>
 #include <QObject>
 #include <QRegularExpression>
 #include <QThreadPool>
 #include <QTimer>
+#include <QVariantMap>
 #include <chrono>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <stop_token>
 
+namespace window_system {
+class QuickWorkspace;
+class SettingsRegistry;
+} // namespace window_system
+
 namespace muxora {
+
+struct ResolvedFilePlace {
+    std::shared_ptr<FilePlace> place;
+    FilePath current;
+    window_system::PaneId pane;
+};
+using FilePlaceLookup = std::function<std::shared_ptr<FilePlace>(const QString& id)>;
+enum class FilePlaceError { None, NoFilesInPane, UnknownPlace };
+
+[[nodiscard]] ResolvedFilePlace resolveFilePlace(const QString& wanted,
+                                                 window_system::PaneId matchedPane,
+                                                 window_system::PaneId defaultPane,
+                                                 const window_system::WindowManager& windows,
+                                                 const window_system::QuickWorkspace& workspace,
+                                                 const FilePlaceLookup& findPlace,
+                                                 FilePlaceError* problem);
+
+// What went wrong, for a program or a script to read.
+[[nodiscard]] QString fileErrorText(const FileError& error);
+[[nodiscard]] QVariantMap describeFileEntryVariant(const FileInfo& info);
+[[nodiscard]] QJsonObject describeFileEntry(const FileInfo& info);
 
 struct DirectorySlice {
     FilePath folder;
@@ -96,6 +127,29 @@ bool replaceInTextFile(FileSystem& files, const FilePath& path, const QString& o
 enum class DeleteOutcome : quint8 { Failed, Trashed, RemovedPermanently };
 [[nodiscard]] DeleteOutcome deleteEntry(const FilePlace& place, FileSystem& files, const FilePath& path,
                                         const std::stop_token& stop, FileError* error);
+
+[[nodiscard]] std::optional<WhenExists> parseWhenExists(const QString& text);
+[[nodiscard]] WhenExists defaultWhenExists(const window_system::SettingsRegistry& settings);
+[[nodiscard]] QString defaultTransferMask(const window_system::SettingsRegistry& settings);
+[[nodiscard]] QString transferLoginQuestion(const TransferQueue::Status& status,
+                                            const std::function<QString(const QString& place)>& questionAbout);
+[[nodiscard]] bool isTransferStopped(const TransferQueue& queue, quint64 id,
+                                     const std::function<QString(const QString& place)>& questionAbout);
+[[nodiscard]] QVariantMap describeTransferVariant(const TransferQueue::Status& status, const TransferQueue& queue,
+                                                  const FilePlaceLookup& findPlace);
+
+[[nodiscard]] std::optional<QList<FilePath>> resolveTransferSources(const FilePlace& place, FileSystem& files,
+                                                                    const QStringList& from, const FilePath& current,
+                                                                    const std::stop_token& stop, FileError* error);
+
+// An existing folder, or for a single source also the name it gets there.
+struct ResolvedTransferDestination {
+    FilePath folder;
+    QList<FilePath> as = {};
+};
+[[nodiscard]] std::optional<ResolvedTransferDestination> resolveTransferDestination(
+    const FilePlace& place, FileSystem& files, const QString& to, const FilePath& current,
+    qsizetype sourceCount, FileError* error);
 
 // Runs blocking file calls off the GUI thread. When the user has to log in to
 // a server on the screen first, answers at once without stopping the login, and

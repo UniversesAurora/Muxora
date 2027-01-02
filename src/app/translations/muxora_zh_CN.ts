@@ -5830,6 +5830,58 @@ They are kept in %2</source>
         <source>take a picture of a window</source>
         <translation>截取窗口的图像</translation>
     </message>
+    <message>
+        <source>Invalid file mask &quot;%1&quot;: %2</source>
+        <translation>无效的文件掩码“%1”：%2</translation>
+    </message>
+    <message>
+        <source>Waiting for the user to log in (%1).</source>
+        <translation>正在等待用户登录（%1）。</translation>
+    </message>
+    <message>
+        <source>File or folder not found.</source>
+        <translation>找不到文件或文件夹。</translation>
+    </message>
+    <message>
+        <source>Permission denied.</source>
+        <translation>权限不足。</translation>
+    </message>
+    <message>
+        <source>A file or folder with this name already exists.</source>
+        <translation>已存在同名文件或文件夹。</translation>
+    </message>
+    <message>
+        <source>Operation is not supported.</source>
+        <translation>不支持此操作。</translation>
+    </message>
+    <message>
+        <source>No space left on device.</source>
+        <translation>设备剩余空间不足。</translation>
+    </message>
+    <message>
+        <source>Connection lost.</source>
+        <translation>连接已断开。</translation>
+    </message>
+    <message>
+        <source>File operation failed.</source>
+        <translation>文件操作失败。</translation>
+    </message>
+    <message>
+        <source>Pane &quot;%1&quot; has no files.</source>
+        <translation>窗格“%1”没有关联的文件。</translation>
+    </message>
+    <message>
+        <source>Unknown place &quot;%1&quot;.</source>
+        <translation>未知位置“%1”。</translation>
+    </message>
+    <message>
+        <source>This path is not a folder.</source>
+        <translation>此路径不是文件夹。</translation>
+    </message>
+    <message>
+        <source>Source and destination are the same.</source>
+        <translation>源路径与目标路径相同。</translation>
+    </message>
 </context>
 <context>
     <name>WindowSystem</name>

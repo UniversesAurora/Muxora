@@ -19,6 +19,7 @@
 #include "platform/windows/system_probe.hpp"
 #include "running_instance.hpp"
 #include "script_services/sessions_api.hpp"
+#include "script_services/sftp_api.hpp"
 #include "scripting_setup.hpp"
 #include "session_restore.hpp"
 #include "ssh_setup.hpp"
@@ -175,6 +176,13 @@ int main(int argc, char* argv[])
     });
     QObject::connect(&terminals, &muxora::TerminalSetup::terminalCreated, scripting.sessions(), &muxora::SessionsApi::terminalCreated);
     QObject::connect(&ssh, &muxora::SshSetup::loginWaits, scripting.sessions(), &muxora::SessionsApi::loginWaits);
+    scripting.sftp()->setSources({
+        .transfers = &files.transfers(),
+        .place = [&files](const QString& id) { return files.place(id); },
+        .questionAbout = [&files](const QString& id) { return files.questionAbout(id); },
+        .refresh = [&files](const QString& id, const std::optional<muxora::FilePath>& folder) { files.refresh(id, folder); },
+    });
+    QObject::connect(&files, &muxora::FilesSetup::placeAsks, scripting.sftp(), &muxora::SftpApi::placeAsks);
     scripting.setCompletionSink([&autocomplete](muxora::CommandCompletion::QueryExternal query) {
         autocomplete.setLuaCompletionQuery(std::move(query));
     });

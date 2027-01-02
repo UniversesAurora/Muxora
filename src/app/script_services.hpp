@@ -14,6 +14,7 @@ class WindowManager;
 namespace muxora {
 
 class SessionsApi;
+class SftpApi;
 
 // Application effects stay outside the reusable Lua/window modules. External
 // applications are detached; Muxora never terminates them during reload/exit.
@@ -27,6 +28,7 @@ class AppScriptServices final : public QObject {
     void setWorkspace(window_system::QuickWorkspace *workspace);
     void setCompletionSink(std::function<void(CommandCompletion::QueryExternal)> sink);
     [[nodiscard]] SessionsApi *sessions() const;
+    [[nodiscard]] SftpApi *sftp() const;
     void stop();
     void reset();
     [[nodiscard]] bool hasActiveOperations() const;

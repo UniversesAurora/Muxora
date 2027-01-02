@@ -1,12 +1,21 @@
 #include "control/file_control.hpp"
 
+#include "control/session_control.hpp"
+#include "files/file_browser.hpp"
 #include "files/file_copy.hpp"
 #include "files/file_operations.hpp"
 #include "files/local_files.hpp"
 
+#include <window_system/quick_workspace.hpp>
+#include <window_system/settings_registry.hpp>
+
+#include <QCoreApplication>
+#include <QDateTime>
 #include <QMimeDatabase>
 #include <QPointer>
+#include <QQuickItem>
 #include <QTemporaryFile>
+#include <QTimeZone>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -14,6 +23,7 @@
 
 using namespace std::chrono_literals;
 using namespace Qt::StringLiterals;
+using namespace window_system;
 
 namespace muxora {
 namespace {
@@ -24,8 +34,40 @@ constexpr qsizetype maxLineBytes = 16 * 1024 * 1024;
 constexpr qsizetype mostShownOfMatch = 1000;
 constexpr qsizetype mostShownOfContext = 200;
 constexpr quint64 maxEditableBytes = 16 * 1024 * 1024;
+constexpr qsizetype mostTransferFailures = 20;
 constexpr int maxPoolThreads = 4;
 constexpr auto idleTimeout = 30s;
+
+ResolvedFilePlace filePlaceFromPane(PaneId pane, bool explicitPane, const WindowManager& windows,
+                                    const QuickWorkspace& workspace, const FilePlaceLookup& findPlace,
+                                    FilePlaceError* problem)
+{
+    const TabOptions options = windows.paneOptions(pane);
+    if (options.contentType == "files"_L1) {
+        const QQuickItem* item = workspace.content(pane);
+        if (const auto* page = item ? item->property("files").value<QObject*>() : nullptr) {
+            const auto* left = qobject_cast<const FileBrowser*>(page->property("left").value<QObject*>());
+            const auto* right = qobject_cast<const FileBrowser*>(page->property("right").value<QObject*>());
+            if (const FileBrowser* side = page->property("active").toInt() == 1 && right ? right : left)
+                return {side->place(), side->folder(), pane};
+        }
+        auto place = findPlace(options.state.value(u"place"_s).toString());
+        return {place ? place : findPlace(LocalPlace::localId),
+                FilePath::decoded(options.state.value(u"folder"_s).toString()), pane};
+    }
+    if (options.contentType == "terminal.ssh"_L1 || options.contentType == "terminal.local"_L1) {
+        const QString id = options.contentType == "terminal.local"_L1 ? LocalPlace::localId : remoteSessionReference(options);
+        if (const auto place = id.isEmpty() ? nullptr : findPlace(id)) {
+            const QString directory = options.state.value(u"directory"_s).toString();
+            return {place, directory.isEmpty() ? FilePath{} : place->path(directory), pane};
+        }
+    }
+    if (explicitPane) {
+        *problem = FilePlaceError::NoFilesInPane;
+        return {.pane = pane};
+    }
+    return {findPlace(LocalPlace::localId), {}, {}};
+}
 
 QByteArrayView completeUtf8(QByteArrayView bytes, bool atEof)
 {
@@ -212,6 +254,70 @@ FileLine shownLine(qint64 number, QStringView text, qsizetype from, qsizetype mo
 
 } // namespace
 
+ResolvedFilePlace resolveFilePlace(const QString& wanted, PaneId matchedPane, PaneId defaultPane,
+                                   const WindowManager& windows, const QuickWorkspace& workspace,
+                                   const FilePlaceLookup& findPlace, FilePlaceError* problem)
+{
+    *problem = FilePlaceError::None;
+    const QString trimmed = wanted.trimmed();
+    if (trimmed.isEmpty()) {
+        return defaultPane.isNull() ? ResolvedFilePlace{findPlace(LocalPlace::localId), {}, {}}
+                                    : filePlaceFromPane(defaultPane, false, windows, workspace, findPlace, problem);
+    }
+    if (!matchedPane.isNull() && !windows.model().tabForPane(matchedPane).isNull())
+        return filePlaceFromPane(matchedPane, true, windows, workspace, findPlace, problem);
+    if (const auto place = findPlace(trimmed))
+        return {place, {}, {}};
+    *problem = FilePlaceError::UnknownPlace;
+    return {};
+}
+
+static QString fileKindName(FileInfo::Kind kind)
+{
+    switch (kind) {
+    case FileInfo::Kind::File: return u"file"_s;
+    case FileInfo::Kind::Directory: return u"directory"_s;
+    case FileInfo::Kind::Link: return u"link"_s;
+    case FileInfo::Kind::Other: break;
+    }
+    return u"other"_s;
+}
+
+QVariantMap describeFileEntryVariant(const FileInfo& info)
+{
+    QVariantMap item{{u"name"_s, QString::fromUtf8(info.name)},
+                     {u"kind"_s, fileKindName(info.kind)},
+                     {u"size"_s, qint64(info.size)}};
+    if (!info.name.isValidUtf8())
+        item.insert(u"unreadable_name"_s, true);
+    if (info.modified)
+        item.insert(u"modified"_s, QDateTime::fromSecsSinceEpoch(*info.modified, QTimeZone::UTC).toString(Qt::ISODate));
+    if (info.permissions)
+        item.insert(u"permissions"_s, formatOctalPermissions(*info.permissions));
+    return item;
+}
+
+QJsonObject describeFileEntry(const FileInfo& info)
+{
+    return QJsonObject::fromVariantMap(describeFileEntryVariant(info));
+}
+
+QString fileErrorText(const FileError& error)
+{
+    if (!error.text.isEmpty())
+        return error.text;
+    switch (error.kind) {
+    case FileError::Kind::NotFound: return QCoreApplication::translate("Muxora", "File or folder not found.");
+    case FileError::Kind::Denied: return QCoreApplication::translate("Muxora", "Permission denied.");
+    case FileError::Kind::Exists: return QCoreApplication::translate("Muxora", "A file or folder with this name already exists.");
+    case FileError::Kind::Unsupported: return QCoreApplication::translate("Muxora", "Operation is not supported.");
+    case FileError::Kind::Full: return QCoreApplication::translate("Muxora", "No space left on device.");
+    case FileError::Kind::Lost: return QCoreApplication::translate("Muxora", "Connection lost.");
+    case FileError::Kind::Other: break;
+    }
+    return QCoreApplication::translate("Muxora", "File operation failed.");
+}
+
 std::optional<DirectorySlice> listDirectory(const FilePlace& place, FileSystem& files, const QString& path,
                                             const FilePath& current, const std::optional<FileMasks>& masks,
                                             qsizetype from, qsizetype limit, const std::stop_token& stop,
@@ -222,7 +328,7 @@ std::optional<DirectorySlice> listDirectory(const FilePlace& place, FileSystem& 
     if (!folderInfo)
         return {};
     if (folderInfo->kind != FileInfo::Kind::Directory) {
-        *error = {FileError::Kind::Other, u"This path is not a folder. Use file_read for a file."_s};
+        *error = {FileError::Kind::Other, QCoreApplication::translate("Muxora", "This path is not a folder.")};
         return {};
     }
 
@@ -479,11 +585,11 @@ std::optional<FilePath> moveEntry(const FilePlace& place, FileSystem& files, con
         dest = dest->child(from.name());
     }
     if (*dest == from) {
-        *error = {FileError::Kind::Other, u"Source and destination are the same."_s};
+        *error = {FileError::Kind::Other, QCoreApplication::translate("Muxora", "Source and destination are the same.")};
         return {};
     }
     if (dest->bytes.startsWith(from.child({}).bytes)) {
-        *error = {FileError::Kind::Other, u"A folder cannot be moved into itself."_s};
+        *error = {FileError::Kind::Other, QCoreApplication::translate("Muxora", "A folder cannot be moved into itself.")};
         return {};
     }
     return files.rename(from, *dest, sameNameOnDisk(from, *dest), error) ? dest : std::nullopt;
@@ -499,9 +605,150 @@ DeleteOutcome deleteEntry(const FilePlace& place, FileSystem& files, const FileP
     return removeTree(files, path, stop, error) ? DeleteOutcome::RemovedPermanently : DeleteOutcome::Failed;
 }
 
-FileRunner::FileRunner(std::function<QString(const QString& place)> question, QObject* parent)
-    : QObject(parent), question_(std::move(question))
+std::optional<WhenExists> parseWhenExists(const QString& text)
 {
+    if (text.isEmpty() || text == "ask"_L1) return WhenExists::Ask;
+    if (text == "skip"_L1) return WhenExists::Skip;
+    if (text == "replace"_L1) return WhenExists::Replace;
+    if (text == "keep_both"_L1) return WhenExists::KeepBoth;
+    if (text == "replace_older"_L1) return WhenExists::ReplaceOlder;
+    if (text == "replace_other_size"_L1) return WhenExists::ReplaceOtherSize;
+    if (text == "continue"_L1) return WhenExists::Continue;
+    return std::nullopt;
+}
+
+WhenExists defaultWhenExists(const SettingsRegistry& settings)
+{
+    const QString configured = settings.value(u"files.whenExists"_s).toString();
+    if (configured == "replace"_L1) return WhenExists::Replace;
+    if (configured == "replaceOlder"_L1) return WhenExists::ReplaceOlder;
+    if (configured == "replaceOtherSize"_L1) return WhenExists::ReplaceOtherSize;
+    if (configured == "continue"_L1) return WhenExists::Continue;
+    if (configured == "keepBoth"_L1) return WhenExists::KeepBoth;
+    if (configured == "skip"_L1) return WhenExists::Skip;
+    return WhenExists::Ask;
+}
+
+QString defaultTransferMask(const SettingsRegistry& settings)
+{
+    return FileMasks::asExclude(settings.value(u"files.exclude"_s).toString());
+}
+
+static QString transferStateName(TransferQueue::State state)
+{
+    using State = TransferQueue::State;
+    switch (state) {
+    case State::Waiting: return u"waiting"_s;
+    case State::Running: return u"running"_s;
+    case State::Paused: return u"paused"_s;
+    case State::Asking: return u"asking"_s;
+    case State::Retrying: return u"retrying"_s;
+    case State::Failed: return u"failed"_s;
+    case State::Done: return u"done"_s;
+    }
+    return u"waiting"_s;
+}
+
+QString transferLoginQuestion(const TransferQueue::Status& status,
+                              const std::function<QString(const QString& place)>& questionAbout)
+{
+    using State = TransferQueue::State;
+    if (status.state == State::Done || status.state == State::Failed || status.state == State::Paused)
+        return {};
+    const QString source = questionAbout(status.source);
+    return source.isEmpty() ? questionAbout(status.target) : source;
+}
+
+bool isTransferStopped(const TransferQueue& queue, quint64 id,
+                       const std::function<QString(const QString& place)>& questionAbout)
+{
+    const auto status = queue.status(id);
+    using State = TransferQueue::State;
+    return !status || status->state == State::Done || status->state == State::Failed
+           || status->state == State::Asking || status->state == State::Paused || queue.allPaused()
+           || !transferLoginQuestion(*status, questionAbout).isEmpty();
+}
+
+QVariantMap describeTransferVariant(const TransferQueue::Status& status, const TransferQueue& queue,
+                                    const FilePlaceLookup& findPlace)
+{
+    const auto sourcePlace = findPlace(status.source);
+    QVariantMap shown{{u"id"_s, qint64(status.id)},
+                      {u"state"_s, transferStateName(status.state)},
+                      {u"from_place"_s, status.source},
+                      {u"to_place"_s, status.target},
+                      {u"from"_s, sourcePlace ? sourcePlace->text(status.from) : status.from.text()},
+                      {u"to"_s, status.toText},
+                      {u"bytes"_s, qint64(status.bytes)},
+                      {u"total_bytes"_s, qint64(status.allBytes)},
+                      {u"files"_s, status.files},
+                      {u"total_files"_s, status.allFiles},
+                      {u"bytes_per_second"_s, status.bytesPerSecond}};
+    if (status.roots > 1)
+        shown.insert(u"items"_s, status.roots);
+    if (status.counting)
+        shown.insert(u"counting"_s, true);
+    if (status.skipped > 0)
+        shown.insert(u"skipped"_s, status.skipped);
+    if (!status.text.isEmpty())
+        shown.insert(u"error"_s, status.text);
+    if (status.failed > 0) {
+        shown.insert(u"failed_files"_s, status.failed);
+        QVariantList failures;
+        const QList<TransferQueue::Failure> all = queue.failures(status.id);
+        for (const TransferQueue::Failure& failure : all.first(std::min(all.size(), mostTransferFailures)))
+            failures.append(QVariantMap{{u"file"_s, failure.file}, {u"error"_s, failure.text}});
+        shown.insert(u"failures"_s, failures);
+    }
+    return shown;
+}
+
+std::optional<QList<FilePath>> resolveTransferSources(const FilePlace& place, FileSystem& files,
+                                                      const QStringList& from, const FilePath& current,
+                                                      const std::stop_token& stop, FileError* error)
+{
+    QList<FilePath> resolved;
+    resolved.reserve(from.size());
+    for (const QString& item : from) {
+        if (stop.stop_requested())
+            return {};
+        const auto path = resolveEntry(place, files, item, current, error);
+        if (!path)
+            return {};
+        resolved.append(*path);
+    }
+    return resolved;
+}
+
+std::optional<ResolvedTransferDestination> resolveTransferDestination(
+    const FilePlace& place, FileSystem& files, const QString& to, const FilePath& current,
+    qsizetype sourceCount, FileError* error)
+{
+    const QString trimmed = to.trimmed();
+    const auto resolved = resolvePath(place, files, trimmed, current, false, error);
+    if (!resolved)
+        return {};
+    FileError statError;
+    const auto existing = files.stat(*resolved, true, &statError);
+    if (statError.kind == FileError::Kind::Lost) {
+        *error = std::move(statError);
+        return {};
+    }
+    if (existing && existing->kind == FileInfo::Kind::Directory)
+        return ResolvedTransferDestination{.folder = *resolved};
+    if (sourceCount == 1 && !trimmed.endsWith(u'/') && !trimmed.endsWith(u'\\') && resolved->parent() != *resolved)
+        return ResolvedTransferDestination{.folder = resolved->parent(), .as = {*resolved}};
+    return ResolvedTransferDestination{.folder = *resolved};
+}
+
+FileRunner::FileRunner(std::function<QString(const QString& place)> question, QObject* parent)
+    : QObject(parent), question_(std::move(question)), idle_(new QTimer(this))
+{
+    idle_->setSingleShot(true);
+    connect(idle_, &QTimer::timeout, this, [this] {
+        if (running_ == 0)
+            places_.clear();
+    });
 }
 
 FileRunner::~FileRunner()
@@ -600,14 +847,6 @@ void FileRunner::submit(QObject& owner, std::shared_ptr<FilePlace> place,
 
 void FileRunner::armIdle()
 {
-    if (!idle_) {
-        idle_ = new QTimer(this);
-        idle_->setSingleShot(true);
-        connect(idle_, &QTimer::timeout, this, [this] {
-            if (running_ == 0)
-                places_.clear();
-        });
-    }
     idle_->start(idleTimeout);
 }
 

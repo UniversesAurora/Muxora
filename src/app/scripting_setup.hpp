@@ -20,6 +20,7 @@ namespace muxora {
 class UserPreferences;
 class AppScriptServices;
 class SessionsApi;
+class SftpApi;
 
 class AppScriptingSetup final : public QObject {
     Q_OBJECT
@@ -30,6 +31,7 @@ class AppScriptingSetup final : public QObject {
     void setWorkspace(window_system::QuickWorkspace *workspace);
     void setCompletionSink(std::function<void(CommandCompletion::QueryExternal)> sink);
     [[nodiscard]] SessionsApi *sessions() const;
+    [[nodiscard]] SftpApi *sftp() const;
     // Call after application commands and the initial/restored workspace exist.
     void start();
     bool reload();

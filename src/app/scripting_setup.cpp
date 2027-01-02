@@ -165,6 +165,7 @@ void AppScriptingSetup::setCompletionSink(std::function<void(CommandCompletion::
 }
 
 SessionsApi *AppScriptingSetup::sessions() const { return services_->sessions(); }
+SftpApi *AppScriptingSetup::sftp() const { return services_->sftp(); }
 
 void AppScriptingSetup::start() {
     if (started_)
