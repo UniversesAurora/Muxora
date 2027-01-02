@@ -193,7 +193,7 @@ private slots:
     // Once allowed in a terminal, typing there is allowed too, but nothing in another.
     void asksOncePerTerminal()
     {
-        QVERIFY(windows_->settings().setValue(u"ai.access"_s, u"ask"_s));
+        QVERIFY(windows_->settings().setValue(u"ai.access"_s, u"limited"_s));
         const int first = program_->start(u"terminal_run"_s, {{u"command"_s, u"echo one"_s}});
         QQuickWindow* dialog = nullptr;
         QTRY_VERIFY((dialog = dialogNamed(u"AiRequest"_s)));
@@ -207,6 +207,22 @@ private slots:
         QTRY_VERIFY(pane_ != before);
         program_->start(u"terminal_run"_s, {{u"command"_s, u"echo two"_s}});
         QTRY_VERIFY(dialogNamed(u"AiRequest"_s));
+    }
+
+    void readsNoTerminalWithoutPermission()
+    {
+        QVERIFY(run(u"echo secret"_s).ok);
+        QVERIFY(windows_->settings().setValue(u"ai.access"_s, u"limited"_s));
+        QVERIFY(windows_->settings().setValue(u"ai.readTerminals"_s, u"never"_s));
+        QVERIFY(!program_->call(u"terminal_read"_s).second);
+
+        QVERIFY(windows_->settings().setValue(u"ai.readTerminals"_s, u"ask"_s));
+        const int asked = program_->start(u"terminal_read"_s);
+        QQuickWindow* dialog = nullptr;
+        QTRY_VERIFY((dialog = dialogNamed(u"AiRequest"_s)));
+        QVERIFY(!program_->hasReply(asked));
+        clickItem(itemNamed(dialog->contentItem(), u"DialogAccept"_s));
+        QVERIFY(program_->reply(asked).text().contains("secret"_L1));
     }
 
     void runsACommand()

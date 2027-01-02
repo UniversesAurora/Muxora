@@ -640,15 +640,15 @@ void addFileTools(AiAccess& access, WindowManager& windows, const QuickWorkspace
             runner->clear();
     });
     const Services services{windows, workspace, files, *runner};
-    access.addTool(u"file_list"_s, [services](const AiCall& call, AiAnswer& answer) { listFiles(call, answer, services); });
-    access.addTool(u"file_read"_s, [services](const AiCall& call, AiAnswer& answer) { readFile(call, answer, services); });
-    access.addTool(u"file_write"_s, QCoreApplication::translate("Muxora", "Write or edit a file"),
+    access.addTool(u"file_list"_s, AiPermission::ReadFiles, QCoreApplication::translate("Muxora", "look at a folder"), [services](const AiCall& call, AiAnswer& answer) { listFiles(call, answer, services); });
+    access.addTool(u"file_read"_s, AiPermission::ReadFiles, QCoreApplication::translate("Muxora", "read a file"), [services](const AiCall& call, AiAnswer& answer) { readFile(call, answer, services); });
+    access.addTool(u"file_write"_s, AiPermission::ChangeFiles, QCoreApplication::translate("Muxora", "write or edit a file"),
                    [services](const AiCall& call, AiAnswer& answer) { writeFile(call, answer, services); });
-    access.addTool(u"file_change"_s, QCoreApplication::translate("Muxora", "Create, move, delete or change permissions of files"),
+    access.addTool(u"file_change"_s, AiPermission::ChangeFiles, QCoreApplication::translate("Muxora", "create, move, delete or change permissions of files"),
                    [services](const AiCall& call, AiAnswer& answer) { changeFile(call, answer, services); });
-    access.addTool(u"transfer_start"_s, QCoreApplication::translate("Muxora", "Transfer files"),
+    access.addTool(u"transfer_start"_s, AiPermission::ChangeFiles, QCoreApplication::translate("Muxora", "transfer files"),
                    [services](const AiCall& call, AiAnswer& answer) { startTransfer(call, answer, services); });
-    access.addTool(u"transfer_list"_s, [services](const AiCall& call, AiAnswer& answer) { listTransfers(call, answer, services); });
+    access.addTool(u"transfer_list"_s, AiPermission::ReadFiles, QCoreApplication::translate("Muxora", "look at the file transfers"), [services](const AiCall& call, AiAnswer& answer) { listTransfers(call, answer, services); });
 }
 
 } // namespace muxora

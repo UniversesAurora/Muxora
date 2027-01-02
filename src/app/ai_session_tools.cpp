@@ -138,15 +138,15 @@ void addSessionTools(AiAccess& access, WindowManager& windows, const QuickWorksp
     access.addTool(u"session_list"_s, [&windows, &terminals, &ssh](const AiCall& call, AiAnswer& answer) {
         answer.give(listOrReadSession(call, windows, terminals, ssh));
     });
-    access.addTool(u"session_open"_s, QCoreApplication::translate("Muxora", "Open a terminal or connect to a server"),
+    access.addTool(u"session_open"_s, AiPermission::Open, QCoreApplication::translate("Muxora", "open a terminal or connect to a server"),
                    [&windows, &workspace, &terminals, &ssh](const AiCall& call, AiAnswer& answer) {
         openSession(call, answer, windows, workspace, terminals, ssh);
     });
-    access.addTool(u"session_save"_s, QCoreApplication::translate("Muxora", "Create or change a session"),
+    access.addTool(u"session_save"_s, AiPermission::ChangeSessions, QCoreApplication::translate("Muxora", "create or change a session"),
                    [&windows, &terminals, &ssh](const AiCall& call, AiAnswer& answer) {
         answer.give(saveSessionTool(call, windows, terminals, ssh));
     });
-    access.addTool(u"session_delete"_s, QCoreApplication::translate("Muxora", "Delete a session"),
+    access.addTool(u"session_delete"_s, AiPermission::ChangeSessions, QCoreApplication::translate("Muxora", "delete a session"),
                    [&windows, &terminals, &ssh](const AiCall& call, AiAnswer& answer) {
         answer.give(deleteSession(call, windows, terminals, ssh));
     });

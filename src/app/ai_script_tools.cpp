@@ -74,7 +74,7 @@ void run(const AiCall& call, AiAnswer& answer, const window_system::WindowManage
 
 void addScriptTools(AiAccess& access, const window_system::WindowManager& windows, window_system_lua::ScriptHost& scripts)
 {
-    access.addTool(u"lua_run"_s, QCoreApplication::translate("Muxora", "Run a Lua script"), [&](const AiCall& call, AiAnswer& answer) { run(call, answer, windows, scripts); });
+    access.addTool(u"lua_run"_s, AiPermission::Control, QCoreApplication::translate("Muxora", "run a Lua script"), [&](const AiCall& call, AiAnswer& answer) { run(call, answer, windows, scripts); });
 }
 
 } // namespace muxora

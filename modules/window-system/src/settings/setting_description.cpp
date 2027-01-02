@@ -48,6 +48,7 @@ SettingDescription describedBase(const SettingDefinition& setting)
 SettingDescription described(const SettingDefinition& setting, const QPointer<SettingsRegistry>& registry)
 {
     SettingDescription result = describedBase(setting);
+    result.enabled = setting.enabled;
     if (result.kind == SettingDescription::Kind::Json) {
         result.read = [registry, id = setting.id] { return registry ? QVariant(jsonText(registry->value(id))) : QVariant(); };
         result.problem = [registry, id = setting.id](const QString& text) {

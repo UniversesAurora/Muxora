@@ -3,6 +3,7 @@
 #include "ai_script_tools.hpp"
 #include "ai_setting_tools.hpp"
 #include "ai_window_tools.hpp"
+#include "page_items.hpp"
 #include "running_instance.hpp"
 
 #include "workspace_host/quick_placeholder.hpp"
@@ -101,6 +102,21 @@ private slots:
         QVERIFY2(ok, qPrintable(text));
         QCOMPARE(windows_->settings().value(u"ai.access"_s), QJsonValue(u"off"_s));
         QVERIFY(!program_->call(u"setting_read"_s).second);
+    }
+
+    void asksBeforeItAllowsItselfMore()
+    {
+        QVERIFY(windows_->settings().setValue(u"ai.access"_s, u"limited"_s));
+        QVERIFY(windows_->settings().setValue(u"ai.changeSettings"_s, u"always"_s));
+        const auto write = [&](const QString& id, const QJsonValue& value) { return program_->start(u"setting_write"_s, {{u"values"_s, QJsonObject{{id, value}}}}); };
+        QVERIFY(program_->reply(write(u"tabs.multiline"_s, !windows_->tabAppearance().multiline)).ok);
+
+        const int more = write(u"ai.useTerminals"_s, u"always"_s);
+        QQuickWindow* dialog = nullptr;
+        QTRY_VERIFY((dialog = dialogNamed(u"AiRequest"_s)));
+        clickItem(itemNamed(dialog->contentItem(), u"DialogCancel"_s));
+        QVERIFY(!program_->reply(more).ok);
+        QCOMPARE(windows_->settings().value(u"ai.useTerminals"_s), QJsonValue(u"ask"_s));
     }
 
     void staysOffForWhatHasBeenSentAlready()

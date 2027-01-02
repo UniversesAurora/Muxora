@@ -404,6 +404,14 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>默认</translation>
     </message>
     <message>
+        <source>On</source>
+        <translation>打开</translation>
+    </message>
+    <message>
+        <source>change settings</source>
+        <translation>修改设置</translation>
+    </message>
+    <message>
         <source>The folders have changed meanwhile.</source>
         <translation>文件夹刚才有变化，请重试。</translation>
     </message>
@@ -5611,24 +5619,92 @@ They are kept in %2</source>
         <translation>AI 程序可以</translation>
     </message>
     <message>
-        <source>For AI programs on this computer that are connected with muxora-mcp, such as Claude Code or Codex. What they read goes to the AI service they use. With full control they can do all that you can, without asking: run commands in your terminals, also on servers, answer every window, type passwords and change any setting.</source>
-        <translation>指本机上通过 muxora-mcp 接入的 AI 程序，例如 Claude Code 或 Codex。它们读到的内容会发给各自用的 AI 服务。选“控制一切”后，你能做的它们都能做，而且不经询问：在终端里执行命令（包括在服务器上）、回答每个窗口、输入密码、修改任何设置。</translation>
-    </message>
-    <message>
         <source>Do nothing</source>
         <translation>什么都不能做</translation>
     </message>
     <message>
-        <source>Only look</source>
-        <translation>只能看</translation>
+        <source>Read terminals</source>
+        <translation>读取终端</translation>
     </message>
     <message>
-        <source>Control, asking first</source>
-        <translation>控制，每次先问我</translation>
+        <source>The screen, the history and what commands write. When it asks, you can allow a single terminal.</source>
+        <translation>屏幕、历史和命令的输出。询问时可以只允许某一个终端。</translation>
+    </message>
+    <message>
+        <source>Read files</source>
+        <translation>读取文件</translation>
+    </message>
+    <message>
+        <source>Files and folders, on this computer and on servers.</source>
+        <translation>本机和服务器上的文件和文件夹。</translation>
+    </message>
+    <message>
+        <source>See windows</source>
+        <translation>查看窗口</translation>
+    </message>
+    <message>
+        <source>Pictures and controls of windows, with what the terminals in them show.</source>
+        <translation>窗口的图像和控件，包括里面终端显示的内容。</translation>
+    </message>
+    <message>
+        <source>Run commands and type in terminals</source>
+        <translation>在终端里执行和输入</translation>
+    </message>
+    <message>
+        <source>With commands it can do all that you can do there, such as delete files, and it sees what they write. When it asks, you can allow a single terminal.</source>
+        <translation>能执行命令，就能做你在那里能做的任何事，例如删除文件；也会看到命令的输出。询问时可以只允许某一个终端。</translation>
+    </message>
+    <message>
+        <source>Open terminals and connect to servers</source>
+        <translation>打开终端和连接服务器</translation>
+    </message>
+    <message>
+        <source>Change and transfer files</source>
+        <translation>修改和传输文件</translation>
+    </message>
+    <message>
+        <source>Write, move, delete, upload and download.</source>
+        <translation>写入、移动、删除、上传和下载。</translation>
+    </message>
+    <message>
+        <source>Change sessions</source>
+        <translation>修改会话</translation>
+    </message>
+    <message>
+        <source>Create, change and delete saved sessions.</source>
+        <translation>新建、修改和删除保存的会话。</translation>
+    </message>
+    <message>
+        <source>All settings together. To change what AI programs may do, it always has to ask.</source>
+        <translation>全部设置算一项。要修改这一页上的授权时，每次都会问你。</translation>
+    </message>
+    <message>
+        <source>Control all of Muxora</source>
+        <translation>操作整个 Muxora</translation>
+    </message>
+    <message>
+        <source>Run the commands of Muxora and Lua scripts, and use any control in a window. In this way it can do everything above, whatever you have chosen there.</source>
+        <translation>运行 Muxora 的命令和 Lua 脚本，使用窗口里的任何控件。这样能做到上面所有的事，不管上面怎么选。</translation>
+    </message>
+    <message>
+        <source>For AI programs on this computer that are connected with muxora-mcp, such as Claude Code or Codex. What they read goes to the AI service they use. With control of everything they can do all that you can, without asking: run commands in your terminals, also on servers, answer every window, type passwords and change any setting.</source>
+        <translation>指本机上通过 muxora-mcp 接入的 AI 程序，例如 Claude Code 或 Codex。它们读到的内容会发给各自用的 AI 服务。选“控制一切”后，你能做的它们都能做，而且不经询问：在终端里执行命令（包括在服务器上）、回答每个窗口、输入密码、修改任何设置。</translation>
+    </message>
+    <message>
+        <source>Do what is allowed below</source>
+        <translation>做下面允许的事</translation>
     </message>
     <message>
         <source>Control everything</source>
         <translation>控制一切</translation>
+    </message>
+    <message>
+        <source>They always know which windows, terminals, sessions, commands and settings there are.</source>
+        <translation>有哪些窗口、终端、会话、命令和设置，AI 程序总能知道。</translation>
+    </message>
+    <message>
+        <source>Ask first</source>
+        <translation>先询问</translation>
     </message>
     <message>
         <source>Click to let AI programs go on</source>
@@ -5643,88 +5719,116 @@ They are kept in %2</source>
         <translation>AI 已暂停</translation>
     </message>
     <message>
-        <source>Let “%1” do this?</source>
-        <translation>允许“%1”这样做吗？</translation>
+        <source>Let “%1” %2?</source>
+        <translation>允许“%1”%2吗？</translation>
     </message>
     <message>
-        <source>It wants to</source>
-        <translation>要做的事</translation>
+        <source>This changes what AI programs may do.</source>
+        <translation>这会改变 AI 程序能做什么。</translation>
+    </message>
+    <message>
+        <source>“Always allow” is for “%1” in this terminal, and ends when it disconnects.</source>
+        <translation>选“一直允许”后，它在这个终端里做“%1”这类事都不再问，直到断开。</translation>
+    </message>
+    <message>
+        <source>“Always allow” is for all of “%1”, and ends when it disconnects.</source>
+        <translation>选“一直允许”后，“%1”这类事都不再问，直到它断开。</translation>
+    </message>
+    <message>
+        <source>Always allow</source>
+        <translation>一直允许</translation>
     </message>
     <message>
         <source>Where</source>
         <translation>在哪里</translation>
     </message>
     <message>
-        <source>What you always allow is allowed until it disconnects.</source>
-        <translation>一直允许的，到它断开为止。</translation>
-    </message>
-    <message>
         <source>Allow once</source>
         <translation>允许这一次</translation>
-    </message>
-    <message>
-        <source>Always in this terminal</source>
-        <translation>在这个终端里一直允许</translation>
-    </message>
-    <message>
-        <source>Always allow this</source>
-        <translation>这类操作一直允许</translation>
     </message>
     <message>
         <source>Don&apos;t allow</source>
         <translation>不允许</translation>
     </message>
     <message>
-        <source>Run a Lua script</source>
-        <translation>运行 Lua 脚本</translation>
-    </message>
-    <message>
         <source>Change settings</source>
         <translation>修改设置</translation>
     </message>
     <message>
-        <source>Run a command in a terminal</source>
-        <translation>在终端里执行命令</translation>
+        <source>Notes</source>
+        <translation>草稿</translation>
     </message>
     <message>
-        <source>Type in a terminal</source>
-        <translation>在终端里输入</translation>
+        <source>look at a folder</source>
+        <translation>查看文件夹</translation>
     </message>
     <message>
-        <source>Run a command of Muxora</source>
-        <translation>执行 Muxora 的命令</translation>
+        <source>read a file</source>
+        <translation>读取文件</translation>
     </message>
     <message>
-        <source>Open a terminal or connect to a server</source>
-        <translation>打开终端或连接服务器</translation>
-    </message>
-    <message>
-        <source>Create or change a session</source>
-        <translation>新建或修改会话</translation>
-    </message>
-    <message>
-        <source>Delete a session</source>
-        <translation>删除会话</translation>
-    </message>
-    <message>
-        <source>Write or edit a file</source>
+        <source>write or edit a file</source>
         <translation>写入或修改文件</translation>
     </message>
     <message>
-        <source>Create, move, delete or change permissions of files</source>
-        <translation>创建、移动、删除文件或修改权限</translation>
+        <source>create, move, delete or change permissions of files</source>
+        <translation>新建、移动、删除文件或修改文件权限</translation>
     </message>
     <message>
-        <source>Transfer files</source>
+        <source>transfer files</source>
         <translation>传输文件</translation>
     </message>
     <message>
-        <source>Use a control in a window</source>
-        <translation>操作窗口里的控件</translation>
+        <source>look at the file transfers</source>
+        <translation>查看文件传输</translation>
     </message>
     <message>
-        <source>Notes</source>
-        <translation>草稿</translation>
+        <source>run a Lua script</source>
+        <translation>运行 Lua 脚本</translation>
+    </message>
+    <message>
+        <source>open a terminal or connect to a server</source>
+        <translation>打开终端或连接服务器</translation>
+    </message>
+    <message>
+        <source>create or change a session</source>
+        <translation>新建或修改会话</translation>
+    </message>
+    <message>
+        <source>delete a session</source>
+        <translation>删除会话</translation>
+    </message>
+    <message>
+        <source>read a terminal</source>
+        <translation>读取终端</translation>
+    </message>
+    <message>
+        <source>wait for a terminal</source>
+        <translation>等待终端的输出</translation>
+    </message>
+    <message>
+        <source>run a command in a terminal</source>
+        <translation>在终端里执行命令</translation>
+    </message>
+    <message>
+        <source>type in a terminal</source>
+        <translation>在终端里输入</translation>
+    </message>
+    <message>
+        <source>read the controls of a window</source>
+        <translation>读取窗口里的控件</translation>
+    </message>
+    <message>
+        <source>use a control in a window</source>
+        <translation>使用窗口里的控件</translation>
+    </message>
+    <message>
+        <source>run a command of Muxora</source>
+        <translation>运行 Muxora 的命令</translation>
+    </message>
+    <message>
+        <source>take a picture of a window</source>
+        <translation>截取窗口的图像</translation>
     </message>
 </context>
 <context>

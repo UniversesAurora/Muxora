@@ -95,12 +95,37 @@ QJsonObject writeSettings(const AiCall& call, WindowManager& windows)
     return {{u"values"_s, now}};
 }
 
+QString forUser(const SettingDefinition& setting, const QJsonValue& value)
+{
+    if (value.isNull())
+        return QCoreApplication::translate("Muxora", "Default");
+    if (value.isBool())
+        return value.toBool() ? QCoreApplication::translate("Muxora", "On") : QCoreApplication::translate("Muxora", "Off");
+    const auto choice = std::ranges::find(setting.choices, value, &SettingDefinition::Choice::value);
+    return choice != setting.choices.end() ? choice->label : aiArgumentText(value);
+}
+
+// The names and values as the settings page has them. The id too, as several
+// can have the same name.
+void describeChanges(QJsonObject& arguments, const SettingsRegistry& settings)
+{
+    const QJsonObject changes = arguments.take("values"_L1).toObject();
+    for (const QString& id : changes.keys()) {
+        if (const SettingDefinition* setting = settings.find(id))
+            arguments.insert(u"%1 (%2)"_s.arg(setting->title, id), forUser(*setting, changes[id]));
+        else
+            arguments.insert(id, changes[id]);
+    }
+}
+
 } // namespace
 
 void addSettingTools(AiAccess& access, WindowManager& windows)
 {
     access.addTool(u"setting_read"_s, [&windows](const AiCall& call, AiAnswer& answer) { answer.give(readSettings(call, windows)); });
-    access.addTool(u"setting_write"_s, QCoreApplication::translate("Muxora", "Change settings"), [&windows](const AiCall& call, AiAnswer& answer) { answer.give(writeSettings(call, windows)); });
+    access.addTool(u"setting_write"_s, AiPermission::ChangeSettings, QCoreApplication::translate("Muxora", "change settings"),
+                   [&windows](const AiCall& call, AiAnswer& answer) { answer.give(writeSettings(call, windows)); },
+                   [&windows](QJsonObject& arguments) { describeChanges(arguments, windows.settings()); });
 }
 
 } // namespace muxora

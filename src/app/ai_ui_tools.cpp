@@ -427,12 +427,13 @@ void actOnUi(UiRefs& refs, const AiCall& call, AiAnswer& answer)
 void addUiTools(AiAccess& access, WindowManager& windows, const QuickWorkspace& workspace)
 {
     const auto refs = std::make_shared<UiRefs>();
-    access.addTool(u"ui_read"_s, [refs, &windows, &workspace](const AiCall& call, AiAnswer& answer) {
+    access.addTool(u"ui_read"_s, AiPermission::SeeWindows, QCoreApplication::translate("Muxora", "read the controls of a window"), [refs, &windows, &workspace](const AiCall& call, AiAnswer& answer) {
         readUi(*refs, windows, workspace, call, answer);
     });
     access.addTool(
         u"ui_act"_s,
-        QCoreApplication::translate("Muxora", "Use a control in a window"),
+        AiPermission::Control,
+        QCoreApplication::translate("Muxora", "use a control in a window"),
         [refs](const AiCall& call, AiAnswer& answer) { actOnUi(*refs, call, answer); },
         [refs](QJsonObject& arguments) {
             QAccessible::setActive(true);

@@ -52,6 +52,7 @@ struct SettingDefinition {
     QString placeholder;             // Text
     QString (*jsonError)(const QJsonValue&) = nullptr; // Json: what is wrong with it, or empty.
     bool perContent = false;         // One content can have a value of its own, for `own` below.
+    std::function<bool()> enabled = {}; // Whether it has an effect now; always when unset. Read again whenever a setting changes.
 };
 
 // A row of the settings page that does something instead of having a value.

@@ -1,5 +1,6 @@
 #include "ai_access.hpp"
 #include "ai_program.hpp"
+#include "ai_setting_tools.hpp"
 #include "ai_terminal_tools.hpp"
 #include "ai_ui_tools.hpp"
 #include "ai_window_tools.hpp"
@@ -103,6 +104,7 @@ private slots:
 
         access_ = std::make_unique<AiAccess>(*windows_, *workspace_);
         addWindowTools(*access_, *windows_, *workspace_);
+        addSettingTools(*access_, *windows_);
         addTerminalTools(*access_, *windows_, *workspace_);
         addUiTools(*access_, *windows_, *workspace_);
         window_ = windows_->createWindow(WindowKind::Workbench, {u"Workbench"_s, QSize(960, 640)});
@@ -347,7 +349,7 @@ private slots:
         const QString firstTabRef = findRef(program.ask(u"ui_read"_s).text(), u"tab"_s, u"\"First\""_s);
         QVERIFY(!firstTabRef.isEmpty());
 
-        QVERIFY(windows_->settings().setValue(u"ai.access"_s, u"ask"_s));
+        QVERIFY(windows_->settings().setValue(u"ai.access"_s, u"limited"_s));
         const int pending = program.start(u"ui_act"_s, {{u"id"_s, firstTabRef}});
         QQuickWindow* approval = nullptr;
         QTRY_VERIFY((approval = dialogNamed(u"AiRequest"_s)) != nullptr);
@@ -367,13 +369,13 @@ private slots:
         QVERIFY(!selfApproveOk);
         QVERIFY2(selfApproveErr.contains("Only the user"_L1), qPrintable(selfApproveErr));
 
-        // Even after the user grants "Always allow this" for ui_act on program,
-        // program still cannot click "Allow once" on an AiRequest for another tool.
+        // Even after the user has always allowed it to control Muxora, it
+        // cannot click "Allow once" on the question about something else.
         clickItem(itemNamed(approval->contentItem(), u"DialogDiscard"_s));
         QVERIFY(program.reply(pending).ok);
         QTRY_VERIFY(dialogNamed(u"AiRequest"_s) == nullptr);
 
-        const int pendingCmd = program.start(u"command_run"_s, {{u"command"_s, u"pane.split.right"_s}});
+        const int pendingCmd = program.start(u"setting_write"_s, {{u"values"_s, QJsonObject{{u"ai.readFiles"_s, u"never"_s}}}});
         QTRY_VERIFY((approval = dialogNamed(u"AiRequest"_s)) != nullptr);
         const QString allowCmdButton = findRef(program.ask(u"ui_read"_s).text(), u"button"_s, u"\"Allow once\""_s);
         QVERIFY(!allowCmdButton.isEmpty());

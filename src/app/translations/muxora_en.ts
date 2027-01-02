@@ -404,6 +404,14 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Default</translation>
     </message>
     <message>
+        <source>On</source>
+        <translation>On</translation>
+    </message>
+    <message>
+        <source>change settings</source>
+        <translation>change settings</translation>
+    </message>
+    <message>
         <source>The folders have changed meanwhile.</source>
         <translation>The folders have changed meanwhile.</translation>
     </message>
@@ -5628,24 +5636,92 @@ They are kept in %2</translation>
         <translation>AI programs may</translation>
     </message>
     <message>
-        <source>For AI programs on this computer that are connected with muxora-mcp, such as Claude Code or Codex. What they read goes to the AI service they use. With full control they can do all that you can, without asking: run commands in your terminals, also on servers, answer every window, type passwords and change any setting.</source>
-        <translation>For AI programs on this computer that are connected with muxora-mcp, such as Claude Code or Codex. What they read goes to the AI service they use. With full control they can do all that you can, without asking: run commands in your terminals, also on servers, answer every window, type passwords and change any setting.</translation>
-    </message>
-    <message>
         <source>Do nothing</source>
         <translation>Do nothing</translation>
     </message>
     <message>
-        <source>Only look</source>
-        <translation>Only look</translation>
+        <source>Read terminals</source>
+        <translation>Read terminals</translation>
     </message>
     <message>
-        <source>Control, asking first</source>
-        <translation>Control, asking first</translation>
+        <source>The screen, the history and what commands write. When it asks, you can allow a single terminal.</source>
+        <translation>The screen, the history and what commands write. When it asks, you can allow a single terminal.</translation>
+    </message>
+    <message>
+        <source>Read files</source>
+        <translation>Read files</translation>
+    </message>
+    <message>
+        <source>Files and folders, on this computer and on servers.</source>
+        <translation>Files and folders, on this computer and on servers.</translation>
+    </message>
+    <message>
+        <source>See windows</source>
+        <translation>See windows</translation>
+    </message>
+    <message>
+        <source>Pictures and controls of windows, with what the terminals in them show.</source>
+        <translation>Pictures and controls of windows, with what the terminals in them show.</translation>
+    </message>
+    <message>
+        <source>Run commands and type in terminals</source>
+        <translation>Run commands and type in terminals</translation>
+    </message>
+    <message>
+        <source>With commands it can do all that you can do there, such as delete files, and it sees what they write. When it asks, you can allow a single terminal.</source>
+        <translation>With commands it can do all that you can do there, such as delete files, and it sees what they write. When it asks, you can allow a single terminal.</translation>
+    </message>
+    <message>
+        <source>Open terminals and connect to servers</source>
+        <translation>Open terminals and connect to servers</translation>
+    </message>
+    <message>
+        <source>Change and transfer files</source>
+        <translation>Change and transfer files</translation>
+    </message>
+    <message>
+        <source>Write, move, delete, upload and download.</source>
+        <translation>Write, move, delete, upload and download.</translation>
+    </message>
+    <message>
+        <source>Change sessions</source>
+        <translation>Change sessions</translation>
+    </message>
+    <message>
+        <source>Create, change and delete saved sessions.</source>
+        <translation>Create, change and delete saved sessions.</translation>
+    </message>
+    <message>
+        <source>All settings together. To change what AI programs may do, it always has to ask.</source>
+        <translation>All settings together. To change what AI programs may do, it always has to ask.</translation>
+    </message>
+    <message>
+        <source>Control all of Muxora</source>
+        <translation>Control all of Muxora</translation>
+    </message>
+    <message>
+        <source>Run the commands of Muxora and Lua scripts, and use any control in a window. In this way it can do everything above, whatever you have chosen there.</source>
+        <translation>Run the commands of Muxora and Lua scripts, and use any control in a window. In this way it can do everything above, whatever you have chosen there.</translation>
+    </message>
+    <message>
+        <source>For AI programs on this computer that are connected with muxora-mcp, such as Claude Code or Codex. What they read goes to the AI service they use. With control of everything they can do all that you can, without asking: run commands in your terminals, also on servers, answer every window, type passwords and change any setting.</source>
+        <translation>For AI programs on this computer that are connected with muxora-mcp, such as Claude Code or Codex. What they read goes to the AI service they use. With control of everything they can do all that you can, without asking: run commands in your terminals, also on servers, answer every window, type passwords and change any setting.</translation>
+    </message>
+    <message>
+        <source>Do what is allowed below</source>
+        <translation>Do what is allowed below</translation>
     </message>
     <message>
         <source>Control everything</source>
         <translation>Control everything</translation>
+    </message>
+    <message>
+        <source>They always know which windows, terminals, sessions, commands and settings there are.</source>
+        <translation>They always know which windows, terminals, sessions, commands and settings there are.</translation>
+    </message>
+    <message>
+        <source>Ask first</source>
+        <translation>Ask first</translation>
     </message>
     <message>
         <source>Click to let AI programs go on</source>
@@ -5660,88 +5736,116 @@ They are kept in %2</translation>
         <translation>AI paused</translation>
     </message>
     <message>
-        <source>Let “%1” do this?</source>
-        <translation>Let “%1” do this?</translation>
+        <source>Let “%1” %2?</source>
+        <translation>Let “%1” %2?</translation>
     </message>
     <message>
-        <source>It wants to</source>
-        <translation>It wants to</translation>
+        <source>This changes what AI programs may do.</source>
+        <translation>This changes what AI programs may do.</translation>
+    </message>
+    <message>
+        <source>“Always allow” is for “%1” in this terminal, and ends when it disconnects.</source>
+        <translation>“Always allow” is for “%1” in this terminal, and ends when it disconnects.</translation>
+    </message>
+    <message>
+        <source>“Always allow” is for all of “%1”, and ends when it disconnects.</source>
+        <translation>“Always allow” is for all of “%1”, and ends when it disconnects.</translation>
+    </message>
+    <message>
+        <source>Always allow</source>
+        <translation>Always allow</translation>
     </message>
     <message>
         <source>Where</source>
         <translation>Where</translation>
     </message>
     <message>
-        <source>What you always allow is allowed until it disconnects.</source>
-        <translation>What you always allow is allowed until it disconnects.</translation>
-    </message>
-    <message>
         <source>Allow once</source>
         <translation>Allow once</translation>
-    </message>
-    <message>
-        <source>Always in this terminal</source>
-        <translation>Always in this terminal</translation>
-    </message>
-    <message>
-        <source>Always allow this</source>
-        <translation>Always allow this</translation>
     </message>
     <message>
         <source>Don&apos;t allow</source>
         <translation>Don&apos;t allow</translation>
     </message>
     <message>
-        <source>Run a Lua script</source>
-        <translation>Run a Lua script</translation>
-    </message>
-    <message>
         <source>Change settings</source>
         <translation>Change settings</translation>
     </message>
     <message>
-        <source>Run a command in a terminal</source>
-        <translation>Run a command in a terminal</translation>
-    </message>
-    <message>
-        <source>Type in a terminal</source>
-        <translation>Type in a terminal</translation>
-    </message>
-    <message>
-        <source>Run a command of Muxora</source>
-        <translation>Run a command of Muxora</translation>
-    </message>
-    <message>
-        <source>Open a terminal or connect to a server</source>
-        <translation>Open a terminal or connect to a server</translation>
-    </message>
-    <message>
-        <source>Create or change a session</source>
-        <translation>Create or change a session</translation>
-    </message>
-    <message>
-        <source>Delete a session</source>
-        <translation>Delete a session</translation>
-    </message>
-    <message>
-        <source>Write or edit a file</source>
-        <translation>Write or edit a file</translation>
-    </message>
-    <message>
-        <source>Create, move, delete or change permissions of files</source>
-        <translation>Create, move, delete or change permissions of files</translation>
-    </message>
-    <message>
-        <source>Transfer files</source>
-        <translation>Transfer files</translation>
-    </message>
-    <message>
-        <source>Use a control in a window</source>
-        <translation>Use a control in a window</translation>
-    </message>
-    <message>
         <source>Notes</source>
         <translation>Notes</translation>
+    </message>
+    <message>
+        <source>look at a folder</source>
+        <translation>look at a folder</translation>
+    </message>
+    <message>
+        <source>read a file</source>
+        <translation>read a file</translation>
+    </message>
+    <message>
+        <source>write or edit a file</source>
+        <translation>write or edit a file</translation>
+    </message>
+    <message>
+        <source>create, move, delete or change permissions of files</source>
+        <translation>create, move, delete or change permissions of files</translation>
+    </message>
+    <message>
+        <source>transfer files</source>
+        <translation>transfer files</translation>
+    </message>
+    <message>
+        <source>look at the file transfers</source>
+        <translation>look at the file transfers</translation>
+    </message>
+    <message>
+        <source>run a Lua script</source>
+        <translation>run a Lua script</translation>
+    </message>
+    <message>
+        <source>open a terminal or connect to a server</source>
+        <translation>open a terminal or connect to a server</translation>
+    </message>
+    <message>
+        <source>create or change a session</source>
+        <translation>create or change a session</translation>
+    </message>
+    <message>
+        <source>delete a session</source>
+        <translation>delete a session</translation>
+    </message>
+    <message>
+        <source>read a terminal</source>
+        <translation>read a terminal</translation>
+    </message>
+    <message>
+        <source>wait for a terminal</source>
+        <translation>wait for a terminal</translation>
+    </message>
+    <message>
+        <source>run a command in a terminal</source>
+        <translation>run a command in a terminal</translation>
+    </message>
+    <message>
+        <source>type in a terminal</source>
+        <translation>type in a terminal</translation>
+    </message>
+    <message>
+        <source>read the controls of a window</source>
+        <translation>read the controls of a window</translation>
+    </message>
+    <message>
+        <source>use a control in a window</source>
+        <translation>use a control in a window</translation>
+    </message>
+    <message>
+        <source>run a command of Muxora</source>
+        <translation>run a command of Muxora</translation>
+    </message>
+    <message>
+        <source>take a picture of a window</source>
+        <translation>take a picture of a window</translation>
     </message>
 </context>
 <context>

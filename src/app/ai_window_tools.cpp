@@ -281,8 +281,8 @@ void addWindowTools(AiAccess& access, WindowManager& windows, const QuickWorkspa
         answer.give(state);
     });
     access.addTool(u"command_list"_s, [&windows](const AiCall& call, AiAnswer& answer) { answer.give(listCommands(call, windows)); });
-    access.addTool(u"command_run"_s, QCoreApplication::translate("Muxora", "Run a command of Muxora"), [&windows](const AiCall& call, AiAnswer& answer) { answer.give(runCommand(call, windows)); });
-    access.addTool(u"screenshot"_s, [&windows, &workspace](const AiCall& call, AiAnswer& answer) { takePicture(call, windows, workspace, answer); });
+    access.addTool(u"command_run"_s, AiPermission::Control, QCoreApplication::translate("Muxora", "run a command of Muxora"), [&windows](const AiCall& call, AiAnswer& answer) { answer.give(runCommand(call, windows)); });
+    access.addTool(u"screenshot"_s, AiPermission::SeeWindows, QCoreApplication::translate("Muxora", "take a picture of a window"), [&windows, &workspace](const AiCall& call, AiAnswer& answer) { takePicture(call, windows, workspace, answer); });
 }
 
 } // namespace muxora

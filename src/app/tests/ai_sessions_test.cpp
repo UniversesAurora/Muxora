@@ -155,10 +155,12 @@ private slots:
         QVERIFY(detail["options"_L1].toArray().contains(u"Compression yes"_s));
     }
 
-    void readOnlyAccessAllowsListingAndBlocksChanges()
+    void listsSessionsButChangesAndOpensNoneWithoutPermission()
     {
         const QString savedRef = createSaved({{u"name"_s, u"Box"_s}, {u"host"_s, u"127.0.0.1"_s}});
-        QVERIFY(windows_->settings().setValue(u"ai.access"_s, u"read"_s));
+        QVERIFY(windows_->settings().setValue(u"ai.access"_s, u"limited"_s));
+        QVERIFY(windows_->settings().setValue(u"ai.changeSessions"_s, u"never"_s));
+        QVERIFY(windows_->settings().setValue(u"ai.open"_s, u"never"_s));
 
         QVERIFY(program_->call(u"session_list"_s).second);
         QVERIFY(!program_->call(u"session_save"_s, {{u"session"_s, QJsonObject{{u"name"_s, u"No"_s}, {u"host"_s, u"127.0.0.1"_s}}}}).second);

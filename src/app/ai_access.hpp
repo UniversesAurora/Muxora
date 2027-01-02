@@ -9,6 +9,7 @@
 #include <QObject>
 #include <chrono>
 #include <functional>
+#include <optional>
 
 class QImage;
 class QLocalSocket;
@@ -43,6 +44,9 @@ constexpr std::chrono::seconds mostAiTime(50);
 // and a Chinese character can be one.
 constexpr qsizetype mostAiText = 20'000;
 
+// The value of an argument, for the user to read.
+[[nodiscard]] QString aiArgumentText(const QJsonValue& value);
+
 // The answer that somebody waits for. A tool that needs time keeps it and
 // belongs to it: it is destroyed when it has been given, and when nobody waits
 // any more.
@@ -66,6 +70,9 @@ private:
 
 using AiTool = std::function<void(const AiCall& call, AiAnswer& answer)>;
 
+// What the user allows or forbids on its own.
+enum class AiPermission { ReadTerminals, ReadFiles, SeeWindows, UseTerminals, Open, ChangeFiles, ChangeSessions, ChangeSettings, Control };
+
 // Lets AI programs in through muxora-mcp, as far as the user allows it. Until
 // then nothing listens.
 class AiAccess final : public QObject {
@@ -76,13 +83,16 @@ public:
 
     AiAccess(window_system::WindowManager& windows, const window_system::QuickWorkspace& workspace, QObject* parent = nullptr);
 
-    // One that only reads. Any other says what it does, for asking the user.
-    void addTool(const QString& name, AiTool tool) { addTool(name, {}, std::move(tool)); }
-    void addTool(const QString& name, const QString& action, AiTool tool,
+    // One that tells what there is, which every AI program may know.
+    void addTool(const QString& name, AiTool tool);
+    // `action` is what it does, for the question "Let … %2?". `describe` makes
+    // its arguments something the user understands.
+    void addTool(const QString& name, AiPermission permission, const QString& action, AiTool tool,
                  std::function<void(QJsonObject&)> describe = {});
 
 private:
     struct Tool {
+        std::optional<AiPermission> permission;
         QString action;
         AiTool run;
         std::function<void(QJsonObject&)> describe;
@@ -90,7 +100,7 @@ private:
 
     void apply();
     void pause(bool paused);
-    [[nodiscard]] QString whyNot(bool acts) const;
+    [[nodiscard]] QString whyNot(const QString& name) const;
     void run(const AiTool& tool, const AiCall& call, AiAnswer& answer);
     void ask(QLocalSocket* socket, const QString& name, const AiCall& call, AiAnswer& answer);
     void accept();

@@ -25,21 +25,71 @@ namespace {
 
 const auto accessSetting = u"ai.access"_s;
 const auto off = u"off"_s;
-const auto readOnly = u"read"_s;
-const auto askFirst = u"ask"_s;
+const auto limited = u"limited"_s; // To the permissions.
 const auto full = u"full"_s;
+const auto forbidden = u"never"_s;
+const auto askFirst = u"ask"_s;
+const auto allowed = u"always"_s;
 const auto pausedStatus = u"ai.paused"_s;
 const auto offText = u"The user no longer lets AI programs in."_s;
 const auto pausedText = u"The user has paused AI programs. Ask them before you go on."_s;
 constexpr auto allowedProperty = "allowed"; // Of a connection: what the user is not asked about again.
+
+struct Permission {
+    QString setting;
+    QString title;
+    QString description;
+    QString usual;
+};
+
+// In the order of AiPermission.
+QList<Permission> permissions()
+{
+    return {
+        {u"ai.readTerminals"_s, QCoreApplication::translate("Muxora", "Read terminals"),
+         QCoreApplication::translate("Muxora", "The screen, the history and what commands write. When it asks, you can allow a single terminal."), allowed},
+        {u"ai.readFiles"_s, QCoreApplication::translate("Muxora", "Read files"),
+         QCoreApplication::translate("Muxora", "Files and folders, on this computer and on servers."), allowed},
+        {u"ai.seeWindows"_s, QCoreApplication::translate("Muxora", "See windows"),
+         QCoreApplication::translate("Muxora", "Pictures and controls of windows, with what the terminals in them show."), allowed},
+        {u"ai.useTerminals"_s, QCoreApplication::translate("Muxora", "Run commands and type in terminals"),
+         QCoreApplication::translate("Muxora", "With commands it can do all that you can do there, such as delete files, and it sees what they write. When it asks, you can allow a single terminal."), askFirst},
+        {u"ai.open"_s, QCoreApplication::translate("Muxora", "Open terminals and connect to servers"), {}, askFirst},
+        {u"ai.changeFiles"_s, QCoreApplication::translate("Muxora", "Change and transfer files"),
+         QCoreApplication::translate("Muxora", "Write, move, delete, upload and download."), askFirst},
+        {u"ai.changeSessions"_s, QCoreApplication::translate("Muxora", "Change sessions"),
+         QCoreApplication::translate("Muxora", "Create, change and delete saved sessions."), askFirst},
+        {u"ai.changeSettings"_s, QCoreApplication::translate("Muxora", "Change settings"),
+         QCoreApplication::translate("Muxora", "All settings together. To change what AI programs may do, it always has to ask."), askFirst},
+        {u"ai.control"_s, QCoreApplication::translate("Muxora", "Control all of Muxora"),
+         QCoreApplication::translate("Muxora", "Run the commands of Muxora and Lua scripts, and use any control in a window. In this way it can do everything above, whatever you have chosen there."), askFirst},
+    };
+}
+
+QString settingOf(AiPermission permission)
+{
+    return permissions()[int(permission)].setting;
+}
+
+bool isOwnSetting(const QString& id)
+{
+    return id.startsWith("ai."_L1);
+}
+
+// The permission to change settings is none to take all the others.
+bool changesAccess(AiPermission permission, const AiCall& call)
+{
+    return permission == AiPermission::ChangeSettings && std::ranges::any_of(call.arguments["values"_L1].toObject().keys(), isOwnSetting);
+}
 
 QJsonObject textContent(const QString& text)
 {
     return {{u"type"_s, u"text"_s}, {u"text"_s, text}};
 }
 
-// For the user to read.
-QString asText(const QJsonValue& value)
+} // namespace
+
+QString aiArgumentText(const QJsonValue& value)
 {
     if (value.isString())
         return value.toString();
@@ -47,8 +97,6 @@ QString asText(const QJsonValue& value)
         return QString::fromUtf8(QJsonDocument(value.toObject()).toJson()).trimmed();
     return value.isArray() ? QString::fromUtf8(QJsonDocument(value.toArray()).toJson()).trimmed() : value.toVariant().toString();
 }
-
-} // namespace
 
 void AiAnswer::give(const QJsonObject& facts, const QString& text)
 {
@@ -90,13 +138,29 @@ void AiAccess::declareSettings(SettingsRegistry& settings)
     settings.add({.category = category,
                   .id = accessSetting,
                   .title = QCoreApplication::translate("Muxora", "AI programs may"),
-                  .description = QCoreApplication::translate("Muxora", "For AI programs on this computer that are connected with muxora-mcp, such as Claude Code or Codex. What they read goes to the AI service they use. With full control they can do all that you can, without asking: run commands in your terminals, also on servers, answer every window, type passwords and change any setting."),
+                  .description = QCoreApplication::translate("Muxora", "For AI programs on this computer that are connected with muxora-mcp, such as Claude Code or Codex. What they read goes to the AI service they use. With control of everything they can do all that you can, without asking: run commands in your terminals, also on servers, answer every window, type passwords and change any setting."),
                   .kind = SettingDefinition::Kind::Choice,
                   .defaultValue = off,
                   .choices = {{QCoreApplication::translate("Muxora", "Do nothing"), off, {}},
-                              {QCoreApplication::translate("Muxora", "Only look"), readOnly, {}},
-                              {QCoreApplication::translate("Muxora", "Control, asking first"), askFirst, {}},
+                              {QCoreApplication::translate("Muxora", "Do what is allowed below"), limited, {}},
                               {QCoreApplication::translate("Muxora", "Control everything"), full, {}}}});
+
+    const auto section = u"ai/permissions"_s;
+    settings.addCategory({.id = section,
+                          .title = QCoreApplication::translate("Muxora", "Permissions"),
+                          .description = QCoreApplication::translate("Muxora", "They always know which windows, terminals, sessions, commands and settings there are.")});
+    for (const Permission& permission : permissions()) {
+        settings.add({.category = section,
+                      .id = permission.setting,
+                      .title = permission.title,
+                      .description = permission.description,
+                      .kind = SettingDefinition::Kind::Choice,
+                      .defaultValue = permission.usual,
+                      .choices = {{QCoreApplication::translate("Muxora", "Don't allow"), forbidden, {}},
+                                  {QCoreApplication::translate("Muxora", "Ask first"), askFirst, {}},
+                                  {QCoreApplication::translate("Muxora", "Allow"), allowed, {}}},
+                      .enabled = [&settings] { return settings.value(accessSetting) == limited; }});
+    }
 }
 
 AiAccess::AiAccess(WindowManager& windows, const QuickWorkspace& workspace, QObject* parent)
@@ -117,6 +181,11 @@ AiAccess::AiAccess(WindowManager& windows, const QuickWorkspace& workspace, QObj
     server_.setSocketOptions(QLocalServer::UserAccessOption);
     connect(&server_, &QLocalServer::newConnection, this, &AiAccess::accept);
     connect(&settings_, &SettingsRegistry::changed, this, [this](const QStringList& ids) {
+        // What was allowed while connected was under the rules until now.
+        if (std::ranges::any_of(ids, isOwnSetting)) {
+            for (QLocalSocket* socket : server_.findChildren<QLocalSocket*>())
+                socket->setProperty(allowedProperty, {});
+        }
         if (!ids.contains(accessSetting))
             return;
         if (settings_.value(accessSetting) == off) // An AI program can do that, and its call has to end first.
@@ -127,10 +196,16 @@ AiAccess::AiAccess(WindowManager& windows, const QuickWorkspace& workspace, QObj
     apply();
 }
 
-void AiAccess::addTool(const QString& name, const QString& action, AiTool tool, std::function<void(QJsonObject&)> describe)
+void AiAccess::addTool(const QString& name, AiTool tool)
 {
-    Q_ASSERT(!mcpTool(name).isEmpty() && !tools_.contains(name) && onlyReads(mcpTool(name)) == action.isEmpty());
-    tools_.insert(name, {action, std::move(tool), std::move(describe)});
+    Q_ASSERT(onlyReads(mcpTool(name)) && !tools_.contains(name));
+    tools_.insert(name, {{}, {}, std::move(tool), {}});
+}
+
+void AiAccess::addTool(const QString& name, AiPermission permission, const QString& action, AiTool tool, std::function<void(QJsonObject&)> describe)
+{
+    Q_ASSERT(!mcpTool(name).isEmpty() && !tools_.contains(name));
+    tools_.insert(name, {permission, action, std::move(tool), std::move(describe)});
 }
 
 void AiAccess::apply()
@@ -163,17 +238,17 @@ void AiAccess::pause(bool paused)
     }, Qt::QueuedConnection);
 }
 
-// Empty if it may. Calls may still come in after the setting has changed, and
-// what the user was asked about may have to end.
-QString AiAccess::whyNot(bool acts) const
+// Empty if the tool may be used. Calls may still come in after the setting has
+// changed, and what the user was asked about may have to end.
+QString AiAccess::whyNot(const QString& name) const
 {
     const QString access = settings_.value(accessSetting).toString();
     if (access == off)
         return offText;
-    if (acts && paused_)
+    if (paused_ && !onlyReads(mcpTool(name)))
         return pausedText;
-    if (acts && access == readOnly)
-        return u"The user lets AI programs only look. They can change that in the settings of Muxora, on the page \"AI\"."_s;
+    if (const auto permission = tools_[name].permission; access == limited && permission && settings_.value(settingOf(*permission)) == forbidden)
+        return u"The user does not allow this. They can change that in the settings of Muxora, on the page \"AI\": \"%1\"."_s.arg(permissions()[int(*permission)].title);
     return {};
 }
 
@@ -211,14 +286,14 @@ void AiAccess::call(QLocalSocket* socket, const QJsonObject& message)
     const auto run = tools_.constFind(name);
     if (run == tools_.cend())
         return answer->fail(u"This version of Muxora has no tool \"%1\"."_s.arg(name));
-    const bool acts = !run->action.isEmpty();
-    if (const QString reason = whyNot(acts); !reason.isEmpty())
+    if (const QString reason = whyNot(name); !reason.isEmpty())
         return answer->fail(reason);
     const AiCall call{message["arguments"_L1].toObject(), message["client"_L1].toString(), PaneId(message["terminal"_L1].toString()),
                       windows_.context().pane};
     if (const QString wrong = wrongArguments(tool, call.arguments); !wrong.isEmpty())
         return answer->fail(wrong);
-    if (acts && settings_.value(accessSetting) == askFirst)
+    if (settings_.value(accessSetting) == limited && run->permission
+        && (settings_.value(settingOf(*run->permission)) == askFirst || changesAccess(*run->permission, call)))
         this->run([this, socket, name](const AiCall& call, AiAnswer& answer) { ask(socket, name, call, answer); }, call, *answer);
     else
         this->run(run->run, call, *answer);
@@ -236,12 +311,25 @@ void AiAccess::run(const AiTool& tool, const AiCall& call, AiAnswer& answer)
 void AiAccess::ask(QLocalSocket* socket, const QString& name, const AiCall& call, AiAnswer& answer)
 {
     const Tool& tool = tools_[name];
-    const bool inTerminal = name.startsWith("terminal_"_L1);
+    const Permission permission = permissions()[int(*tool.permission)];
+    const bool inTerminal = tool.permission == AiPermission::ReadTerminals || tool.permission == AiPermission::UseTerminals;
     const bool somewhere = mcpTool(name)["inputSchema"_L1]["properties"_L1].toObject().contains("target"_L1);
     const CommandContext target = somewhere ? targetOf(call, windows_) : windows_.context();
-    // Once the user trusts it with a terminal, that is for typing too.
-    const QString asked = inTerminal ? target.pane.toString() : name;
-    if (socket->property(allowedProperty).toStringList().contains(asked))
+    QList<PaneId> places{target.pane};
+    if (const QJsonArray targets = call.arguments["targets"_L1].toArray(); !targets.isEmpty()) {
+        places.clear();
+        for (const QJsonValue& one : targets)
+            places << targetOf({{{u"target"_s, one}}, call.client, call.terminal, call.shown}, windows_).pane;
+    }
+    QStringList asked{permission.setting};
+    if (inTerminal) {
+        asked.clear();
+        for (const PaneId& place : places)
+            asked << permission.setting + place.toString();
+    }
+    const bool everyTime = changesAccess(*tool.permission, call);
+    const QStringList before = socket->property(allowedProperty).toStringList();
+    if (!everyTime && std::ranges::all_of(asked, [&](const QString& one) { return before.contains(one); }))
         return run(tool.run, call, answer);
     // What the user allows is for this one, whatever is in front by then.
     AiCall allowed = call;
@@ -253,26 +341,36 @@ void AiAccess::ask(QLocalSocket* socket, const QString& name, const AiCall& call
         tool.describe(arguments);
     QStringList given;
     for (const QString& argument : arguments.keys()) {
-        if (argument != "target"_L1)
-            given << argument + u": "_s + asText(arguments[argument]);
+        if (argument != "target"_L1 && argument != "targets"_L1)
+            given << argument + u": "_s + aiArgumentText(arguments[argument]);
     }
     DialogRequest request;
     request.name = u"AiRequest"_s;
-    request.title = QCoreApplication::translate("Muxora", "Let “%1” do this?").arg(call.client);
-    request.fields = {{.id = u"action"_s, .label = QCoreApplication::translate("Muxora", "It wants to"), .kind = DialogField::Kind::Info, .value = tool.action}};
-    if (somewhere)
-        request.fields << DialogField{.id = u"target"_s, .label = QCoreApplication::translate("Muxora", "Where"), .kind = DialogField::Kind::Info, .value = windows_.paneOptions(target.pane).title};
-    request.fields << DialogField{.id = u"arguments"_s, .label = QCoreApplication::translate("Muxora", "Details"), .kind = DialogField::Kind::Lines, .value = given.join(u'\n'), .readOnly = true};
-    request.text = QCoreApplication::translate("Muxora", "What you always allow is allowed until it disconnects.");
+    request.title = QCoreApplication::translate("Muxora", "Let “%1” %2?").arg(call.client, tool.action);
+    if (somewhere) {
+        QStringList titles;
+        for (const PaneId& place : places)
+            titles << windows_.paneOptions(place).title;
+        request.fields << DialogField{.id = u"target"_s, .label = QCoreApplication::translate("Muxora", "Where"), .kind = DialogField::Kind::Info, .value = titles.join(u", "_s)};
+    }
+    if (!given.isEmpty())
+        request.fields << DialogField{.id = u"arguments"_s, .label = QCoreApplication::translate("Muxora", "Details"), .kind = DialogField::Kind::Lines, .value = given.join(u'\n'), .readOnly = true};
+    if (everyTime)
+        request.text = QCoreApplication::translate("Muxora", "This changes what AI programs may do.");
+    else if (inTerminal)
+        request.text = QCoreApplication::translate("Muxora", "“Always allow” is for “%1” in this terminal, and ends when it disconnects.").arg(permission.title);
+    else
+        request.text = QCoreApplication::translate("Muxora", "“Always allow” is for all of “%1”, and ends when it disconnects.").arg(permission.title);
     request.unexpected = true;
     request.acceptText = QCoreApplication::translate("Muxora", "Allow once");
-    request.discardText = inTerminal ? QCoreApplication::translate("Muxora", "Always in this terminal") : QCoreApplication::translate("Muxora", "Always allow this");
+    if (!everyTime)
+        request.discardText = QCoreApplication::translate("Muxora", "Always allow");
     request.cancelText = QCoreApplication::translate("Muxora", "Don't allow");
     const auto undecided = std::make_shared<bool>(true);
-    const auto allow = [this, undecided, answer = QPointer(&answer), run = tool.run, allowed] {
+    const auto allow = [this, undecided, answer = QPointer(&answer), name, run = tool.run, allowed] {
         if (!std::exchange(*undecided, false) || !answer)
             return;
-        if (const QString reason = whyNot(true); !reason.isEmpty())
+        if (const QString reason = whyNot(name); !reason.isEmpty())
             return answer->fail(reason);
         this->run(run, allowed, *answer);
     };

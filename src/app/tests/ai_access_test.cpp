@@ -75,13 +75,44 @@ private slots:
         QVERIFY2(text.contains("app_start"_L1), qPrintable(text));
     }
 
-    void onlyLooksWhenThatIsAllowed()
+    void keepsToWhatEachPermissionAllows()
     {
-        allow(u"read"_s);
+        allow(u"limited"_s);
+        set(u"ai.control"_s, u"never"_s);
+        set(u"ai.seeWindows"_s, u"always"_s);
         AiProgram program(directory_->path());
+        const QJsonObject split{{u"command"_s, u"pane.split.right"_s}};
         QVERIFY(!program.read(u"state_read"_s).isEmpty());
-        QVERIFY(!program.call(u"command_run"_s, {{u"command"_s, u"pane.split.right"_s}}).second);
+        QVERIFY(program.call(u"screenshot"_s).second);
+        QVERIFY(program.call(u"command_run"_s, split).first.contains("does not allow"_L1));
         QCOMPARE(windows_->model().panes(tab_).size(), 1);
+
+        set(u"ai.control"_s, u"always"_s);
+        set(u"ai.seeWindows"_s, u"never"_s);
+        QVERIFY(program.call(u"command_run"_s, split).second);
+        QVERIFY(!program.call(u"screenshot"_s).second);
+
+        allow(u"full"_s); // Whatever the permissions are.
+        QVERIFY(program.call(u"screenshot"_s).second);
+    }
+
+    void forgetsWhatWasAllowedWhenTheUserChangesThePermissions()
+    {
+        allow(u"limited"_s);
+        AiProgram program(directory_->path());
+        const QJsonObject rename{{u"command"_s, u"group.rename"_s}, {u"arguments"_s, QJsonObject{{u"name"_s, u"new"_s}}}};
+        const int first = program.start(u"command_run"_s, rename);
+        QQuickWindow* dialog = nullptr;
+        QTRY_VERIFY((dialog = dialogNamed(u"AiRequest"_s)));
+        clickItem(itemNamed(dialog->contentItem(), u"DialogDiscard"_s));
+        QVERIFY(program.reply(first).ok);
+        QTRY_VERIFY(!dialogNamed(u"AiRequest"_s));
+        QVERIFY(program.call(u"command_run"_s, rename).second);
+
+        set(u"ai.control"_s, u"never"_s);
+        set(u"ai.control"_s, u"ask"_s);
+        program.start(u"command_run"_s, rename);
+        QTRY_VERIFY(dialogNamed(u"AiRequest"_s));
     }
 
     // Also for those that are connected already.
@@ -98,7 +129,7 @@ private slots:
 
     void showsWhatIsOpen()
     {
-        allow(u"read"_s);
+        allow(u"limited"_s);
         const TabId second = windows_->addTab(window_, {.title = u"two"_s, .contentType = u"note"_s});
         const PaneId pane = windows_->model().panes(tab_).first();
         AiProgram program(directory_->path(), pane);
@@ -139,7 +170,7 @@ private slots:
 
     void findsCommandsByMostOfTheWords()
     {
-        allow(u"read"_s);
+        allow(u"limited"_s);
         AiProgram program(directory_->path());
         const QJsonObject found = program.read(u"command_list"_s, {{u"query"_s, u"tab.close nonsense"_s}});
         QVERIFY(!found["note"_L1].toString().isEmpty());
@@ -220,9 +251,8 @@ private slots:
 
     void asksBeforeItActs()
     {
-        allow(u"ask"_s);
+        allow(u"limited"_s);
         AiProgram program(directory_->path());
-        QVERIFY(program.call(u"state_read"_s).second); // To look is allowed.
         const auto rename = [&](const QString& name) {
             return program.start(u"command_run"_s, {{u"command"_s, u"group.rename"_s}, {u"arguments"_s, QJsonObject{{u"name"_s, name}}}});
         };
@@ -256,7 +286,7 @@ private slots:
 
     void asksNoLongerWhenNobodyWaits()
     {
-        allow(u"ask"_s);
+        allow(u"limited"_s);
         {
             AiProgram program(directory_->path());
             program.start(u"command_run"_s, {{u"command"_s, u"group.rename"_s}, {u"arguments"_s, QJsonObject{{u"name"_s, u"late"_s}}}});
@@ -267,7 +297,7 @@ private slots:
 
     void stopsWhenTheUserPauses()
     {
-        allow(u"ask"_s);
+        allow(u"limited"_s);
         AiProgram program(directory_->path());
         const QJsonObject rename{{u"command"_s, u"group.rename"_s}, {u"arguments"_s, QJsonObject{{u"name"_s, u"new"_s}}}};
         const int waiting = program.start(u"command_run"_s, rename);
@@ -294,7 +324,7 @@ private slots:
 
     void doesWhatWasAllowedWhereItWas()
     {
-        allow(u"ask"_s);
+        allow(u"limited"_s);
         AiProgram program(directory_->path());
         const int call = program.start(u"command_run"_s, {{u"command"_s, u"workspace.closeTab"_s}});
         QQuickWindow* dialog = nullptr;
@@ -317,7 +347,8 @@ private slots:
     }
 
 private:
-    void allow(const QString& what) { QVERIFY(windows_->settings().setValue(u"ai.access"_s, what)); }
+    void allow(const QString& what) { set(u"ai.access"_s, what); }
+    void set(const QString& id, const QString& value) { QVERIFY(windows_->settings().setValue(id, value)); }
 
     std::unique_ptr<QTemporaryDir> directory_;
     std::unique_ptr<RunningInstance> instance_;

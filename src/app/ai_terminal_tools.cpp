@@ -844,23 +844,23 @@ void readTerminal(const Work& work, const AiCall& call)
 
 void addTerminalTools(AiAccess& access, WindowManager& windows, const QuickWorkspace& workspace)
 {
-    access.addTool(u"terminal_read"_s, [&windows, &workspace](const AiCall& call, AiAnswer& answer) {
+    access.addTool(u"terminal_read"_s, AiPermission::ReadTerminals, QCoreApplication::translate("Muxora", "read a terminal"), [&windows, &workspace](const AiCall& call, AiAnswer& answer) {
         const Target target = terminalOf(call, windows, workspace);
         readTerminal(Work{target.pane, target.id, windows, answer}, call);
     });
-    access.addTool(u"terminal_wait"_s, [&windows, &workspace](const AiCall& call, AiAnswer& answer) {
+    access.addTool(u"terminal_wait"_s, AiPermission::ReadTerminals, QCoreApplication::translate("Muxora", "wait for a terminal"), [&windows, &workspace](const AiCall& call, AiAnswer& answer) {
         waitTerminals(call, answer, windows, workspace);
     });
     const auto addAction = [&](const QString& name, const QString& action, auto work) {
-        access.addTool(name, action, [&windows, &workspace, work](const AiCall& call, AiAnswer& answer) {
+        access.addTool(name, AiPermission::UseTerminals, action, [&windows, &workspace, work](const AiCall& call, AiAnswer& answer) {
             const Target target = otherTerminalOf(call, windows, workspace);
             work(Work{target.pane, target.id, windows, answer}, call);
         });
     };
-    addAction(u"terminal_run"_s, QCoreApplication::translate("Muxora", "Run a command in a terminal"), [](const Work& work, const AiCall& call) {
+    addAction(u"terminal_run"_s, QCoreApplication::translate("Muxora", "run a command in a terminal"), [](const Work& work, const AiCall& call) {
         whenReady(work, [work, call] { run(work, call); });
     });
-    addAction(u"terminal_input"_s, QCoreApplication::translate("Muxora", "Type in a terminal"), type);
+    addAction(u"terminal_input"_s, QCoreApplication::translate("Muxora", "type in a terminal"), type);
 }
 
 } // namespace muxora
