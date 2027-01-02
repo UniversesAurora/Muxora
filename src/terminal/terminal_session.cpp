@@ -50,6 +50,19 @@ bool looksLikePasswordPrompt(QStringView text) noexcept
     return pattern.matchView(text).hasMatch();
 }
 
+namespace {
+
+bool asksForPassword(const Terminal& terminal)
+{
+    // Some programs show a star for each character.
+    QString line = terminal.unfinishedLine();
+    while (line.endsWith(u'*'))
+        line.chop(1);
+    return looksLikePasswordPrompt(line);
+}
+
+} // namespace
+
 TerminalSession::TerminalSession(const terminal_core::Options& options, Connect connect, QObject* parent)
     : QObject(parent)
     , connect_(std::move(connect))
@@ -315,7 +328,7 @@ void TerminalSession::startRecording()
 {
     terminal_->access([this](Terminal& terminal) {
         recorded_.emplace();
-        passwordAsked_ = looksLikePasswordPrompt(terminal.unfinishedLine());
+        passwordAsked_ = asksForPassword(terminal);
         follow(terminal);
     });
 }
@@ -331,7 +344,7 @@ TerminalSession::RecordedInput TerminalSession::stopRecording()
 
 void TerminalSession::record(const terminal_core::TypedInput& input)
 {
-    if (!recorded_ || transferring_ != ActiveTransfer::None)
+    if (!recorded_ || !acceptsInput())
         return;
     if (passwordAsked_)
         recorded_->leftOut = true;
@@ -341,13 +354,8 @@ void TerminalSession::record(const terminal_core::TypedInput& input)
 
 void TerminalSession::outputTaken(Terminal& terminal, QByteArrayView bytes)
 {
-    if (recorded_) {
-        // Some programs show a star for each character.
-        QString line = terminal.unfinishedLine();
-        while (line.endsWith(u'*'))
-            line.chop(1);
-        passwordAsked_ = looksLikePasswordPrompt(line);
-    }
+    if (recorded_)
+        passwordAsked_ = asksForPassword(terminal);
     if (!echoing_) {
         if (!login_.finished())
             if (const auto answer = login_.answer(terminal.unfinishedLine(), false))
@@ -660,14 +668,13 @@ void TerminalSession::keepAlive()
     keepAliveTimer_.start(left > left.zero() ? left : keepAliveIdle_);
     if (left > left.zero() || !acceptsInput() || connecting_ || protocol_ == TerminalTransport::Protocol::Local)
         return;
-    const bool unwanted = terminal_->access([](const Terminal& terminal) {
-        const auto line = terminal.cursorRowLine();
-        return terminal.alternateScreen() || (line && looksLikePasswordPrompt(line->text));
-    });
-    if (unwanted)
+    if (terminal_->access([](const Terminal& terminal) { return terminal.alternateScreen() || asksForPassword(terminal); }))
         return;
     const std::lock_guard lock(transportMutex_);
-    transport_->writeData(keepAliveBytes_);
+    if (!acceptsInput()) // A transfer may have begun meanwhile.
+        return;
+    QByteArray buffer;
+    transport_->writeData(input_.sent(keepAliveBytes_, buffer));
 }
 
 void TerminalSession::setTextOptions(const TextOptions& options)
@@ -764,7 +771,10 @@ void TerminalSession::beginTransfer(ActiveTransfer kind, const std::optional<Trz
     transferStart_ = {};
     trzszStart_.reset();
     transfer_ = std::make_unique<FileTransfer>(std::move(callbacks), trzsz);
-    transferring_ = kind;
+    {
+        const std::lock_guard lock(transportMutex_); // So that nothing else is sent from here on.
+        transferring_ = kind;
+    }
     QMetaObject::invokeMethod(this, &TerminalSession::transferChanged, Qt::QueuedConnection);
 }
 

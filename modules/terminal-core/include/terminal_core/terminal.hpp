@@ -252,7 +252,8 @@ public:
     void write(QByteArrayView bytes);
 
     void setListener(Listener listener);
-    // What is there of the line that the listener gets next.
+    // What is there of the line that the listener gets next, or of the cursor's
+    // without one. Also while selecting and marking.
     [[nodiscard]] QString unfinishedLine() const;
 
     // Neither these nor the text below while marking.

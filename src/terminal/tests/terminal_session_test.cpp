@@ -259,6 +259,28 @@ private slots:
         QCOMPARE(h.program->sent, "beforesudo ls\rsecret\rid\rafter"_ba);
     }
 
+    void recordsNoPasswordThatIsAskedForAlready()
+    {
+        Harness h;
+        h.startAndOpen();
+        h.program->callbacks.received("Password: ");
+        h.session->startRecording();
+        h.session->terminal()->access([](terminal_core::Terminal& terminal) { terminal.sendText(u"secret\r"_s); });
+        const auto recorded = h.session->stopRecording();
+        QVERIFY(recorded.typed.isEmpty());
+        QVERIFY(recorded.leftOut);
+    }
+
+    void recordsOnlyWhatTheProgramGets()
+    {
+        Harness h;
+        h.startAndOpen();
+        h.session->startRecording();
+        h.session->hangUp();
+        h.session->terminal()->access([](terminal_core::Terminal& terminal) { terminal.sendText(u"late"_s); });
+        QVERIFY(h.session->stopRecording().typed.isEmpty());
+    }
+
     void marksSensitiveFinishedCommandsOnPasswordPromptAndEchoOff()
     {
         Harness h;
@@ -354,6 +376,7 @@ private slots:
         // Nothing for full-screen programs and into passwords, and again afterwards.
         for (const auto& [begin, end] : {std::pair("\x1b[?1049h", "\x1b[?1049l"), std::pair("Password: ", "\r\n$ ")}) {
             h.program->callbacks.received(begin);
+            h.session->terminal()->access([](terminal_core::Terminal& terminal) { terminal.selectAll(); }); // It may stay for long.
             h.program->sent.clear();
             QTest::qWait(50);
             QCOMPARE(h.program->sent, QByteArray());
@@ -377,6 +400,7 @@ private slots:
         for (int i = 0; i < 8; ++i) {
             QTest::qWait(100);
             h.session->terminal()->access([](terminal_core::Terminal& terminal) { terminal.sendText(u"x"_s); });
+            h.program->sent.clear();
             typed.start();
         }
         QTRY_VERIFY(h.program->sent.contains('k'));

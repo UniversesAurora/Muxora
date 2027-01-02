@@ -530,7 +530,7 @@ void Terminal::setListener(Listener listener)
 
 QString Terminal::unfinishedLine() const
 {
-    return d->lines ? d->lines->unfinished() : QString();
+    return d->lines ? d->lines->unfinished() : LineReader(d->terminal.get()).unfinished();
 }
 
 void Terminal::sendKey(const KeyInput& input)
