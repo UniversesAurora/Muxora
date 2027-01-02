@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QProcess>
 #include <QStringList>
+#include <QTimer>
 #include <memory>
 
 namespace window_system {
@@ -28,7 +29,7 @@ public:
 
     [[nodiscard]] bool isOpen() const { return open_; }
     [[nodiscard]] QString error() const { return error_; } // Why it is not open although it should be.
-    // Where it can be reached, the most likely first.
+    // Where it can be reached, the most likely first. Empty without a network.
     [[nodiscard]] QStringList addresses() const;
     [[nodiscard]] QString key() const { return key_; } // Empty until it has been opened.
     // Whether programs can send it, and commands and files can hold it, as it is.
@@ -42,16 +43,20 @@ private:
     [[nodiscard]] QString wanted() const;
     void apply();
     void restart();
+    void start();
     bool takeKey();
 
     window_system::SettingsRegistry& settings_;
     std::unique_ptr<SecretStore> secrets_;
     QString program_;
     QProcess process_;
-    QString where_; // What it listens on, or is about to.
+    QTimer patience_; // Until one that should end is made to.
+    QString where_; // What it should listen on, as last seen.
+    QStringList lanHosts_;
     QString key_;
     QString error_;
     bool open_ = false;
+    bool ending_ = false; // So that another can take its place.
 };
 
 } // namespace muxora

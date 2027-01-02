@@ -2353,6 +2353,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>没有打开。</translation>
     </message>
     <message>
+        <source>This computer is not connected to a network.</source>
+        <translation>这台电脑没有连接网络。</translation>
+    </message>
+    <message>
         <source>In other networks of this computer: %1</source>
         <translation>这台电脑在其他网络里的地址：%1</translation>
     </message>

@@ -2,6 +2,7 @@
 
 #include "ai_access.hpp"
 #include "ai_connection.hpp"
+#include "ai_setting_tools.hpp"
 #include "ai_window_tools.hpp"
 #include "common/tests/memory_secrets.hpp"
 #include "page_items.hpp"
@@ -17,6 +18,7 @@
 #include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QRandomGenerator>
 #include <QTcpServer>
 #include <QTest>
 #include <algorithm>
@@ -40,11 +42,13 @@ private slots:
         AiNetwork::declareSettings(windows_->settings());
         access_ = std::make_unique<AiAccess>(*windows_, *workspace_);
         addWindowTools(*access_, *windows_, *workspace_);
+        addSettingTools(*access_, *windows_);
         window_ = windows_->createWindow(WindowKind::Workbench, {u"Workbench"_s, QSize(900, 600)});
         windows_->addTab(window_, {.title = u"一"_s, .contentType = u"note"_s});
         {
+            // One that the system gives to nobody who does not name it.
             QTcpServer free;
-            QVERIFY(free.listen(QHostAddress::LocalHost));
+            QVERIFY(QTest::qWaitFor([&] { return free.listen(QHostAddress::LocalHost, quint16(QRandomGenerator::global()->bounded(20000, 30000))); }));
             set(u"ai.port"_s, free.serverPort());
         }
         start();
@@ -74,7 +78,21 @@ private slots:
         const QString key = network_->key();
         set(u"ai.access"_s, u"off"_s);
         QVERIFY(!network_->isOpen());
-        QCOMPARE(statusWith(key), 0);
+        QVERIFY(QTest::qWaitFor([&] { return statusWith(key) == 0; }));
+    }
+
+    // The answer has to come back the way that the call has closed.
+    void answersTheCallThatClosesIt()
+    {
+        openIt();
+        const auto [status, body] = post(network_->key(), u"setting_write"_s, {{u"values"_s, QJsonObject{{u"ai.network"_s, u"off"_s}}}});
+        QCOMPARE(status, 200);
+        QVERIFY2(body.contains("ai.network") && !body.contains("\"isError\":true"), body);
+        QVERIFY(!network_->isOpen());
+
+        set(u"ai.network"_s, u"local"_s);
+        QTRY_VERIFY2(network_->isOpen(), qPrintable(network_->error()));
+        QVERIFY(readsState(network_->key()));
     }
 
     void keepsTheKeyUntilTheUserChangesIt()
@@ -115,7 +133,10 @@ private slots:
         set(u"ai.network"_s, u"local"_s);
         QTRY_VERIFY(!network_->error().isEmpty());
         QVERIFY(!network_->isOpen());
+        set(u"ai.network"_s, u"off"_s);
+        QCOMPARE(network_->error(), QString());
 
+        set(u"ai.network"_s, u"local"_s);
         set(u"ai.port"_s, free);
         QTRY_VERIFY2(network_->isOpen(), qPrintable(network_->error()));
         QVERIFY(network_->error().isEmpty());
@@ -140,22 +161,22 @@ private:
         QTRY_VERIFY2(network_->isOpen(), qPrintable(network_->error()));
     }
 
-    // Calls state_read in the way that needs no handshake.
-    std::pair<int, QByteArray> post(const QString& key)
+    // Calls a tool in the way that needs no handshake.
+    std::pair<int, QByteArray> post(const QString& key, const QString& tool = u"state_read"_s, const QJsonObject& arguments = {})
     {
         QNetworkRequest request(QUrl(network_->addresses().first()));
         request.setHeader(QNetworkRequest::ContentTypeHeader, u"application/json"_s);
         request.setRawHeader("Accept", "application/json, text/event-stream");
         request.setRawHeader("MCP-Protocol-Version", "2026-07-28");
         request.setRawHeader("Mcp-Method", "tools/call");
-        request.setRawHeader("Mcp-Name", "state_read");
+        request.setRawHeader("Mcp-Name", tool.toLatin1());
         if (!key.isEmpty())
             request.setRawHeader("Authorization", "Bearer " + key.toLatin1());
         const QJsonObject meta{{u"io.modelcontextprotocol/protocolVersion"_s, u"2026-07-28"_s},
                                {u"io.modelcontextprotocol/clientCapabilities"_s, QJsonObject()},
                                {u"io.modelcontextprotocol/clientInfo"_s, QJsonObject{{u"name"_s, u"test"_s}, {u"version"_s, u"1"_s}}}};
         const QJsonObject call{{u"jsonrpc"_s, u"2.0"_s}, {u"id"_s, 1}, {u"method"_s, u"tools/call"_s},
-                               {u"params"_s, QJsonObject{{u"name"_s, u"state_read"_s}, {u"arguments"_s, QJsonObject()}, {u"_meta"_s, meta}}}};
+                               {u"params"_s, QJsonObject{{u"name"_s, tool}, {u"arguments"_s, arguments}, {u"_meta"_s, meta}}}};
         QNetworkAccessManager client;
         const std::unique_ptr<QNetworkReply> reply(client.post(request, QJsonDocument(call).toJson()));
         [&] { QTRY_VERIFY(reply->isFinished()); }();

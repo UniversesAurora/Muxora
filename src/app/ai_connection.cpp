@@ -94,7 +94,8 @@ void addAiConnections(WindowManager& windows, AiNetwork& network)
 {
     const auto category = u"ai/network"_s;
     const auto open = [&network] { return network.isOpen(); };
-    const auto address = [&network] { return network.addresses().value(0); };
+    const auto reachable = [&network] { return network.isOpen() && !network.addresses().isEmpty(); };
+    const auto address = [&network] { return network.addresses().value(0, u"…"_s); };
     addRow(windows, {.category = category,
                      .id = u"ai.network.address"_s,
                      .title = QCoreApplication::translate("Muxora", "Address"),
@@ -103,11 +104,13 @@ void addAiConnections(WindowManager& windows, AiNetwork& network)
                              return QCoreApplication::translate("Muxora", "It cannot be opened: %1").arg(network.error());
                          if (!network.isOpen())
                              return QCoreApplication::translate("Muxora", "Not open.");
+                         if (network.addresses().isEmpty())
+                             return QCoreApplication::translate("Muxora", "This computer is not connected to a network.");
                          const QStringList others = network.addresses().mid(1);
                          return others.isEmpty() ? address()
                                                  : address() + u'\n' + QCoreApplication::translate("Muxora", "In other networks of this computer: %1").arg(others.join(u", "_s));
                      },
-                     .enabled = open}, address);
+                     .enabled = reachable}, address);
     addRow(windows, {.category = category,
                      .id = u"ai.network.key"_s,
                      .title = QCoreApplication::translate("Muxora", "Key"),
@@ -122,7 +125,7 @@ void addAiConnections(WindowManager& windows, AiNetwork& network)
                                   .enabled = open});
     // They show that there is a key, but not which.
     const auto add = [&](const QString& id, const QString& title, const std::function<QString(const QString& key)>& text) {
-        addRow(windows, {.category = category, .id = id, .title = title, .description = [text] { return text(u"…"_s); }, .enabled = open},
+        addRow(windows, {.category = category, .id = id, .title = title, .description = [text] { return text(u"…"_s); }, .enabled = reachable},
                [&network, text] { return text(network.key()); });
     };
     add(u"ai.network.claude"_s, u"Claude Code"_s, [address](const QString& key) {

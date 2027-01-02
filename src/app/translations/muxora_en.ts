@@ -2363,6 +2363,10 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Not open.</translation>
     </message>
     <message>
+        <source>This computer is not connected to a network.</source>
+        <translation>This computer is not connected to a network.</translation>
+    </message>
+    <message>
         <source>In other networks of this computer: %1</source>
         <translation>In other networks of this computer: %1</translation>
     </message>

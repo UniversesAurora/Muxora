@@ -11,6 +11,7 @@
 #include <QCoreApplication>
 #include <QRegularExpression>
 #include <QSignalBlocker>
+#include <chrono>
 
 using namespace Qt::StringLiterals;
 using namespace window_system;
@@ -24,6 +25,8 @@ const auto off = u"off"_s;
 const auto local = u"local"_s;
 const auto lan = u"lan"_s;
 const auto keyName = u"ai-network"_s;
+
+constexpr std::chrono::seconds mostEndTime{5}; // muxora-mcp gives its last answers two.
 
 } // namespace
 
@@ -59,13 +62,17 @@ AiNetwork::AiNetwork(SettingsRegistry& settings, std::unique_ptr<SecretStore> se
         if (!process_.canReadLine())
             return;
         process_.readAllStandardOutput(); // That it listens. It says nothing else.
-        open_ = true;
+        open_ = !ending_;
         emit changed();
     });
     const auto ended = [this](const QString& why) {
-        where_.clear();
-        open_ = false;
-        error_ = why;
+        patience_.stop();
+        if (std::exchange(ending_, false)) {
+            start();
+        } else {
+            open_ = false;
+            error_ = why;
+        }
         emit changed();
     };
     connect(&process_, &QProcess::finished, this, [this, ended] { ended(QString::fromUtf8(process_.readAllStandardError()).trimmed()); });
@@ -73,7 +80,15 @@ AiNetwork::AiNetwork(SettingsRegistry& settings, std::unique_ptr<SecretStore> se
         if (error == QProcess::FailedToStart)
             ended(process_.errorString());
     });
+    patience_.setSingleShot(true);
+    connect(&patience_, &QTimer::timeout, &process_, &QProcess::kill);
     connect(&settings_, &SettingsRegistry::changed, this, &AiNetwork::apply);
+    followLanAddresses(this, [this] {
+        if (const QStringList hosts = lanAddresses(); hosts != lanHosts_) {
+            lanHosts_ = hosts;
+            emit changed();
+        }
+    });
     apply();
 }
 
@@ -94,7 +109,7 @@ QString AiNetwork::wanted() const
 
 QStringList AiNetwork::addresses() const
 {
-    const QStringList hosts = settings_.value(networkSetting) == lan ? lanAddresses() : QStringList{u"127.0.0.1"_s};
+    const QStringList hosts = settings_.value(networkSetting) == lan ? lanHosts_ : QStringList{u"127.0.0.1"_s};
     QStringList addresses;
     for (const QString& host : hosts)
         addresses << u"http://%1:%2/mcp"_s.arg(host).arg(settings_.value(portSetting).toInt());
@@ -113,7 +128,7 @@ void AiNetwork::setKey(const QString& key)
     Q_ASSERT(isKey(key));
     QString error;
     if (secrets_->write(keyName, key, &error)) {
-        key_.clear();
+        key_ = key;
         restart();
     } else {
         error_ = error;
@@ -123,26 +138,35 @@ void AiNetwork::setKey(const QString& key)
 
 void AiNetwork::apply()
 {
-    if (wanted() != where_)
+    if (const QString where = wanted(); where != where_) {
+        where_ = where;
         restart();
+    }
 }
 
 void AiNetwork::restart()
 {
-    if (process_.state() != QProcess::NotRunning) {
-        const QSignalBlocker quiet(process_);
-        process_.kill();
-        process_.waitForFinished(); // The port is free only then.
-        process_.readAllStandardOutput();
-    }
     open_ = false;
     error_.clear();
-    where_ = wanted();
-    if (!where_.isEmpty() && (!key_.isEmpty() || takeKey())) {
-        process_.start(program_, {u"--http"_s, where_, u"--pipe"_s, aiPipeName(QCoreApplication::applicationPid())});
-        process_.write(key_.toLatin1() + '\n'); // Others can read the command line.
+    if (process_.state() == QProcess::NotRunning) {
+        start();
+    } else {
+        // What changes the settings may be a call that came through it, and
+        // it has to send the answer. The port is free once it has ended.
+        ending_ = true;
+        process_.closeWriteChannel();
+        patience_.start(mostEndTime);
     }
     emit changed();
+}
+
+void AiNetwork::start()
+{
+    if (where_.isEmpty() || (key_.isEmpty() && !takeKey()))
+        return;
+    lanHosts_ = lanAddresses();
+    process_.start(program_, {u"--http"_s, where_, u"--pipe"_s, aiPipeName(QCoreApplication::applicationPid())});
+    process_.write(key_.toLatin1() + '\n'); // Others can read the command line.
 }
 
 bool AiNetwork::takeKey()
@@ -156,7 +180,6 @@ bool AiNetwork::takeKey()
     if (!key_.isEmpty())
         return true;
     error_ = error;
-    where_.clear();
     return false;
 }
 

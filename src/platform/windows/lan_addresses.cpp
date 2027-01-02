@@ -1,8 +1,10 @@
 #include "common/lan_addresses.hpp"
 
 #include <QHostAddress>
+#include <QObject>
 
 #include <winsock2.h>
+#include <ws2tcpip.h>
 
 #include <iphlpapi.h>
 
@@ -11,6 +13,29 @@
 #include <vector>
 
 namespace muxora {
+namespace {
+
+class AddressWatch final : public QObject {
+public:
+    AddressWatch(QObject* context, std::function<void()> changed) : QObject(context), changed_(std::move(changed))
+    {
+        NotifyUnicastIpAddressChange(AF_INET, [](void* watch, MIB_UNICASTIPADDRESS_ROW*, MIB_NOTIFICATION_TYPE) {
+            auto* self = static_cast<AddressWatch*>(watch);
+            QMetaObject::invokeMethod(self, self->changed_, Qt::QueuedConnection); // Called on a thread of the system.
+        }, this, FALSE, &handle_);
+    }
+    ~AddressWatch() override
+    {
+        if (handle_)
+            CancelMibChangeNotify2(handle_); // Waits for a call that runs.
+    }
+
+private:
+    std::function<void()> changed_;
+    HANDLE handle_ = nullptr;
+};
+
+} // namespace
 
 QStringList lanAddresses()
 {
@@ -45,6 +70,11 @@ QStringList lanAddresses()
     for (const auto& [unlikely, metric, address] : found)
         addresses << address;
     return addresses;
+}
+
+void followLanAddresses(QObject* context, std::function<void()> changed)
+{
+    new AddressWatch(context, std::move(changed));
 }
 
 } // namespace muxora
