@@ -17,6 +17,9 @@ struct SftpServiceSources {
     std::function<void(const QString&, const std::optional<FilePath>&)> refresh = {};
 };
 
+// What is published when transfers go on.
+inline const auto sftpProgressEvent = QStringLiteral("sftp.progress");
+
 class SftpApi final : public QObject {
     Q_OBJECT
 
@@ -28,6 +31,7 @@ public:
     void setSources(SftpServiceSources sources);
     void setRuntime(lua_runtime::ScriptRuntime* runtime);
     void placeAsks(const QString& place);
+    void publishProgress(); // From now on, until stop().
 
     lua_runtime::ScriptResult invoke(const QString& method, QVariantList args, const QVariantMap& context);
     void stop();

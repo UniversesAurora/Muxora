@@ -191,7 +191,7 @@ QML 或嵌入浏览器（WebView）都能做任意界面，但会带来另一套
 
 `upload` 与 `download` 的 `when_exists` 取 `'ask'`、`'skip'`、`'replace'`、`'keep_both'`、`'replace_older'`、`'replace_other_size'` 或 `'continue'`（省略时跟随传输设置），`mask` 省略时跟随全局排除掩码。`wait` 默认为 `true`，等待传输完成、失败、暂停或等待用户处理同名冲突后返回传输状态表；设为 `false` 时入队后立即返回。传输状态表含 `{ id, state, from_place, to_place, from, to, bytes, total_bytes, files, total_files, bytes_per_second }` 及按需出现的 `items`、`counting`、`skipped`、`error`、`failed_files`、`failures`（`{ file, error }` 列表），`state` 取 `'waiting'`、`'running'`、`'paused'`、`'asking'`、`'retrying'`、`'failed'`、`'done'` 或 `'cancelled'`。
 
-传输进度通过 `events.on('sftp.progress', fn)` 订阅，`event.data` 与上述传输状态表结构一致。进度事件每秒最多发送 10 次，同一传输在间隔内的多次变化合并为最新状态；完成时以 `state = 'done'`（或 `'failed'`／`'cancelled'`）结束。脚本停止、重载或卸载后不再触发回调，也不取消用户在传输面板中看得到的传输任务。
+传输进度通过 `events.on('sftp.progress', fn)` 订阅，`event.data` 与上述传输状态表结构一致。进度事件每秒最多发送 10 次，同一传输在间隔内的多次变化合并为最新状态；完成时以 `state = 'done'`（或 `'failed'`／`'cancelled'`）结束。脚本停止、重载或卸载时取消这个订阅，不取消用户在传输面板中看得到的传输任务。
 
 ## 8. 开发体验
 

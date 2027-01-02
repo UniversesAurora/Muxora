@@ -462,6 +462,12 @@ void ScriptHost::publishEvent(QString name, QVariant payload, QVariantMap contex
             ++d->deferredEvents;
         }
 }
+void ScriptHost::endSubscriptions(const QString &event) {
+    const auto subscriptions = d->subscriptions;
+    for (auto it = subscriptions.cbegin(); it != subscriptions.cend(); ++it)
+        if (it->event == event)
+            d->removeSubscription(it.key());
+}
 bool ScriptHost::Private::removeSubscription(const QString &id) {
     const auto subscription = subscriptions.find(id);
     if (subscription == subscriptions.end())

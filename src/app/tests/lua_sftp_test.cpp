@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "files/local_files.hpp"
 #include "files_page.hpp"
 #include "files_setup.hpp"
 #include "page_items.hpp"
@@ -22,7 +23,6 @@
 #include <QDateTime>
 #include <QDir>
 #include <QElapsedTimer>
-#include <QEvent>
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -46,14 +46,6 @@ using namespace muxora;
 using namespace window_system;
 
 namespace {
-
-void settle()
-{
-    QCoreApplication::processEvents();
-    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-    QCoreApplication::processEvents();
-    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-}
 
 QString luaQuote(const QString& value)
 {
@@ -369,8 +361,13 @@ private slots:
         }
         QVERIFY(windows_->settings().setValue(u"files.uploadLimit"_s, 512));
 
-        QElapsedTimer elapsed;
-        elapsed.start();
+        QElapsedTimer clock;
+        clock.start();
+        QHash<qint64, QList<qint64>> times; // Of each transfer.
+        connect(scripting_->sftp(), &SftpApi::eventPublished, this, [&](const QString&, const QVariant& transfer) {
+            times[transfer.toMap().value(u"id"_s).toLongLong()] << clock.elapsed();
+        });
+        const auto untold = qScopeGuard([this] { disconnect(scripting_->sftp(), &SftpApi::eventPublished, this, nullptr); });
         const auto started = evalLua(QStringLiteral(R"lua(
             _G.progressEvents = {}
             muxora.events.on('sftp.progress', function(_, ev)
@@ -395,7 +392,6 @@ private slots:
             }
             return !seenForId.isEmpty() && seenForId.last().toMap().value(u"state"_s).toString() == u"done"_s;
         }));
-        const qint64 elapsedMs = std::max<qint64>(1, elapsed.elapsed());
 
         QVERIFY2(seenForId.size() >= 2, qPrintable(u"Expected in-flight progress before done, got %1"_s.arg(seenForId.size())));
         QVERIFY(seenForId.first().toMap().value(u"state"_s).toString() != u"done"_s);
@@ -405,11 +401,21 @@ private slots:
         QCOMPARE(lastEvent.value(u"total_files"_s).toInt(), fileCount);
         QCOMPARE(lastEvent.value(u"bytes"_s).toLongLong(), qint64(fileCount) * eachBytes.size());
 
-        QVERIFY2(seenForId.size() <= 1 + elapsedMs / 100,
-                 qPrintable(u"events=%1 elapsedMs=%2"_s.arg(seenForId.size()).arg(elapsedMs)));
+        const QList<qint64>& told = times[transferId];
+        for (qsizetype i = 10; i < told.size(); ++i)
+            QVERIFY2(told[i] - told[i - 10] >= 1000, qPrintable(u"11 events in %1 ms"_s.arg(told[i] - told[i - 10])));
 
         for (int i = 0; i < fileCount; ++i)
             QCOMPARE(read(u"server/batch/part_%1.dat"_s.arg(i, 2, 10, u'0')), eachBytes);
+    }
+
+    void tellsOfTransfersThatTheUserStarts()
+    {
+        QVERIFY(evalLua(u"muxora.events.on('sftp.progress', function(_, ev) _G.last = ev.data.state end)"_s).ok);
+        const auto local = files_->place(LocalPlace::localId);
+        files_->transfers().add({.source = local, .target = local, .from = {LocalFiles::path(directory_->filePath(u"here/b.txt"_s))},
+                                 .to = LocalFiles::path(directory_->filePath(u"here/sub"_s))});
+        QVERIFY(QTest::qWaitFor([&] { return evalLua(u"return _G.last"_s).values.value(0).toString() == u"done"_s; }));
     }
 
     void keepsSpacesOfNames()
@@ -471,19 +477,20 @@ private slots:
         QVERIFY(windows_->execute(u"lua.stop"_s, {}, window_));
         QCOMPARE(scripting_->sftp()->activeCount(), 0);
         QTRY_COMPARE(scripting_->host()->runtime()->suspendedJobs(), 0);
+        const int callbacks = evalLua(u"return _G.afterStopCallbacks"_s).values.value(0).toInt();
 
         // Let the user-visible transfer finish at full speed and verify zero callbacks arrived after lua.stop.
         QVERIFY(windows_->settings().setValue(u"files.uploadLimit"_s, 0));
         QTRY_COMPARE(files_->transfers().status(stopTransferId)->state, TransferQueue::State::Done);
         QCOMPARE(read(u"server/docs/big_stop.bin"_s), payload);
-        settle();
+        // Nor when another script follows a transfer.
+        const auto other = evalLua(u"return muxora.sftp.upload('local', %1, %2).state"_s.arg(luaQuote(directory_->filePath(u"here/b.txt"_s)), luaQuote(directory_->filePath(u"here/sub"_s))));
+        QCOMPARE(other.values.value(0).toString(), u"done"_s);
 
         const auto checkAfterStop = evalLua(u"return _G.uploadCompletedInLua, _G.afterStopCallbacks"_s);
         QVERIFY2(checkAfterStop.ok, qPrintable(checkAfterStop.error));
         QCOMPARE(checkAfterStop.values.value(0).toBool(), false);
-        // Only the initial leading-edge callback before lua.stop could have run, never the completion callback.
-        QVERIFY2(checkAfterStop.values.value(1).toInt() <= 1,
-                 qPrintable(QString::number(checkAfterStop.values.value(1).toInt())));
+        QCOMPARE(checkAfterStop.values.value(1).toInt(), callbacks);
 
         // 2. Reloading / unloading cancels active waits and callbacks without cancelling the queued transfer.
         const QString initPath = scripting_->configurationFilePath();
@@ -527,7 +534,12 @@ private slots:
         QVERIFY(windows_->settings().setValue(u"files.uploadLimit"_s, 0));
         QTRY_COMPARE(files_->transfers().status(reloadTransferId)->state, TransferQueue::State::Done);
         QCOMPARE(read(u"server/docs/big_reload.bin"_s), payload);
-        settle();
+        // What the queue tells next comes after the end of that transfer.
+        QSignalSpy told(&files_->transfers(), &TransferQueue::changed);
+        const auto local = files_->place(LocalPlace::localId);
+        files_->transfers().add({.source = local, .target = local, .from = {LocalFiles::path(directory_->filePath(u"here/b.txt"_s))},
+                                 .to = LocalFiles::path(directory_->filePath(u"here"_s)), .whenExists = WhenExists::Skip});
+        QTRY_VERIFY(!told.isEmpty());
 
         QCOMPARE(diagnostics.size(), 0);
         QCOMPARE(scripting_->host()->runtime()->retainedCallbacks(), 0);

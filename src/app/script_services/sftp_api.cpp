@@ -226,7 +226,7 @@ struct SftpApi::Private {
         }
         told = std::move(now);
         for (const QVariant& transfer : std::as_const(news))
-            emit q->eventPublished(u"sftp.progress"_s, transfer, {});
+            emit q->eventPublished(sftpProgressEvent, transfer, {});
     }
 
     ScriptResult transferOutcome(quint64 transferId) const
@@ -362,15 +362,13 @@ void SftpApi::setRuntime(lua_runtime::ScriptRuntime* runtime)
     d->runtime = runtime;
     if (!runtime)
         return;
-    connect(runtime, &lua_runtime::ScriptRuntime::runningChanged, this, [this](bool running) {
-        if (running)
-            d->ensureWatching();
-    });
     connect(runtime, &lua_runtime::ScriptRuntime::hostCallCancelled, this, [this](quint64 job) {
         delete d->jobs.take(job);
         d->waits.remove(job);
     });
 }
+
+void SftpApi::publishProgress() { d->ensureWatching(); }
 
 void SftpApi::placeAsks(const QString& place)
 {

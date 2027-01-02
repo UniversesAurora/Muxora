@@ -3,6 +3,7 @@
 #include "scripting_setup.hpp"
 #include "common/save_file.hpp"
 #include "script_services.hpp"
+#include "script_services/sftp_api.hpp"
 #include "user_preferences.hpp"
 #include <window_system/window_manager.hpp>
 #include <window_system_lua/script_host.hpp>
@@ -59,6 +60,10 @@ AppScriptingSetup::AppScriptingSetup(window_system::WindowManager *manager, User
         report(QCoreApplication::translate("Muxora", "The script is still running. A stop has been requested."));
     });
     connect(host_, &window_system_lua::ScriptHost::initialized, this, &AppScriptingSetup::finishLoading);
+    connect(host_, &window_system_lua::ScriptHost::subscribed, this, [this](const QString &event) {
+        if (event == sftpProgressEvent)
+            services_->sftp()->publishProgress();
+    });
     saveTimer_->setSingleShot(true);
     saveTimer_->setInterval(300);
     connect(saveTimer_, &QTimer::timeout, this, [this] { flushKeybindings(); });
@@ -104,6 +109,7 @@ AppScriptingSetup::AppScriptingSetup(window_system::WindowManager *manager, User
                      return false;
                  self->host_->runtime()->cancelAll();
                  self->services_->stop();
+                 self->host_->endSubscriptions(sftpProgressEvent);
                  if (self->manager_)
                      self->manager_->commandsChanged();
                  return true;

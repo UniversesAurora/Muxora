@@ -41,6 +41,8 @@ class ScriptHost final : public QObject {
     quint64 run(const QString &source, const QString &name = {}, window_system::CommandContext context = {});
     bool invokeCommand(const QString &command, const window_system::CommandContext &context);
     void publishEvent(QString name, QVariant payload = {}, QVariantMap context = {});
+    // As if the scripts had called events.off for each.
+    void endSubscriptions(const QString& event);
     [[nodiscard]] bool ready() const;
     [[nodiscard]] QVariantMap resourceCounts() const;
     [[nodiscard]] lua_runtime::ScriptRuntime *runtime() const;
@@ -48,6 +50,7 @@ class ScriptHost final : public QObject {
     void initialized(bool ok, QString error);
     void scriptError(QString message);
     void logMessage(QString message);
+    void subscribed(QString event);
 
   private:
     friend QStringList registeredHostHandlers(const ScriptHost &host);

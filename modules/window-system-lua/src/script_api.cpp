@@ -333,6 +333,7 @@ void ScriptHost::Private::installScriptApi() {
         const auto id = QStringLiteral("subscription.%1").arg(++nextResource);
         subscriptions.insert(id, {name, callback});
         transferred = true;
+        emit q->subscribed(name);
         return result(id);
     };
     handlers["events.off"] = [this](const Args &a, const Context &) {
