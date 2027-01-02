@@ -698,7 +698,9 @@ CursorStyle TerminalView::cursorStyle() const
 
 int TerminalView::cursorThickness() const
 {
-    return std::max(1, qRound(cursorOptions_.thickness * pixelRatio()));
+    // Two of them with something between, however small the cells are.
+    const int most = std::max(1, (std::min(grid_.cellWidth, grid_.cellHeight) - 1) / 2);
+    return std::clamp(qRound(cursorOptions_.thickness * pixelRatio()), 1, most);
 }
 
 CursorLook TerminalView::cursorLook() const

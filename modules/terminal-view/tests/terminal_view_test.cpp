@@ -45,6 +45,8 @@ private slots:
     void outlivesAFullAtlas();
     void drawsCursor();
     void showsTheCursorAsTheUserWants();
+    void keepsThickCursorWithinSmallCell_data();
+    void keepsThickCursorWithinSmallCell();
     void bringsTheCursorToItsPlace_data();
     void bringsTheCursorToItsPlace();
     void keepsTextReadable();
@@ -492,6 +494,34 @@ void TerminalViewTest::showsTheCursorAsTheUserWants()
     options.withoutFocus.reset();
     view_->setCursorOptions(options);
     QVERIFY(covers(0.5, 0.9));
+}
+
+void TerminalViewTest::keepsThickCursorWithinSmallCell_data()
+{
+    QTest::addColumn<CursorStyle>("style");
+    QTest::newRow("outline") << CursorStyle::Outline;
+    QTest::newRow("double underline") << CursorStyle::DoubleUnderline;
+}
+
+void TerminalViewTest::keepsThickCursorWithinSmallCell()
+{
+    QFETCH(CursorStyle, style);
+    view_->forceActiveFocus();
+    window_->requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(window_.get()));
+
+    QFont font = view_->font();
+    font.setPixelSize(6);
+    view_->setFont(font);
+    view_->setCursorOptions({.style = style, .programsChoose = false, .thickness = 10});
+    write("\x1b[2;2H");
+
+    const QImage image = picture();
+    const QImage cell = cells(image, 1, 1);
+    const int whole = cell.width() * cell.height();
+    const int inked = count(cell, ink);
+    QCOMPARE(count(image, ink), inked);
+    QVERIFY(inked > 0 && inked < whole);
 }
 
 void TerminalViewTest::bringsTheCursorToItsPlace_data()
