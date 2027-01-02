@@ -480,7 +480,7 @@ CommandOutput findCommandOutput(const TerminalSession& session, Terminal& termin
     CommandOutput out{.firstKeptNumber = commands.first().number, .lastNumber = commands.last().number};
     const qint64 wanted = wantedNumber.value_or(-1);
     const qint64 index = wanted < 0 ? commands.size() + wanted
-                                    : std::ranges::find(commands, wanted, &FinishedCommand::number) - commands.cbegin();
+                                    : std::ranges::find(commands, wanted, &FinishedCommand::number) - commands.begin();
     if (index < 0 || index >= commands.size()) {
         out.status = CommandOutput::Status::NotFound;
         return out;
