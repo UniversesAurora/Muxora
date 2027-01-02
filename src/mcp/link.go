@@ -6,9 +6,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,9 +48,9 @@ type appLink struct {
 	fixedPipe        string
 	terminal         string
 
-	inFlight sync.WaitGroup
 	mu       sync.Mutex
-	closed   bool
+	closing  bool // takes no more calls
+	inFlight sync.WaitGroup
 	conns    map[connKey]*pipeConn
 }
 
@@ -63,20 +65,33 @@ func newAppLink(runCtx context.Context, stateDir, explicitStateDir, fixedPipe, t
 	}
 }
 
-func (l *appLink) waitAndClose() {
-	l.inFlight.Wait()
+// takeNoMore lets calls go on that have begun, and refuses others.
+func (l *appLink) takeNoMore() {
 	l.mu.Lock()
-	l.closed = true
-	conns := l.conns
-	l.conns = nil
+	l.closing = true
+	l.mu.Unlock()
+}
+
+// close ends the calls that have begun too: for Muxora they end with the pipe.
+func (l *appLink) close() {
+	l.mu.Lock()
+	l.closing = true
+	conns := slices.Collect(maps.Values(l.conns))
 	l.mu.Unlock()
 	for _, c := range conns {
 		c.close()
 	}
+	l.inFlight.Wait()
 }
 
 func (l *appLink) call(ctx context.Context, tool string, args json.RawMessage, name, remote string) (*mcp.CallToolResult, error) {
+	l.mu.Lock()
+	if l.closing {
+		l.mu.Unlock()
+		return textResult(closedText, true), nil
+	}
 	l.inFlight.Add(1)
+	l.mu.Unlock()
 	defer l.inFlight.Done()
 
 	callCtx, cancel := context.WithCancel(ctx)
@@ -103,27 +118,13 @@ func (l *appLink) call(ctx context.Context, tool string, args json.RawMessage, n
 		}
 	}
 
-	conn, state, reused := l.reach(callCtx, key)
-	if conn != nil && reused && tool != "app_start" {
-		res, err, writeFailed := conn.call(callCtx, tool, args, client, l.terminal)
-		if !writeFailed {
-			return res, err
-		}
-		l.drop(key, conn)
-		conn, state, _ = l.reach(callCtx, key)
+	conn, state := l.reach(callCtx, key)
+	if callCtx.Err() != nil {
+		return nil, callCtx.Err()
 	}
-
-	if l.fixedPipe != "" {
-		if conn == nil {
-			if callCtx.Err() != nil {
-				return nil, callCtx.Err()
-			}
-			return textResult(closedText, true), nil
-		}
-		res, err, _ := conn.call(callCtx, tool, args, client, l.terminal)
-		return res, err
+	if l.fixedPipe != "" && conn == nil {
+		return textResult(closedText, true), nil
 	}
-
 	if tool == "app_start" && state == stateNotRunning {
 		return l.startMuxora(callCtx)
 	}
@@ -136,18 +137,14 @@ func (l *appLink) call(ctx context.Context, tool string, args json.RawMessage, n
 	if tool == "app_start" {
 		return textResult("Muxora is running.", false), nil
 	}
-	res, err, _ := conn.call(callCtx, tool, args, client, l.terminal)
-	return res, err
+	return conn.call(callCtx, callMessage{Tool: tool, Arguments: args, Client: client, Terminal: l.terminal, Network: l.fixedPipe != ""})
 }
 
-func (l *appLink) reach(ctx context.Context, key connKey) (*pipeConn, linkState, bool) {
+func (l *appLink) reach(ctx context.Context, key connKey) (*pipeConn, linkState) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.closed {
-		return nil, stateNotRunning, false
-	}
-	if c := l.conns[key]; c != nil && !c.isClosed() {
-		return c, stateConnected, true
+	if c := l.conns[key]; c != nil && !c.hasEnded() {
+		return c, stateConnected
 	}
 
 	pipe := l.fixedPipe
@@ -156,7 +153,7 @@ func (l *appLink) reach(ctx context.Context, key connKey) (*pipeConn, linkState,
 		var ok bool
 		pid, ok = readLockPID(l.stateDir)
 		if !ok {
-			return nil, stateNotRunning, false
+			return nil, stateNotRunning
 		}
 		pipe = fmt.Sprintf("muxora-ai-%d", pid)
 	}
@@ -166,14 +163,14 @@ func (l *appLink) reach(ctx context.Context, key connKey) (*pipeConn, linkState,
 	cancel()
 	if err != nil {
 		if l.fixedPipe == "" && pipeExists(fmt.Sprintf("muxora-%d", pid)) {
-			return nil, stateRefuses, false
+			return nil, stateRefuses
 		}
-		return nil, stateNotRunning, false
+		return nil, stateNotRunning
 	}
 
 	pc := newPipeConn(raw, func(ended *pipeConn) { l.drop(key, ended) })
 	l.conns[key] = pc
-	return pc, stateConnected, false
+	return pc, stateConnected
 }
 
 func (l *appLink) drop(key connKey, target *pipeConn) {
@@ -206,7 +203,7 @@ func (l *appLink) startMuxora(ctx context.Context) (*mcp.CallToolResult, error) 
 			return nil, ctx.Err()
 		case <-ticker.C:
 		}
-		_, state, _ := l.reach(ctx, connKey{})
+		_, state := l.reach(ctx, connKey{})
 		if state == stateConnected {
 			return textResult("Muxora was started.", false), nil
 		}
@@ -236,135 +233,141 @@ func textResult(text string, isError bool) *mcp.CallToolResult {
 	}
 }
 
+// pipeConn is a connection to Muxora. One goroutine writes and one reads, so
+// that a call can always be given up, also while Muxora does not read.
 type pipeConn struct {
-	conn    net.Conn
+	conn  net.Conn
+	out   chan any
+	ended chan struct{} // closed when nothing more comes
+
 	mu      sync.Mutex
-	closed  bool
 	nextID  int64
 	waiting map[int64]chan *mcp.CallToolResult
 }
 
-func newPipeConn(conn net.Conn, onDisconnect func(ended *pipeConn)) *pipeConn {
+func newPipeConn(conn net.Conn, onEnd func(*pipeConn)) *pipeConn {
 	p := &pipeConn{
 		conn:    conn,
+		out:     make(chan any),
+		ended:   make(chan struct{}),
 		waiting: make(map[int64]chan *mcp.CallToolResult),
 	}
-	go p.readLoop(onDisconnect)
+	go p.writeLoop()
+	go func() {
+		p.readLoop()
+		p.close()
+		close(p.ended)
+		onEnd(p)
+	}()
 	return p
 }
 
-func (p *pipeConn) isClosed() bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.closed
+func (p *pipeConn) hasEnded() bool {
+	select {
+	case <-p.ended:
+		return true
+	default:
+		return false
+	}
 }
 
-func (p *pipeConn) close() {
-	p.mu.Lock()
-	p.closed = true
-	p.mu.Unlock()
-	_ = p.conn.Close()
-}
+// close ends both loops, and with them what waits.
+func (p *pipeConn) close() { _ = p.conn.Close() }
 
-type pipeCallMessage struct {
+type callMessage struct {
 	ID        int64           `json:"id"`
 	Tool      string          `json:"tool"`
 	Arguments json.RawMessage `json:"arguments"`
 	Client    string          `json:"client"`
 	Terminal  string          `json:"terminal"`
+	Network   bool            `json:"network"` // Others of this name at this address come through it too.
 }
 
-func (p *pipeConn) call(ctx context.Context, tool string, args json.RawMessage, client, terminal string) (*mcp.CallToolResult, error, bool) {
-	trimmed := bytes.TrimSpace(args)
-	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
-		args = json.RawMessage("{}")
-	}
+type cancelMessage struct {
+	Cancel int64 `json:"cancel"`
+}
 
-	p.mu.Lock()
-	if p.closed {
-		p.mu.Unlock()
-		return nil, nil, true
+// A call is never sent again by itself: Muxora may have done it already.
+func (p *pipeConn) call(ctx context.Context, message callMessage) (*mcp.CallToolResult, error) {
+	if trimmed := bytes.TrimSpace(message.Arguments); len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		message.Arguments = json.RawMessage("{}")
 	}
+	result := make(chan *mcp.CallToolResult, 1)
+	p.mu.Lock()
 	p.nextID++
 	id := p.nextID
-	ch := make(chan *mcp.CallToolResult, 1)
-	p.waiting[id] = ch
-	payload, err := json.Marshal(pipeCallMessage{
-		ID:        id,
-		Tool:      tool,
-		Arguments: args,
-		Client:    client,
-		Terminal:  terminal,
-	})
-	if err == nil {
-		_, err = p.conn.Write(append(payload, '\n'))
-	}
-	if err != nil {
-		delete(p.waiting, id)
-		p.closed = true
-		p.mu.Unlock()
-		_ = p.conn.Close()
-		return nil, nil, true
-	}
+	message.ID = id
+	p.waiting[id] = result
 	p.mu.Unlock()
+	defer func() {
+		p.mu.Lock()
+		delete(p.waiting, id)
+		p.mu.Unlock()
+	}()
 
 	select {
-	case res := <-ch:
-		return res, nil, false
+	case p.out <- message:
+	case <-p.ended:
+		return textResult(closedText, true), nil
 	case <-ctx.Done():
-		p.cancel(id)
-		return nil, ctx.Err(), false
+		return nil, ctx.Err()
+	}
+	select {
+	case res := <-result:
+		return res, nil
+	case <-p.ended:
+		select {
+		case res := <-result: // the last one that came
+			return res, nil
+		default:
+			return textResult(closedText, true), nil
+		}
+	case <-ctx.Done():
+		go func() {
+			select {
+			case p.out <- cancelMessage{id}:
+			case <-p.ended:
+			}
+		}()
+		return nil, ctx.Err()
 	}
 }
 
-func (p *pipeConn) cancel(id int64) {
-	p.mu.Lock()
-	_, ok := p.waiting[id]
-	delete(p.waiting, id)
-	if ok && !p.closed {
-		payload, _ := json.Marshal(struct {
-			Cancel int64 `json:"cancel"`
-		}{id})
-		_ = p.conn.SetWriteDeadline(time.Now().Add(time.Second))
-		_, _ = p.conn.Write(append(payload, '\n'))
-		_ = p.conn.SetWriteDeadline(time.Time{})
+func (p *pipeConn) writeLoop() {
+	encoder := json.NewEncoder(p.conn) // ends each with a new line
+	for {
+		select {
+		case message := <-p.out:
+			if encoder.Encode(message) != nil {
+				p.close()
+				return
+			}
+		case <-p.ended:
+			return
+		}
 	}
-	p.mu.Unlock()
 }
 
-func (p *pipeConn) readLoop(onDisconnect func(ended *pipeConn)) {
+func (p *pipeConn) readLoop() {
 	reader := bufio.NewReader(p.conn)
 	for {
 		line, err := reader.ReadBytes('\n')
-		line = bytes.TrimSpace(line)
-		if len(line) > 0 {
-			var header struct {
-				ID int64 `json:"id"`
-			}
-			var res mcp.CallToolResult
-			if json.Unmarshal(line, &header) == nil && json.Unmarshal(line, &res) == nil {
-				p.mu.Lock()
-				ch, ok := p.waiting[header.ID]
-				delete(p.waiting, header.ID)
-				p.mu.Unlock()
-				if ok {
-					ch <- &res
-				}
-			}
-		}
 		if err != nil {
-			break
+			return
 		}
-	}
-	onDisconnect(p)
-	_ = p.conn.Close()
-
-	p.mu.Lock()
-	p.closed = true
-	waiting := p.waiting
-	p.waiting = nil
-	p.mu.Unlock()
-	for _, ch := range waiting {
-		ch <- textResult(closedText, true)
+		var header struct {
+			ID int64 `json:"id"`
+		}
+		var res mcp.CallToolResult
+		if json.Unmarshal(line, &header) != nil || json.Unmarshal(line, &res) != nil {
+			continue
+		}
+		p.mu.Lock()
+		result := p.waiting[header.ID]
+		delete(p.waiting, header.ID)
+		p.mu.Unlock()
+		if result != nil {
+			result <- &res
+		}
 	}
 }

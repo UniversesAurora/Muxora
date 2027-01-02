@@ -30,6 +30,7 @@ var version = "0.0.0"
 const (
 	sessionIdleTimeout = 30 * time.Minute
 	readHeaderTimeout  = 10 * time.Second
+	closeGrace         = 2 * time.Second
 )
 
 const instructions = `Muxora is the terminal, SSH and file transfer program on the user's computer. These tools operate the program that is running there: the user sees everything you do and may be working in it at the same time.
@@ -90,7 +91,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	link := newAppLink(runCtx, dir, *stateDir, "", os.Getenv("MUXORA_TERMINAL"))
 	err = newServer(link).Run(runCtx, &mcp.StdioTransport{})
 	stop()
-	link.waitAndClose()
+	link.close()
 	if err != nil && !errors.Is(err, context.Canceled) {
 		fmt.Fprintln(stderr, err)
 		return 1
@@ -132,7 +133,15 @@ func runHTTP(stdin io.Reader, stdout, stderr io.Writer, addr, pipeName string) i
 		Stateless:                    true,
 		PropagateRequestCancellation: true,
 	})
+	streams, endStreams := context.WithCancel(context.Background())
+	defer endStreams()
 	mcpHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet { // A stream that never ends by itself.
+			ctx, cancel := context.WithCancel(r.Context())
+			defer cancel()
+			defer context.AfterFunc(streams, cancel)()
+			r = r.WithContext(ctx)
+		}
 		if r.Header.Get("Mcp-Protocol-Version") >= "2026-07-28" {
 			stateless.ServeHTTP(w, r)
 		} else {
@@ -175,19 +184,25 @@ func runHTTP(stdin io.Reader, stdout, stderr io.Writer, addr, pipeName string) i
 
 	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		_, _ = io.Copy(io.Discard, br)
+		link.takeNoMore()
+		endStreams()
+		// What ended it may be a call that came this way, and its answer is
+		// still to be sent.
+		grace, cancel := context.WithTimeout(context.Background(), closeGrace)
+		defer cancel()
+		_ = srv.Shutdown(grace)
 		stop()
 		_ = srv.Close()
-		link.waitAndClose()
-		close(done)
+		link.close()
 	}()
 
-	err = srv.Serve(ln)
-	<-done
-	if err != nil && !errors.Is(err, http.ErrServerClosed) {
+	if err = srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
+	<-done
 	return 0
 }
 

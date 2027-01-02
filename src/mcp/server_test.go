@@ -16,6 +16,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -30,6 +31,18 @@ func TestMain(m *testing.M) {
 		}
 	}
 	os.Exit(m.Run())
+}
+
+// next waits for what has to come, and says what did not.
+func next[T any](t *testing.T, from <-chan T, what string) T {
+	t.Helper()
+	select {
+	case one := <-from:
+		return one
+	case <-time.After(20 * time.Second):
+		t.Fatalf("%s did not come", what)
+		panic("unreachable")
+	}
 }
 
 type fakePipeCall struct {
@@ -52,6 +65,7 @@ type fakeMuxora struct {
 	name    string
 	calls   chan fakePipeCall
 	cancels chan fakePipeCancel
+	ended   chan int64 // connections
 	conns   atomic.Int64
 }
 
@@ -65,6 +79,7 @@ func startFakeMuxora(t *testing.T) *fakeMuxora {
 		name:    name,
 		calls:   make(chan fakePipeCall, 32),
 		cancels: make(chan fakePipeCancel, 32),
+		ended:   make(chan int64, 32),
 	}
 	go func() {
 		for {
@@ -80,7 +95,10 @@ func startFakeMuxora(t *testing.T) *fakeMuxora {
 }
 
 func (f *fakeMuxora) serveConn(connID int64, conn net.Conn) {
-	defer conn.Close()
+	defer func() {
+		_ = conn.Close()
+		f.ended <- connID
+	}()
 	var writeMu sync.Mutex
 	reader := bufio.NewReader(conn)
 	for {
@@ -155,6 +173,9 @@ func startHTTPProcess(t *testing.T, addr, pipeName, secret string) *runningHTTP 
 	}
 
 	var stdoutRest bytes.Buffer
+	// What it says first, or its end, has to come.
+	hangs := time.AfterFunc(20*time.Second, func() { _ = cmd.Process.Kill() })
+	defer hangs.Stop()
 	stdoutReader := bufio.NewReader(stdoutR)
 	firstLine, lineErr := stdoutReader.ReadString('\n')
 
@@ -184,7 +205,9 @@ func startHTTPProcess(t *testing.T, addr, pipeName, secret string) *runningHTTP 
 	var waitOnce sync.Once
 	waitFn := func() (int, string, string) {
 		waitOnce.Do(func() {
+			hangs := time.AfterFunc(20*time.Second, func() { _ = cmd.Process.Kill() })
 			waitCode = <-doneCh
+			hangs.Stop()
 			waitOut = firstLine + stdoutRest.String()
 			waitErr = stderrBuf.String()
 		})
@@ -269,8 +292,10 @@ func TestHTTPListsAndCallsTools(t *testing.T) {
 
 	// Regular tool call passes arguments verbatim and returns text + image content.
 	pngBytes := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}
+	received := make(chan fakePipeCall, 1)
 	go func() {
 		call := <-fake.calls
+		received <- call
 		call.reply([]map[string]any{
 			{"type": "text", "text": `{"ok":true}`},
 			{"type": "image", "mimeType": "image/png", "data": pngBytes},
@@ -283,6 +308,9 @@ func TestHTTPListsAndCallsTools(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("CallTool terminal_read: %v", err)
+	}
+	if call := next(t, received, "the call"); call.Tool != "terminal_read" || string(call.Arguments) != `{"rows":10,"target":"a1b2c3d4"}` {
+		t.Fatalf("received %s(%s)", call.Tool, call.Arguments)
 	}
 	if res.IsError || len(res.Content) != 2 {
 		t.Fatalf("unexpected result: %+v", res)
@@ -379,7 +407,7 @@ func TestHTTPSeparatesPipeConnectionsByClientName(t *testing.T) {
 		if _, err := s.CallTool(ctx, &mcp.CallToolParams{Name: "state_read"}); err != nil {
 			t.Fatalf("CallTool: %v", err)
 		}
-		<-done
+		next(t, done, "the call")
 		return recorded
 	}
 
@@ -420,7 +448,7 @@ func TestHTTPSeparatesPipeConnectionsByClientName(t *testing.T) {
 	if res.IsError {
 		t.Fatalf("no new pipe connection after disconnect: %+v", res)
 	}
-	if id := <-connected; id == c1.ConnID {
+	if id := next(t, connected, "the connection"); id == c1.ConnID {
 		t.Fatalf("pipe connection %d is still used after disconnect", id)
 	}
 }
@@ -451,14 +479,14 @@ func TestHTTPCancelsInFlightCallsOnNewAndLegacyProtocols(t *testing.T) {
 				callDone <- err
 			}()
 
-			received := <-fake.calls
+			received := next(t, fake.calls, "the call")
 			cancel()
 
-			cancelled := <-fake.cancels
+			cancelled := next(t, fake.cancels, "the cancellation")
 			if cancelled.Cancel != received.ID {
 				t.Fatalf("cancelled ID = %d, want %d", cancelled.Cancel, received.ID)
 			}
-			if err := <-callDone; err == nil {
+			if err := next(t, callDone, "the end of the call"); err == nil {
 				t.Fatal("expected cancelled CallTool to return an error")
 			}
 		})
@@ -486,7 +514,7 @@ func TestHTTPExitsWithErrorWhenPortInUse(t *testing.T) {
 	}
 }
 
-func TestHTTPExitsWhenStdinClosesAndCancelsInFlightWithoutLeakingSecret(t *testing.T) {
+func TestHTTPExitsWhenStdinClosesAndEndsCallsWithoutLeakingSecret(t *testing.T) {
 	fake := startFakeMuxora(t)
 	const secret = "never-print-this-secret-live-session"
 	srv := startHTTPProcess(t, "127.0.0.1:0", fake.name, secret)
@@ -499,13 +527,12 @@ func TestHTTPExitsWhenStdinClosesAndCancelsInFlightWithoutLeakingSecret(t *testi
 	go func() {
 		_, _ = session.CallTool(ctx, &mcp.CallToolParams{Name: "terminal_wait"})
 	}()
-	inFlight := <-fake.calls
+	inFlight := next(t, fake.calls, "the call")
 
 	srv.closeStdin()
 
-	cancelled := <-fake.cancels
-	if cancelled.Cancel != inFlight.ID {
-		t.Fatalf("cancelled ID on stdin EOF = %d, want %d", cancelled.Cancel, inFlight.ID)
+	if id := next(t, fake.ended, "the end of the connection"); id != inFlight.ConnID {
+		t.Fatalf("connection %d ended, want %d", id, inFlight.ConnID)
 	}
 	code, out, errOut := srv.wait()
 	if code != 0 {
@@ -513,6 +540,85 @@ func TestHTTPExitsWhenStdinClosesAndCancelsInFlightWithoutLeakingSecret(t *testi
 	}
 	if strings.Contains(out, secret) || strings.Contains(errOut, secret) {
 		t.Fatalf("secret leaked into output: stdout=%q stderr=%q", out, errOut)
+	}
+}
+
+// As when an AI program changes the port that it is connected through.
+func TestHTTPStillAnswersWhatEndedIt(t *testing.T) {
+	fake := startFakeMuxora(t)
+	srv := startHTTPProcess(t, "127.0.0.1:0", fake.name, "last-answer-secret")
+	ctx := context.Background()
+	session := connectClient(t, ctx, srv.addr, srv.secret, &mcp.Implementation{Name: "changer", Version: "1"}, nil)
+
+	type outcome struct {
+		res *mcp.CallToolResult
+		err error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "setting_write"})
+		done <- outcome{res, err}
+	}()
+	call := next(t, fake.calls, "the call")
+	srv.closeStdin()
+	for { // until it takes nobody in any more
+		conn, err := net.Dial("tcp", srv.addr)
+		if err != nil {
+			break
+		}
+		_ = conn.Close()
+	}
+	call.reply([]map[string]any{{"type": "text", "text": "changed"}}, false)
+	got := next(t, done, "the answer")
+	if got.err != nil || got.res.IsError || got.res.Content[0].(*mcp.TextContent).Text != "changed" {
+		t.Fatalf("answer = %+v, %v", got.res, got.err)
+	}
+}
+
+func TestCallsEndWhileMuxoraDoesNotRead(t *testing.T) {
+	name := "muxora-test-ai-" + rand.Text()
+	ln := listenPipe(t, name)
+	defer ln.Close()
+	go func() {
+		if conn, err := ln.Accept(); err == nil {
+			defer conn.Close()
+			<-t.Context().Done()
+		}
+	}()
+	link := newAppLink(context.Background(), "", "", name, "")
+	large, _ := json.Marshal(map[string]string{"text": strings.Repeat("x", 4<<20)})
+
+	type outcome struct {
+		res *mcp.CallToolResult
+		err error
+	}
+	call := func(ctx context.Context) <-chan outcome {
+		done := make(chan outcome, 1)
+		go func() {
+			res, err := link.call(ctx, "terminal_input", large, "test", "")
+			done <- outcome{res, err}
+		}()
+		return done
+	}
+	first := call(context.Background())
+	ctx, cancel := context.WithCancel(context.Background())
+	second := call(ctx)
+	cancel()
+	if got := next(t, second, "the end of the cancelled call"); got.err == nil {
+		t.Fatalf("cancelled call gave %+v", got.res)
+	}
+	closed := make(chan struct{})
+	go func() {
+		link.close()
+		close(closed)
+	}()
+	next(t, closed, "the end of the link")
+	// What did not reach Muxora must not look as if it was done.
+	if got := next(t, first, "the end of the first call"); got.err == nil && !got.res.IsError {
+		t.Fatalf("call that was never read gave %+v", got.res)
+	}
+	if res, err := link.call(context.Background(), "state_read", nil, "test", ""); err != nil || !res.IsError {
+		t.Fatalf("call after the end gave %+v, %v", res, err)
 	}
 }
 
@@ -531,7 +637,7 @@ func TestRemoteClientAddressFormatting(t *testing.T) {
 	runCtx, stop := context.WithCancel(context.Background())
 	defer stop()
 	link := newAppLink(runCtx, "", "", fake.name, "")
-	defer link.waitAndClose()
+	defer link.close()
 
 	go func() {
 		call := <-fake.calls
