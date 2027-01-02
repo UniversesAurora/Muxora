@@ -61,9 +61,12 @@ public:
         std::optional<std::chrono::milliseconds> quiet = {};
         bool quietBehindText = true;
         bool disconnected = false; // Or connected again.
+        bool connected = false; // No longer connecting.
+        // What its login asks the user now, if anything.
+        std::function<QString()> question = {};
         std::chrono::milliseconds time{};
     };
-    enum class End : quint8 { Text, Command, Quiet, Disconnected, Closed, Time };
+    enum class End : quint8 { Text, Command, Quiet, Disconnected, Connected, Question, Closed, Time };
     struct Result {
         End end = End::Time;
         terminal_core::UnreadMatch match = {};

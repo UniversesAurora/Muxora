@@ -73,13 +73,16 @@ void openSession(const AiCall& call, AiAnswer& answer, WindowManager& windows, c
 
     const auto waitTime = std::clamp(std::chrono::seconds(call.arguments["seconds"_L1].toInt(usualSeconds)), 1s, mostAiTime);
     auto* wait = new SessionOpenWait(opened.pane, windows, workspace, waitTime,
-                                     [&windows, &workspace, &answer, paneId = opened.pane](const SessionOpenWait::Result& result) {
+                                     [&windows, &workspace, &ssh, &answer, paneId = opened.pane](const SessionOpenWait::Result& result) {
         auto facts = sessionOpenFacts(paneId, result, windows, workspace, [](const QUuid& id) { return shortId(id); });
         if (!facts)
             return answer.fail(u"The terminal was closed."_s);
-        if (result.end == SessionOpenWait::End::WaitingForLogin)
-            facts->insert("note"_L1, u"A login window is open and waits for an answer."_s);
-        else if (result.end == SessionOpenWait::End::Time)
+        if (result.end == SessionOpenWait::End::WaitingForLogin) {
+            const QString question = ssh.terminalQuestion(paneId);
+            facts->insert("note"_L1, question.isEmpty()
+                ? u"Another terminal logs in to this server first. terminal_wait tells how it goes on."_s
+                : loginDialogText(question) + u" Then terminal_wait tells how it goes on."_s);
+        } else if (result.end == SessionOpenWait::End::Time)
             facts->insert("note"_L1, u"Still connecting; state_read shows its status."_s);
         answer.give(*facts);
     }, &answer);

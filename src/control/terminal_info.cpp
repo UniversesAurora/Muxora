@@ -34,6 +34,7 @@ TerminalInfo terminalInfo(const TerminalPane& pane, const window_system::TabOpti
     const auto size = session.terminal()->access([](const terminal_core::Terminal& terminal) { return terminal.bufferSize(); });
     return {.type = typeOf(session, options),
             .status = session.retrying() ? u"retrying"_s
+                : session.connecting()   ? u"connecting"_s
                 : session.running()      ? u"connected"_s
                 : session.waiting()      ? u"waiting"_s
                                          : u"disconnected"_s,

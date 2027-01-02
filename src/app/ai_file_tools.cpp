@@ -105,7 +105,7 @@ QJsonObject loginWaitFacts(const Place& where, const QString& title)
 {
     QJsonObject facts{{u"place"_s, where.place->id()},
                       {u"result"_s, u"waiting for the login"_s},
-                      {u"asks_user"_s, openDialogText(title) + u" Call this again after the login."_s}};
+                      {u"asks_user"_s, loginDialogText(title) + u" Call this again after the login."_s}};
     if (!where.pane.isNull())
         facts.insert("pane"_L1, shortId(where.pane));
     return facts;

@@ -44,7 +44,7 @@
   {
     "name": "terminal_wait",
     "title": "Wait for a terminal",
-    "description": "Waits until a running command ends, output matches a regular expression, or output stays quiet, in one or several terminals. With targets, returns whichever terminal matches first and stops waiting on the rest.",
+    "description": "Waits until a running command ends, output matches a regular expression, output stays quiet, or an SSH login asks something, in one or several terminals. With targets, returns whichever terminal matches first and stops waiting on the rest.",
     "inputSchema": {
       "type": "object",
       "properties": {

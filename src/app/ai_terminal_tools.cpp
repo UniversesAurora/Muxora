@@ -13,6 +13,7 @@
 #include <QElapsedTimer>
 #include <QMap>
 #include <algorithm>
+#include <functional>
 #include <memory>
 
 using namespace std::chrono_literals;
@@ -48,12 +49,15 @@ struct Target {
     TerminalPane* pane;
 };
 
+using LoginQuestion = std::function<QString(PaneId)>;
+
 // Everything that a call goes on with after it has waited.
 struct Work {
     QPointer<TerminalPane> pane;
     PaneId id;
     const WindowManager& windows;
     AiAnswer& answer;
+    LoginQuestion loginQuestion;
     std::optional<qint64> firstRow = {}; // By its number, where what it has done begins.
 };
 
@@ -180,6 +184,8 @@ QJsonObject factsOf(const Work& work, const ShellState& shell)
 {
     const TerminalInfo info = terminalInfo(*work.pane, work.windows.paneOptions(work.id));
     QJsonObject facts{{u"terminal"_s, shortId(work.id)}, {u"status"_s, info.status}};
+    if (const QString question = work.loginQuestion(work.id); !question.isEmpty())
+        facts.insert("asks_user"_L1, loginDialogText(question));
     if (!info.directory.isEmpty())
         facts.insert("directory"_L1, info.directory);
     if (shell.running()) {
@@ -253,6 +259,8 @@ void tell(const Work& work, const TerminalWait::Result& result, const ShellState
         : u"quiet; it has ended or waits for input"_s); break;
     case End::Disconnected: facts.insert("result"_L1, u"terminal disconnected"_s); break;
     case End::Time: facts.insert("result"_L1, u"still running; terminal_wait waits on"_s); break;
+    case End::Question: facts.insert("result"_L1, u"waiting for the login"_s); break;
+    case End::Connected:
     case End::Closed: break;
     }
     if (command)
@@ -282,10 +290,22 @@ std::chrono::seconds secondsOf(const QJsonValue& given)
     return std::min<std::chrono::seconds>(std::chrono::seconds(given.toInteger(usualSeconds)), mostAiTime);
 }
 
+// Nothing is typed before: it would get lost, or reach the wrong program.
+void whenConnected(const Work& work, std::function<void()> go)
+{
+    startTerminal(*work.pane);
+    if (!work.pane->session().connecting())
+        return go();
+    new TerminalWait(*work.pane, {.disconnected = true, .connected = true, .question = std::bind_front(work.loginQuestion, work.id), .time = readyTime}, [work, go = std::move(go)](const TerminalWait::Result& result) {
+        if (result.end == End::Connected)
+            return go();
+        const QString question = work.loginQuestion(work.id);
+        work.answer.fail(question.isEmpty() ? noInputText : u"Nothing was typed: "_s + loginDialogText(question)); }, &work.answer);
+}
+
 // Until its shell shows a prompt. Without integration: until it looks like that.
 void whenReady(const Work& work, std::function<void()> go)
 {
-    startTerminal(*work.pane);
     const ShellState shell = work.pane->session().shell();
     if (shell.prompts > 0)
         return go();
@@ -327,7 +347,8 @@ void run(Work work, const AiCall& call)
     new TerminalWait(*work.pane, {.command = before, .quiet = before.prompts > 0 ? quietInCommand : quietWithoutShell, .disconnected = true, .time = limit}, [work, before](const TerminalWait::Result& result) { tell(work, result, before); }, &work.answer);
 }
 
-void waitTerminals(const AiCall& call, AiAnswer& answer, const WindowManager& windows, const QuickWorkspace& workspace)
+void waitTerminals(const AiCall& call, AiAnswer& answer, const WindowManager& windows, const QuickWorkspace& workspace,
+                   const LoginQuestion& loginQuestion)
 {
     if (call.arguments.contains("target"_L1) && call.arguments.contains("targets"_L1))
         throw AiError{u"Give either \"target\" or \"targets\", not both."_s};
@@ -358,8 +379,10 @@ void waitTerminals(const AiCall& call, AiAnswer& answer, const WindowManager& wi
     for (const Target& target : targets) {
         TerminalSession& session = target.pane->session();
         const ShellState shell = session.shell();
+        if (!session.running() && !session.retrying() && !session.waiting()) // Nothing comes by itself.
+            return tell(Work{target.pane, target.id, windows, answer, loginQuestion}, {End::Disconnected}, shell);
         const auto submitted = session.submittedCommand();
-        TerminalWait::For wanted{.text = expression, .disconnected = true, .time = limit};
+        TerminalWait::For wanted{.text = expression, .disconnected = true, .question = std::bind_front(loginQuestion, target.id), .time = limit};
         if (explicitQuiet) {
             wanted.quiet = *explicitQuiet;
             wanted.quietBehindText = false;
@@ -373,7 +396,7 @@ void waitTerminals(const AiCall& call, AiAnswer& answer, const WindowManager& wi
         } else if (!expression && !explicitQuiet && shell.prompts > 0) {
             ShellState before = shell;
             before.ended = std::max(0, shell.ended - 1);
-            return tell(Work{target.pane, target.id, windows, answer}, {End::Command}, before); // It has ended already.
+            return tell(Work{target.pane, target.id, windows, answer, loginQuestion}, {End::Command}, before); // It has ended already.
         } else {
             if (!expression && !explicitQuiet)
                 wanted.quiet = quietWithoutShell;
@@ -385,7 +408,7 @@ void waitTerminals(const AiCall& call, AiAnswer& answer, const WindowManager& wi
     auto* group = new QObject(&answer);
     const auto done = std::make_shared<bool>(false);
     for (qsizetype i = 0; i < targets.size(); ++i) {
-        const Work work{targets[i].pane, targets[i].id, windows, answer};
+        const Work work{targets[i].pane, targets[i].id, windows, answer, loginQuestion};
         const ShellState& before = beforeShells[i];
         new TerminalWait(*work.pane, wanteds[i], [group, done, work, before](const TerminalWait::Result& result) {
             if (std::exchange(*done, true))
@@ -626,7 +649,7 @@ void runSteps(const std::shared_ptr<StepRun>& state)
     new TerminalWait(*state->work.pane, {.quiet = quietAfterKeys, .time = std::min<std::chrono::milliseconds>(settleTime, remaining)}, [state](const TerminalWait::Result&) { finishInputDone(*state); }, &state->work.answer);
 }
 
-void type(const Work& work, const AiCall& call)
+QList<InputStep> givenSteps(const AiCall& call)
 {
     const bool hasSteps = call.arguments.contains("steps"_L1);
     QList<InputStep> steps = typedIn(call.arguments);
@@ -639,13 +662,16 @@ void type(const Work& work, const AiCall& call)
             steps.append(std::move(step));
         }
     }
+    return steps;
+}
 
-    startTerminal(*work.pane);
+void type(const Work& work, const QList<InputStep>& steps, bool explicitSteps)
+{
     TerminalSession& session = work.pane->session();
     auto state = std::make_shared<StepRun>(StepRun{
         .work = work,
-        .steps = std::move(steps),
-        .explicitSteps = hasSteps,
+        .steps = steps,
+        .explicitSteps = explicitSteps,
         .beforeShell = session.shell(),
         .beforeRows = session.terminal()->access([](Terminal& terminal) { return rowsOf(terminal); }),
         .elapsed = {},
@@ -842,25 +868,28 @@ void readTerminal(const Work& work, const AiCall& call)
 
 } // namespace
 
-void addTerminalTools(AiAccess& access, WindowManager& windows, const QuickWorkspace& workspace)
+void addTerminalTools(AiAccess& access, WindowManager& windows, const QuickWorkspace& workspace, const LoginQuestion& loginQuestion)
 {
-    access.addTool(u"terminal_read"_s, AiPermission::ReadTerminals, QCoreApplication::translate("Muxora", "read a terminal"), [&windows, &workspace](const AiCall& call, AiAnswer& answer) {
+    access.addTool(u"terminal_read"_s, AiPermission::ReadTerminals, QCoreApplication::translate("Muxora", "read a terminal"), [&windows, &workspace, loginQuestion](const AiCall& call, AiAnswer& answer) {
         const Target target = terminalOf(call, windows, workspace);
-        readTerminal(Work{target.pane, target.id, windows, answer}, call);
+        readTerminal(Work{target.pane, target.id, windows, answer, loginQuestion}, call);
     });
-    access.addTool(u"terminal_wait"_s, AiPermission::ReadTerminals, QCoreApplication::translate("Muxora", "wait for a terminal"), [&windows, &workspace](const AiCall& call, AiAnswer& answer) {
-        waitTerminals(call, answer, windows, workspace);
+    access.addTool(u"terminal_wait"_s, AiPermission::ReadTerminals, QCoreApplication::translate("Muxora", "wait for a terminal"), [&windows, &workspace, loginQuestion](const AiCall& call, AiAnswer& answer) {
+        waitTerminals(call, answer, windows, workspace, loginQuestion);
     });
     const auto addAction = [&](const QString& name, const QString& action, auto work) {
-        access.addTool(name, AiPermission::UseTerminals, action, [&windows, &workspace, work](const AiCall& call, AiAnswer& answer) {
+        access.addTool(name, AiPermission::UseTerminals, action, [&windows, &workspace, loginQuestion, work](const AiCall& call, AiAnswer& answer) {
             const Target target = otherTerminalOf(call, windows, workspace);
-            work(Work{target.pane, target.id, windows, answer}, call);
+            work(Work{target.pane, target.id, windows, answer, loginQuestion}, call);
         });
     };
     addAction(u"terminal_run"_s, QCoreApplication::translate("Muxora", "run a command in a terminal"), [](const Work& work, const AiCall& call) {
-        whenReady(work, [work, call] { run(work, call); });
+        whenConnected(work, [work, call] { whenReady(work, [work, call] { run(work, call); }); });
     });
-    addAction(u"terminal_input"_s, QCoreApplication::translate("Muxora", "type in a terminal"), type);
+    addAction(u"terminal_input"_s, QCoreApplication::translate("Muxora", "type in a terminal"), [](const Work& work, const AiCall& call) {
+        const QList<InputStep> steps = givenSteps(call);
+        whenConnected(work, [work, steps, explicitSteps = call.arguments.contains("steps"_L1)] { type(work, steps, explicitSteps); });
+    });
 }
 
 } // namespace muxora

@@ -191,7 +191,7 @@ TerminalWait::TerminalWait(TerminalPane& pane, const For& wanted, std::function<
             later({End::Text, match});
         });
     }
-    if (wanted.command || wanted.quiet) {
+    if (wanted.command || wanted.quiet || wanted.connected || wanted.question) {
         output_ = session.outputCount();
         sinceOutput_.start();
         looks_.callOnTimeout(this, &TerminalWait::look);
@@ -218,6 +218,10 @@ void TerminalWait::look()
     if (!pane_)
         return;
     TerminalSession& session = pane_->session();
+    if (wanted_.question && !wanted_.question().isEmpty())
+        return finish({End::Question});
+    if (wanted_.connected && session.running() && !session.connecting())
+        return finish({End::Connected});
     if (const int output = session.outputCount(); output != std::exchange(output_, output))
         sinceOutput_.restart();
     const auto silence = sinceOutput_.durationElapsed();

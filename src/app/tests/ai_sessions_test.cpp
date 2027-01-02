@@ -73,7 +73,7 @@ private slots:
 
         access_ = std::make_unique<AiAccess>(*windows_, *workspace_);
         addWindowTools(*access_, *windows_, *workspace_);
-        addTerminalTools(*access_, *windows_, *workspace_);
+        addTerminalTools(*access_, *windows_, *workspace_, std::bind_front(&SshSetup::terminalQuestion, ssh_));
         addSessionTools(*access_, *windows_, *workspace_, *terminals_, *ssh_);
         QVERIFY(windows_->settings().setValue(u"ai.access"_s, u"full"_s));
 
@@ -332,6 +332,7 @@ private slots:
         QVERIFY2(reply.ok, qPrintable(reply.texts.join(u'\n')));
         QCOMPARE(reply.texts.size(), 1);
         QCOMPARE(reply.facts()["status"_L1].toString(), u"waiting_for_login"_s);
+        QVERIFY(reply.facts()["note"_L1].toString().contains("password"_L1, Qt::CaseInsensitive));
         QCOMPARE(server.logins(), 0);
         QTRY_VERIFY(openDialog(u"SshQuestionDialog"_s) != nullptr);
     }

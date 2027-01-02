@@ -1100,6 +1100,16 @@ QString SshSetup::filesQuestion(const QString& reference) const
     return waiting == questions_.end() ? QString() : waiting->question.title;
 }
 
+QString SshSetup::terminalQuestion(PaneId pane) const
+{
+    if (turn_ && turn_->dialog && turn_->pane == pane)
+        return turn_->title;
+    const auto waiting = std::ranges::find_if(questions_, [&](const Question& question) {
+        return question.pane == pane && !question.question.over.stop_requested();
+    });
+    return waiting == questions_.end() ? QString() : waiting->question.title;
+}
+
 bool SshSetup::answers(const Question& question)
 {
     const QString& secret = question.question.secret;
@@ -1245,7 +1255,7 @@ void SshSetup::askNext()
             continue;
         }
         const std::stop_token login = next.question.over;
-        turn_ = {login, dialog, next.files, next.question.title};
+        turn_ = {login, dialog, next.pane, next.files, next.question.title};
         turnEnds_.emplace(login, [self = QPointer(this), login] {
             QMetaObject::invokeMethod(qApp, [self, login] {
                 if (self)

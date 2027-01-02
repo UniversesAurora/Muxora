@@ -174,7 +174,7 @@ private slots:
         });
         AiAccess::declareSettings(windows_->settings());
         access_ = std::make_unique<AiAccess>(*windows_, *workspace_);
-        addTerminalTools(*access_, *windows_, *workspace_);
+        addTerminalTools(*access_, *windows_, *workspace_, [](PaneId) { return QString(); });
         QVERIFY(windows_->settings().setValue(u"ai.access"_s, u"full"_s));
         const WindowId window = windows_->createWindow(WindowKind::Workbench, {u"Workbench"_s, QSize(900, 600)});
         tab_ = windows_->addTab(window, {.title = u"shell"_s, .contentType = u"terminal.ssh"_s});
@@ -188,6 +188,17 @@ private slots:
         workspace_.reset();
         windows_.reset();
         instance_.reset();
+    }
+
+    // Nothing more comes from there, so waiting would only cost time.
+    void waitingEndsAtOnceWhenDisconnected()
+    {
+        QTRY_VERIFY(pane_->session().running() && !pane_->session().connecting());
+        shell_->disconnect();
+        QTRY_VERIFY(!pane_->session().running());
+        const auto waited = program_->ask(u"terminal_wait"_s, {{u"text"_s, u"never"_s}, {u"seconds"_s, 50}});
+        QVERIFY2(waited.ok, qPrintable(waited.texts.join(u'\n')));
+        QCOMPARE(waited.facts()["result"_L1].toString(), u"terminal disconnected"_s);
     }
 
     // Once allowed in a terminal, typing there is allowed too, but nothing in another.

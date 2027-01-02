@@ -106,7 +106,7 @@ private slots:
         access_ = std::make_unique<AiAccess>(*windows_, *workspace_);
         addWindowTools(*access_, *windows_, *workspace_);
         addSettingTools(*access_, *windows_);
-        addTerminalTools(*access_, *windows_, *workspace_);
+        addTerminalTools(*access_, *windows_, *workspace_, std::bind_front(&SshSetup::terminalQuestion, ssh_));
         addUiTools(*access_, *windows_, *workspace_);
         window_ = windows_->createWindow(WindowKind::Workbench, {u"Workbench"_s, QSize(960, 640)});
         tab_ = windows_->addTab(window_, {.title = u"First"_s, .contentType = u"notes"_s});
@@ -356,6 +356,59 @@ private slots:
         QVERIFY2(connectedTree.contains("terminal \"box\""_L1) && connectedTree.contains("use terminal_read"_L1)
                      && !connectedTree.contains("size "_L1),
                  qPrintable(connectedTree));
+    }
+
+    // After a wrong password the server takes its time, and then the login asks
+    // again. Waiting for the terminal has to tell, and nothing typed there may
+    // seem to have arrived.
+    void waitingTellsThatTheLoginAsksAgain()
+    {
+        server_ = std::make_unique<SshTestServer>(
+            directory_->filePath(u"host_key"_s),
+            SshTestServer::Accepts{.password = "secret", .commands = SshTestServer::Commands::Run});
+        QVERIFY(windows_->settings().setValue(u"ssh.askForNewHosts"_s, false));
+        const TabId tab = windows_->addTab(window_, {.title = u"server"_s, .contentType = u"terminal.ssh"_s,
+                                                     .state = {{u"target"_s, u"me@127.0.0.1:%1"_s.arg(server_->port())}}});
+        const QJsonObject target{{u"target"_s, windows_->model().panes(tab).first().toString(QUuid::WithoutBraces)}};
+        const auto with = [&](QJsonObject arguments) {
+            arguments.insert(u"target"_s, target[u"target"_s]);
+            return arguments;
+        };
+
+        AiProgram program(directory_->filePath(u"state"_s));
+        const auto logIn = [&](const QString& password) {
+            const auto asked = program.ask(u"terminal_wait"_s, target);
+            QCOMPARE(asked.facts()["result"_L1].toString(), u"waiting for the login"_s);
+            QCOMPARE(asked.facts()["status"_L1].toString(), u"connecting"_s);
+            QVERIFY(asked.facts()["asks_user"_L1].toString().contains("password"_L1, Qt::CaseInsensitive));
+            const auto typed = program.ask(u"terminal_input"_s, with({{u"text"_s, password}}));
+            QVERIFY(!typed.ok);
+
+            QString field;
+            QString button;
+            QVERIFY(QTest::qWaitFor([&] {
+                const QString tree = program.ask(u"ui_read"_s).text();
+                field = findRef(tree, u"editabletext"_s, u"\"Password\""_s);
+                button = findRef(tree, u"button"_s, u"\"Log in\""_s);
+                return !field.isEmpty() && !button.isEmpty();
+            }));
+            QVERIFY(program.ask(u"ui_act"_s, {{u"id"_s, field}, {u"action"_s, u"fill"_s}, {u"text"_s, password}}).ok);
+            QVERIFY(program.ask(u"ui_act"_s, {{u"id"_s, button}}).ok);
+        };
+        logIn(u"wrong"_s);
+        if (QTest::currentTestFailed())
+            return;
+        logIn(u"secret"_s);
+        if (QTest::currentTestFailed())
+            return;
+
+        const auto typed = program.ask(u"terminal_input"_s, with({{u"steps"_s, QJsonArray{
+            QJsonObject{{u"text"_s, u"hello"_s}, {u"keys"_s, QJsonArray{u"Enter"_s}}},
+            QJsonObject{{u"wait"_s, u"\\[hello\\]"_s}},
+        }}}));
+        QVERIFY2(typed.ok, qPrintable(typed.texts.join(u'\n')));
+        QCOMPARE(typed.facts()["status"_L1].toString(), u"connected"_s);
+        QCOMPARE(typed.facts()["done"_L1].toInt(), 2);
     }
 
     void cannotOperateMuxoraPermissionPrompt()

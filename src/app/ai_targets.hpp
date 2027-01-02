@@ -25,5 +25,7 @@ namespace muxora {
 
 // What an answer says about a window that has just asked something.
 [[nodiscard]] QString openDialogText(const QString& title);
+// The same about the window of a login, which the AI may answer itself.
+[[nodiscard]] QString loginDialogText(const QString& title);
 
 } // namespace muxora

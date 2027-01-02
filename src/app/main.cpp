@@ -48,6 +48,7 @@
 #include <QQuickWindow>
 #include <QSignalBlocker>
 #include <QTimer>
+#include <functional>
 #include <utility>
 
 int main(int argc, char* argv[])
@@ -220,7 +221,7 @@ int main(int argc, char* argv[])
     layout.start();
     muxora::AiAccess ai(windows, workspace);
     muxora::addWindowTools(ai, windows, workspace);
-    muxora::addTerminalTools(ai, windows, workspace);
+    muxora::addTerminalTools(ai, windows, workspace, std::bind_front(&muxora::SshSetup::terminalQuestion, &ssh));
     muxora::addSessionTools(ai, windows, workspace, terminals, ssh);
     muxora::addFileTools(ai, windows, workspace, files);
     muxora::addSettingTools(ai, windows);

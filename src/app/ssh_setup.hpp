@@ -68,6 +68,8 @@ public:
     [[nodiscard]] std::shared_ptr<FilePlace> files(const QString& reference);
     // What the user is asked now before the files of this server can be reached; empty when nothing.
     [[nodiscard]] QString filesQuestion(const QString& reference) const;
+    // The same for the login of a terminal.
+    [[nodiscard]] QString terminalQuestion(window_system::PaneId pane) const;
     // Already-open SFTP file system for this server, or null without opening one.
     [[nodiscard]] std::shared_ptr<FileSystem> existingFiles(const QString& reference) const;
     void setAutocomplete(TerminalAutocomplete* autocomplete);
@@ -168,6 +170,7 @@ private:
     struct Turn {
         std::stop_token login;
         quint64 dialog = 0; // None: the user has answered.
+        window_system::PaneId pane;
         QString files;
         QString title;
     };

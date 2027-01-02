@@ -100,4 +100,9 @@ QString openDialogText(const QString& title)
     return u"\"%1\" is open on the screen now and waits for an answer."_s.arg(title);
 }
 
+QString loginDialogText(const QString& title)
+{
+    return openDialogText(title) + u" ui_read and ui_act can answer it."_s;
+}
+
 } // namespace muxora
