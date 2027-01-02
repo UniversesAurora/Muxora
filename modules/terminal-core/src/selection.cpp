@@ -28,9 +28,17 @@ Selection::Selection(GhosttyTerminal terminal)
     drag_ = event(GHOSTTY_SELECTION_GESTURE_EVENT_TYPE_DRAG);
     release_ = event(GHOSTTY_SELECTION_GESTURE_EVENT_TYPE_RELEASE);
     tick_ = event(GHOSTTY_SELECTION_GESTURE_EVENT_TYPE_AUTOSCROLL_TICK);
-    std::vector<uint32_t> ends(blanks.begin(), blanks.end());
-    ends.insert(ends.end(), wordSeparators.begin(), wordSeparators.end());
-    const GhosttyCodepoints codepoints{ends.data(), ends.size()};
+    setWordSeparators(defaultWordSeparators);
+}
+
+void Selection::setWordSeparators(QStringView separators)
+{
+    wordEnds_.assign(blanks.begin(), blanks.end());
+    for (const char32_t character : separators.toUcs4()) {
+        if (std::ranges::find(wordEnds_, uint32_t(character)) == wordEnds_.end())
+            wordEnds_.push_back(uint32_t(character));
+    }
+    const GhosttyCodepoints codepoints{wordEnds_.data(), wordEnds_.size()};
     for (GhosttySelectionGestureEvent selecting : {press_.get(), drag_.get(), tick_.get()})
         ghostty_selection_gesture_event_set(selecting, GHOSTTY_SELECTION_GESTURE_EVENT_OPT_WORD_BOUNDARY_CODEPOINTS, &codepoints);
 }
@@ -98,6 +106,34 @@ void Selection::selectAll()
     GhosttySelection selection{};
     if (ghostty_terminal_select_all(terminal_, &selection) == GHOSTTY_SUCCESS)
         ghostty_terminal_set(terminal_, GHOSTTY_TERMINAL_OPT_SELECTION, &selection);
+}
+
+bool Selection::selectWordAt(const Size& size, QPointF position, int shift)
+{
+    GhosttyPoint point{};
+    point.tag = GHOSTTY_POINT_TAG_VIEWPORT;
+    point.value.coordinate = shownCellAt(size, position, shift);
+    GhosttySelection current{};
+    bool inside = false;
+    if (ghostty_terminal_get(terminal_, GHOSTTY_TERMINAL_DATA_SELECTION, &current) == GHOSTTY_SUCCESS
+        && ghostty_terminal_selection_contains(terminal_, &current, point, &inside) == GHOSTTY_SUCCESS && inside)
+        return false;
+    GhosttyGridRef cell{};
+    if (ghostty_terminal_grid_ref(terminal_, point, &cell) == GHOSTTY_SUCCESS) {
+        auto options = GHOSTTY_INIT_SIZED(GhosttyTerminalSelectWordOptions);
+        options.ref = cell;
+        options.boundary_codepoints = wordEnds_.data();
+        options.boundary_codepoints_len = wordEnds_.size();
+        GhosttySelection word{};
+        if (ghostty_terminal_select_word(terminal_, &options, &word) == GHOSTTY_SUCCESS
+            && !textOf(terminal_, word).trimmed().isEmpty()) {
+            selecting_ = false;
+            ghostty_terminal_set(terminal_, GHOSTTY_TERMINAL_OPT_SELECTION, &word);
+            return true;
+        }
+    }
+    clear();
+    return false;
 }
 
 bool Selection::selectOutput()

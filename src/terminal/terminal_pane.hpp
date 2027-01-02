@@ -18,10 +18,18 @@ class TerminalView;
 namespace muxora {
 
 struct TerminalBehavior {
-    enum class Close { AfterSuccess, Always, Never };
+    enum class RightClick : quint8 { Paste, Menu, CopyOrPaste, SelectWordAndMenu, Nothing };
+    enum class MiddleClick : quint8 { Paste, Nothing };
+    enum class Close : quint8 { AfterSuccess, Always, Never };
+
     bool copyOnSelect = true;
-    bool rightButtonPastes = true; // Otherwise it opens the menu of the pane.
+    bool trimPaste = true;
     bool confirmMultilinePaste = true;
+    bool confirmLargePaste = true;
+    bool allowClipboardWrite = true;
+    bool scrollOnInput = true;
+    RightClick rightClick = RightClick::Paste;
+    MiddleClick middleClick = MiddleClick::Paste;
     Close closeOnExit = Close::AfterSuccess;
     SessionLog::Options log;
 };
@@ -45,6 +53,7 @@ public:
     [[nodiscard]] static DropResult formatDroppedPaths(const QStringList& paths,
                                                        const std::function<QString(const QString&)>& formatOne);
     static constexpr double usualFontSize = 12; // In points, as Windows Terminal.
+    static constexpr qsizetype largePaste = 5 * 1024; // In bytes, as Windows Terminal.
     static QFont usualFont();
     static constexpr QSizeF unseenSize{800, 600}; // Until it is shown.
 
@@ -106,7 +115,7 @@ public:
 signals:
     // The program ended and the pane has no more use.
     void closeRequested();
-    // The text would run commands by itself.
+    // The text would run commands by itself, or is large.
     void pasteNeedsConfirmation(const QString& text);
     // The user wants to open what the program wrote.
     void linkActivated(const QString& address);

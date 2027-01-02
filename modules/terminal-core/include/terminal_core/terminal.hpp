@@ -17,6 +17,9 @@
 
 namespace terminal_core {
 
+// Where a double click ends a word by default, as in VS Code; blanks always do.
+inline constexpr QStringView defaultWordSeparators = u" ()[]{}',\"`\u2500\u2018\u2019\u201c\u201d|";
+
 struct Size {
     int columns = 80;
     int rows = 24;
@@ -250,6 +253,10 @@ public:
     // Text from an input method, which is neither a key nor a paste.
     void sendText(const QString& text);
     [[nodiscard]] PasteResult paste(const QString& text, bool confirmed = false);
+    // Moves the cursor of the shell there, by as many arrow keys as the user
+    // would need. Without the shell's integration only within the cursor's row.
+    // Returns false when there is nothing to do.
+    bool moveCursorTo(QPointF position, int shift = 0);
     void sendFocus(bool focused);
     // Returns false when the program does not want this event; the view then
     // selects or scrolls instead.
@@ -258,6 +265,10 @@ public:
 
     void resize(const Size& size);
     void setColors(const Colors& colors);
+    // Whether new output brings the viewport back from history to the bottom.
+    void setScrollOnOutput(bool enabled);
+    // Characters that end a word when selecting with the pointer; blanks always do.
+    void setWordSeparators(QStringView separators);
     // Changes the history limit immediately; lowering it drops older complete
     // pages right away, and zero lines disables and clears history.
     void setHistoryLimit(qsizetype lines, qsizetype bytes);
@@ -300,6 +311,9 @@ public:
     [[nodiscard]] int selectionScroll() const; // -1 up, 1 down.
     void scrollSelection(QPointF position, bool rectangle = false, int shift = 0);
     void selectAll();
+    // Keeps a selection that `position` lies in, and returns false then or when
+    // there is no word.
+    bool selectWordAt(QPointF position, int shift = 0);
     // Of the last command. Returns false when there is none.
     bool selectOutput();
     void clearSelection();

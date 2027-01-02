@@ -2760,6 +2760,26 @@ Ctrl+Shift+D     Move to floating window
         <translation>Text goes to the clipboard as soon as it is selected.</translation>
     </message>
     <message>
+        <source>Trim trailing blanks when pasting one line</source>
+        <translation>Trim trailing blanks when pasting one line</translation>
+    </message>
+    <message>
+        <source>Keeps a line break at the end from running the line at once. Several lines are pasted as they are.</source>
+        <translation>Keeps a line break at the end from running the line at once. Several lines are pasted as they are.</translation>
+    </message>
+    <message>
+        <source>Ask before pasting more than 5 KiB</source>
+        <translation>Ask before pasting more than 5 KiB</translation>
+    </message>
+    <message>
+        <source>Programs may write to the clipboard</source>
+        <translation>Programs may write to the clipboard</translation>
+    </message>
+    <message>
+        <source>Only while the terminal has the focus. Programs can never read the clipboard.</source>
+        <translation>Only while the terminal has the focus. Programs can never read the clipboard.</translation>
+    </message>
+    <message>
         <source>Right mouse button</source>
         <translation>Right mouse button</translation>
     </message>
@@ -2770,6 +2790,94 @@ Ctrl+Shift+D     Move to floating window
     <message>
         <source>Opens a menu</source>
         <translation>Opens a menu</translation>
+    </message>
+    <message>
+        <source>Copies a selection, else pastes</source>
+        <translation>Copies a selection, else pastes</translation>
+    </message>
+    <message>
+        <source>Selects the word and opens a menu</source>
+        <translation>Selects the word and opens a menu</translation>
+    </message>
+    <message>
+        <source>Does nothing</source>
+        <translation>Does nothing</translation>
+    </message>
+    <message>
+        <source>Middle mouse button</source>
+        <translation>Middle mouse button</translation>
+    </message>
+    <message>
+        <source>Characters that separate words</source>
+        <translation>Characters that separate words</translation>
+    </message>
+    <message>
+        <source>Where a double click ends a word. Blanks always do.</source>
+        <translation>Where a double click ends a word. Blanks always do.</translation>
+    </message>
+    <message>
+        <source>Alt and a click move the cursor</source>
+        <translation>Alt and a click move the cursor</translation>
+    </message>
+    <message>
+        <source>In a command that is being typed, by sending left or right arrow keys. Without shell integration, only in the row of the cursor.</source>
+        <translation>In a command that is being typed, by sending left or right arrow keys. Without shell integration, only in the row of the cursor.</translation>
+    </message>
+    <message>
+        <source>Mouse wheel speed</source>
+        <translation>Mouse wheel speed</translation>
+    </message>
+    <message>
+        <source>Multiplies how far the wheel scrolls.</source>
+        <translation>Multiplies how far the wheel scrolls.</translation>
+    </message>
+    <message>
+        <source>Faster wheel with Alt</source>
+        <translation>Faster wheel with Alt</translation>
+    </message>
+    <message>
+        <source>Multiplies the wheel speed once more while Alt is held.</source>
+        <translation>Multiplies the wheel speed once more while Alt is held.</translation>
+    </message>
+    <message>
+        <source>Ctrl and the wheel change the font size</source>
+        <translation>Ctrl and the wheel change the font size</translation>
+    </message>
+    <message>
+        <source>For that terminal alone, without changing the setting.</source>
+        <translation>For that terminal alone, without changing the setting.</translation>
+    </message>
+    <message>
+        <source>Hide the pointer while typing</source>
+        <translation>Hide the pointer while typing</translation>
+    </message>
+    <message>
+        <source>Moving the mouse shows it again.</source>
+        <translation>Moving the mouse shows it again.</translation>
+    </message>
+    <message>
+        <source>Focus follows the pointer</source>
+        <translation>Focus follows the pointer</translation>
+    </message>
+    <message>
+        <source>Moving the pointer into a pane gives it the focus while Muxora is active and no button or menu is held.</source>
+        <translation>Moving the pointer into a pane gives it the focus while Muxora is active and no button or menu is held.</translation>
+    </message>
+    <message>
+        <source>Ctrl+Alt acts as AltGr</source>
+        <translation>Ctrl+Alt acts as AltGr</translation>
+    </message>
+    <message>
+        <source>Types characters such as @ and { on layouts that have them there. Turned off, the program gets Ctrl+Alt.</source>
+        <translation>Types characters such as @ and { on layouts that have them there. Turned off, the program gets Ctrl+Alt.</translation>
+    </message>
+    <message>
+        <source>Scroll to the bottom on input</source>
+        <translation>Scroll to the bottom on input</translation>
+    </message>
+    <message>
+        <source>Scroll to the bottom on output</source>
+        <translation>Scroll to the bottom on output</translation>
     </message>
     <message>
         <source>Ask before pasting several lines</source>
@@ -2910,6 +3018,10 @@ Ctrl+Shift+D     Move to floating window
     <message>
         <source>Only for the lines that are shown.</source>
         <translation>Only for the lines that are shown.</translation>
+    </message>
+    <message>
+        <source>Paste %1?</source>
+        <translation>Paste %1?</translation>
     </message>
     <message>
         <source>Colors of the terminal</source>
@@ -3342,6 +3454,10 @@ This ends these programs.</translation>
     <message>
         <source>Reset terminal</source>
         <translation>Reset terminal</translation>
+    </message>
+    <message>
+        <source>Reset terminal font size</source>
+        <translation>Reset terminal font size</translation>
     </message>
     <message>
         <source>Previous prompt</source>

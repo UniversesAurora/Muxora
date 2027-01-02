@@ -252,6 +252,12 @@ TerminalCommands::TerminalCommands(WindowManager& windows, QuickWorkspace& works
             return true;
         },
         {.path = {u"edit"_s}, .order = 75}, u"edit"_s, terminalFocused);
+    add(u"terminal.fontSizeReset"_s, QCoreApplication::translate("Muxora", "Reset terminal font size"),
+        [](TerminalPane* pane, const CommandContext&) {
+            pane->view().setZoom(0);
+            return true;
+        },
+        {.path = {u"view"_s}, .order = 45}, u"view"_s);
 
     const auto goToPrompt = [](int count) {
         return [count](TerminalPane* pane, const CommandContext&) {

@@ -164,6 +164,18 @@ bool isPrintable(const QString& text)
     return !text.isEmpty() && text.front() >= QChar(0x20) && text.front() != QChar(0x7f);
 }
 
+// As the same key is reported when it types nothing with Ctrl+Alt.
+KeyInput withoutTyped(KeyInput input)
+{
+    const bool isNamed = (input.virtualKey >= 'A' && input.virtualKey <= 'Z') || (input.virtualKey >= '0' && input.virtualKey <= '9');
+    if (isNamed)
+        input.key = Qt::Key(input.virtualKey);
+    else if (input.scanCode >= firstPrintingScanCode && input.scanCode <= lastPrintingScanCode)
+        input.key = Qt::Key(QChar::toUpper(char32_t(printingKeys[input.scanCode - firstPrintingScanCode])));
+    input.text.clear();
+    return input;
+}
+
 // Asks for the needed size only when a sequence does not fit the usual one.
 template <typename Encode>
 QByteArray encoded(Encode encode)
@@ -189,8 +201,9 @@ InputEncoder::InputEncoder()
 {
 }
 
-QByteArray InputEncoder::key(GhosttyTerminal terminal, const KeyInput& input)
+QByteArray InputEncoder::key(GhosttyTerminal terminal, const KeyInput& reported)
 {
+    const KeyInput input = reported.isCtrlAlt && isPrintable(reported.text) ? withoutTyped(reported) : reported;
     ghostty_key_encoder_set_from_terminal(keyEncoder_.get(), terminal);
     const bool windowsRecords = mode(terminal, GHOSTTY_MODE_WIN32_INPUT);
     ghostty_key_encoder_set(keyEncoder_.get(), GHOSTTY_KEY_ENCODER_OPT_WIN32_INPUT, &windowsRecords);
@@ -223,8 +236,11 @@ QByteArray InputEncoder::key(GhosttyTerminal terminal, const KeyInput& input)
         // Windows reports AltGr as Ctrl+Alt. When that typed a character, it
         // is only the way to type it, not a combination for the program.
         constexpr GhosttyMods altGr = GHOSTTY_MODS_CTRL | GHOSTTY_MODS_ALT;
-        if ((mods & altGr) == altGr && !windowsRecords)
-            mods = GhosttyMods(mods & ~altGr);
+        if ((mods & altGr) == altGr) {
+            consumed |= altGr;
+            if (!windowsRecords)
+                mods = GhosttyMods(mods & ~altGr);
+        }
     } else {
         // Qt gives the control character; the encoder wants the plain one.
         const char32_t character = keyCharacter(input);

@@ -7,6 +7,7 @@
 #include <QAccessible>
 #include <QDeadlineTimer>
 #include <QFontDatabase>
+#include <QFontInfo>
 #include <QGuiApplication>
 #include <QInputMethod>
 #include <QMetaType>
@@ -94,7 +95,8 @@ QObject* accessibleAttached(QQuickItem* item)
 
 TerminalView::TerminalView(QQuickItem* parent)
     : QQuickItem(parent)
-    , font_(QFontDatabase::systemFont(QFontDatabase::FixedFont))
+    , chosenFont_(QFontDatabase::systemFont(QFontDatabase::FixedFont))
+    , font_(chosenFont_)
 {
     setFlag(ItemHasContents);
     setFlag(ItemAcceptsInputMethod);
@@ -142,6 +144,7 @@ void TerminalView::setTerminal(std::shared_ptr<SharedTerminal> terminal)
     wheelMode_ = WheelMode::None;
     wheelRest_ = {};
     pixelRest_ = {};
+    zoomRest_ = 0;
     selectionTimer_.stop();
     frame_ = {};
     requestFrame();
@@ -149,10 +152,21 @@ void TerminalView::setTerminal(std::shared_ptr<SharedTerminal> terminal)
 
 void TerminalView::setFont(const QFont& font)
 {
-    if (font_ == font)
+    chosenFont_ = font;
+    QFont zoomed = font;
+    if (zoom_ != 0)
+        zoomed.setPointSizeF(std::max(1.0, QFontInfo(font).pointSizeF() + zoom_));
+    if (font_ == zoomed)
         return;
-    font_ = font;
+    font_ = zoomed;
     updateMetrics();
+}
+
+void TerminalView::setZoom(double points)
+{
+    const double size = QFontInfo(chosenFont_).pointSizeF();
+    zoom_ = std::clamp(size + points, 1.0, 128.0) - size;
+    setFont(QFont(chosenFont_));
 }
 
 void TerminalView::setGlyphOptions(const GlyphOptions& options)
@@ -161,6 +175,26 @@ void TerminalView::setGlyphOptions(const GlyphOptions& options)
         return;
     glyphOptions_ = options;
     updateMetrics();
+}
+
+void TerminalView::setInputOptions(const InputOptions& options)
+{
+    if (options == inputOptions_)
+        return;
+    inputOptions_ = options;
+    showPointer();
+}
+
+bool TerminalView::selectWordAt(QPointF position)
+{
+    if (!terminal_)
+        return false;
+    const bool selected = terminal_->access([&](Terminal& terminal) {
+        return terminal.selectWordAt(toTerminal(position), shift_);
+    });
+    updateMarking();
+    requestFrame();
+    return selected;
 }
 
 void TerminalView::setCursorOptions(const CursorOptions& options)
@@ -571,11 +605,44 @@ void TerminalView::updateLink()
     repaint();
 }
 
-void TerminalView::updatePointer()
+void TerminalView::updatePointer(Qt::KeyboardModifiers modifiers)
 {
-    const bool programWants = terminal_ && !(QGuiApplication::keyboardModifiers() & Qt::ShiftModifier)
+    if (pointerHidden_) {
+        setCursor(Qt::BlankCursor);
+        return;
+    }
+    const bool programWants = terminal_ && !(modifiers & Qt::ShiftModifier)
         && terminal_->access([](Terminal& terminal) { return terminal.wantsMouse(); });
     setCursor(link_ ? Qt::PointingHandCursor : programWants ? Qt::ArrowCursor : Qt::IBeamCursor);
+}
+
+void TerminalView::updatePointer()
+{
+    updatePointer(QGuiApplication::keyboardModifiers());
+}
+
+void TerminalView::hidePointer()
+{
+    if (inputOptions_.hidePointerWhileTyping && !std::exchange(pointerHidden_, true))
+        updatePointer();
+}
+
+void TerminalView::showPointer()
+{
+    if (std::exchange(pointerHidden_, false))
+        updatePointer();
+}
+
+bool TerminalView::mayFocusUnderPointer() const
+{
+    if (!inputOptions_.focusFollowsMouse || !window()->isActive() || QGuiApplication::mouseButtons() != Qt::NoButton)
+        return false;
+    // Nobody wants to lose what they are typing into a field by touching the mouse.
+    const QQuickItem* focused = window()->activeFocusItem();
+    if (focused == this || (focused && focused->flags() & ItemAcceptsInputMethod && !qobject_cast<const TerminalView*>(focused)))
+        return false;
+    return std::ranges::none_of(QGuiApplication::topLevelWindows(),
+                                [](const QWindow* window) { return window->isVisible() && window->type() == Qt::Popup; });
 }
 
 void TerminalView::updateBlinking()
@@ -726,15 +793,23 @@ bool TerminalView::event(QEvent* event)
 
 void TerminalView::sendKey(const QKeyEvent& event, KeyInput::Action action)
 {
-    const KeyInput input{action,       Qt::Key(event.key()),     event.modifiers(),
-                         event.text(), event.nativeScanCode(), event.nativeVirtualKey()};
+    KeyInput input{action,       Qt::Key(event.key()),     event.modifiers(),
+                   event.text(), event.nativeScanCode(), event.nativeVirtualKey()};
+    // Only Windows reports AltGr as these two, and there this is the right Alt.
+    constexpr quint32 altGr = 0x40;
+    constexpr auto ctrlAlt = Qt::ControlModifier | Qt::AltModifier;
+    input.isCtrlAlt = !inputOptions_.ctrlAltIsAltGr && (event.modifiers() & ctrlAlt) == ctrlAlt
+        && !(event.nativeModifiers() & altGr);
     const bool modifierOnly = event.key() == Qt::Key_Shift || event.key() == Qt::Key_Control
         || event.key() == Qt::Key_Alt || event.key() == Qt::Key_Meta || event.key() == Qt::Key_AltGr;
     const bool typed = action != KeyInput::Action::Release && !modifierOnly;
+    if (typed)
+        hidePointer();
     terminal_->access([&](Terminal& terminal) {
         terminal.sendKey(input);
         if (typed) {
-            terminal.scrollToBottom();
+            if (inputOptions_.scrollOnInput)
+                terminal.scrollToBottom();
             terminal.clearSelection();
         }
     });
@@ -783,10 +858,13 @@ void TerminalView::keyReleaseEvent(QKeyEvent* event)
 void TerminalView::inputMethodEvent(QInputMethodEvent* event)
 {
     composition_ = event->preeditString();
+    if (!marking_ && !(composition_.isEmpty() && event->commitString().isEmpty()))
+        hidePointer();
     if (terminal_ && !marking_ && !event->commitString().isEmpty()) {
         terminal_->access([&](Terminal& terminal) {
             terminal.sendText(event->commitString());
-            terminal.scrollToBottom();
+            if (inputOptions_.scrollOnInput)
+                terminal.scrollToBottom();
         });
         for (const auto& companion : std::as_const(companions_)) {
             if (const auto terminal = companion.lock())
@@ -819,6 +897,7 @@ bool TerminalView::sendMouse(MouseInput::Action action, Qt::MouseButton button, 
 
 void TerminalView::mousePressEvent(QMouseEvent* event)
 {
+    showPointer();
     forceActiveFocus(Qt::MouseFocusReason);
     if (!terminal_)
         return;
@@ -857,6 +936,7 @@ void TerminalView::mousePressEvent(QMouseEvent* event)
     }
     drag_ = Drag::Selection;
     dragButton_ = button;
+    altClick_ = inputOptions_.altClickMovesCursor && !marking_ && (event->modifiers() & ~Qt::KeypadModifier) == Qt::AltModifier;
     const qint64 interval = QGuiApplication::styleHints()->mouseDoubleClickInterval();
     terminal_->access([&](Terminal& terminal) {
         terminal.pressSelection(toTerminal(pointer_), qint64(event->timestamp()) * 1'000'000, interval * 1'000'000, shift_);
@@ -873,6 +953,7 @@ void TerminalView::mouseDoubleClickEvent(QMouseEvent* event)
 
 void TerminalView::mouseMoveEvent(QMouseEvent* event)
 {
+    showPointer();
     pointer_ = event->position();
     if (programButtons_ != Qt::NoButton) {
         const Qt::MouseButtons held = programButtons_ & event->buttons();
@@ -886,6 +967,7 @@ void TerminalView::mouseMoveEvent(QMouseEvent* event)
         rectangle_ = event->modifiers() & Qt::AltModifier;
         const bool scrolls = terminal_->access([&](Terminal& terminal) {
             terminal.dragSelection(toTerminal(pointer_), rectangle_, shift_);
+            altClick_ = altClick_ && !terminal.hasSelection(); // Also when it is dragged back to nothing.
             return terminal.selectionScroll() != 0;
         });
         updateMarking();
@@ -897,6 +979,7 @@ void TerminalView::mouseMoveEvent(QMouseEvent* event)
 
 void TerminalView::mouseReleaseEvent(QMouseEvent* event)
 {
+    showPointer();
     pointer_ = event->position();
     if (!terminal_) {
         drag_ = Drag::None;
@@ -928,10 +1011,14 @@ void TerminalView::mouseReleaseEvent(QMouseEvent* event)
             return;
         }
         if (drag == Drag::Selection) {
-            const bool any = terminal_->access([](Terminal& terminal) {
+            bool moved = false;
+            const bool any = terminal_->access([&](Terminal& terminal) {
                 terminal.releaseSelection();
+                moved = altClick_ && !terminal.hasSelection() && terminal.moveCursorTo(toTerminal(pointer_), shift_);
                 return terminal.hasSelection();
             });
+            if (moved)
+                return;
             if (any) {
                 emit selected();
                 return;
@@ -958,37 +1045,64 @@ void TerminalView::mouseUngrabEvent()
     selectionTimer_.stop();
 }
 
+void TerminalView::hoverEnterEvent(QHoverEvent* event)
+{
+    hoverMoveEvent(event);
+}
+
 void TerminalView::hoverMoveEvent(QHoverEvent* event)
 {
+    // Qt also sends these when something moves under a pointer that rests.
+    const bool moved = event->position() != event->oldPosF();
     const bool programWants = terminal_ && !(event->modifiers() & Qt::ShiftModifier)
         && terminal_->access([](Terminal& terminal) { return terminal.wantsMouse(); });
     hovered_ = event->position();
     control_ = event->modifiers() & Qt::ControlModifier;
+    if (moved)
+        pointerHidden_ = false;
+    if (moved && mayFocusUnderPointer())
+        forceActiveFocus(Qt::MouseFocusReason);
     updateLink();
-    setCursor(link_ ? Qt::PointingHandCursor : programWants ? Qt::ArrowCursor : Qt::IBeamCursor);
-    if (programWants && event->position() != event->oldPosF())
+    updatePointer(event->modifiers());
+    if (programWants && moved)
         (void)sendMouse(MouseInput::Action::Move, Qt::NoButton, event->modifiers(), event->position());
 }
 
 void TerminalView::hoverLeaveEvent(QHoverEvent*)
 {
+    showPointer();
     hovered_.reset();
     updateLink();
 }
 
 void TerminalView::wheelEvent(QWheelEvent* event)
 {
+    showPointer();
     if (!terminal_)
         return QQuickItem::wheelEvent(event);
+    const bool programHasMouse = !marking_ && terminal_->access([](Terminal& terminal) { return terminal.wantsMouse(); });
+    if (inputOptions_.ctrlWheelZooms && event->modifiers() == Qt::ControlModifier && !programHasMouse) {
+        zoomRest_ += event->angleDelta().y();
+        const int steps = zoomRest_ / wheelStep;
+        zoomRest_ -= steps * wheelStep;
+        if (steps != 0)
+            setZoom(zoom_ + steps);
+        event->accept();
+        return;
+    }
+    const bool alt = event->modifiers() & Qt::AltModifier;
+    const double speed = inputOptions_.wheelSpeed * (alt ? inputOptions_.fastWheelSpeed : 1);
+    // On Windows and X11 Qt turns the wheel sideways while Alt is held.
+    const auto upright = [alt](const QPoint& delta) { return alt && delta.y() == 0 ? delta.transposed() : delta; };
     const auto canScroll = [&](double up) {
         return frameWanted_ || (up > 0 ? pixelsAbove() > 0 : pixelsBelow() > 0 || nextShift_ != 0);
     };
-    const QPoint pixelDelta = event->pixelDelta();
+    const QPoint pixelDelta = upright(event->pixelDelta());
     MouseInput input{MouseInput::Action::Press, {}, event->modifiers(), toTerminal(event->position())};
 
     if (!pixelDelta.isNull()) {
         wheelRest_ = {};
-        const QPointF delta = QPointF(pixelDelta) * pixelRatio();
+        QPointF delta = QPointF(pixelDelta) * pixelRatio();
         const double cellH = std::max(1, grid_.cellHeight);
         const double cellW = std::max(1, grid_.cellWidth);
         bool scrollback = false;
@@ -1000,6 +1114,8 @@ void TerminalView::wheelEvent(QWheelEvent* event)
             const WheelMode mode = program ? WheelMode::Program : altScroll ? WheelMode::AltScroll : WheelMode::Scrollback;
             if (std::exchange(wheelMode_, mode) != mode)
                 pixelRest_ = {};
+            if (!program)
+                delta *= speed;
             if (!program && !altScroll) {
                 scrollback = true;
                 return;
@@ -1058,7 +1174,7 @@ void TerminalView::wheelEvent(QWheelEvent* event)
     }
 
     pixelRest_ = {};
-    const QPoint angleDelta = event->angleDelta();
+    const QPoint angleDelta = upright(event->angleDelta());
     if (angleDelta.isNull()) {
         event->ignore();
         return;
@@ -1083,14 +1199,14 @@ void TerminalView::wheelEvent(QWheelEvent* event)
         } else {
             handled = program || angleDelta.y() != 0;
         }
-        wheelRest_.ry() += angleDelta.y();
+        wheelRest_.ry() += angleDelta.y() * (program ? 1 : speed);
         if (program)
             wheelRest_.rx() += angleDelta.x();
         else
             wheelRest_.setX(0);
         // Whole steps; dividing the point itself would round.
-        const QPoint steps(wheelRest_.x() / wheelStep, wheelRest_.y() / wheelStep);
-        wheelRest_ -= steps * wheelStep;
+        const QPoint steps(int(wheelRest_.x() / wheelStep), int(wheelRest_.y() / wheelStep));
+        wheelRest_ -= QPointF(steps) * wheelStep;
         if (steps.y() != 0) {
             input.button = steps.y() > 0 ? MouseInput::Button::WheelUp : MouseInput::Button::WheelDown;
             // A program with the mouse decides itself how far a step goes.
@@ -1136,6 +1252,7 @@ void TerminalView::focusOutEvent(QFocusEvent* event)
     QQuickItem::focusOutEvent(event);
     if (terminal_)
         terminal_->access([](Terminal& terminal) { terminal.sendFocus(false); });
+    showPointer();
     composition_.clear();
     sentKeys_.clear();
     control_ = false;

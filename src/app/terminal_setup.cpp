@@ -18,6 +18,7 @@
 #include "terminal_autocomplete.hpp"
 #include "terminal_backgrounds.hpp"
 #include "terminal_commands.hpp"
+#include "terminal_habits.hpp"
 #include "terminal_look.hpp"
 #include "terminal_text.hpp"
 
@@ -204,24 +205,7 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .minimum = 0,
                   .maximum = maxScrollbackLines,
                   .perContent = true});
-    settings.add({.category = mouse,
-                  .id = u"terminal.copyOnSelect"_s,
-                  .title = QCoreApplication::translate("Muxora", "Selecting copies"),
-                  .description = QCoreApplication::translate("Muxora", "Text goes to the clipboard as soon as it is selected."),
-                  .defaultValue = true});
-    settings.add({.category = mouse,
-                  .id = u"terminal.rightClickBehavior"_s,
-                  .title = QCoreApplication::translate("Muxora", "Right mouse button"),
-                  .kind = Kind::Choice,
-                  .defaultValue = u"paste"_s,
-                  .choices = {{QCoreApplication::translate("Muxora", "Pastes"), u"paste"_s},
-                              {QCoreApplication::translate("Muxora", "Opens a menu"), u"menu"_s}}});
-    settings.add({.category = mouse,
-                  .id = u"terminal.confirmMultilinePaste"_s,
-                  .title = QCoreApplication::translate("Muxora", "Ask before pasting several lines"),
-                  .description = QCoreApplication::translate("Muxora", "Only where the program would run them at once."),
-                  .defaultValue = true,
-                  .perContent = true});
+    terminal_habits::declareSettings(settings, mouse);
     settings.add({.category = category,
                   .id = u"terminal.closeOnExit"_s,
                   .title = QCoreApplication::translate("Muxora", "Close when the program ends"),
@@ -743,15 +727,15 @@ TerminalPane* TerminalSetup::createPane(terminal_core::Options options, Terminal
         const ColorScheme scheme = terminal_look::apply(windows_.settings(), own, glass_ui::reducesMotion(workspace_.engine()), item->view());
         const QString close = setting("closeOnExit"_L1, own).toString();
         using Close = TerminalBehavior::Close;
-        item->setBehavior({.copyOnSelect = setting("copyOnSelect"_L1, own).toBool(),
-                           .rightButtonPastes = setting("rightClickBehavior"_L1, own).toString() == u"paste",
-                           .confirmMultilinePaste = setting("confirmMultilinePaste"_L1, own).toBool(),
-                           .closeOnExit = close == u"always" ? Close::Always : close == u"never" ? Close::Never : Close::AfterSuccess,
-                           .log = {.path = setting("log.path"_L1, own).toString()
-                                               .replace(u"${profile}"_s, fileNamePart(description->name))
-                                               .replace(u"${host}"_s, fileNamePart(description->host)),
-                                   .raw = setting("log.format"_L1, own).toString() == u"raw",
-                                   .timestamps = setting("log.timestamps"_L1, own).toBool()}});
+        TerminalBehavior behavior = terminal_habits::behavior(windows_.settings(), own);
+        behavior.closeOnExit = close == u"always" ? Close::Always : close == u"never" ? Close::Never : Close::AfterSuccess;
+        behavior.log = {.path = setting("log.path"_L1, own).toString()
+                                    .replace(u"${profile}"_s, fileNamePart(description->name))
+                                    .replace(u"${host}"_s, fileNamePart(description->host)),
+                        .raw = setting("log.format"_L1, own).toString() == u"raw",
+                        .timestamps = setting("log.timestamps"_L1, own).toBool()};
+        item->setBehavior(behavior);
+        terminal_habits::apply(windows_.settings(), *item);
         const QList<Trigger> triggers = Trigger::read(setting("triggers"_L1, own));
         item->session().setTriggers(triggers);
         item->view().setBackgroundPicture(backgrounds_->picture(windows_.settings(), own));
@@ -1135,11 +1119,15 @@ void TerminalSetup::askToPaste(PaneId pane, const QString& text)
         shown += line.size() > shownColumns ? line.left(shownColumns) + u'…' : line;
     if (lines.size() > shownLines)
         shown += u"…"_s;
+    if (lines.size() > 1)
+        shown.prepend(QCoreApplication::translate("Muxora", "The program may run each line as soon as it is pasted.") + u'\n');
+    const qsizetype size = text.toUtf8().size();
     DialogRequest question;
     question.name = u"PasteDialog"_s;
-    question.title = QCoreApplication::translate("Muxora", "Paste several lines?");
-    question.text = QCoreApplication::translate("Muxora", "The program may run each line as soon as it is pasted.")
-        + u"\n\n"_s + shown.join(u'\n');
+    question.title = size > TerminalPane::largePaste
+        ? QCoreApplication::translate("Muxora", "Paste %1?").arg(QLocale().formattedDataSize(size, 1, QLocale::DataSizeTraditionalFormat))
+        : QCoreApplication::translate("Muxora", "Paste several lines?");
+    question.text = shown.join(u'\n');
     question.acceptText = QCoreApplication::translate("Muxora", "Paste");
     question.applies = [this, pane] { return !windows_.model().tabForPane(pane).isNull(); };
     question.accepted = [this, pane, text](const QVariantMap&) {

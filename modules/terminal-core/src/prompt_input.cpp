@@ -205,4 +205,68 @@ QString PromptInput::promptText(bool manual) const
     return text;
 }
 
+int PromptInput::stepsTo(int column, qint64 row) const
+{
+    if (get<GhosttyTerminalScreen>(terminal_, GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN) != GHOSTTY_TERMINAL_SCREEN_PRIMARY)
+        return 0;
+    using Place = std::pair<qint64, int>; // Row and column, which sort as one reads.
+    const Place cursor(cursorRow(terminal_), cursorColumn(terminal_));
+    const Place clicked(row, column);
+    const auto promptEnd = pointOf(promptEnd_);
+    if (!promptEnd && (integrated_ || row != cursor.first))
+        return 0;
+    Place start = promptEnd ? Place(promptEnd->y, promptEnd->x + hasPrompt_) : Place(row, 0);
+    if (cursor < start || cursor.first - start.first > mostRows)
+        return 0;
+    // A command may have several lines. The arrows are for the one with the cursor.
+    qint64 first = cursor.first;
+    while (first > start.first && wraps(terminal_, first - 1))
+        --first;
+    start = std::max(start, Place(first, 0));
+    if (clicked < start)
+        return 0;
+
+    const int columns = get<uint16_t>(terminal_, GHOSTTY_TERMINAL_DATA_COLS);
+    std::vector<Place> characters;
+    size_t count = 0; // Without blanks at the end, where the shell has nothing.
+    Place end = start;
+    qint64 last = first;
+    for (bool ended = false; !ended; ++last) {
+        GhosttyGridRef ref = cellAt(terminal_, 0, last);
+        for (int x = last == start.first ? start.second : 0; x < columns && !ended; ++x) {
+            ref.x = uint16_t(x);
+            GhosttyCell cell = 0;
+            ghostty_grid_ref_cell(&ref, &cell);
+            GhosttyCellWide wide = GHOSTTY_CELL_WIDE_NARROW;
+            ghostty_cell_get(cell, GHOSTTY_CELL_DATA_WIDE, &wide);
+            GhosttyCellSemanticContent content = GHOSTTY_CELL_SEMANTIC_OUTPUT;
+            ghostty_cell_get(cell, GHOSTTY_CELL_DATA_SEMANTIC_CONTENT, &content);
+            uint32_t character = 0;
+            ghostty_cell_get(cell, GHOSTTY_CELL_DATA_CODEPOINT, &character);
+            const Place place(last, x);
+            const bool isPrompt = content == GHOSTTY_CELL_SEMANTIC_PROMPT && characters.empty(); // Of a further line.
+            if (wide == GHOSTTY_CELL_WIDE_SPACER_TAIL || wide == GHOSTTY_CELL_WIDE_SPACER_HEAD || (isPrompt && place < cursor))
+                continue;
+            if (place >= cursor && (character == 0 || (promptEnd && content != GHOSTTY_CELL_SEMANTIC_INPUT))) {
+                ended = true;
+                break;
+            }
+            characters.push_back(place);
+            if (place < cursor || (character != 0 && !QChar::isSpace(character))) {
+                count = characters.size();
+                end = {last, x + (wide == GHOSTTY_CELL_WIDE_WIDE ? 2 : 1)};
+            }
+        }
+        ended = ended || !wraps(terminal_, last);
+    }
+    if (row >= last)
+        return 0;
+    characters.resize(count);
+    characters.push_back(end);
+    const auto indexOf = [&](const Place& place) {
+        return std::max<qsizetype>(0, std::ranges::upper_bound(characters, place) - characters.begin() - 1);
+    };
+    return int(indexOf(clicked) - indexOf(cursor));
+}
+
 } // namespace terminal_core::detail

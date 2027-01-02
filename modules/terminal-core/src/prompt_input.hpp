@@ -25,6 +25,9 @@ public:
     [[nodiscard]] CommandLine readCursorRow() const;
     [[nodiscard]] QString readCursorRowAfterCursor() const;
     [[nodiscard]] QString promptText(bool manual = false) const;
+    // How often to press the right arrow, or the left one when negative, until
+    // the cursor is at a cell of the command line. Zero when that is elsewhere.
+    [[nodiscard]] int stepsTo(int column, qint64 row) const;
 
 private:
     void start();

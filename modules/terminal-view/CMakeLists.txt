@@ -21,6 +21,7 @@ add_library(TerminalView STATIC
     include/terminal_view/cursor_options.hpp
     include/terminal_view/glyph_options.hpp
     include/terminal_view/image.hpp
+    include/terminal_view/input_options.hpp
     include/terminal_view/terminal_view.hpp
     src/background_node.cpp
     src/background_node.hpp

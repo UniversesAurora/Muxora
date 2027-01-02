@@ -18,6 +18,9 @@ struct KeyInput {
     // The scan code says which key it is on layouts without Latin letters.
     quint32 scanCode = 0;
     quint32 virtualKey = 0;
+    // Windows reports AltGr as Ctrl+Alt. Set when these two themselves were
+    // meant, so that what they typed does not count.
+    bool isCtrlAlt = false;
 };
 
 struct MouseInput {

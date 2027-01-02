@@ -6,6 +6,11 @@
 #include <algorithm>
 
 namespace terminal_core::detail {
+namespace {
+
+constexpr std::u32string_view wordSeparators = U"'\"\u2502`|:;,()[]{}<>$";
+
+} // namespace
 
 Marking::Marking(GhosttyTerminal terminal)
     : terminal_(terminal)

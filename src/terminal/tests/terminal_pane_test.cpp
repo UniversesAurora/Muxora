@@ -383,7 +383,8 @@ private slots:
         show();
         QGuiApplication::clipboard()->setText(u"old\nlines\n"_s);
         output("word");
-        pane_->setBehavior({.copyOnSelect = false, .rightButtonPastes = false, .confirmMultilinePaste = false});
+        pane_->setBehavior({.copyOnSelect = false, .confirmMultilinePaste = false,
+                            .rightClick = TerminalBehavior::RightClick::Menu});
         const QPoint at = pane_->view().mapToScene(pane_->view().cellRectangle(1, 0).center()).toPoint();
         QTest::mouseClick(window_.get(), Qt::LeftButton, {}, at);
         QTest::mouseDClick(window_.get(), Qt::LeftButton, {}, at);
@@ -643,6 +644,125 @@ private slots:
         end({std::nullopt, u"Connection lost"_s, TransportEnd::Network::Lost});
         QTRY_VERIFY(pane_->session().retrying());
         QTRY_COMPARE(pane_->session().activity().progress().state, terminal_core::Progress::State::None);
+    }
+
+    void trimsAndConfirmsPastes()
+    {
+        show();
+        QSignalSpy question(pane_, &TerminalPane::pasteNeedsConfirmation);
+
+        // Single-line trailing blanks and line breaks are trimmed by default; blank-only pastes are ignored.
+        QGuiApplication::clipboard()->setText(u"echo hi \t\r\n"_s);
+        pane_->paste();
+        QCOMPARE(question.count(), 0);
+        QCOMPARE(programs_.first()->received, "echo hi");
+
+        programs_.first()->received.clear();
+        QGuiApplication::clipboard()->setText(u"  \t\r\n"_s);
+        pane_->paste();
+        QCOMPARE(question.count(), 0);
+        QCOMPARE(programs_.first()->received, "");
+
+        // Multi-line pastes keep trailing line breaks; turning trimPaste off keeps single-line trailing blanks too.
+        pane_->setBehavior({.trimPaste = true, .confirmMultilinePaste = false});
+        QGuiApplication::clipboard()->setText(u"one\ntwo\n"_s);
+        pane_->paste();
+        QCOMPARE(programs_.first()->received, "one\rtwo\r");
+
+        programs_.first()->received.clear();
+        pane_->setBehavior({.trimPaste = false, .confirmMultilinePaste = false});
+        QGuiApplication::clipboard()->setText(u"echo hi \n"_s);
+        pane_->paste();
+        QCOMPARE(programs_.first()->received, "echo hi \r");
+
+        // Pastes over 5 KiB ask even on a single line or under bracketed paste; large multi-line asks once for both.
+        pane_->setBehavior({});
+        output("\x1b[?2004h");
+        const QString bigSingle(5 * 1024 + 1, u'x');
+        QGuiApplication::clipboard()->setText(bigSingle);
+        programs_.first()->received.clear();
+        pane_->paste();
+        QCOMPARE(programs_.first()->received, "");
+        QCOMPARE(question.count(), 1);
+        pane_->pasteConfirmed(question.last().at(0).toString());
+        QCOMPARE(programs_.first()->received.size(), bigSingle.size() + 12);
+
+        output("\x1b[?2004l");
+        const QString bigMulti = QString(5 * 1024, u'y') + u"\nnext"_s;
+        QGuiApplication::clipboard()->setText(bigMulti);
+        programs_.first()->received.clear();
+        pane_->paste();
+        QCOMPARE(question.count(), 2);
+
+        // scrollOnInput controls whether pasting returns a scrolled-back viewport to the bottom.
+        output(QByteArray("line\r\n").repeated(80));
+        pane_->session().terminal()->access([](Terminal& terminal) { terminal.scroll(-5); });
+        const qint64 scrolledRow = pane_->session().terminal()->access([](Terminal& terminal) { return terminal.frame().firstRow; });
+        pane_->setBehavior({.confirmMultilinePaste = false, .confirmLargePaste = false, .scrollOnInput = false});
+        QGuiApplication::clipboard()->setText(u"stay"_s);
+        pane_->paste();
+        QCOMPARE(pane_->session().terminal()->access([](Terminal& terminal) { return terminal.frame().firstRow; }), scrolledRow);
+
+        pane_->setBehavior({.confirmMultilinePaste = false, .confirmLargePaste = false, .scrollOnInput = true});
+        pane_->paste();
+        QVERIFY(pane_->session().terminal()->access([](Terminal& terminal) { return terminal.frame().firstRow; }) > scrolledRow);
+    }
+
+    void obeysRightMiddleClickAndClipboardWriteSettings()
+    {
+        show();
+        MenuCatcher menus;
+        window_->contentItem()->installEventFilter(&menus);
+        output("alpha beta");
+        const auto spotAt = [this](int column) {
+            return pane_->view().mapToScene(pane_->view().cellRectangle(column, 0).center()).toPoint();
+        };
+
+        // allowClipboardWrite = false blocks OSC 52 even while the terminal has active focus.
+        QGuiApplication::clipboard()->setText(u"kept"_s);
+        pane_->setBehavior({.allowClipboardWrite = false});
+        output("\x1b]52;c;aGVsbG8=\x07");
+        QCoreApplication::processEvents();
+        QCOMPARE(QGuiApplication::clipboard()->text(), u"kept"_s);
+
+        // middleClick = Nothing leaves the program and clipboard untouched.
+        pane_->setBehavior({.copyOnSelect = false, .middleClick = TerminalBehavior::MiddleClick::Nothing});
+        programs_.first()->received.clear();
+        QTest::mouseClick(window_.get(), Qt::MiddleButton, {}, spotAt(1));
+        QCOMPARE(programs_.first()->received, "");
+
+        // rightClick = CopyOrPaste copies and clears an active selection, then pastes on the next right click.
+        pane_->setBehavior({.copyOnSelect = false, .rightClick = TerminalBehavior::RightClick::CopyOrPaste});
+        QTest::mouseClick(window_.get(), Qt::LeftButton, {}, spotAt(1));
+        QTest::mouseDClick(window_.get(), Qt::LeftButton, {}, spotAt(1));
+        QVERIFY(pane_->session().terminal()->access([](Terminal& terminal) { return terminal.hasSelection(); }));
+        QTest::mouseClick(window_.get(), Qt::RightButton, {}, spotAt(1));
+        QCOMPARE(QGuiApplication::clipboard()->text(), u"alpha"_s);
+        QVERIFY(!pane_->session().terminal()->access([](Terminal& terminal) { return terminal.hasSelection(); }));
+        QCOMPARE(programs_.first()->received, "");
+        QVERIFY(menus.positions.isEmpty());
+
+        QTest::mouseClick(window_.get(), Qt::RightButton, {}, spotAt(1));
+        QCOMPARE(programs_.first()->received, "alpha");
+        QVERIFY(menus.positions.isEmpty());
+
+        // rightClick = SelectWordAndMenu selects the word under the pointer (unless clicking inside an existing selection) and opens the menu.
+        pane_->setBehavior({.copyOnSelect = false, .rightClick = TerminalBehavior::RightClick::SelectWordAndMenu});
+        programs_.first()->received.clear();
+        QTest::mouseClick(window_.get(), Qt::RightButton, {}, spotAt(7));
+        QCOMPARE(pane_->session().terminal()->access([](Terminal& terminal) { return terminal.selectedText(); }), u"beta"_s);
+        QCOMPARE(menus.positions.size(), 1);
+
+        pane_->session().terminal()->access([](Terminal& terminal) { terminal.selectAll(); });
+        QTest::mouseClick(window_.get(), Qt::RightButton, {}, spotAt(1));
+        QCOMPARE(pane_->session().terminal()->access([](Terminal& terminal) { return terminal.selectedText(); }), u"alpha beta"_s);
+        QCOMPARE(menus.positions.size(), 2);
+
+        // rightClick = Nothing neither pastes nor opens a context menu.
+        pane_->setBehavior({.copyOnSelect = false, .rightClick = TerminalBehavior::RightClick::Nothing});
+        QTest::mouseClick(window_.get(), Qt::RightButton, {}, spotAt(1));
+        QCOMPARE(programs_.first()->received, "");
+        QCOMPARE(menus.positions.size(), 2);
     }
 
 private:

@@ -296,11 +296,11 @@ ZMODEM 要用控制字符，Windows 的控制台会滤掉它们，所以本机�
 - `terminal.wheelSpeed`（默认 1）：滚轮快慢的倍数；`terminal.fastWheelSpeed`（默认 5）：按住 `Alt` 时再乘几倍。
 - `terminal.ctrlWheelZooms`（默认开）：`Ctrl+滚轮` 改这个终端的字号，`terminal.fontSizeReset` 命令改回设置里的大小。只改这一个，不写进设置。
 - `terminal.hidePointerWhileTyping`（默认关）：打字时藏起鼠标指针，一动就回来。
-- `terminal.focusFollowsMouse`（默认关）：鼠标移到哪个窗格，焦点就到哪个，不用点。只在 Muxora 是当前窗口、没有按着鼠标键、没有打开菜单时。
+- `terminal.focusFollowsMouse`（默认关）：鼠标移到哪个窗格，焦点就到哪个，不用点。只在 Muxora 是当前窗口、没有按着鼠标键、没有打开菜单、也没有在输入框里打字时。
 
 **键盘和滚动**
 
-- `terminal.ctrlAltIsAltGr`（默认开）：`Ctrl+Alt` 当作 `AltGr`，在德语等键盘上打出 `@`、`{`。关掉后程序收到的是 `Ctrl+Alt` 组合键。
+- `terminal.ctrlAltIsAltGr`（默认开）：`Ctrl+Alt` 当作 `AltGr`，在德语等键盘上打出 `@`、`{`。关掉后程序收到的是 `Ctrl+Alt` 组合键，键盘上真的 `AltGr` 照常打字。
 - `terminal.scrollOnInput`（默认开）、`terminal.scrollOnOutput`（默认关）：打字时、有新输出时，是否从历史回到最新的地方。
 
 **用网页搜索**：命令 `terminal.searchWeb` 用浏览器搜索选中的文字，地址写在 `terminal.searchWebUrl`（`%s` 是选中的文字，默认必应，与 Windows Terminal 相同）。

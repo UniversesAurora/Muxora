@@ -2749,6 +2749,26 @@ Ctrl+Shift+D     移到轻量浮窗
         <translation>选中的文字直接放进剪贴板。</translation>
     </message>
     <message>
+        <source>Trim trailing blanks when pasting one line</source>
+        <translation>只粘贴一行时去掉末尾空白</translation>
+    </message>
+    <message>
+        <source>Keeps a line break at the end from running the line at once. Several lines are pasted as they are.</source>
+        <translation>免得带上换行当场执行。多行内容原样粘贴。</translation>
+    </message>
+    <message>
+        <source>Ask before pasting more than 5 KiB</source>
+        <translation>粘贴超过 5 KiB 前询问</translation>
+    </message>
+    <message>
+        <source>Programs may write to the clipboard</source>
+        <translation>允许程序修改剪贴板</translation>
+    </message>
+    <message>
+        <source>Only while the terminal has the focus. Programs can never read the clipboard.</source>
+        <translation>只在终端有焦点时允许。程序任何时候都不能读取剪贴板。</translation>
+    </message>
+    <message>
         <source>Right mouse button</source>
         <translation>鼠标右键</translation>
     </message>
@@ -2759,6 +2779,94 @@ Ctrl+Shift+D     移到轻量浮窗
     <message>
         <source>Opens a menu</source>
         <translation>打开菜单</translation>
+    </message>
+    <message>
+        <source>Copies a selection, else pastes</source>
+        <translation>有选区时复制，否则粘贴</translation>
+    </message>
+    <message>
+        <source>Selects the word and opens a menu</source>
+        <translation>选中鼠标下的词并打开菜单</translation>
+    </message>
+    <message>
+        <source>Does nothing</source>
+        <translation>什么都不做</translation>
+    </message>
+    <message>
+        <source>Middle mouse button</source>
+        <translation>鼠标中键</translation>
+    </message>
+    <message>
+        <source>Characters that separate words</source>
+        <translation>选词分隔字符</translation>
+    </message>
+    <message>
+        <source>Where a double click ends a word. Blanks always do.</source>
+        <translation>双击选词时在这些字符处断开，空白字符总是断开。</translation>
+    </message>
+    <message>
+        <source>Alt and a click move the cursor</source>
+        <translation>Alt+单击移动光标</translation>
+    </message>
+    <message>
+        <source>In a command that is being typed, by sending left or right arrow keys. Without shell integration, only in the row of the cursor.</source>
+        <translation>在正在输入的命令行里发送左右方向键移动光标。没有 Shell 集成时只在光标所在行有效。</translation>
+    </message>
+    <message>
+        <source>Mouse wheel speed</source>
+        <translation>滚轮速度</translation>
+    </message>
+    <message>
+        <source>Multiplies how far the wheel scrolls.</source>
+        <translation>滚轮滚动快慢的倍数。</translation>
+    </message>
+    <message>
+        <source>Faster wheel with Alt</source>
+        <translation>按住 Alt 时的滚轮加速倍数</translation>
+    </message>
+    <message>
+        <source>Multiplies the wheel speed once more while Alt is held.</source>
+        <translation>按住 Alt 时在滚轮速度基础上再乘的倍数。</translation>
+    </message>
+    <message>
+        <source>Ctrl and the wheel change the font size</source>
+        <translation>Ctrl+滚轮调整字号</translation>
+    </message>
+    <message>
+        <source>For that terminal alone, without changing the setting.</source>
+        <translation>只改当前终端，不修改设置。</translation>
+    </message>
+    <message>
+        <source>Hide the pointer while typing</source>
+        <translation>打字时隐藏鼠标指针</translation>
+    </message>
+    <message>
+        <source>Moving the mouse shows it again.</source>
+        <translation>移动鼠标后重新显示。</translation>
+    </message>
+    <message>
+        <source>Focus follows the pointer</source>
+        <translation>焦点跟随鼠标指针</translation>
+    </message>
+    <message>
+        <source>Moving the pointer into a pane gives it the focus while Muxora is active and no button or menu is held.</source>
+        <translation>Muxora 是当前窗口、没有按着鼠标键也没有打开菜单时，指针移入窗格即获得焦点。</translation>
+    </message>
+    <message>
+        <source>Ctrl+Alt acts as AltGr</source>
+        <translation>Ctrl+Alt 当作 AltGr</translation>
+    </message>
+    <message>
+        <source>Types characters such as @ and { on layouts that have them there. Turned off, the program gets Ctrl+Alt.</source>
+        <translation>在德语等键盘布局上输入 @、{ 等字符；关闭后程序收到 Ctrl+Alt 组合键。</translation>
+    </message>
+    <message>
+        <source>Scroll to the bottom on input</source>
+        <translation>输入时滚到底部</translation>
+    </message>
+    <message>
+        <source>Scroll to the bottom on output</source>
+        <translation>有新输出时滚到底部</translation>
     </message>
     <message>
         <source>Ask before pasting several lines</source>
@@ -2899,6 +3007,10 @@ Ctrl+Shift+D     移到轻量浮窗
     <message>
         <source>Only for the lines that are shown.</source>
         <translation>只用于“显示出来的文字”。</translation>
+    </message>
+    <message>
+        <source>Paste %1?</source>
+        <translation>粘贴 %1？</translation>
     </message>
     <message>
         <source>Colors of the terminal</source>
@@ -3331,6 +3443,10 @@ This ends these programs.</source>
     <message>
         <source>Reset terminal</source>
         <translation>重置终端</translation>
+    </message>
+    <message>
+        <source>Reset terminal font size</source>
+        <translation>重置终端字号</translation>
     </message>
     <message>
         <source>Previous prompt</source>

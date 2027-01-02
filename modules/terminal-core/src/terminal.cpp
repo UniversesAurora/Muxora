@@ -203,6 +203,7 @@ public:
     Size size;
     bool dark = true;
     bool pasting = false; // What the library sends meanwhile is what the user does.
+    bool scrollOnOutput = false;
     TerminalHandle terminal;
     FrameReader reader;
     InputEncoder input;
@@ -498,6 +499,9 @@ void Terminal::write(QByteArrayView bytes)
     }
     if (d->marking)
         d->marking->check();
+    else if (d->scrollOnOutput && !bytes.isEmpty() && !d->selection.selecting()
+             && shownRow(d->terminal.get()) != historyRows(d->terminal.get()))
+        scrollToBottom();
     if (d->listener.bytes)
         d->listener.bytes(bytes);
 }
@@ -551,6 +555,24 @@ PasteResult Terminal::paste(const QString& text, bool confirmed)
         : PasteResult::Sent;
 }
 
+bool Terminal::moveCursorTo(QPointF position, int shift)
+{
+    if (d->marking)
+        return false;
+    const GhosttyPointCoordinate cell = shownCellAt(d->size, position, shift);
+    const int steps = d->promptInput.stepsTo(cell.x, shownRow(d->terminal.get()) + cell.y);
+    if (steps == 0)
+        return false;
+    const bool right = steps > 0;
+    KeyInput press{KeyInput::Action::Press, right ? Qt::Key_Right : Qt::Key_Left, {}, {},
+                   right ? 0x14du : 0x14bu, right ? 0x27u : 0x25u};
+    KeyInput release = press;
+    release.action = KeyInput::Action::Release;
+    const QByteArray one = d->input.key(d->terminal.get(), press) + d->input.key(d->terminal.get(), release);
+    d->type(one.repeated(std::abs(steps)));
+    return true;
+}
+
 void Terminal::sendFocus(bool focused)
 {
     if (mode(d->terminal.get(), GHOSTTY_MODE_FOCUS_EVENT))
@@ -594,6 +616,16 @@ void Terminal::resize(const Size& size)
 void Terminal::setColors(const Colors& colors)
 {
     d->setColors(colors);
+}
+
+void Terminal::setScrollOnOutput(bool enabled)
+{
+    d->scrollOnOutput = enabled;
+}
+
+void Terminal::setWordSeparators(QStringView separators)
+{
+    d->selection.setWordSeparators(separators);
 }
 
 void Terminal::setHistoryLimit(qsizetype lines, qsizetype bytes)
@@ -730,6 +762,14 @@ void Terminal::selectAll()
         d->marking->takeOver();
 }
 
+bool Terminal::selectWordAt(QPointF position, int shift)
+{
+    const bool selected = d->selection.selectWordAt(d->size, position, shift);
+    if (selected)
+        d->takeOver(position, shift);
+    return selected;
+}
+
 bool Terminal::selectOutput()
 {
     const bool found = d->selection.selectOutput();
@@ -741,6 +781,8 @@ bool Terminal::selectOutput()
 void Terminal::clearSelection()
 {
     d->selection.clear();
+    if (d->marking)
+        d->marking->select(MarkSelection::None);
 }
 
 bool Terminal::hasSelection() const

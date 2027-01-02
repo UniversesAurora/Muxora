@@ -202,6 +202,11 @@ private slots:
     void sharesTerminalBetweenThreads();
     void keepsQuietHistorySmall();
     void handlesRowBelowViewport();
+    void separatesWordsByChosenCharacters();
+    void movesCursorToClickedCommandCell_data();
+    void movesCursorToClickedCommandCell();
+    void tellsCtrlAltFromAltGr();
+    void scrollsToBottomOnOutputWhenAsked();
 };
 
 // What was written again must look the same, also at another width.
@@ -2407,6 +2412,176 @@ void TerminalTest::handlesRowBelowViewport()
     QVERIFY(mark.visible);
     QCOMPARE(mark.row, 3);
     QCOMPARE(mark.column, 2);
+}
+
+void TerminalTest::separatesWordsByChosenCharacters()
+{
+    constexpr qint64 interval = 500'000'000;
+    Terminal terminal(screen(30, 3));
+    terminal.write("foo-bar:baz(qux)|end   ");
+
+    const auto doubleClick = [&](int column, qint64 atNs) {
+        const QPointF spot(column * 10 + 5, 5);
+        terminal.pressSelection(spot, atNs, interval);
+        terminal.releaseSelection();
+        terminal.pressSelection(spot, atNs + interval / 2, interval);
+        terminal.releaseSelection();
+        return terminal.selectedText();
+    };
+
+    // By default, VS Code's wordSeparators break at '(' and '|' but not '-' or ':'.
+    QCOMPARE(doubleClick(5, 0), u"foo-bar:baz"_s);
+    QCOMPARE(doubleClick(13, 2 * interval), u"qux"_s);
+
+    // Custom separators replace the punctuation set while blanks always separate words.
+    terminal.setWordSeparators(u"-:"_s);
+    QCOMPARE(doubleClick(5, 4 * interval), u"bar"_s);
+    QCOMPARE(doubleClick(13, 6 * interval), u"baz(qux)|end"_s);
+    terminal.setWordSeparators({});
+    QCOMPARE(doubleClick(5, 8 * interval), u"foo-bar:baz(qux)|end"_s);
+
+    // selectWordAt selects a word, preserves an existing selection covering the point, and ignores blanks.
+    terminal.setWordSeparators(defaultWordSeparators);
+    terminal.clearSelection();
+    QVERIFY(terminal.selectWordAt({135, 5}));
+    QCOMPARE(terminal.selectedText(), u"qux"_s);
+    terminal.selectAll();
+    QCOMPARE(terminal.selectedText(), u"foo-bar:baz(qux)|end"_s);
+    QVERIFY(!terminal.selectWordAt({15, 5}));
+    QCOMPARE(terminal.selectedText(), u"foo-bar:baz(qux)|end"_s);
+    QVERIFY(!terminal.selectWordAt({255, 5}));
+    QVERIFY(!terminal.hasSelection());
+}
+
+void TerminalTest::movesCursorToClickedCommandCell_data()
+{
+    QTest::addColumn<int>("columns");
+    QTest::addColumn<QByteArray>("output");
+    QTest::addColumn<int>("clickColumn");
+    QTest::addColumn<int>("clickRow");
+    QTest::addColumn<bool>("expectedMoved");
+    QTest::addColumn<QByteArray>("expectedSent");
+
+    QTest::newRow("integrated left of cursor")
+        << 20 << "\x1b]133;A\x07$ \x1b]133;B\x07" "abcdef"_ba << 3 << 0 << true << QByteArray("\x1b[D").repeated(5);
+    QTest::newRow("integrated right of cursor")
+        << 20 << "\x1b]133;A\x07$ \x1b]133;B\x07" "abcdef\x1b[4D"_ba << 9 << 0 << true << QByteArray("\x1b[C").repeated(4);
+    QTest::newRow("wide characters count as one arrow each")
+        << 20 << "\x1b]133;A\x07$ \x1b]133;B\x07" "a\xe4\xb8\xad\xe6\x96\x87" "b"_ba << 3 << 0 << true
+        << QByteArray("\x1b[D").repeated(3);
+    QTest::newRow("wrapped command across rows")
+        << 10 << "\x1b]133;A\x07$ \x1b]133;B\x07" "0123456789ab"_ba << 4 << 0 << true << QByteArray("\x1b[D").repeated(10);
+    QTest::newRow("ignores click inside prompt")
+        << 20 << "\x1b]133;A\x07$ \x1b]133;B\x07" "abcdef"_ba << 0 << 0 << false << QByteArray();
+    QTest::newRow("ignores click while command is running")
+        << 20 << "\x1b]133;A\x07$ \x1b]133;B\x07" "make\r\n\x1b]133;C\x07" "building"_ba << 2 << 1 << false << QByteArray();
+    QTest::newRow("ignores alternate screen")
+        << 20 << "\x1b[?1049h$ abcdef"_ba << 2 << 0 << false << QByteArray();
+    QTest::newRow("application cursor mode")
+        << 20 << "\x1b[?1h\x1b]133;A\x07$ \x1b]133;B\x07" "abcd"_ba << 4 << 0 << true << "\x1bOD\x1bOD"_ba;
+    QTest::newRow("win32 input mode press and release")
+        << 20 << "\x1b[?9001h\x1b]133;A\x07$ \x1b]133;B\x07" "ab"_ba << 2 << 0 << true
+        << "\x1b[37;75;0;1;256;1_\x1b[37;75;0;0;256;1_\x1b[37;75;0;1;256;1_\x1b[37;75;0;0;256;1_"_ba;
+    QTest::newRow("without shell integration moves on cursor row")
+        << 20 << "earlier\r\n$ abcdef"_ba << 4 << 1 << true << QByteArray("\x1b[D").repeated(4);
+    QTest::newRow("without shell integration ignores other rows")
+        << 20 << "earlier\r\n$ abcdef"_ba << 2 << 0 << false << QByteArray();
+}
+
+void TerminalTest::movesCursorToClickedCommandCell()
+{
+    QFETCH(int, columns);
+    QFETCH(QByteArray, output);
+    QFETCH(int, clickColumn);
+    QFETCH(int, clickRow);
+    QFETCH(bool, expectedMoved);
+    QFETCH(QByteArray, expectedSent);
+
+    QByteArray sent;
+    Events events;
+    events.typed = [&](QByteArrayView bytes) { sent.append(bytes); };
+    Terminal terminal(screen(columns, 4), events);
+    terminal.write(output);
+    const QPointF spot(clickColumn * 10 + 5, clickRow * 20 + 5);
+    QCOMPARE(terminal.moveCursorTo(spot), expectedMoved);
+    QCOMPARE(sent, expectedSent);
+}
+
+void TerminalTest::tellsCtrlAltFromAltGr()
+{
+    QByteArray sent;
+    Events events;
+    events.typed = [&](QByteArrayView bytes) { sent.append(bytes); };
+    const KeyInput altGr = press(Qt::Key_At, Qt::ControlModifier | Qt::AltModifier, u"@"_s, 0x10, 0x51);
+    KeyInput ctrlAlt = altGr;
+    ctrlAlt.isCtrlAlt = true;
+
+    {
+        Terminal terminal(screen(20, 3), events);
+        terminal.sendKey(altGr);
+        QCOMPARE(sent, "@"_ba);
+        sent.clear();
+        terminal.sendKey(ctrlAlt);
+        QCOMPARE(sent, "\x1b\x11"_ba);
+    }
+
+    // The Kitty protocol names the key and the modifiers.
+    {
+        sent.clear();
+        Terminal terminal(screen(20, 3), events);
+        terminal.write("\x1b[>1u");
+        terminal.sendKey(altGr);
+        QCOMPARE(sent, "@"_ba);
+        sent.clear();
+        terminal.sendKey(ctrlAlt);
+        QCOMPARE(sent, "\x1b[113;7u"_ba);
+    }
+
+    // The records of the Windows console.
+    {
+        sent.clear();
+        Terminal terminal(screen(20, 3), events);
+        terminal.write("\x1b[?9001h");
+        terminal.sendKey(altGr);
+        QCOMPARE(sent, "\x1b[81;16;64;1;10;1_"_ba);
+        sent.clear();
+        terminal.sendKey(ctrlAlt);
+        QCOMPARE(sent, "\x1b[81;16;0;1;10;1_"_ba);
+    }
+}
+
+void TerminalTest::scrollsToBottomOnOutputWhenAsked()
+{
+    Terminal terminal(screen(10, 2));
+    terminal.write("1\r\n2\r\n3\r\n4");
+    terminal.scroll(-2);
+    QCOMPARE(screenText(terminal), (QStringList{u"1"_s, u"2"_s}));
+
+    // Off by default: new output leaves the history view untouched.
+    terminal.write("\r\n5");
+    QCOMPARE(screenText(terminal), (QStringList{u"1"_s, u"2"_s}));
+
+    // Enabled: new output jumps back to the bottom, except while selecting or marking.
+    terminal.setScrollOnOutput(true);
+    terminal.write("\r\n6");
+    QCOMPARE(screenText(terminal), (QStringList{u"5"_s, u"6"_s}));
+
+    terminal.scroll(-3);
+    QCOMPARE(screenText(terminal), (QStringList{u"2"_s, u"3"_s}));
+    terminal.pressSelection({5, 5}, 0, 500'000'000);
+    terminal.dragSelection({25, 5});
+    terminal.write("\r\n7");
+    QCOMPARE(screenText(terminal), (QStringList{u"2"_s, u"3"_s}));
+    terminal.releaseSelection();
+    terminal.clearSelection();
+    terminal.write("\r\n8");
+    QCOMPARE(screenText(terminal), (QStringList{u"7"_s, u"8"_s}));
+
+    terminal.scroll(-3);
+    terminal.startMarking();
+    const QStringList whileMarking = screenText(terminal);
+    terminal.write("\r\n9");
+    QCOMPARE(screenText(terminal), whileMarking);
 }
 
 QTEST_GUILESS_MAIN(TerminalTest)

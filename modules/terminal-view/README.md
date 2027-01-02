@@ -5,7 +5,7 @@
 链接 `TerminalView::View`，创建 `TerminalView`，用 `setTerminal()` 换上要显示的终端。可执行文件要用 `terminal_core_deploy(<目标>)` 带上终端核心的 DLL。
 
 - 列数和行数由控件大小决定。变了之后终端已经是新大小，`gridSizeChanged` 用来通知另一头的程序。
-- 鼠标先给要用它的程序，按住 Shift 时留给选择文字。两边都不用的点击从 `clicked` 给出，由宿主决定粘贴还是开菜单。
+- 鼠标先给要用它的程序，按住 Shift 时留给选择文字。两边都不用的点击从 `clicked` 给出，由宿主决定粘贴还是开菜单。滚轮、键盘和指针的习惯由 `setInputOptions()` 给出。
 - Ctrl+单击链接时给出 `linkActivated`，地址原样来自程序，怎么打开由宿主决定。
 - `setCompanions()` 给出别的终端，键盘和输入法的输入也交给它们，各按自己的方式编码。
 - 自己不画滚动条。看到哪一段、是不是在末尾由属性给出，`scrollTo()` 滚过去，宿主据此放自己的滚动条。

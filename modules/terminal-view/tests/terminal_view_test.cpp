@@ -72,6 +72,10 @@ private slots:
     void showsComposedText();
     void dropsNodesWhenHidden();
     void showsOutputFromAnotherThread();
+    void scalesWheelAndZoomsFont();
+    void movesCursorOnAltClickAndKeepsAltDragBlockSelection();
+    void hidesPointerWhileTypingAndFollowsMouseFocus();
+    void typesWithAltGrWhenCtrlAltIsACombination();
 
 private:
     void write(QByteArrayView bytes) { terminal_->write(bytes); }
@@ -898,8 +902,9 @@ void TerminalViewTest::scrollsWithWheel()
     (void)picture();
     const auto turn = [this](int angle, Qt::KeyboardModifiers modifiers = {}) {
         const QPointF position = cellCenter(1, 1);
-        QWheelEvent event(position, window_->mapToGlobal(position), {}, {0, angle}, Qt::NoButton, modifiers,
-                          Qt::NoScrollPhase, false);
+        // As Qt reports it on Windows and X11.
+        const QPoint delta = modifiers & Qt::AltModifier ? QPoint(angle, 0) : QPoint(0, angle);
+        QWheelEvent event(position, window_->mapToGlobal(position), {}, delta, Qt::NoButton, modifiers, Qt::NoScrollPhase, false);
         QCoreApplication::sendEvent(view_, &event);
     };
     const qint64 bottom = terminal_->takeFrame().firstRow;
@@ -1193,6 +1198,196 @@ void TerminalViewTest::showsOutputFromAnotherThread()
     writer->start();
     QTRY_VERIFY(writer->isFinished());
     QVERIFY(count(cells(picture(), 1, 0), 0xff13a10e) > 0);
+}
+
+void TerminalViewTest::scalesWheelAndZoomsFont()
+{
+    for (int i = 0; i < 120; ++i)
+        write("line\r\n");
+    (void)picture();
+    const auto turn = [this](int angle, Qt::KeyboardModifiers modifiers = {}) {
+        const QPointF position = cellCenter(1, 1);
+        // As Qt reports it on Windows and X11.
+        const QPoint delta = modifiers & Qt::AltModifier ? QPoint(angle, 0) : QPoint(0, angle);
+        QWheelEvent event(position, window_->mapToGlobal(position), {}, delta, Qt::NoButton, modifiers, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(view_, &event);
+    };
+    const int lines = QGuiApplication::styleHints()->wheelScrollLines();
+    const qint64 bottom = terminal_->takeFrame().firstRow;
+
+    view_->setInputOptions({.wheelSpeed = 2.0, .fastWheelSpeed = 3.0});
+    turn(120);
+    QCOMPARE(terminal_->takeFrame().firstRow, bottom - 2 * lines);
+    turn(120, Qt::AltModifier);
+    QCOMPARE(terminal_->takeFrame().firstRow, bottom - 8 * lines);
+
+    // Pure-pixel touchpad delta scales by wheelSpeed and Alt fastWheelSpeed as well.
+    view_->scrollTo(1.0);
+    (void)picture();
+    const qint64 aboveAtBottom = view_->pixelsAbove();
+    const qreal dpr = window_->effectiveDevicePixelRatio();
+    const QPointF position = cellCenter(1, 1);
+    QWheelEvent pixelUp(position, window_->mapToGlobal(position), {0, 5}, {}, Qt::NoButton, Qt::AltModifier,
+                        Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(view_, &pixelUp);
+    (void)picture();
+    QCOMPARE(aboveAtBottom - view_->pixelsAbove(), qint64(std::trunc(5.0 * dpr * 6.0)));
+
+    // Ctrl+Wheel zooms the view's own font size without altering scrollback, and back.
+    const int baseCellHeight = view_->gridSize().cellHeight;
+    turn(120, Qt::ControlModifier);
+    turn(120, Qt::ControlModifier);
+    QVERIFY(view_->gridSize().cellHeight > baseCellHeight);
+
+    view_->setInputOptions({.ctrlWheelZooms = false});
+    const int zoomedHeight = view_->gridSize().cellHeight;
+    turn(120, Qt::ControlModifier);
+    QCOMPARE(view_->gridSize().cellHeight, zoomedHeight);
+
+    view_->setInputOptions({.ctrlWheelZooms = true});
+    write("\x1b[?1000h\x1b[?1006h");
+    (void)picture();
+    sent_.clear();
+    turn(120, Qt::ControlModifier);
+    QCOMPARE(view_->gridSize().cellHeight, zoomedHeight);
+    QVERIFY(!sent_.isEmpty());
+
+    view_->setZoom(0);
+    QCOMPARE(view_->gridSize().cellHeight, baseCellHeight);
+}
+
+void TerminalViewTest::movesCursorOnAltClickAndKeepsAltDragBlockSelection()
+{
+    write("\x1b]133;A\x07$ \x1b]133;B\x07hello\r\n");
+    write("\x1b]133;A\x07$ \x1b]133;B\x07world");
+    (void)picture();
+    QSignalSpy clicks(view_, &TerminalView::clicked);
+    sent_.clear();
+
+    // Alt+LeftClick inside the active command moves the cursor and suppresses clicked().
+    QTest::mouseClick(window_.get(), Qt::LeftButton, Qt::AltModifier, cellCenter(3, 1));
+    QCOMPARE(sent_, QByteArray("\x1b[D").repeated(4));
+    QVERIFY(!terminal_->access([](Terminal& terminal) { return terminal.hasSelection(); }));
+    QCOMPARE(clicks.count(), 0);
+
+    // Disabled: Alt+LeftClick does not move the cursor.
+    sent_.clear();
+    view_->setInputOptions({.altClickMovesCursor = false});
+    QTest::mouseClick(window_.get(), Qt::LeftButton, Qt::AltModifier, cellCenter(3, 1));
+    QCOMPARE(sent_, QByteArray());
+
+    // Alt+drag still performs rectangular block selection when altClickMovesCursor is on.
+    view_->setInputOptions({.altClickMovesCursor = true});
+    sent_.clear();
+    const QPoint from = view_->cellRectangle(2, 0).topLeft().toPoint() + QPoint(2, 2);
+    const QPoint to = view_->cellRectangle(4, 1).bottomRight().toPoint() - QPoint(2, 2);
+    QTest::mousePress(window_.get(), Qt::LeftButton, Qt::AltModifier, from);
+    QMouseEvent dragAlt(QEvent::MouseMove, QPointF(to), window_->mapToGlobal(QPointF(to)), Qt::NoButton, Qt::LeftButton,
+                        Qt::AltModifier);
+    QCoreApplication::sendEvent(window_.get(), &dragAlt);
+    QTest::mouseRelease(window_.get(), Qt::LeftButton, Qt::AltModifier, to);
+    QCOMPARE(sent_, QByteArray());
+    QCOMPARE(terminal_->access([](Terminal& terminal) { return terminal.selectedText(); }), u"hel\nwor"_s);
+}
+
+void TerminalViewTest::hidesPointerWhileTypingAndFollowsMouseFocus()
+{
+    window_->requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(window_.get()));
+    view_->setSize({200, 200});
+    view_->forceActiveFocus();
+    QTRY_VERIFY(view_->hasActiveFocus());
+
+    for (int i = 0; i < 40; ++i)
+        write("line\r\n");
+    (void)picture();
+    view_->setInputOptions({.hidePointerWhileTyping = true, .focusFollowsMouse = true, .scrollOnInput = false});
+
+    // Modifier keys alone leave the pointer visible; typing hides it; moving restores it.
+    QTest::mouseMove(window_.get(), cellCenter(1, 1));
+    QCOMPARE(view_->cursor().shape(), Qt::IBeamCursor);
+    QKeyEvent shiftPress(QEvent::KeyPress, Qt::Key_Shift, Qt::ShiftModifier);
+    QCoreApplication::sendEvent(view_, &shiftPress);
+    QCOMPARE(view_->cursor().shape(), Qt::IBeamCursor);
+
+    // Scrolled into history with scrollOnInput = false: typing and IME commit stay in history.
+    view_->scrollBy(-3 * view_->rowPixels());
+    (void)picture();
+    const qint64 scrolledBelow = view_->pixelsBelow();
+    QVERIFY(scrolledBelow > 0);
+    QKeyEvent letterPress(QEvent::KeyPress, Qt::Key_A, Qt::NoModifier, u"a"_s);
+    QCoreApplication::sendEvent(view_, &letterPress);
+    QCOMPARE(view_->cursor().shape(), Qt::BlankCursor);
+    (void)picture();
+    QCOMPARE(view_->pixelsBelow(), scrolledBelow);
+
+    QInputMethodEvent committed;
+    committed.setCommitString(u"b"_s);
+    QCoreApplication::sendEvent(view_, &committed);
+    (void)picture();
+    QCOMPARE(view_->pixelsBelow(), scrolledBelow);
+
+    QTest::mouseMove(window_.get(), cellCenter(2, 1));
+    QCOMPARE(view_->cursor().shape(), Qt::IBeamCursor);
+
+    // Moving into a sibling view transfers focus unless a mouse button is held or a popup menu is open.
+    TerminalView other(window_->contentItem());
+    const auto otherTerminal = std::make_shared<SharedTerminal>(Options{});
+    other.setFont(view_->font());
+    other.setTerminal(otherTerminal);
+    other.setPosition({200, 0});
+    other.setSize({200, 200});
+    other.setInputOptions({.focusFollowsMouse = true});
+    (void)picture();
+
+    const QPoint inFirst = cellCenter(1, 1);
+    const QPoint inSecond(250, 50);
+    QTest::mousePress(window_.get(), Qt::LeftButton, {}, inFirst);
+    QTest::mouseMove(window_.get(), inSecond);
+    QVERIFY(view_->hasActiveFocus());
+    QTest::mouseRelease(window_.get(), Qt::LeftButton, {}, inSecond);
+
+    QTest::mouseMove(window_.get(), QPoint(260, 60));
+    QTRY_VERIFY(other.hasActiveFocus());
+
+    QWindow popup;
+    popup.setFlags(Qt::Popup);
+    popup.resize(40, 40);
+    popup.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&popup));
+    QTest::mouseMove(window_.get(), inFirst);
+    QVERIFY(!view_->hasActiveFocus());
+    popup.hide();
+
+    window_->requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(window_.get()));
+    other.forceActiveFocus();
+    QTRY_VERIFY(other.hasActiveFocus());
+    QTest::mouseMove(window_.get(), cellCenter(3, 1));
+    QTRY_VERIFY(view_->hasActiveFocus());
+
+    // A field keeps it.
+    QQuickItem field(window_->contentItem());
+    field.setFlag(QQuickItem::ItemAcceptsInputMethod);
+    field.forceActiveFocus();
+    QTest::mouseMove(window_.get(), cellCenter(4, 1));
+    QVERIFY(field.hasActiveFocus());
+}
+
+void TerminalViewTest::typesWithAltGrWhenCtrlAltIsACombination()
+{
+    view_->setInputOptions({.ctrlAltIsAltGr = false});
+    const auto type = [this](quint32 nativeModifiers) {
+        sent_.clear();
+        QKeyEvent event(QEvent::KeyPress, Qt::Key_At, Qt::ControlModifier | Qt::AltModifier, 0x10, 0x51, nativeModifiers, u"@"_s);
+        QCoreApplication::sendEvent(view_, &event);
+        return sent_;
+    };
+    constexpr quint32 leftControl = 0x02;
+    constexpr quint32 leftAlt = 0x04;
+    constexpr quint32 rightAlt = 0x40;
+    QCOMPARE(type(leftControl | rightAlt), "@"); // AltGr.
+    QCOMPARE(type(leftControl | leftAlt), "\x1b\x11");
 }
 
 QTEST_MAIN(TerminalViewTest)

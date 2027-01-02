@@ -4,6 +4,7 @@
 #include <terminal_view/background_picture.hpp>
 #include <terminal_view/cursor_options.hpp>
 #include <terminal_view/glyph_options.hpp>
+#include <terminal_view/input_options.hpp>
 
 #include <QBasicTimer>
 #include <QElapsedTimer>
@@ -47,7 +48,12 @@ public:
 
     void setFont(const QFont& font);
     [[nodiscard]] const QFont& font() const { return font_; }
+    // For this view alone, in points on top of the font's size.
+    void setZoom(double points);
     void setGlyphOptions(const GlyphOptions& options);
+    void setInputOptions(const InputOptions& options);
+    // See Terminal::selectWordAt().
+    bool selectWordAt(QPointF position);
     // A zero foreground keeps the text's own colours.
     void setSelectionColors(terminal_core::Rgb background, terminal_core::Rgb foreground);
     void setMatchColors(terminal_core::Rgb background, terminal_core::Rgb current, terminal_core::Rgb foreground);
@@ -140,6 +146,7 @@ protected:
     void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
     void mouseUngrabEvent() override;
+    void hoverEnterEvent(QHoverEvent* event) override;
     void hoverMoveEvent(QHoverEvent* event) override;
     void hoverLeaveEvent(QHoverEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
@@ -169,9 +176,13 @@ private:
     void animateCursor();
     [[nodiscard]] int cursorThickness() const;
     [[nodiscard]] detail::CursorLook cursorLook() const;
+    [[nodiscard]] bool mayFocusUnderPointer() const;
     void updateBlinking();
     void updateLink();
+    void updatePointer(Qt::KeyboardModifiers modifiers);
     void updatePointer();
+    void hidePointer();
+    void showPointer();
     void sendKey(const QKeyEvent& event, terminal_core::KeyInput::Action action);
     [[nodiscard]] bool sendMouse(terminal_core::MouseInput::Action action, Qt::MouseButton button,
                                  Qt::KeyboardModifiers modifiers, QPointF position);
@@ -180,8 +191,12 @@ private:
     QList<std::weak_ptr<terminal_core::SharedTerminal>> companions_;
     terminal_core::Frame frame_;
     terminal_core::Size grid_;
-    QFont font_;
+    QFont chosenFont_;
+    QFont font_; // With the zoom.
+    double zoom_ = 0;
+    int zoomRest_ = 0; // Of the wheel.
     GlyphOptions glyphOptions_;
+    InputOptions inputOptions_;
     BackgroundPicture background_;
     qreal transparency_ = 0;
     QRectF backgroundArea_;
@@ -223,6 +238,8 @@ private:
     Qt::MouseButtons programButtons_;
     Qt::MouseButtons clickButtons_; // Non-left presses accepted as local clicks.
     bool programTookClick_ = false;
+    bool altClick_ = false; // So far.
+    bool pointerHidden_ = false;
     QPointF pointer_;
     // The link under the pointer while Ctrl is down.
     std::unique_ptr<detail::Link> link_;
@@ -232,7 +249,7 @@ private:
     bool rectangle_ = false;
     enum class WheelMode : quint8 { None, Scrollback, AltScroll, Program };
     WheelMode wheelMode_ = WheelMode::None;
-    QPoint wheelRest_;
+    QPointF wheelRest_;
     QPointF pixelRest_;
     int shift_ = 0; // How far the rows of `frame_` are moved up, in device pixels; less than a row.
     int nextShift_ = 0; // With the next frame.

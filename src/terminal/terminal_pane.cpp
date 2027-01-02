@@ -26,6 +26,15 @@ namespace {
 
 constexpr qreal padding = 8;
 
+// A line break that was copied along would run the line at once.
+QString withoutBlanksAfterOneLine(const QString& text)
+{
+    QString line = text;
+    while (!line.isEmpty() && line.back().isSpace())
+        line.chop(1);
+    return line.contains(u'\n') || line.contains(u'\r') ? text : line;
+}
+
 // Around a terminal that gets what is typed elsewhere: a command must not go to
 // a machine that the user has forgotten. Within the padding, so it hides no text.
 class TogetherFrame final : public QQuickItem {
@@ -89,9 +98,35 @@ TerminalPane::TerminalPane(std::unique_ptr<TerminalSession> session, QQuickItem*
         if (behavior_.copyOnSelect)
             copy();
     });
-    connect(view_, &TerminalView::clicked, this, [this](Qt::MouseButton button) {
-        if (button == Qt::MiddleButton || (button == Qt::RightButton && behavior_.rightButtonPastes))
+    connect(view_, &TerminalView::clicked, this, [this](Qt::MouseButton button, QPointF position) {
+        if (button == Qt::MiddleButton) {
+            if (behavior_.middleClick == TerminalBehavior::MiddleClick::Paste)
+                paste();
+            return;
+        }
+        if (button != Qt::RightButton)
+            return;
+        using enum TerminalBehavior::RightClick;
+        switch (behavior_.rightClick) {
+        case Paste:
             paste();
+            break;
+        case CopyOrPaste:
+            if (copy()) {
+                session_->terminal()->access([](Terminal& terminal) { terminal.clearSelection(); });
+                session_->terminal()->notifyChanged();
+            } else {
+                paste();
+            }
+            break;
+        case SelectWordAndMenu: // The menu comes by itself; see event().
+            if (view_->selectWordAt(position) && behavior_.copyOnSelect)
+                copy();
+            break;
+        case Menu:
+        case Nothing:
+            break;
+        }
     });
     connect(view_, &TerminalView::linkActivated, this, &TerminalPane::linkActivated);
     connect(session_.get(), &TerminalSession::ended, this, &TerminalPane::showEnd);
@@ -99,7 +134,7 @@ TerminalPane::TerminalPane(std::unique_ptr<TerminalSession> session, QQuickItem*
     // Only while the user works with it: no program in the background gets to
     // replace what was copied elsewhere.
     connect(session_.get(), &TerminalSession::clipboardRequested, this, [this](const QString& text) {
-        if (view_->hasActiveFocus())
+        if (behavior_.allowClipboardWrite && view_->hasActiveFocus())
             QGuiApplication::clipboard()->setText(text);
     });
 }
@@ -150,9 +185,11 @@ QString TerminalPane::modeName(const std::optional<terminal_core::MarkSelection>
 bool TerminalPane::event(QEvent* event)
 {
     // Qt asks for a menu after every click of the right button, also after one
-    // that has pasted.
-    if (event->type() == QEvent::ContextMenu && behavior_.rightButtonPastes
-        && static_cast<QContextMenuEvent*>(event)->reason() == QContextMenuEvent::Mouse) {
+    // that has pasted or is to do nothing.
+    if (event->type() == QEvent::ContextMenu
+        && static_cast<QContextMenuEvent*>(event)->reason() == QContextMenuEvent::Mouse
+        && behavior_.rightClick != TerminalBehavior::RightClick::Menu
+        && behavior_.rightClick != TerminalBehavior::RightClick::SelectWordAndMenu) {
         event->accept();
         return true;
     }
@@ -173,18 +210,23 @@ void TerminalPane::paste()
     pasteText(QGuiApplication::clipboard()->text());
 }
 
-void TerminalPane::pasteText(const QString& text)
+void TerminalPane::pasteText(const QString& copied)
 {
+    const QString text = behavior_.trimPaste ? withoutBlanksAfterOneLine(copied) : copied;
     if (text.isEmpty())
         return;
     view_->stopMarking(); // It is as good as typing.
     unconfirmed_.clear();
+    const bool isLarge = text.toUtf8().size() > largePaste;
     for (const auto& pane : QList<QPointer<TerminalPane>>{this} + companions_) {
         if (!pane || !pane->session_->acceptsInput() || pane->view_->marking())
             continue;
+        const TerminalBehavior& behavior = pane->behavior_;
         const PasteResult result = pane->session_->terminal()->access([&](Terminal& terminal) {
-            terminal.scrollToBottom();
-            return terminal.paste(text, !pane->behavior_.confirmMultilinePaste);
+            if (behavior.scrollOnInput)
+                terminal.scrollToBottom();
+            return isLarge && behavior.confirmLargePaste ? PasteResult::NeedsConfirmation
+                                                         : terminal.paste(text, !behavior.confirmMultilinePaste);
         });
         pane->session_->terminal()->notifyChanged();
         if (result == PasteResult::NeedsConfirmation)

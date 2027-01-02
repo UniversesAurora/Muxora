@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Terminals in a real workspace with a real cmd.exe. Nothing here may copy
 // or paste: the clipboard is the user's.
+#include "native_input.hpp"
 #include "page_items.hpp"
 #include "terminal_find.hpp"
 #include "terminal_histories.hpp"
@@ -261,7 +262,7 @@ private slots:
         QCOMPARE(failed.count(), 1);
         QVERIFY(failed.at(0).first().toString().contains(u"terminal.copy"_s));
 
-        QVERIFY(item->behavior().rightButtonPastes);
+        QCOMPARE(item->behavior().rightClick, TerminalBehavior::RightClick::Paste);
         QVERIFY(manager_->settings().setValue(u"terminal.rightClickBehavior"_s, u"menu"_s));
         QTest::mouseClick(window, Qt::RightButton, {}, item->mapToScene(item->boundingRect().center()).toPoint());
         const auto menu = [window]() -> QWindow* {
@@ -917,6 +918,73 @@ private slots:
             QVERIFY(overrides.open(QIODevice::ReadOnly));
             QVERIFY(overrides.readAll().contains("vs-cmd:keep"));
         }
+    }
+
+    void appliesHabitSettingsToOpenTerminals()
+    {
+        SettingsRegistry& settings = manager_->settings();
+        // Habit settings are global, except paste confirmations which may be overridden per profile/host.
+        const QStringList rejected = settings.invalid(QJsonObject{
+            {u"terminal.trimPaste"_s, false},
+            {u"terminal.confirmLargePaste"_s, false},
+            {u"terminal.confirmMultilinePaste"_s, false},
+            {u"terminal.rightClickBehavior"_s, u"menu"_s},
+            {u"terminal.wheelSpeed"_s, 2.0},
+            {u"terminal.focusFollowsMouse"_s, true},
+        });
+        QVERIFY(rejected.contains(u"terminal.trimPaste"_s));
+        QVERIFY(rejected.contains(u"terminal.rightClickBehavior"_s));
+        QVERIFY(rejected.contains(u"terminal.wheelSpeed"_s));
+        QVERIFY(rejected.contains(u"terminal.focusFollowsMouse"_s));
+        QVERIFY(!rejected.contains(u"terminal.confirmLargePaste"_s));
+        QVERIFY(!rejected.contains(u"terminal.confirmMultilinePaste"_s));
+
+        // Pasting > 5 KiB of multi-line text (via pasteText, never touching the system clipboard) asks once in PasteDialog.
+        const PaneId first = manager_->model().panes(tab_).first();
+        auto* firstPane = terminal(first);
+        const QString largeMultiline = u"rem "_s + QString(5 * 1024 + 16, u'a') + u"\necho habit_pasted\n"_s;
+        firstPane->pasteText(largeMultiline);
+        QTRY_VERIFY(dialog(u"PasteDialog"_s));
+        QTest::keyClick(dialog(u"PasteDialog"_s), Qt::Key_Escape);
+        QTRY_VERIFY(!dialog(u"PasteDialog"_s));
+        QVERIFY(!text(first).contains(u"\nhabit_pasted"_s));
+
+        firstPane->pasteText(largeMultiline);
+        QTRY_VERIFY(dialog(u"PasteDialog"_s));
+        QTest::keyClick(dialog(u"PasteDialog"_s), Qt::Key_Return);
+        QTRY_VERIFY(!dialog(u"PasteDialog"_s));
+        QTRY_VERIFY(text(first).contains(u"\nhabit_pasted"_s));
+
+        // Ctrl+Wheel zooms only that terminal without writing terminal.fontSize, and terminal.fontSizeReset restores it.
+        const PaneId second = manager_->splitPane(tab_, first, Placement::Right);
+        QTRY_VERIFY(terminal(second) && text(second).contains(u'>'));
+        auto* secondPane = terminal(second);
+        auto* window = firstPane->window();
+        QVERIFY(window && QQuickTest::qWaitForPolish(window));
+
+        const double configuredFontSize = settings.value(u"terminal.fontSize"_s).toDouble();
+        const int firstCellBefore = firstPane->view().gridSize().cellHeight;
+        const int secondCellBefore = secondPane->view().gridSize().cellHeight;
+        const QPointF firstCenter = firstPane->view().mapToScene(firstPane->view().boundingRect().center());
+        QTest::wheelEvent(window, firstCenter, {0, 240}, {}, Qt::ControlModifier);
+        QVERIFY(firstPane->view().gridSize().cellHeight > firstCellBefore);
+        QCOMPARE(secondPane->view().gridSize().cellHeight, secondCellBefore);
+        QCOMPARE(settings.value(u"terminal.fontSize"_s).toDouble(), configuredFontSize);
+
+        QVERIFY(manager_->goToPane(first));
+        QVERIFY(manager_->execute(u"terminal.fontSizeReset"_s));
+        QCOMPARE(firstPane->view().gridSize().cellHeight, firstCellBefore);
+
+        // focusFollowsMouse switches pane focus across split panes when moving the pointer.
+        QVERIFY(settings.setValue(u"terminal.focusFollowsMouse"_s, true));
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QVERIFY(manager_->goToPane(first));
+        QTRY_VERIFY(firstPane->view().hasActiveFocus());
+        QVERIFY(QQuickTest::qWaitForPolish(window));
+        const QPoint secondCenter = secondPane->view().mapToScene(secondPane->view().boundingRect().center()).toPoint();
+        native_input::mouse(window, secondCenter);
+        QTRY_VERIFY(secondPane->view().hasActiveFocus());
+        QCOMPARE(manager_->context().pane, second);
     }
 
 private:
