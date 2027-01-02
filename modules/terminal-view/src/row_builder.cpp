@@ -101,10 +101,12 @@ void RowBuilder::addBackgrounds(const Row& row)
 {
     const CellMetrics& metrics = face_.metrics;
     const int columns = int(row.cells.size());
+    RowColors colors = colors_;
+    colors.minimumContrast = 1;
     Rgb runColor = 0;
     int runStart = 0;
     for (int column = 0; column <= columns; ++column) {
-        const Rgb color = column < columns ? shownColors(row.cells.at(column), highlight(row, column), colors_).background : 0;
+        const Rgb color = column < columns ? shownColors(row.cells.at(column), highlight(row, column), colors).background : 0;
         if (column == columns || color != runColor) {
             if (runColor)
                 addRectangle({runStart * metrics.width, 0, (column - runStart) * metrics.width, metrics.height},
