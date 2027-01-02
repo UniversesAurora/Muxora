@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 #include "items/menu_morph.hpp"
+#include "motion/animation_pace.hpp"
 
 #include <QImage>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickView>
+#include <QScopeGuard>
 #include <QTest>
 #include <algorithm>
 #include <array>
@@ -36,6 +38,7 @@ private slots:
     void groupOutlivesItsMembersAndTheBackdrop();
     void movesToAnotherWindow();
     void atRestDrawsNothing();
+    void fadesInAlsoWithoutFrames();
     void menuGivesItsButtonBackAsItIs();
     void symbolLiesInTheMiddle_data();
     void symbolLiesInTheMiddle();
@@ -372,6 +375,22 @@ void GlassTest::menuGivesItsButtonBackAsItIs()
     for (size_t quarter = 0; quarter < 4; ++quarter)
         QVERIFY2(std::abs(last[quarter] - before[quarter]) < 0.05 * before[quarter],
                  qPrintable(QStringLiteral("quarter %1: %2, then %3").arg(quarter).arg(last[quarter]).arg(before[quarter])));
+}
+
+// As while the screen is off, when an AI program opens something and takes a
+// picture of the window. In this suite, since only the render loop of real
+// graphics moves animations on with its frames.
+void GlassTest::fadesInAlsoWithoutFrames()
+{
+    load("Rectangle { objectName: 'new'; width: 9; height: 9; opacity: 0; NumberAnimation on opacity { objectName: 'fade'; running: false; to: 1; duration: 200 } }");
+    class NoFrames : public QObject {
+        bool eventFilter(QObject*, QEvent* event) override { return event->type() == QEvent::UpdateRequest; }
+    } noFrames;
+    view_->installEventFilter(&noFrames);
+    glass_ui::paceAnimationsByTimer(true);
+    const auto framesAgain = qScopeGuard([] { glass_ui::paceAnimationsByTimer(false); });
+    view_->rootObject()->findChild<QObject*>("fade")->setProperty("running", true);
+    QTRY_COMPARE(item("new")->opacity(), 1.0);
 }
 
 // On a round ground, one pixel beside the middle is seen.

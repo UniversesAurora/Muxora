@@ -176,6 +176,8 @@ qt_add_qml_module(GlassUi
         src/material/color_matrix.hpp
         src/material/glass_recipe.cpp
         src/material/glass_recipe.hpp
+        src/motion/animation_pace.cpp
+        src/motion/animation_pace.hpp
         src/motion/lens_motion.cpp
         src/motion/lens_motion.hpp
         src/motion/menu_motion.cpp
