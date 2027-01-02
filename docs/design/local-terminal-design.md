@@ -284,7 +284,7 @@ ZMODEM 要用控制字符，Windows 的控制台会滤掉它们，所以本机�
 
 - `terminal.trimPaste`（默认开）：只粘贴一行时去掉末尾的空白，免得带上换行当场执行。多行的原样粘贴。和 Windows Terminal 相同。
 - `terminal.confirmLargePaste`（默认开）：超过 5 KiB 先问，界限和 Windows Terminal 相同。和“粘贴多行”合在一个窗口里问，只问一次。
-- `terminal.copyFormatting`（默认关）：复制时除了文字还带上颜色、粗体和字体（HTML 和 RTF），粘贴到 Word、邮件里和终端里看到的一样。粘贴到只收文字的地方不受影响。
+- `terminal.copyFormatting`（默认关）：复制时除了文字还带上颜色、粗体和字体（HTML），粘贴到 Word、邮件里和终端里看到的一样。粘贴到只收文字的地方不受影响。
 - `terminal.copyWithFormatting`：命令，不看上面的设置，这一次带格式复制。
 - `terminal.allowClipboardWrite`（默认开）：程序能不能改剪贴板（OSC 52）。能不能的其他条件见 [V0 设计](v0-design.md#72-term-与通用现代能力)。
 
