@@ -1,3 +1,4 @@
+#include "files/file_masks.hpp"
 #include "files/local_files.hpp"
 #include "files/transfer_queue.hpp"
 #include "folder_link.hpp"
@@ -827,6 +828,24 @@ private slots:
         QVERIFY(!QFileInfo::exists(directory_->filePath(u"to/src/ignored"_s)));
         QVERIFY(!QFileInfo::exists(directory_->filePath(u"to/src/sub/bad.tmp"_s)));
         QCOMPARE(queue.status(id)->skipped, 3);
+    }
+
+    // What the user wants to leave out must not go along.
+    void copiesNoFolderWithAMaskThatIsWrong()
+    {
+        put(u"from/src/keep.txt"_s, "keep");
+        TransferQueue queue;
+        queue.setThreads(1);
+        TransferQueue::Request req = request({u"from/src"_s});
+        req.mask = u"| *.tmp >nonsense"_s;
+        QString problem;
+        QVERIFY(!FileMasks::parse(req.mask, &problem));
+        const quint64 id = queue.add(req);
+        QTRY_COMPARE(state(queue, id), State::Failed);
+        QCOMPARE(queue.failures(id).value(0).text, problem);
+        queue.resume(id);
+        QTRY_COMPARE(state(queue, id), State::Failed);
+        QVERIFY(!QFileInfo::exists(directory_->filePath(u"to/src/keep.txt"_s)));
     }
 
     // Prevents a move interrupted between copy and source deletion from re-copying

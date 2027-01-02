@@ -44,6 +44,7 @@ struct TransferQueue::Item {
     bool deleteSource = false;
     QString mask;
     std::optional<FileMasks> masks;
+    QString maskProblem;
     qint64 bytesPerSecond = 0;
     SpeedLimit limit;
 
@@ -70,6 +71,12 @@ struct TransferQueue::Item {
     std::atomic<qint64> moved = 0; // Now and before, for the speed.
     std::deque<std::pair<Clock::time_point, qint64>> samples;
 
+    void setMask(const QString& written)
+    {
+        mask = written;
+        if (!mask.isEmpty())
+            masks = FileMasks::parse(mask, &maskProblem);
+    }
     [[nodiscard]] bool leavesFolders() const
     {
         return deleteSource && tasks.empty() && asking.empty() && running.empty() && failed.empty() && !sourceFolders.empty();
@@ -213,6 +220,10 @@ private:
     static FileCopy::Result enter(Work& work, FileSystem& source, FileSystem& target, FileError* error)
     {
         const FileCopy& folder = work.task.copy;
+        if (!work.item->maskProblem.isEmpty()) { // Otherwise what the user wants to leave out would go too.
+            *error = {FileError::Kind::Other, work.item->maskProblem};
+            return FileCopy::Result::Failed;
+        }
         if (work.item->source->id() == work.item->target->id()
             && (folder.to == folder.from || folder.to.bytes.startsWith(folder.from.child({}).bytes))) {
             *error = {FileError::Kind::Other, QCoreApplication::translate("Muxora", "A folder cannot be copied into itself.")};
@@ -624,11 +635,7 @@ quint64 TransferQueue::add(const Request& request)
     item->whenExists = request.whenExists;
     item->keepTimes = request.keepTimes;
     item->deleteSource = request.deleteSource;
-    item->mask = request.mask;
-    if (!item->mask.isEmpty()) {
-        QString ignored;
-        item->masks = FileMasks::parse(item->mask, &ignored);
-    }
+    item->setMask(request.mask);
     item->bytesPerSecond = request.bytesPerSecond;
     item->limit.set(request.bytesPerSecond);
     for (qsizetype i = 0; i < request.from.size(); ++i) {
@@ -933,11 +940,7 @@ void TransferQueue::restore(const QJsonArray& saved, const std::function<std::sh
         item->whenExists = WhenExists(value[u"whenExists"_s].toInt());
         item->keepTimes = value[u"keepTimes"_s].toBool();
         item->deleteSource = value[u"deleteSource"_s].toBool();
-        item->mask = value[u"mask"_s].toString();
-        if (!item->mask.isEmpty()) {
-            QString ignored;
-            item->masks = FileMasks::parse(item->mask, &ignored);
-        }
+        item->setMask(value[u"mask"_s].toString());
         item->bytesPerSecond = value[u"bytesPerSecond"_s].toInteger();
         item->limit.set(item->bytesPerSecond);
         for (const QJsonValue& folder : value[u"sourceFolders"_s].toArray())
