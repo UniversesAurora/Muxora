@@ -7,6 +7,7 @@
 #include "terminal_snippets.hpp"
 
 #include <QCoreApplication>
+#include <QTimer>
 #include <utility>
 
 using namespace Qt::StringLiterals;
@@ -18,6 +19,29 @@ namespace {
 const auto recordCommand = u"terminal.macro.record"_s;
 const auto timesArgument = u"times"_s;
 constexpr int mostTimes = 1000;
+
+// Each time by itself, so that what is sent can go out and the user can still
+// do something. No further in a terminal that no longer takes it.
+void playIn(TerminalPane& pane, const QList<terminal_core::TypedInput>& macro, int times)
+{
+    bool refused = false;
+    const auto watching = QObject::connect(&pane.session(), &TerminalSession::inputRefused, &pane, [&] { refused = true; }, Qt::DirectConnection);
+    pane.session().terminal()->access([&](terminal_core::Terminal& shown) {
+        for (const terminal_core::TypedInput& typed : macro) {
+            if (!refused)
+                shown.type(typed);
+        }
+        shown.scrollToBottom();
+    });
+    QObject::disconnect(watching);
+    pane.session().terminal()->notifyChanged();
+    if (refused || times == 1)
+        return;
+    QTimer::singleShot(0, &pane, [&pane, macro, times, connection = pane.session().connection()] {
+        if (pane.takesText() && pane.session().connection() == connection)
+            playIn(pane, macro, times - 1);
+    });
+}
 
 } // namespace
 
@@ -104,16 +128,8 @@ bool TerminalMacros::play(PaneId pane, int times)
     TerminalPane* terminal = terminalAt(workspace_, pane);
     QList<TerminalPane*> panes = QList{terminal} + terminal->companions();
     panes.removeIf([](const TerminalPane* each) { return !each->takesText(); });
-    for (TerminalPane* each : std::as_const(panes)) {
-        each->session().terminal()->access([&](terminal_core::Terminal& shown) {
-            for (int i = 0; i < qBound(1, times, mostTimes); ++i) {
-                for (const terminal_core::TypedInput& typed : std::as_const(macro_))
-                    shown.type(typed);
-            }
-            shown.scrollToBottom();
-        });
-        each->session().terminal()->notifyChanged();
-    }
+    for (TerminalPane* each : std::as_const(panes))
+        playIn(*each, macro_, qBound(1, times, mostTimes));
     return !panes.isEmpty();
 }
 

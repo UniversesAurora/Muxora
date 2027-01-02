@@ -30,6 +30,7 @@ struct Endpoint {
     TerminalPane* pane = nullptr;
     TerminalTransport::Callbacks callbacks;
     QByteArray received;
+    bool takes = true;
 };
 
 class FakeProgram final : public TerminalTransport {
@@ -38,8 +39,9 @@ public:
     Protocol protocol() const override { return Protocol::Local; }
     bool write(QByteArrayView bytes) override
     {
-        endpoint_.received += bytes;
-        return true;
+        if (endpoint_.takes)
+            endpoint_.received += bytes;
+        return endpoint_.takes;
     }
     void resize(const terminal_core::Size&) override {}
     void close() override {}
@@ -126,8 +128,6 @@ private slots:
         QTRY_COMPARE(endpoints_.value(pane)->received, "service api restart\r"_ba);
     }
 
-    // The typed text has to stay until it is clear what comes in its place.
-    void replacesWhatWasTypedOnceEverythingIsFilledIn()
     // It may be another computer by then.
     void sendsNothingToAConnectionThatIsNew()
     {
@@ -144,6 +144,8 @@ private slots:
         QCOMPARE(endpoints_.value(pane)->received, QByteArray());
     }
 
+    // The typed text has to stay until it is clear what comes in its place.
+    void replacesWhatWasTypedOnceEverythingIsFilledIn()
     {
         const PaneId pane = openTerminal(u"local"_s);
         QVERIFY(snippets_->send(pane, {.name = u"restart"_s, .text = u"service ${service:api} restart"_s}, false, 3));
@@ -230,7 +232,14 @@ private slots:
         QVERIFY(windows_->execute(u"terminal.macro.record"_s, {}, window_));
         endpoint.received.clear();
         QVERIFY(windows_->execute(u"terminal.macro.play"_s, {{u"times"_s, 2}}, window_));
-        QCOMPARE(endpoint.received, "make\rmake\r"_ba);
+        QTRY_COMPARE(endpoint.received, "make\rmake\r"_ba);
+
+        endpoint.received.clear();
+        endpoint.takes = false; // As one that has stopped reading.
+        QVERIFY(windows_->execute(u"terminal.macro.play"_s, {{u"times"_s, 3}}, window_));
+        endpoint.takes = true;
+        QVERIFY(windows_->execute(u"terminal.macro.play"_s, {}, window_));
+        QTRY_COMPARE(endpoint.received, "make\r"_ba);
 
         QVERIFY(windows_->execute(u"terminal.macro.save"_s, {}, window_));
         QQuickWindow* dialog = nullptr;
@@ -243,15 +252,6 @@ private slots:
         QCOMPARE(endpoint.received, "make\r"_ba);
     }
 
-    void shortcutStaysWithASnippetThatIsRenamedAndGoesWithIt()
-    {
-        openTerminal(u"local"_s);
-        const QKeySequence keys(u"Ctrl+Alt+D"_s);
-        QVERIFY(windows_->commands().setBindings(u"terminal.sendSnippet"_s,
-                                                 {{keys, {{u"snippet"_s, u"disk"_s}}, u"terminalFocus"_s, BindingSource::User}}));
-        snippets_->edit(window_, named(u"disk"_s));
-        QQuickWindow* dialog = nullptr;
-        QTRY_VERIFY((dialog = openDialog(u"SnippetDialog"_s)));
     void shortcutIsForOneOfTheSameName()
     {
         write({{{u"name"_s, u"log"_s}, {u"text"_s, u"one"_s}, {u"folder"_s, u"a"_s}},
@@ -265,6 +265,15 @@ private slots:
         QVERIFY(snippets_->keysOf(snippets_->snippetsFor(window_).last()).isEmpty());
     }
 
+    void shortcutStaysWithASnippetThatIsRenamedAndGoesWithIt()
+    {
+        openTerminal(u"local"_s);
+        const QKeySequence keys(u"Ctrl+Alt+D"_s);
+        QVERIFY(windows_->commands().setBindings(u"terminal.sendSnippet"_s,
+                                                 {{keys, {{u"snippet"_s, u"disk"_s}}, u"terminalFocus"_s, BindingSource::User}}));
+        snippets_->edit(window_, named(u"disk"_s));
+        QQuickWindow* dialog = nullptr;
+        QTRY_VERIFY((dialog = openDialog(u"SnippetDialog"_s)));
         enterName(dialog, "disks");
         accept(dialog);
         QTRY_COMPARE(snippets_->keysOf(named(u"disks"_s)), keys);
