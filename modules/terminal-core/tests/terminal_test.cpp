@@ -1312,7 +1312,7 @@ void TerminalTest::typesTheSameInATerminalThatWantsOtherBytes()
         key.action = KeyInput::Action::Release;
         windows.sendKey(key);
     }
-    QCOMPARE(windows.paste(u"a b"_s), PasteResult::Sent);
+    windows.paste(u"a b"_s);
     windows.sendText(u"\u4f60"_s);
 
     QByteArray sent;
@@ -1330,16 +1330,19 @@ void TerminalTest::sendsPastes()
     Events events;
     events.typed = [&](QByteArrayView bytes) { sent.append(bytes); };
     Terminal terminal(screen(20, 3), events);
-    QCOMPARE(terminal.paste(u"caf\u00e9"_s), PasteResult::Sent);
+    QVERIFY(terminal.isSafeToPaste(u"caf\u00e9"_s));
+    terminal.paste(u"caf\u00e9"_s);
     QCOMPARE(sent, "caf\u00e9"_ba);
     sent.clear();
-    QCOMPARE(terminal.paste(u"a\nb"_s), PasteResult::NeedsConfirmation);
+    QVERIFY(!terminal.isSafeToPaste(u"a\nb"_s));
     QCOMPARE(sent, QByteArray());
-    QCOMPARE(terminal.paste(u"a\nb"_s, true), PasteResult::Sent);
+    terminal.paste(u"a\nb"_s);
     QCOMPARE(sent, "a\rb"_ba);
     sent.clear();
     terminal.write("\x1b[?2004h");
-    QCOMPARE(terminal.paste(u"a\nb"_s), PasteResult::Sent);
+    QVERIFY(terminal.isSafeToPaste(u"a\nb"_s));
+    QVERIFY(!terminal.isSafeToPaste(u"a\x1b[201~b"_s));
+    terminal.paste(u"a\nb"_s);
     QCOMPARE(sent, "\x1b[200~a\nb\x1b[201~"_ba);
 }
 

@@ -544,10 +544,17 @@ private slots:
         pane_->pasteConfirmed(question.first().first().toString());
         QCOMPARE(programs_.first()->received, "one\rtwo");
         QCOMPARE(programs_.last()->received, "one\rtwo");
+        // One that would not ask has nothing either until the answer.
+        other->setBehavior({.confirmMultilinePaste = false});
+        for (const auto& program : std::as_const(programs_))
+            program->received.clear();
+        pane_->paste();
+        QCOMPARE(question.count(), 2);
+        QCOMPARE(programs_.last()->received, "");
         pane_->setCompanions({});
         QVERIFY(!frame->isVisible());
         QTest::keyClick(window_.get(), Qt::Key_B);
-        QCOMPARE(programs_.last()->received, "one\rtwo");
+        QCOMPARE(programs_.last()->received, "");
     }
 
     void doesNotObeyErrors()

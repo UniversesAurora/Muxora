@@ -148,7 +148,11 @@ private:
     TerminalBehavior behavior_;
     DropFormatter formatDrop_;
     QList<QPointer<TerminalPane>> companions_;
-    QList<QPointer<TerminalPane>> unconfirmed_; // Those to paste into after the question.
+    struct Receiver {
+        QPointer<TerminalPane> pane;
+        int connection = 0;
+    };
+    QList<Receiver> unconfirmed_; // Those to paste into after the question.
     bool started_ = false;
     bool startDeferred_ = false;
     bool finding_ = false;

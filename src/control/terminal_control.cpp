@@ -64,7 +64,7 @@ bool typeKeys(TerminalPane& pane, const QList<KeyInput>& keys)
 
 bool pasteText(TerminalPane& pane, const QString& text)
 {
-    return type(pane, [&](Terminal& terminal) { (void)terminal.paste(text, true); });
+    return type(pane, [&](Terminal& terminal) { terminal.paste(text); });
 }
 
 namespace {
@@ -158,10 +158,12 @@ CommandStart runCommand(TerminalPane& pane, const QString& command)
         const auto line = terminal.commandLine();
         if (line && !(line->text + terminal.commandLineAfterCursor()).trimmed().isEmpty())
             start = CommandStart::HalfTyped;
-        else if (terminal.paste(command) == terminal_core::PasteResult::NeedsConfirmation)
+        else if (!terminal.isSafeToPaste(command))
             start = CommandStart::SeveralLines;
-        else
+        else {
+            terminal.paste(command);
             press(terminal, {.key = Qt::Key_Return, .text = QStringLiteral("\r")});
+        }
     });
     if (!typed)
         return CommandStart::NotConnected;

@@ -553,7 +553,15 @@ void Terminal::sendText(const QString& text)
     d->type(text.toUtf8());
 }
 
-PasteResult Terminal::paste(const QString& text, bool confirmed)
+bool Terminal::isSafeToPaste(const QString& text) const
+{
+    if (mode(d->terminal.get(), GHOSTTY_MODE_BRACKETED_PASTE))
+        return !text.contains("\x1b[201~"_L1); // Which would end it.
+    const QByteArray utf8 = text.toUtf8();
+    return ghostty_paste_is_safe(utf8.constData(), size_t(utf8.size()));
+}
+
+void Terminal::paste(const QString& text)
 {
     const QByteArray utf8 = text.toUtf8();
     const GhosttyString mime = borrowed("text/plain");
@@ -562,18 +570,15 @@ PasteResult Terminal::paste(const QString& text, bool confirmed)
     request.source = GHOSTTY_PASTE_SOURCE_CLIPBOARD;
     request.mimes = &mime;
     request.mimes_len = 1;
-    request.allow_unsafe = confirmed;
+    request.allow_unsafe = true;
     request.reader.userdata = const_cast<QByteArray*>(&utf8);
     request.reader.read = [](void* userdata, GhosttyString, GhosttyWriter writer) {
         const auto& bytes = *static_cast<const QByteArray*>(userdata);
         return writer.write(writer.userdata, reinterpret_cast<const uint8_t*>(bytes.constData()), size_t(bytes.size()));
     };
     const QScopedValueRollback pasting(d->pasting, true);
-    bool pasted = false;
-    if (ghostty_terminal_paste(d->terminal.get(), &request, &pasted) == GHOSTTY_REJECTED)
-        return PasteResult::NeedsConfirmation;
+    ghostty_terminal_paste(d->terminal.get(), &request, nullptr);
     d->tell(TextInput{text, true});
-    return PasteResult::Sent;
 }
 
 void Terminal::type(const TypedInput& input)
@@ -585,7 +590,7 @@ void Terminal::type(const TypedInput& input)
         one.action = KeyInput::Action::Release;
         sendKey(one);
     } else if (const auto& text = std::get<TextInput>(input); text.pasted) {
-        (void)paste(text.text, true);
+        paste(text.text);
     } else {
         sendText(text.text);
     }

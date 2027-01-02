@@ -200,13 +200,6 @@ struct MarkCharacter {
     bool before = false;
 };
 
-enum class PasteResult : quint8 {
-    Sent,
-    // The text could run commands by itself, for example because it has line
-    // breaks and the program did not ask for marked pastes. Nothing was sent.
-    NeedsConfirmation,
-};
-
 struct BufferSize {
     int columns = 0;
     int rows = 0;
@@ -266,7 +259,10 @@ public:
     void sendKey(const KeyInput& input);
     // Text from an input method, which is neither a key nor a paste.
     void sendText(const QString& text);
-    [[nodiscard]] PasteResult paste(const QString& text, bool confirmed = false);
+    void paste(const QString& text);
+    // Not when the text could run commands by itself, for example because it
+    // has line breaks and the program did not ask for marked pastes.
+    [[nodiscard]] bool isSafeToPaste(const QString& text) const;
     void type(const TypedInput& input); // Any of the above.
     // Moves the cursor of the shell there, by as many arrow keys as the user
     // would need. Without the shell's integration only within the cursor's row.

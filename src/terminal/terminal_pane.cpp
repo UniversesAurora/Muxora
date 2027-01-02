@@ -19,7 +19,6 @@ using namespace Qt::StringLiterals;
 
 namespace muxora {
 
-using terminal_core::PasteResult;
 using terminal_core::Size;
 using terminal_core::Terminal;
 using terminal_view::TerminalView;
@@ -228,29 +227,33 @@ void TerminalPane::pasteText(const QString& copied)
     view_->stopMarking(); // It is as good as typing.
     unconfirmed_.clear();
     const bool isLarge = text.toUtf8().size() > largePaste;
+    bool asks = false; // Once for all, before any of them has it.
     for (const auto& pane : QList<QPointer<TerminalPane>>{this} + companions_) {
         if (!pane || !pane->session_->acceptsInput() || pane->view_->marking())
             continue;
+        unconfirmed_ << Receiver{pane, pane->session_->connection()};
         const TerminalBehavior& behavior = pane->behavior_;
-        const PasteResult result = pane->session_->terminal()->access([&](Terminal& terminal) {
-            if (behavior.scrollOnInput)
-                terminal.scrollToBottom();
-            return isLarge && behavior.confirmLargePaste ? PasteResult::NeedsConfirmation
-                                                         : terminal.paste(text, !behavior.confirmMultilinePaste);
-        });
-        pane->session_->terminal()->notifyChanged();
-        if (result == PasteResult::NeedsConfirmation)
-            unconfirmed_ << pane;
+        asks |= (isLarge && behavior.confirmLargePaste)
+            || (behavior.confirmMultilinePaste
+                && !pane->session_->terminal()->access([&](const Terminal& terminal) { return terminal.isSafeToPaste(text); }));
     }
-    if (!unconfirmed_.isEmpty())
+    if (asks)
         emit pasteNeedsConfirmation(text);
+    else
+        pasteConfirmed(text);
 }
 
 void TerminalPane::pasteConfirmed(const QString& text)
 {
-    for (const auto& pane : std::exchange(unconfirmed_, {})) {
-        if (pane)
-            pane->session_->terminal()->access([&](Terminal& terminal) { return terminal.paste(text, true); });
+    for (const auto& [pane, connection] : std::exchange(unconfirmed_, {})) {
+        if (!pane || pane->session_->connection() != connection)
+            continue;
+        pane->session_->terminal()->access([&](Terminal& terminal) {
+            if (pane->behavior_.scrollOnInput)
+                terminal.scrollToBottom();
+            terminal.paste(text);
+        });
+        pane->session_->terminal()->notifyChanged();
     }
 }
 
@@ -264,7 +267,7 @@ void TerminalPane::submit(const QString& text, bool enter, qsizetype replaced)
     session_->terminal()->access([&](Terminal& terminal) {
         for (qsizetype i = 0; i < replaced; ++i)
             terminal.sendKey({.action = terminal_core::KeyInput::Action::Press, .key = Qt::Key_Backspace});
-        (void)terminal.paste(text, true);
+        terminal.paste(text);
         if (enter) {
             terminal.sendKey({.action = terminal_core::KeyInput::Action::Press, .key = Qt::Key_Return});
             terminal.sendKey({.action = terminal_core::KeyInput::Action::Release, .key = Qt::Key_Return});
