@@ -50,6 +50,7 @@ struct StripRequest {
     QString id;
     QString title; ///< In the menus.
     ToolbarArea area = ToolbarArea::Bottom;
+    bool shown = true; ///< From the start; else every window waits to be asked.
     /// Called when a window shows it for the first time. The item lies on a
     /// sheet of glass with corners of half the height of a toolbar. It is never
     /// narrower than its implicitWidth, takes what room there is, and is as

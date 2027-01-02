@@ -210,7 +210,7 @@ public:
         // Floating windows keep their compact chrome, without a status bar.
         toolbars_->setStatus(toolbarKind_ == WindowKind::Workbench ? status_ : nullptr);
         auto hosted = strips_;
-        for (auto& strip : hosted) strip.shown = toolbarKind_ == WindowKind::Workbench;
+        for (auto& strip : hosted) strip.shown = strip.shown && toolbarKind_ == WindowKind::Workbench;
         toolbars_->setHosted(hosted);
         toolbars_->sync(descriptions, layout);
         showStatus();
@@ -1243,7 +1243,7 @@ void QuickWorkspace::sync()
                 d->manager.commitToolbarLayout(id, before, after);
             });
             QVector<quick::StripHostItem::HostedStrip> strips;
-            for (const auto& strip : std::as_const(d->strips)) strips.append({strip.id, strip.title, strip.area, [create = strip.create, id] { return create(id); }});
+            for (const auto& strip : std::as_const(d->strips)) strips.append({strip.id, strip.title, strip.area, [create = strip.create, id] { return create(id); }, strip.shown});
             window->setStrips(strips);
             window->syncToolbars(toolbars, d->manager.toolbarLayout(id));
             if (!self) return;

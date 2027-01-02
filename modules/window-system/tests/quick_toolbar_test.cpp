@@ -111,6 +111,22 @@ private slots:
         QTRY_VERIFY(made.value(floating) && made.value(floating)->isVisible());
     }
 
+    void aStripOfTheApplicationCanWaitToBeAskedFor()
+    {
+        Fixture f;
+        QPointer<QQuickItem> own;
+        f.workspace->addStrip({.id = QStringLiteral("test.own"), .title = QStringLiteral("Own"), .shown = false, .create = [&](WindowId) {
+            own = new QQuickItem;
+            own->setImplicitWidth(200);
+            own->setImplicitHeight(60);
+            return own.data();
+        }});
+        f.show();
+        QVERIFY(!own || !own->isVisible());
+        QVERIFY(f.manager.setToolbarVisible(f.id, "test.own", true));
+        QTRY_VERIFY(own && own->isVisible());
+    }
+
     // A button runs its command in its own window, only while that can run.
     // The strip keeps its buttons as commands change and goes with its definition.
     void buttonsRunTheirCommands()
