@@ -97,7 +97,7 @@ CommandContext targetOf(const AiCall& call, const WindowManager& windows)
 
 QString openDialogText(const QString& title)
 {
-    return u"\"%1\" is open on the screen now and waits for an answer."_s.arg(title);
+    return u"\"%1\" waits for an answer on the screen. If another question is open there, that one comes first."_s.arg(title);
 }
 
 QString loginDialogText(const QString& title)
