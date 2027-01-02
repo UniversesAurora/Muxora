@@ -15,7 +15,7 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS Network Qml Quick)
 find_package(Qt6 REQUIRED COMPONENTS GuiPrivate QuickPrivate)
 # The application and its localization checks use the same compiled pages.
 set(muxora_pages)
-foreach(page IN ITEMS ComparePage ComposeBar FileIcon FileRenameField FileSearchPage FilesDivider FilesPage FilesTree FilesView KeysPage NotesPage SessionsPage TerminalAutocompleteHint TerminalAutocompletePopup TerminalFindBar TerminalGlass TerminalMarkSign TerminalScrollBar TransfersPage TunnelsPage WelcomePage)
+foreach(page IN ITEMS ComparePage ComposeBar FileIcon FileRenameField FileSearchPage FilesDivider FilesPage FilesTree FilesView KeysPage NotesPage SessionsPage SnippetBar StripButton StripMenuBackdrop TerminalAutocompleteHint TerminalAutocompletePopup TerminalFindBar TerminalGlass TerminalMarkSign TerminalScrollBar TransfersPage TunnelsPage WelcomePage)
     set_source_files_properties(../workspace_host/qml/${page}.qml PROPERTIES QT_RESOURCE_ALIAS ${page}.qml)
     list(APPEND muxora_pages ../workspace_host/qml/${page}.qml)
 endforeach()
@@ -33,9 +33,9 @@ target_compile_features(MuxoraWorkspaceHost PRIVATE cxx_std_20)
 
 # What the workspace holds: terminals, sessions, tunnels and files.
 qt_add_library(MuxoraWorkspaceContent STATIC
-    agent_control.cpp agent_control.hpp beep.cpp beep.hpp compare_page.cpp compare_page.hpp compose_bar.cpp compose_bar.hpp compose_strip.cpp compose_strip.hpp config_editor.cpp config_editor.hpp config_sync.cpp config_sync.hpp device_connections.cpp device_connections.hpp dropdown_terminal.cpp dropdown_terminal.hpp dropdown_window.hpp file_actions.cpp file_actions.hpp file_chooser.cpp file_chooser.hpp file_icon.hpp file_icon_provider.cpp file_icon_provider.hpp file_properties.cpp file_properties.hpp file_search_page.cpp file_search_page.hpp files_page.cpp files_page.hpp files_panes.cpp files_setup.cpp files_setup.hpp icon_picker.cpp icon_picker.hpp keys_page.cpp keys_page.hpp remote_systems.cpp remote_systems.hpp session_dialog.cpp session_dialog.hpp session_restore.cpp session_restore.hpp sessions_page.cpp sessions_page.hpp
+    agent_control.cpp agent_control.hpp beep.cpp beep.hpp compare_page.cpp compare_page.hpp compose_bar.cpp compose_bar.hpp compose_strip.cpp compose_strip.hpp config_editor.cpp config_editor.hpp config_sync.cpp config_sync.hpp device_connections.cpp device_connections.hpp dropdown_terminal.cpp dropdown_terminal.hpp dropdown_window.hpp file_actions.cpp file_actions.hpp file_chooser.cpp file_chooser.hpp file_icon.hpp file_icon_provider.cpp file_icon_provider.hpp file_properties.cpp file_properties.hpp file_search_page.cpp file_search_page.hpp files_page.cpp files_page.hpp files_panes.cpp files_setup.cpp files_setup.hpp icon_picker.cpp icon_picker.hpp keys_page.cpp keys_page.hpp remote_systems.cpp remote_systems.hpp session_dialog.cpp session_dialog.hpp session_restore.cpp session_restore.hpp sessions_page.cpp sessions_page.hpp snippet_bar.cpp snippet_bar.hpp
     ssh_setup.cpp ssh_setup.hpp startup_options.cpp startup_options.hpp startup_requests.cpp startup_requests.hpp table_state.cpp table_state.hpp terminal_attention.cpp terminal_attention.hpp terminal_autocomplete.cpp terminal_autocomplete.hpp terminal_backgrounds.cpp terminal_backgrounds.hpp terminal_commands.cpp terminal_commands.hpp
-    terminal_find.cpp terminal_find.hpp terminal_histories.cpp terminal_histories.hpp terminal_look.cpp terminal_look.hpp terminal_marks.cpp terminal_marks.hpp terminal_scroll_bar.cpp terminal_scroll_bar.hpp terminal_setup.cpp terminal_setup.hpp terminal_text.cpp terminal_text.hpp process_tree.hpp text_editor.hpp
+    terminal_find.cpp terminal_find.hpp terminal_histories.cpp terminal_histories.hpp terminal_look.cpp terminal_look.hpp terminal_marks.cpp terminal_marks.hpp terminal_scroll_bar.cpp terminal_scroll_bar.hpp terminal_setup.cpp terminal_setup.hpp terminal_snippets.cpp terminal_snippets.hpp terminal_text.cpp terminal_text.hpp process_tree.hpp text_editor.hpp
     transfers_page.cpp transfers_page.hpp tunnels_page.cpp tunnels_page.hpp)
 set_target_properties(MuxoraWorkspaceContent PROPERTIES AUTOMOC ON)
 target_compile_features(MuxoraWorkspaceContent PUBLIC cxx_std_20)
@@ -214,6 +214,15 @@ if(BUILD_TESTING)
     add_test(NAME muxora.compose-bar COMMAND muxora-compose-bar-test
         -o ${CMAKE_CURRENT_BINARY_DIR}/compose-bar-results.txt,txt)
     set_tests_properties(muxora.compose-bar PROPERTIES LABELS widget
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=null")
+
+    qt_add_executable(muxora-terminal-snippets-test tests/terminal_snippets_test.cpp tests/page_items.hpp)
+    target_link_libraries(muxora-terminal-snippets-test PRIVATE MuxoraWorkspaceContent Qt6::Test Qt6::QuickTest WindowSystemTestEnvironment)
+    set_target_properties(muxora-terminal-snippets-test PROPERTIES AUTOMOC ON)
+    muxora_deploy_terminal(muxora-terminal-snippets-test)
+    add_test(NAME muxora.terminal-snippets COMMAND muxora-terminal-snippets-test
+        -o ${CMAKE_CURRENT_BINARY_DIR}/terminal-snippets-results.txt,txt)
+    set_tests_properties(muxora.terminal-snippets PROPERTIES LABELS widget
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=null")
 
     qt_add_executable(muxora-agent-control-test tests/agent_control_test.cpp user_preferences.cpp)

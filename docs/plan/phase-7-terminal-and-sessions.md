@@ -107,7 +107,7 @@
 
 弹窗、行内提示、历史、路径、参数规格、只读命令列出的参数、密码提示、Shell 集成注入和 Lua 来源都能用了（`src/completion/`、`src/app/terminal_autocomplete.hpp`、`src/ssh/remote_completion.hpp`）。剩余工作：
 
-1. **片段来源**：等 [7.12](#712-补齐同类终端的功能) 的命令片段做好后接上。
+1. **片段来源**：接上[命令片段](../design/local-terminal-design.md#19-命令片段和录制)。
 2. 在 tmux 里不自动弹出，只能手动打开；要不要另想办法，试用后再定。
 3. 在下面的真实主机上验证。
 
@@ -122,7 +122,7 @@
 | 步骤 | 内容 | 设计 |
 | --- | --- | --- |
 | b | 粘贴、鼠标、键盘：去掉空白、大段粘贴先问、`Alt+单击` 移动光标、左中右键和滚轮、选词分隔符、AltGr | [§18](../design/local-terminal-design.md#18-鼠标键盘和粘贴的习惯) |
-| c | 命令片段、按键录制和回放 | [§19](../design/local-terminal-design.md#19-命令片段和录制) |
+| c | 按键录制和回放 | [§19](../design/local-terminal-design.md#19-命令片段和录制) |
 | d | 滚动条上的标记、不活动的窗格变暗、改大小时显示行列数 | [§20](../design/local-terminal-design.md#20-滚动条标记和窗格提示) |
 | e | 带格式复制、用网页搜索选中的文字 | [§18](../design/local-terminal-design.md#18-鼠标键盘和粘贴的习惯) |
 | f | 应用锁 | [§21](../design/local-terminal-design.md#21-锁定应用) |

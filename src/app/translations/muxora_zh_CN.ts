@@ -1777,8 +1777,30 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: 问候&apos; })
         <translation>详情…</translation>
     </message>
     <message>
+        <source>All snippets</source>
+        <translation>全部片段</translation>
+    </message>
+    <message>
+        <source>Which snippets are shown</source>
+        <translation>显示哪些片段</translation>
+    </message>
+    <message>
+        <source>Insert without Enter</source>
+        <translation>填入但不按回车</translation>
+    </message>
+    <message>
         <source>Edit…</source>
         <translation>编辑…</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n more</source>
+        <translation>
+            <numerusform>还有 %n 个</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Add snippet…</source>
+        <translation>添加片段…</translation>
     </message>
     <message>
         <source>Rename host…</source>
@@ -6133,6 +6155,142 @@ They are kept in %2</source>
     <message>
         <source>Source and destination are the same.</source>
         <translation>源路径与目标路径相同。</translation>
+    </message>
+    <message>
+        <source>The file must contain a list of snippets.</source>
+        <translation>文件内容必须是一个片段列表。</translation>
+    </message>
+    <message>
+        <source>It must be a JSON object.</source>
+        <translation>必须是一个 JSON 对象。</translation>
+    </message>
+    <message>
+        <source>It needs “name” and “text”.</source>
+        <translation>必须有“name”和“text”。</translation>
+    </message>
+    <message>
+        <source>“%1” must be text.</source>
+        <translation>“%1”必须是文本。</translation>
+    </message>
+    <message>
+        <source>“enter” must be true or false.</source>
+        <translation>“enter”必须是 true 或 false。</translation>
+    </message>
+    <message>
+        <source>“hosts” must be a list of names.</source>
+        <translation>“hosts”必须是名称的列表。</translation>
+    </message>
+    <message>
+        <source>Snippet %1: %2</source>
+        <translation>第 %1 个片段：%2</translation>
+    </message>
+    <message>
+        <source>These keys are also for: %1</source>
+        <translation>这个快捷键还用于：%1</translation>
+    </message>
+    <message>
+        <source>Group of the snippet bar</source>
+        <translation>片段栏的分组</translation>
+    </message>
+    <message>
+        <source>The snippets that the bar shows; all of them when empty.</source>
+        <translation>片段栏显示哪个分组的片段；留空时显示全部。</translation>
+    </message>
+    <message>
+        <source>Snippet bar</source>
+        <translation>片段栏</translation>
+    </message>
+    <message>
+        <source>Snippets</source>
+        <translation>片段</translation>
+    </message>
+    <message>
+        <source>Send snippet…</source>
+        <translation>发送片段…</translation>
+    </message>
+    <message>
+        <source>Name of the snippet, or group/name; asks when omitted.</source>
+        <translation>片段的名称，或“分组/名称”；不写时会让你挑选。</translation>
+    </message>
+    <message>
+        <source>Edit snippets…</source>
+        <translation>编辑片段…</translation>
+    </message>
+    <message>
+        <source>Show or hide the snippet bar</source>
+        <translation>显示或隐藏片段栏</translation>
+    </message>
+    <message>
+        <source>Send from the snippet bar</source>
+        <translation>发送片段栏上的片段</translation>
+    </message>
+    <message>
+        <source>Which one in the bar, from 1.</source>
+        <translation>栏上的第几个，从 1 开始。</translation>
+    </message>
+    <message>
+        <source>There is no snippet “%1”.</source>
+        <translation>没有名为“%1”的片段。</translation>
+    </message>
+    <message>
+        <source>Send snippet</source>
+        <translation>发送片段</translation>
+    </message>
+    <message>
+        <source>Search for a snippet…</source>
+        <translation>搜索片段…</translation>
+    </message>
+    <message>
+        <source>Edit snippet</source>
+        <translation>编辑片段</translation>
+    </message>
+    <message>
+        <source>Open the file with all snippets</source>
+        <translation>打开保存所有片段的文件</translation>
+    </message>
+    <message>
+        <source>Insert</source>
+        <translation>填入</translation>
+    </message>
+    <message>
+        <source>Add snippet</source>
+        <translation>添加片段</translation>
+    </message>
+    <message>
+        <source>Text to send</source>
+        <translation>要发送的内容</translation>
+    </message>
+    <message>
+        <source>${name} and ${name:default} are asked for before it is sent. ${clipboard}, ${selection}, ${host} and ${cwd} are filled in.</source>
+        <translation>发送前会询问 ${名称} 和 ${名称:默认值}；${clipboard}（剪贴板）、${selection}（选中的文字）、${host}（主机）和 ${cwd}（当前目录）自动填好。</translation>
+    </message>
+    <message>
+        <source>Press Enter after it</source>
+        <translation>发送后按回车</translation>
+    </message>
+    <message>
+        <source>Snippet group</source>
+        <translation>分组</translation>
+    </message>
+    <message>
+        <source>Shortcut</source>
+        <translation>快捷键</translation>
+    </message>
+    <message>
+        <source>Only for these sessions or hosts (separated by commas)</source>
+        <translation>只用于这些会话或主机（用逗号分隔）</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>说明</translation>
+    </message>
+    <message>
+        <source>This group already has a snippet with this name.</source>
+        <translation>这个分组里已有同名的片段。</translation>
+    </message>
+    <message>
+        <source>Delete the snippet “%1”?</source>
+        <translation>删除片段“%1”？</translation>
     </message>
 </context>
 <context>

@@ -95,16 +95,8 @@ bool ComposeBar::send(const QString& text)
         windows_.setStatus(window_, QCoreApplication::translate("Muxora", "Nothing was sent: no terminal there can receive it now"));
         return false;
     }
-    for (TerminalPane* pane : panes) {
-        const auto& shared = pane->session().terminal();
-        shared->access([&](terminal_core::Terminal& terminal) {
-            (void)terminal.paste(command, true);
-            terminal.sendKey({.action = terminal_core::KeyInput::Action::Press, .key = Qt::Key_Return});
-            terminal.sendKey({.action = terminal_core::KeyInput::Action::Release, .key = Qt::Key_Return});
-            terminal.scrollToBottom();
-        });
-        shared->notifyChanged();
-    }
+    for (TerminalPane* pane : panes)
+        pane->submit(command, true);
     if (sent_.isEmpty() || sent_.last() != command)
         sent_ << command;
     shown_ = -1;
@@ -167,9 +159,7 @@ QList<TerminalPane*> ComposeBar::receivers(Target target) const
         panes = terminalsOf(windows_, workspace_, allTabs(model));
         break;
     }
-    panes.removeIf([](const TerminalPane* pane) {
-        return !pane->session().acceptsInput() || pane->session().connecting() || pane->view().marking();
-    });
+    panes.removeIf([](const TerminalPane* pane) { return !pane->takesText(); });
     return panes;
 }
 

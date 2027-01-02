@@ -5,7 +5,7 @@ endif()
 add_subdirectory("${PROJECT_SOURCE_DIR}/third_party/synchronet" "${CMAKE_CURRENT_BINARY_DIR}/third_party/synchronet")
 add_library(MuxoraTerminal STATIC
     color_scheme.cpp color_scheme.hpp connection_icons.cpp connection_icons.hpp file_transfer.cpp file_transfer.hpp output_rules.cpp output_rules.hpp
-    session_log.cpp session_log.hpp terminal_activity.cpp terminal_activity.hpp
+    session_log.cpp session_log.hpp snippets.cpp snippets.hpp terminal_activity.cpp terminal_activity.hpp
     terminal_pane.cpp terminal_pane.hpp terminal_session.cpp terminal_session.hpp terminal_transport.hpp text_conversion.cpp text_conversion.hpp
     text_options.hpp xmodem.cpp zmodem.cpp zmodem.hpp
     shell_integration/unix_shell.cpp shell_integration/unix_shell.hpp)

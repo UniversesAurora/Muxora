@@ -202,6 +202,24 @@ void TerminalPane::pasteConfirmed(const QString& text)
     }
 }
 
+bool TerminalPane::takesText() const
+{
+    return session_->acceptsInput() && !session_->connecting() && !view_->marking();
+}
+
+void TerminalPane::submit(const QString& text, bool enter)
+{
+    session_->terminal()->access([&](Terminal& terminal) {
+        (void)terminal.paste(text, true);
+        if (enter) {
+            terminal.sendKey({.action = terminal_core::KeyInput::Action::Press, .key = Qt::Key_Return});
+            terminal.sendKey({.action = terminal_core::KeyInput::Action::Release, .key = Qt::Key_Return});
+        }
+        terminal.scrollToBottom();
+    });
+    session_->terminal()->notifyChanged();
+}
+
 void TerminalPane::setCompanions(const QList<TerminalPane*>& panes)
 {
     companions_.clear();

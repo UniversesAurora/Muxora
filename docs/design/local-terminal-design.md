@@ -307,17 +307,21 @@ Windows 的控制台会滤掉协议要用的控制字符，所以本机的 shell
 
 ## 19. 命令片段和录制
 
-**命令片段**（对标 Xshell 的快速命令、iTerm2 的 Snippets、Tabby、electerm、Termius）：把常用命令存下来，一键发到当前终端。
+**命令片段**（对标 Xshell 的快速命令集、SecureCRT 的按钮栏和 Command Manager、iTerm2 的 Snippets、electerm、Termius）：把常用命令存下来，点一下或按一个键就发到当前终端。
 
-- 存在 `User/snippets.json`，是一个数组，每项有 `name`、`text`，可以有 `folder`（分组）、`description`、`enter`（默认 `true`，发送后按回车）、`hosts`（只在这些会话或主机上列出）和 `shortcut`。不放密码：文件是明文。
+- 存在 `User/snippets.json`，是一个数组，每项有 `name`、`text`，可以有 `folder`（分组）、`description`、`enter`（默认 `true`，发送后按回车）和 `hosts`（只在这些会话或主机上列出）。不放密码：文件是明文。
 - `text` 可以有几行，按粘贴的方式发，所以 `terminal.linePauseMs` 对它同样有效。`${名字}` 是要填的地方，`${名字:默认值}` 带默认值，发送前在一个窗口里一起问；`${clipboard}`、`${selection}`、`${host}`、`${cwd}` 自动填好。
-- 命令：`terminal.snippets`（在命令框里按名称和内容找，回车发送）、`terminal.addSnippet`（先填好选中的文字）、`terminal.editSnippets`。终端的右键菜单里有“片段”。正在[同时输入](#11-同时输入)时，一起收到。
+- **只有一个命令“发送片段”**（`terminal.sendSnippet`），片段是它的选项，不各自成为命令，免得命令框里全是它们：不带参数时在命令框里按名称、分组和内容找，回车发送；带上参数 `snippet`（`名称` 或 `分组/名称`）就直接发那一条。终端的右键菜单里也是这一项。
+- **快捷键绑在“发送片段”加参数上**（和 VS Code 的“插入片段”一样），存在 `keybindings.json`，快捷键设置里看得到是哪一条，也能改。修改片段的窗口里可以直接录一个键，改名时一起更新；和别的命令重复时说明是哪个。片段文件里不另存快捷键。
+- **片段栏**是工具条里的一条，默认不显示，`terminal.snippetBar` 显示或隐藏。左端选分组（相当于 Xshell 的“集”），右边每条片段一个按钮，点一下就发，放不下的收进末尾的菜单；右键可以只填进命令行不按回车、修改、删除。它只列出适合当前终端的片段，换到另一台主机时自动跟着换，不用像 Xshell 那样给每个会话指定一集。
+- 片段栏显示着、焦点在终端里时，`Ctrl+F1`～`Ctrl+F12` 发送栏上的第 1～12 条（和 Xshell 一样）；不显示时这些键照常给程序。
+- 其他命令：`terminal.addSnippet`（先填好选中的文字）、`terminal.editSnippets`（挑一条来改，或打开文件）。正在[同时输入](#11-同时输入)时，一起收到。
 - 命令补全把片段列为一种来源，只填进命令行，不按回车。
 
 **录制和回放**（对标 iTerm2、SecureCRT、Xshell 录制脚本、Tera Term 的宏）：
 
 - `terminal.macro.record` 开始或停止录制当前终端收到的键入和粘贴，`terminal.macro.play` 回放上一次录的，可以带次数，`terminal.macro.save` 把它存成片段。录制时状态栏写明。
-- 只录送给程序的内容，不录画面和时间间隔。程序关掉回显时（通常在输密码）键入的不录，状态栏说明漏了什么。
+- 只录送给程序的内容，不录画面和时间间隔。终端正在问密码时键入的不录，状态栏说明漏了什么；这靠提示的文字认出来，和[命令历史](command-autocomplete-design.md)认密码的办法相同。
 
 ## 20. 滚动条标记和窗格提示
 

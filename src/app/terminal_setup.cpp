@@ -721,6 +721,8 @@ TerminalPane* TerminalSetup::createPane(terminal_core::Options options, Terminal
     options.imageBytes = 320'000'000; // As kitty and Ghostty.
     (void)prepareFont(TerminalPane::usualFont()); // The pane measures it before the settings apply.
     auto* item = new TerminalPane(std::make_unique<TerminalSession>(options, std::move(connectTo)));
+    descriptions_.insert(item, description);
+    connect(item, &QObject::destroyed, this, [this](const QObject* gone) { descriptions_.remove(gone); });
     if (deferStart)
         item->setStartDeferred(true);
     emit terminalCreated(item, pane); // What it shows from earlier is no output for the log and triggers.
@@ -844,6 +846,12 @@ TerminalPane* TerminalSetup::createPane(terminal_core::Options options, Terminal
     });
     connect(item, &TerminalPane::linkActivated, this, [this, pane](const QString& address) { openLink(pane, address); });
     return item;
+}
+
+TerminalSetup::Description TerminalSetup::descriptionOf(const TerminalPane& terminal) const
+{
+    const auto found = descriptions_.value(&terminal);
+    return found ? *found : Description{};
 }
 
 void TerminalSetup::askForReceiveFolder(PaneId pane, TerminalPane* terminal, const QString& name, const QJsonObject& own,

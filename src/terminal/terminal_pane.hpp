@@ -94,6 +94,11 @@ public:
     void pasteText(const QString& text);
     // Sends text that paste() asked about.
     void pasteConfirmed(const QString& text);
+    // Whether submit() can do something now.
+    [[nodiscard]] bool takesText() const;
+    // Sends text that the user has decided on, without asking, and then Enter
+    // if that is wanted. Only here.
+    void submit(const QString& text, bool enter);
     // Others that get what is typed and pasted here too.
     void setCompanions(const QList<TerminalPane*>& panes);
     [[nodiscard]] QList<TerminalPane*> companions() const;

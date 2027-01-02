@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Templates as T
 import GlassUi
 
 // A text to write in peace and then send, to one terminal or several at once.
@@ -10,7 +9,6 @@ FocusScope {
     property string fontFamily // that of the terminals
     readonly property real unit: GlassTheme.unit
     readonly property real gap: 2 * unit
-    readonly property real endHeight: 24 * unit
     // Its keys are not for the program in the terminal.
     readonly property var windowSystemContextKeys: ({contentCapturesKeys: false, terminalFocus: false})
     readonly property var targets: [
@@ -34,56 +32,16 @@ FocusScope {
     implicitWidth: 260 * unit
     implicitHeight: Math.min(120 * unit, text.editor.contentHeight + 12 * unit)
 
-    component End: T.AbstractButton {
-        id: end
-        property color fill: GlassTheme.ink(down ? 0.18 : hovered ? 0.12 : 0.07)
-        y: root.height - height - root.gap
-        height: root.endHeight
-        focusPolicy: Qt.TabFocus
-        background: RoundRect {
-            radius: height / 2
-            color: end.fill
-            FocusRing {
-                shown: end.visualFocus
-                cornerRadius: height / 2
-            }
-        }
-    }
-    End {
+    StripButton {
         id: target
         objectName: "ComposeTarget"
         x: root.gap
-        width: row.implicitWidth + 18 * root.unit
+        y: root.height - height - root.gap
+        icon.name: root.targets[root.bar.target].symbol
+        opensMenu: true
         text: qsTranslate("Muxora", "%1 (%2)").arg(root.targets[root.bar.target].name).arg(root.bar.receiverCount)
         Accessible.description: qsTranslate("Muxora", "Where the text is sent")
         onClicked: menu.show()
-        contentItem: Item {
-            Row {
-                id: row
-                x: 9 * root.unit
-                height: parent.height
-                spacing: 5 * root.unit
-                Symbol {
-                    anchors.verticalCenter: parent.verticalCenter
-                    name: root.targets[root.bar.target].symbol
-                    size: 14 * root.unit
-                    color: GlassTheme.glassLabel
-                }
-                Text {
-                    height: parent.height
-                    verticalAlignment: Text.AlignVCenter
-                    text: target.text
-                    font: GlassTheme.fontOf(GlassTheme.Small)
-                    color: GlassTheme.glassLabel
-                }
-                Symbol {
-                    anchors.verticalCenter: parent.verticalCenter
-                    name: "down"
-                    size: 9 * root.unit
-                    color: GlassTheme.secondaryLabel
-                }
-            }
-        }
         DropMenu {
             id: menu
             button: target
@@ -109,15 +67,10 @@ FocusScope {
         enabled: row === 0 || number > 0
         onTriggered: root.bar.target = row
     }
-    WindowContents {
+    StripMenuBackdrop {
         id: behind
-        readonly property Item menuItem: menu.contentItem.parent
-        readonly property real reach: 140 * root.unit
         user: root
-        x: menu.visible ? menuItem.x + menu.span.x - reach : 0
-        y: menu.visible ? menuItem.y + menu.span.y - reach : 0
-        width: menu.span.width + 2 * reach
-        height: menu.span.height + 2 * reach
+        dropMenu: menu
     }
 
     TextArea {
@@ -156,11 +109,12 @@ FocusScope {
             else event.accepted = false
         }
     }
-    End {
+    StripButton {
         id: sender
         objectName: "ComposeSend"
         readonly property bool ready: text.text !== "" && root.bar.receiverCount > 0
         x: root.width - width - root.gap
+        y: root.height - height - root.gap
         width: 30 * root.unit
         text: qsTranslate("Muxora", "Send")
         enabled: ready

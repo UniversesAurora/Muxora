@@ -10,6 +10,7 @@
 <UserConfigRoot>/User/
 ├── settings.json                  # 全局用户设置，JSONC
 ├── keybindings.json               # 用户快捷键覆盖，JSONC
+├── snippets.json                  # 命令片段，JSONC
 ├── init.lua                       # Lua 启动脚本
 ├── lua-storage/<相对路径>.json    # 每个 Lua 脚本的持久化键值存储，严格 JSON
 ├── types/muxora.d.lua             # 供外部编辑器补全的 LuaLS 类型声明
@@ -63,6 +64,7 @@
 | 各范围当前输入法和输入模式 | 不保存 | 只在本次运行中有效，见 [输入法状态](window-interaction-design.md#输入法状态) |
 | 标签外观 `tabs.*`：位置、多行、图标、编号、标题裁切、置顶标签、配色列表 | `settings.json` | 同上；配色列表是用户定义的数据，跟着用户走 |
 | 快捷键 | `keybindings.json` | 用户偏好，规则列表单独成文件 |
+| [命令片段](local-terminal-design.md#19-命令片段和录制) | `User/snippets.json` | 用户定义的常用命令列表，单独成 JSONC 文件，方便手改和备份 |
 | Lua 类型声明 | `User/types/muxora.d.lua` | 有 `init.lua` 时由程序按接口目录生成并随版本更新，外部编辑器打开 `User/` 就有补全 |
 | Lua 脚本持久化键值存储 | `User/lua-storage/<相对路径>.json` | 按脚本相对 `User` 的路径分开保存 JSON 对象（单脚本上限 10 MiB），重载或卸载脚本后仍保留 |
 | 自建 SSH 会话、文件夹、顺序、收藏、标签颜色和最近删除 | [`sessions/`](#应用自建会话) | 单个文件损坏时，其余会话仍可使用 |

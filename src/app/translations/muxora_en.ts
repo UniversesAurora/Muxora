@@ -1787,8 +1787,31 @@ end, { id = &apos;user.hello&apos;, title = &apos;Lua: Hello&apos; })
         <translation>Details…</translation>
     </message>
     <message>
+        <source>All snippets</source>
+        <translation>All snippets</translation>
+    </message>
+    <message>
+        <source>Which snippets are shown</source>
+        <translation>Which snippets are shown</translation>
+    </message>
+    <message>
+        <source>Insert without Enter</source>
+        <translation>Insert without Enter</translation>
+    </message>
+    <message>
         <source>Edit…</source>
         <translation>Edit…</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n more</source>
+        <translation>
+            <numerusform>%n more</numerusform>
+            <numerusform>%n more</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Add snippet…</source>
+        <translation>Add snippet…</translation>
     </message>
     <message>
         <source>Rename host…</source>
@@ -6150,6 +6173,142 @@ They are kept in %2</translation>
     <message>
         <source>Source and destination are the same.</source>
         <translation>Source and destination are the same.</translation>
+    </message>
+    <message>
+        <source>The file must contain a list of snippets.</source>
+        <translation>The file must contain a list of snippets.</translation>
+    </message>
+    <message>
+        <source>It must be a JSON object.</source>
+        <translation>It must be a JSON object.</translation>
+    </message>
+    <message>
+        <source>It needs “name” and “text”.</source>
+        <translation>It needs “name” and “text”.</translation>
+    </message>
+    <message>
+        <source>“%1” must be text.</source>
+        <translation>“%1” must be text.</translation>
+    </message>
+    <message>
+        <source>“enter” must be true or false.</source>
+        <translation>“enter” must be true or false.</translation>
+    </message>
+    <message>
+        <source>“hosts” must be a list of names.</source>
+        <translation>“hosts” must be a list of names.</translation>
+    </message>
+    <message>
+        <source>Snippet %1: %2</source>
+        <translation>Snippet %1: %2</translation>
+    </message>
+    <message>
+        <source>These keys are also for: %1</source>
+        <translation>These keys are also for: %1</translation>
+    </message>
+    <message>
+        <source>Group of the snippet bar</source>
+        <translation>Group of the snippet bar</translation>
+    </message>
+    <message>
+        <source>The snippets that the bar shows; all of them when empty.</source>
+        <translation>The snippets that the bar shows; all of them when empty.</translation>
+    </message>
+    <message>
+        <source>Snippet bar</source>
+        <translation>Snippet bar</translation>
+    </message>
+    <message>
+        <source>Snippets</source>
+        <translation>Snippets</translation>
+    </message>
+    <message>
+        <source>Send snippet…</source>
+        <translation>Send snippet…</translation>
+    </message>
+    <message>
+        <source>Name of the snippet, or group/name; asks when omitted.</source>
+        <translation>Name of the snippet, or group/name; asks when omitted.</translation>
+    </message>
+    <message>
+        <source>Edit snippets…</source>
+        <translation>Edit snippets…</translation>
+    </message>
+    <message>
+        <source>Show or hide the snippet bar</source>
+        <translation>Show or hide the snippet bar</translation>
+    </message>
+    <message>
+        <source>Send from the snippet bar</source>
+        <translation>Send from the snippet bar</translation>
+    </message>
+    <message>
+        <source>Which one in the bar, from 1.</source>
+        <translation>Which one in the bar, from 1.</translation>
+    </message>
+    <message>
+        <source>There is no snippet “%1”.</source>
+        <translation>There is no snippet “%1”.</translation>
+    </message>
+    <message>
+        <source>Send snippet</source>
+        <translation>Send snippet</translation>
+    </message>
+    <message>
+        <source>Search for a snippet…</source>
+        <translation>Search for a snippet…</translation>
+    </message>
+    <message>
+        <source>Edit snippet</source>
+        <translation>Edit snippet</translation>
+    </message>
+    <message>
+        <source>Open the file with all snippets</source>
+        <translation>Open the file with all snippets</translation>
+    </message>
+    <message>
+        <source>Insert</source>
+        <translation>Insert</translation>
+    </message>
+    <message>
+        <source>Add snippet</source>
+        <translation>Add snippet</translation>
+    </message>
+    <message>
+        <source>Text to send</source>
+        <translation>Text to send</translation>
+    </message>
+    <message>
+        <source>${name} and ${name:default} are asked for before it is sent. ${clipboard}, ${selection}, ${host} and ${cwd} are filled in.</source>
+        <translation>${name} and ${name:default} are asked for before it is sent. ${clipboard}, ${selection}, ${host} and ${cwd} are filled in.</translation>
+    </message>
+    <message>
+        <source>Press Enter after it</source>
+        <translation>Press Enter after it</translation>
+    </message>
+    <message>
+        <source>Snippet group</source>
+        <translation>Snippet group</translation>
+    </message>
+    <message>
+        <source>Shortcut</source>
+        <translation>Shortcut</translation>
+    </message>
+    <message>
+        <source>Only for these sessions or hosts (separated by commas)</source>
+        <translation>Only for these sessions or hosts (separated by commas)</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>Description</translation>
+    </message>
+    <message>
+        <source>This group already has a snippet with this name.</source>
+        <translation>This group already has a snippet with this name.</translation>
+    </message>
+    <message>
+        <source>Delete the snippet “%1”?</source>
+        <translation>Delete the snippet “%1”?</translation>
     </message>
 </context>
 <context>

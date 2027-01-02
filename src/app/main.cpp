@@ -34,6 +34,7 @@
 #include "terminal_histories.hpp"
 #include "terminal_scroll_bar.hpp"
 #include "terminal_setup.hpp"
+#include "terminal_snippets.hpp"
 #include "user_preferences.hpp"
 #include "workspace_host/quick_placeholder.hpp"
 #include <glass_ui/glass_ui.hpp>
@@ -97,6 +98,7 @@ int main(int argc, char* argv[])
     QQmlEngine& qml = workspace.engine();
     muxora::TerminalSetup::declareSettings(windows.settings());
     muxora::TerminalAutocomplete::declareSettings(windows.settings());
+    muxora::TerminalSnippets::declareSettings(windows.settings());
     muxora::DropdownTerminal::declareSettings(windows.settings());
     muxora::SessionRestore::declareSettings(windows.settings());
     muxora::StartupRequests::declareSettings(windows.settings());
@@ -129,6 +131,13 @@ int main(int argc, char* argv[])
     terminals.setAutocomplete(&autocomplete);
     ssh.setAutocomplete(&autocomplete);
     const muxora::ComposeStrip compose(windows, workspace, qml);
+    const muxora::TerminalSnippets snippets(windows, workspace, qml, userDirectory, [&terminals](const muxora::TerminalPane& terminal) {
+        const auto description = terminals.descriptionOf(terminal);
+        QStringList names{description.name, description.host};
+        names.removeAll(QString());
+        names.removeDuplicates();
+        return muxora::TerminalSnippets::Place{names, description.host.isEmpty() ? QSysInfo::machineHostName() : description.host};
+    });
     muxora::ConfigSync configSync(windows, ssh.catalog(), agent, ssh.configBackups());
     muxora::SessionRestore sessions(windows, workspace);
     QObject::connect(&terminals, &muxora::TerminalSetup::terminalCreated, &sessions, &muxora::SessionRestore::follow); // Below what was there before.

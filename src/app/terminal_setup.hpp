@@ -8,6 +8,7 @@
 #include <window_system/quick_workspace.hpp>
 #include <window_system/settings_registry.hpp>
 
+#include <QHash>
 #include <QObject>
 #include <QUuid>
 
@@ -45,6 +46,8 @@ public:
         bool remote = false; // Its text can have another form than that of this computer.
         QString symbol = {}; // Empty for that of the content type.
     };
+    // Empty for a terminal that createPane() did not make.
+    [[nodiscard]] Description descriptionOf(const TerminalPane& terminal) const;
     // Where the shell is, in the state of a pane.
     static inline const QString directoryKey = QStringLiteral("directory");
     // Shared per-content settings tab type and prefix for local profile targets.
@@ -121,6 +124,7 @@ private:
     TerminalAutocomplete* autocomplete_ = nullptr;
     std::shared_ptr<FileSystem> completionFiles_;
     std::shared_ptr<BackgroundJobs> completionJobs_;
+    QHash<const QObject*, std::shared_ptr<const Description>> descriptions_; // By terminal.
     ProfileCatalog profiles_;
     const QString transferKey_ = QUuid::createUuid().toString(QUuid::Id128); // See ShellTransfer.
     std::function<QStringList()> environment_;
