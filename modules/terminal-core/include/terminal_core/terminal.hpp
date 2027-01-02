@@ -119,6 +119,10 @@ struct Events {
     // the user types, and what the terminal itself tells, such as answers to
     // queries, the focus and the pointer.
     std::function<void(QByteArrayView)> typed;
+    // What was typed, before it became bytes, which are others in another
+    // terminal. Each key once, as it goes down, and none that only changes
+    // others. Terminal::type() does it again.
+    std::function<void(const TypedInput&)> input;
     std::function<void(QByteArrayView)> reported;
     std::function<void(const QString& title)> titleChanged;
     // As reported: a file URL (OSC 7) or a plain path (OSC 9;9).
@@ -263,6 +267,7 @@ public:
     // Text from an input method, which is neither a key nor a paste.
     void sendText(const QString& text);
     [[nodiscard]] PasteResult paste(const QString& text, bool confirmed = false);
+    void type(const TypedInput& input); // Any of the above.
     // Moves the cursor of the shell there, by as many arrow keys as the user
     // would need. Without the shell's integration only within the cursor's row.
     // Returns false when there is nothing to do.

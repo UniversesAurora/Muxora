@@ -15,6 +15,7 @@
 #include <utility>
 
 using namespace Qt::StringLiterals;
+using namespace terminal_core;
 
 namespace muxora {
 namespace {
@@ -133,21 +134,38 @@ QString expandSnippet(QStringView text, const QHash<QString, QString>& values)
     return result;
 }
 
-std::optional<Snippet> snippetOfInput(QByteArrayView bytes)
+std::optional<Snippet> snippetOfInput(const QList<TypedInput>& input)
 {
-    QString typed = QString::fromUtf8(bytes);
-    typed.remove(u"\x1b[200~"_s).remove(u"\x1b[201~"_s);
     QString text;
-    for (const QChar letter : std::as_const(typed)) {
-        if (letter == u'\r' || letter == u'\n') {
+    const auto add = [&](const QString& typed) {
+        for (const QChar letter : typed) {
+            if (letter == u'\r')
+                text += u'\n';
+            else if (letter == u'\n' || letter.category() != QChar::Other_Control)
+                text += letter;
+            else
+                return false;
+        }
+        return true;
+    };
+    for (const TypedInput& each : input) {
+        if (const auto* given = std::get_if<TextInput>(&each)) {
+            if (!add(QString(given->text).replace(u"\r\n"_s, u"\n"_s)))
+                return std::nullopt;
+            continue;
+        }
+        const KeyInput& key = std::get<KeyInput>(each);
+        const Qt::KeyboardModifiers held = key.modifiers & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier);
+        const bool altGr = held == (Qt::ControlModifier | Qt::AltModifier) && !key.isCtrlAlt;
+        if (held != Qt::NoModifier && !altGr)
+            return std::nullopt;
+        if (key.key == Qt::Key_Return || key.key == Qt::Key_Enter) {
             text += u'\n';
-        } else if (letter == u'\x7f' || letter == u'\b') {
+        } else if (key.key == Qt::Key_Backspace) {
             if (!text.isEmpty() && !text.endsWith(u'\n'))
                 text.chop(text.size() > 1 && text.back().isLowSurrogate() ? 2 : 1);
-        } else if (letter.category() == QChar::Other_Control) {
+        } else if (key.text.isEmpty() || !add(key.text)) {
             return std::nullopt;
-        } else {
-            text += letter;
         }
     }
     Snippet snippet{.enter = text.endsWith(u'\n')};

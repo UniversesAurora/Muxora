@@ -3,6 +3,7 @@
 #include <QPointF>
 #include <QString>
 #include <Qt>
+#include <variant>
 
 namespace terminal_core {
 
@@ -22,6 +23,15 @@ struct KeyInput {
     // meant, so that what they typed does not count.
     bool isCtrlAlt = false;
 };
+
+// What an input method or the clipboard gave.
+struct TextInput {
+    QString text;
+    bool pasted = false;
+};
+
+// Says what was typed, whatever bytes a program wants for it.
+using TypedInput = std::variant<KeyInput, TextInput>;
 
 struct MouseInput {
     enum class Action : quint8 { Press, Release, Move };

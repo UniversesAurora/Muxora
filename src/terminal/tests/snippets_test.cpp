@@ -10,11 +10,30 @@
 
 using namespace Qt::StringLiterals;
 using namespace muxora;
+using namespace terminal_core;
 
 using PlaceholderList = QList<SnippetPlaceholder>;
 using PlaceholderValues = QHash<QString, QString>;
 Q_DECLARE_METATYPE(PlaceholderList)
 Q_DECLARE_METATYPE(PlaceholderValues)
+
+namespace {
+
+// As a keyboard types it.
+QList<TypedInput> keys(const QString& text)
+{
+    QList<TypedInput> typed;
+    for (const QChar letter : text) {
+        const Qt::Key key = letter == u'\r' ? Qt::Key_Return
+            : letter == u'\b'               ? Qt::Key_Backspace
+            : letter == u'\t'               ? Qt::Key_Tab
+                                            : Qt::Key(letter.toUpper().unicode());
+        typed << KeyInput{.key = key, .text = letter};
+    }
+    return typed;
+}
+
+} // namespace
 
 class SnippetsTest final : public QObject {
     Q_OBJECT
@@ -154,22 +173,26 @@ private slots:
 
     void makesASnippetOfWhatWasTyped_data()
     {
-        QTest::addColumn<QByteArray>("typed");
+        QTest::addColumn<QList<TypedInput>>("typed");
         QTest::addColumn<QString>("sent"); // What the snippet sends then.
         QTest::addColumn<bool>("enter");
-        QTest::newRow("lines") << "cd /srv\rls\r"_ba << u"cd /srv\nls"_s << true;
-        QTest::newRow("no Enter") << "git commit"_ba << u"git commit"_s << false;
-        QTest::newRow("taken back") << "lss\x7f -l\r"_ba << u"ls -l"_s << true;
-        QTest::newRow("pasted") << "\x1b[200~a b\x1b[201~\r"_ba << u"a b"_s << true;
-        QTest::newRow("nothing to fill in") << "echo ${name} $$ $HOME $${x}\r"_ba << u"echo ${name} $$ $HOME $${x}"_s << true;
-        QTest::newRow("arrow") << "ls\x1b[D\r"_ba << QString() << false;
-        QTest::newRow("Tab") << "cd sr\t\r"_ba << QString() << false;
-        QTest::newRow("only Enter") << "\r"_ba << QString() << false;
+        QTest::newRow("lines") << keys(u"cd /srv\rls\r"_s) << u"cd /srv\nls"_s << true;
+        QTest::newRow("no Enter") << keys(u"git commit"_s) << u"git commit"_s << false;
+        QTest::newRow("taken back") << keys(u"lss\b -l\r"_s) << u"ls -l"_s << true;
+        QTest::newRow("pasted") << QList<TypedInput>{TextInput{u"a\r\nb"_s, true}, KeyInput{.key = Qt::Key_Return, .text = u"\r"_s}} << u"a\nb"_s << true;
+        QTest::newRow("input method") << QList<TypedInput>{TextInput{u"\u4f60\u597d"_s}} << u"\u4f60\u597d"_s << false;
+        QTest::newRow("nothing to fill in") << keys(u"echo ${name} $$ $HOME $${x}\r"_s) << u"echo ${name} $$ $HOME $${x}"_s << true;
+        QTest::newRow("arrow") << keys(u"ls"_s) + QList<TypedInput>{KeyInput{.key = Qt::Key_Left}} << QString() << false;
+        QTest::newRow("Tab") << keys(u"cd sr\t\r"_s) << QString() << false;
+        QTest::newRow("only Enter") << keys(u"\r"_s) << QString() << false;
+        QTest::newRow("Ctrl+C") << QList<TypedInput>{KeyInput{.key = Qt::Key_C, .modifiers = Qt::ControlModifier, .text = u"\x03"_s}} << QString() << false;
+        QTest::newRow("AltGr") << QList<TypedInput>{KeyInput{.key = Qt::Key_At, .modifiers = Qt::ControlModifier | Qt::AltModifier, .text = u"@"_s}}
+                               << u"@"_s << false;
     }
 
     void makesASnippetOfWhatWasTyped()
     {
-        QFETCH(QByteArray, typed);
+        QFETCH(QList<TypedInput>, typed);
         QFETCH(QString, sent);
         QFETCH(bool, enter);
         const auto snippet = snippetOfInput(typed);

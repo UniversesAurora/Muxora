@@ -3,6 +3,8 @@
 
 #include "common/watched_files.hpp"
 
+#include <terminal_core/input.hpp>
+
 #include <QByteArray>
 #include <QHash>
 #include <QList>
@@ -49,7 +51,7 @@ struct SnippetPlaceholder {
 // A snippet without a name that sends what has been typed: without what was
 // taken back again, and with nothing to fill in. None if that had keys that are
 // not text, such as arrows or Tab.
-[[nodiscard]] std::optional<Snippet> snippetOfInput(QByteArrayView bytes);
+[[nodiscard]] std::optional<Snippet> snippetOfInput(const QList<terminal_core::TypedInput>& input);
 
 // The snippets in User/snippets.json. Kept up to date with the file, which the
 // user may edit: comments, layout and unknown fields stay. Entries with

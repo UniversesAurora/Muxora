@@ -55,10 +55,8 @@ TerminalSession::TerminalSession(const terminal_core::Options& options, Connect 
     , connect_(std::move(connect))
 {
     terminal_core::Events events;
-    events.typed = [this](QByteArrayView bytes) {
-        record(bytes);
-        send(bytes);
-    };
+    events.typed = [this](QByteArrayView bytes) { send(bytes); };
+    events.input = [this](const terminal_core::TypedInput& input) { record(input); };
     events.reported = [this](QByteArrayView bytes) { report(bytes); };
     events.clipboardWrite = [this](const QString& text) {
         post(clipboardText_, text, &TerminalSession::clipboardRequested);
@@ -329,14 +327,14 @@ TerminalSession::RecordedInput TerminalSession::stopRecording()
     });
 }
 
-void TerminalSession::record(QByteArrayView bytes)
+void TerminalSession::record(const terminal_core::TypedInput& input)
 {
     if (!recorded_ || transferring_ != ActiveTransfer::None)
         return;
     if (passwordAsked_)
         recorded_->leftOut = true;
     else
-        recorded_->bytes += bytes;
+        recorded_->typed << input;
 }
 
 void TerminalSession::outputTaken(Terminal& terminal, QByteArrayView bytes)

@@ -186,6 +186,12 @@ public:
         events.typed(bytes);
     }
 
+    void tell(const TypedInput& typed) const
+    {
+        if (events.input)
+            events.input(typed);
+    }
+
     void report(QByteArrayView bytes) const
     {
         if (events.reported && !bytes.isEmpty())
@@ -530,14 +536,21 @@ QString Terminal::unfinishedLine() const
 void Terminal::sendKey(const KeyInput& input)
 {
     // The program still hears that a key it knows of is up again.
-    if (!d->marking || input.action == KeyInput::Action::Release)
-        d->type(d->input.key(d->terminal.get(), input));
+    const bool released = input.action == KeyInput::Action::Release;
+    if (d->marking && !released)
+        return;
+    if (!released && input.key != Qt::Key_Shift && input.key != Qt::Key_Control && input.key != Qt::Key_Alt
+        && input.key != Qt::Key_AltGr && input.key != Qt::Key_Meta)
+        d->tell(input);
+    d->type(d->input.key(d->terminal.get(), input));
 }
 
 void Terminal::sendText(const QString& text)
 {
-    if (!d->marking)
-        d->type(text.toUtf8());
+    if (d->marking)
+        return;
+    d->tell(TextInput{text});
+    d->type(text.toUtf8());
 }
 
 PasteResult Terminal::paste(const QString& text, bool confirmed)
@@ -557,9 +570,25 @@ PasteResult Terminal::paste(const QString& text, bool confirmed)
     };
     const QScopedValueRollback pasting(d->pasting, true);
     bool pasted = false;
-    return ghostty_terminal_paste(d->terminal.get(), &request, &pasted) == GHOSTTY_REJECTED
-        ? PasteResult::NeedsConfirmation
-        : PasteResult::Sent;
+    if (ghostty_terminal_paste(d->terminal.get(), &request, &pasted) == GHOSTTY_REJECTED)
+        return PasteResult::NeedsConfirmation;
+    d->tell(TextInput{text, true});
+    return PasteResult::Sent;
+}
+
+void Terminal::type(const TypedInput& input)
+{
+    if (const auto* key = std::get_if<KeyInput>(&input)) {
+        KeyInput one = *key;
+        one.action = KeyInput::Action::Press;
+        sendKey(one);
+        one.action = KeyInput::Action::Release;
+        sendKey(one);
+    } else if (const auto& text = std::get<TextInput>(input); text.pasted) {
+        (void)paste(text.text, true);
+    } else {
+        sendText(text.text);
+    }
 }
 
 bool Terminal::moveCursorTo(QPointF position, int shift)
@@ -576,6 +605,8 @@ bool Terminal::moveCursorTo(QPointF position, int shift)
     KeyInput release = press;
     release.action = KeyInput::Action::Release;
     const QByteArray one = d->input.key(d->terminal.get(), press) + d->input.key(d->terminal.get(), release);
+    for (int i = 0; i < std::abs(steps); ++i)
+        d->tell(press);
     d->type(one.repeated(std::abs(steps)));
     return true;
 }

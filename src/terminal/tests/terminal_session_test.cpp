@@ -246,7 +246,10 @@ private slots:
         type(u"id\r"_s);
         const auto recorded = h.session->stopRecording();
         type(u"after"_s);
-        QCOMPARE(recorded.bytes, "sudo ls\rid\r"_ba);
+        QString typed;
+        for (const terminal_core::TypedInput& each : recorded.typed)
+            typed += std::get<terminal_core::TextInput>(each).text;
+        QCOMPARE(typed, u"sudo ls\rid\r"_s);
         QVERIFY(recorded.leftOut);
         QCOMPARE(h.program->sent, "beforesudo ls\rsecret\rid\rafter"_ba);
     }

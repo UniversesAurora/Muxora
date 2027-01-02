@@ -122,10 +122,9 @@ public:
     void receiveFiles(TransferProtocol protocol, const QString& target);
     void sendFiles(TransferProtocol protocol, const QStringList& files);
 
-    // What the user types and pastes from here on, as it goes to the program.
-    // Terminal::sendText() sends it again.
+    // What the user types and pastes from here on.
     struct RecordedInput {
-        QByteArray bytes;
+        QList<terminal_core::TypedInput> typed;
         bool leftOut = false; // What was typed when asked for a password.
     };
     void startRecording();
@@ -222,7 +221,7 @@ private:
     // Has the terminal report its output if somebody needs it.
     void follow(terminal_core::Terminal& terminal);
     void lineFinished(terminal_core::Terminal& terminal, const QString& text);
-    void record(QByteArrayView bytes);
+    void record(const terminal_core::TypedInput& input);
     void outputTaken(terminal_core::Terminal& terminal, QByteArrayView bytes);
     void type(const QString& text);
 

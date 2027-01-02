@@ -154,6 +154,7 @@ private slots:
     void encodesKeys_data();
     void encodesKeys();
     void recordsKeysForWindowsConsoles();
+    void typesTheSameInATerminalThatWantsOtherBytes();
     void sendsPastes();
     void sendsMouseOnlyWhenWanted();
     void turnsWheelIntoArrowsOnAlternateScreen();
@@ -1294,6 +1295,32 @@ void TerminalTest::recordsKeysForWindowsConsoles()
     key.action = KeyInput::Action::Release;
     terminal.sendKey(key);
     QCOMPARE(sent, "\x1b[67;46;3;0;8;1_"_ba);
+}
+
+void TerminalTest::typesTheSameInATerminalThatWantsOtherBytes()
+{
+    QList<TypedInput> typed;
+    Events events;
+    events.typed = [](QByteArrayView) {};
+    events.input = [&](const TypedInput& input) { typed << input; };
+    Terminal windows(screen(20, 3), events);
+    windows.write("\x1b[?9001h\x1b[?2004h");
+    for (KeyInput key : {press(Qt::Key_Shift, Qt::ShiftModifier, {}, 0x2a, 0x10), press(Qt::Key_L, Qt::ShiftModifier, u"L"_s, 0x26, 0x4c),
+                         press(Qt::Key_Up, {}, {}, 0x148, 0x26), press(Qt::Key_Return, {}, u"\r"_s, 0x1c, 0x0d)}) {
+        windows.sendKey(key);
+        key.action = KeyInput::Action::Release;
+        windows.sendKey(key);
+    }
+    QCOMPARE(windows.paste(u"a b"_s), PasteResult::Sent);
+    windows.sendText(u"\u4f60"_s);
+
+    QByteArray sent;
+    events.typed = [&](QByteArrayView bytes) { sent.append(bytes); };
+    events.input = {};
+    Terminal plain(screen(20, 3), events);
+    for (const TypedInput& input : std::as_const(typed))
+        plain.type(input);
+    QCOMPARE(sent, "L\x1b[A\ra b\u4f60"_ba);
 }
 
 void TerminalTest::sendsPastes()

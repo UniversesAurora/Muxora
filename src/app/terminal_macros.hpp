@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <terminal_core/input.hpp>
 #include <window_system/quick_workspace.hpp>
 #include <window_system/window_manager.hpp>
 
-#include <QByteArray>
+#include <QList>
 #include <QObject>
 #include <QPointer>
 
@@ -31,7 +32,7 @@ private:
     window_system::QuickWorkspace& workspace_;
     TerminalSnippets& snippets_;
     QPointer<TerminalPane> recording_;
-    QByteArray macro_;
+    QList<terminal_core::TypedInput> macro_;
 };
 
 } // namespace muxora

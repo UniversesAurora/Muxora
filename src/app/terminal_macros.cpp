@@ -88,10 +88,10 @@ void TerminalMacros::stop(WindowId window)
     const TerminalSession::RecordedInput recorded = std::exchange(recording_, nullptr)->session().stopRecording();
     showState();
     QString message;
-    if (recorded.bytes.isEmpty()) {
+    if (recorded.typed.isEmpty()) {
         message = QCoreApplication::translate("Muxora", "Nothing was recorded");
     } else {
-        macro_ = recorded.bytes;
+        macro_ = recorded.typed;
         message = QCoreApplication::translate("Muxora", "The keys are recorded");
     }
     if (recorded.leftOut)
@@ -104,10 +104,12 @@ bool TerminalMacros::play(PaneId pane, int times)
     TerminalPane* terminal = terminalAt(workspace_, pane);
     QList<TerminalPane*> panes = QList{terminal} + terminal->companions();
     panes.removeIf([](const TerminalPane* each) { return !each->takesText(); });
-    const QString keys = QString::fromUtf8(macro_).repeated(qBound(1, times, mostTimes));
     for (TerminalPane* each : std::as_const(panes)) {
         each->session().terminal()->access([&](terminal_core::Terminal& shown) {
-            shown.sendText(keys);
+            for (int i = 0; i < qBound(1, times, mostTimes); ++i) {
+                for (const terminal_core::TypedInput& typed : std::as_const(macro_))
+                    shown.type(typed);
+            }
             shown.scrollToBottom();
         });
         each->session().terminal()->notifyChanged();
