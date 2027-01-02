@@ -271,7 +271,6 @@ void readUi(UiRefs& refs, WindowManager& windows, const QuickWorkspace& workspac
 
     QAccessible::setActive(true);
     refs.forgetGone();
-    layOutWindows();
     QSet<const QObject*> visited;
     QVector<Node> roots;
     const auto addWindow = [&](QWindow* win) {
@@ -351,6 +350,7 @@ void readOpenedUi(UiRefs& refs, WindowManager& windows, const QuickWorkspace& wo
     if (!dialogUnfolds()) return readUi(refs, windows, workspace, call, answer);
     auto* look = new QTimer(&answer);
     QObject::connect(look, &QTimer::timeout, &answer, [&, look, call, opening = QDeadlineTimer(unfoldTime)] {
+        layOutWindows();
         if (dialogUnfolds() && !opening.hasExpired()) return;
         look->stop();
         try {
