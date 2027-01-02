@@ -130,6 +130,11 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 | `terminal.fontSize` | 12 | 磅，默认值和 1 到 128 的范围都与 Windows Terminal 相同 |
 | `terminal.fontFeatures` | 无 | OpenType 特性，例如 `{"ss01": 1, "calt": 0}` |
 | `terminal.ligatures` | `false` | 编程连字，例如 `->`、`!=` 合成一个图形 |
+| `terminal.fontWeight`、`terminal.fontWeightBold` | 常规、粗体 | 平常和粗体文字的笔画粗细，从最细到最粗九档。字体没有这一档时用最接近的 |
+| `terminal.lineHeight` | 1 | 行高，是字体自己行高的几倍。文字留在行的中间 |
+| `terminal.letterSpacing` | 0 | 每个格子加宽或收窄多少像素 |
+| `terminal.boldBrightColors` | `true` | 粗体文字用了八种基本颜色时，换成对应的亮色，和 xterm、VS Code、Windows Terminal 一样 |
+| `terminal.textBlinking` | `true` | 程序要求闪烁的文字是否真的闪 |
 | `terminal.antialiasingMode` | `grayscale` | `grayscale`、`cleartype`、`aliased`，区别见 [字体](ui-design-system.md#24-字体) |
 | `terminal.builtinGlyphs` | `true` | 制表符、方块、盲文和 Powerline 符号由 Muxora 按格子大小画，行高改变后仍然接得上。关掉后用字体里的 |
 
@@ -153,7 +158,20 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 - 选中的文字保留自己的颜色；方案的选区颜色和背景一深一浅时，这样会看不清，就改用黑色或白色。
 - **背景图**（`terminal.background.image`，默认没有）：铺在背景色上面、文字下面，程序自己给文字加的底色盖在它上面。`opacity` 调浓淡，越低背景色露出越多；`fit` 选怎么铺（默认填满，多出来的裁掉），`position` 选对齐哪一边。每个窗格各铺一张；动图只显示第一帧。读不出来时在状态栏说明，用回背景色。
 - **透出桌面**（`terminal.background.transparency`，默认 0，不透明）：窗口后面的东西从背景色和背景图里透出来，由系统合成，不用取桌面画面。文字、程序自己加的底色和程序显示的图片保持不透明，和 Windows Terminal、iTerm2 一样；标签栏等窗口的其他部分也不透。这时文字改用灰度平滑：ClearType 让一个像素的红、绿、蓝各按不同比例和背景混合，而窗口交给系统合成时每个像素只有一个透明度。
-- **光标**（`terminal.cursorStyle` 默认方块，`terminal.cursorBlinking` 默认不闪，与 VS Code 相同）：只是程序没有自己选时的样子。
+- **自动对比度**（`terminal.minimumContrast`，默认 4.5，范围 1 到 21，1 关闭）：文字和它身后的颜色太接近时，把文字调亮或调暗到看得清，色相尽量不变。做法、默认值都和 VS Code 相同，数值是 WCAG 的对比度，4.5 是它对正文的要求；Windows Terminal、iTerm2、Ghostty、kitty 也有。跟着配色方案和程序自己加的底色算，所以换了背景马上跟着变。制表符、方块和 Powerline 符号不调，它们要和旁边的底色接上；变暗的文字只要求一半，仍然看得出暗。有背景图或透出桌面时，按背景色算。
+- **光标**：下面的样子只在程序没有自己选时起作用；`terminal.programCursor`（默认开）关掉后，程序选的形状和闪不闪都不理。
+
+| 设置 | 默认 | 含义 |
+| --- | --- | --- |
+| `terminal.cursorStyle` | `block` | 方块、竖线、下划线、双下划线、空心方块、半截方块（Windows 老控制台的样子） |
+| `terminal.cursorStyleInactive` | `outline` | 没有焦点时：空心方块、方块、竖线、下划线、不显示，或者不变 |
+| `terminal.cursorWidth` | 1 | 竖线、下划线和空心方块的边有几像素粗 |
+| `terminal.cursorHeight` | 25 | 半截方块占格子的百分之几 |
+| `terminal.cursorBlinking` | `false` | 闪不闪 |
+| `terminal.cursorBlinkStyle` | `blink` | 怎么闪，名字和样子都取自 VS Code 的编辑器：`blink` 一亮一灭，`smooth` 淡入淡出，`phase` 淡得更慢，`expand` 上下收起再展开。后三种是动画，光标停下不动一会儿后停在亮着的样子，不一直占用显卡 |
+| `terminal.cursorMovement` | `jump` | 换位置时：`jump` 直接到，`slide` 平滑移过去（VS Code），`trail` 拖着一条尾巴过去，近的一边先到、远的一边跟上（kitty） |
+
+闪烁的快慢跟随系统；系统关掉动画时，闪烁和移动都没有动画。滚动历史、改变大小、切换标签时光标直接到位，不从旧位置飞过来。
 
 ## 9. 日志和保存文字
 
@@ -231,6 +249,8 @@ Muxora 除了 SSH 会话，还要像 Windows Terminal 一样打开本机的 shel
 - 传输期间关闭标签，和有程序在运行时一样先问。
 - ZMODEM 发送遇到服务器上已有同名文件时，由 `rz` 决定收不收；它不收的在终端里说明，接着传下一个。
 
+**`trzsz`**（`tsz`、`trz`）也认得，它能穿过 tmux，能传整个文件夹，服务器上要装它。文件放哪里、同名怎么办、进度和取消都和 ZMODEM 一样。
+
 Windows 的控制台会滤掉协议要用的控制字符，所以本机的 shell 和在里面运行的 `ssh` 用不了；从 Muxora 直接连的 SSH 终端不经过控制台。服务器上的 tmux 同样会拦住，要在 tmux 外执行。
 
 **WSL 里的 `sz`、`rz` 不走 ZMODEM**：WSL 的文件本来就能从 Windows 读写，所以 Shell 集成在 bash 和 zsh 里换上两个同名的函数，它们只把文件或当前文件夹的路径告诉 Muxora，由文件标签页用的那套传输来复制。不用装 lrzsz，能传整个文件夹，进度在传输列表里。存到哪里、同名怎么办和上面一样，只是 `rz` 遇到同名的总是问，不管文件标签页设成怎样：命令可能在任何文件夹里执行。Windows 访问不到的路径会说明，不传。路径用一个约定的转义序列发出来，带着每次启动都不同的密钥，别的程序（包括经 `ssh` 登录的服务器上的）发不了，没有密钥的一律不理。用户自己定义了同名别名或函数时用用户的。fish、tmux 里和关掉 Shell 集成时，仍是原来的 `sz`、`rz`。
@@ -255,3 +275,65 @@ Windows 的控制台会滤掉协议要用的控制字符，所以本机的 shell
 - 失去焦点时收起，和总在最前，各有开关，默认都开。它自己的菜单和对话框不算失去焦点。
 - 从上往下展开、从下往上收起，系统关了动画就直接出现和消失。
 - 它就是一个[不属于任何完整窗口的轻量窗口](../../modules/window-system/README.md)，可以开几个标签、分屏。关掉以后再按是新的；不随布局保存，和最后一个完整窗口一起关闭。
+
+## 18. 鼠标、键盘和粘贴的习惯
+
+都是用户自己的操作习惯，只有全局设置，不能给一台主机单独设；粘贴前问不问除外。
+
+**粘贴和复制**
+
+- `terminal.trimPaste`（默认开）：只粘贴一行时去掉末尾的空白，免得带上换行当场执行。多行的原样粘贴。和 Windows Terminal 相同。
+- `terminal.confirmLargePaste`（默认开）：超过 5 KiB 先问，界限和 Windows Terminal 相同。和“粘贴多行”合在一个窗口里问，只问一次。
+- `terminal.copyFormatting`（默认关）：复制时除了文字还带上颜色、粗体和字体（HTML 和 RTF），粘贴到 Word、邮件里和终端里看到的一样。粘贴到只收文字的地方不受影响。
+- `terminal.copyWithFormatting`：命令，不看上面的设置，这一次带格式复制。
+- `terminal.allowClipboardWrite`（默认开）：程序能不能改剪贴板（OSC 52）。能不能的其他条件见 [V0 设计](v0-design.md#72-term-与通用现代能力)。
+
+**鼠标**
+
+- `terminal.rightClickBehavior`、`terminal.middleClickBehavior`：右键可以粘贴（默认）、打开菜单、有选中的就复制否则粘贴、选中鼠标下的词并打开菜单、什么都不做；中键可以粘贴（默认）或什么都不做。
+- `terminal.wordSeparators`：双击选词时在哪些字符处断开。默认和 VS Code 相同，空格总是断开。
+- `terminal.altClickMovesCursor`（默认开）：在命令行里 `Alt+单击`，把光标移到点的地方，相当于替用户按了足够次数的左右方向键，宽字符算一次。只在正在输入命令时起作用，要知道命令行从哪里开始，所以需要 [Shell 集成](#12-提示符和命令输出)；没有集成时只在光标所在的那一行起作用。
+- `terminal.wheelSpeed`（默认 1）：滚轮快慢的倍数；`terminal.fastWheelSpeed`（默认 5）：按住 `Alt` 时再乘几倍。
+- `terminal.ctrlWheelZooms`（默认开）：`Ctrl+滚轮` 改这个终端的字号，`terminal.fontSizeReset` 命令改回设置里的大小。只改这一个，不写进设置。
+- `terminal.hidePointerWhileTyping`（默认关）：打字时藏起鼠标指针，一动就回来。
+- `terminal.focusFollowsMouse`（默认关）：鼠标移到哪个窗格，焦点就到哪个，不用点。只在 Muxora 是当前窗口、没有按着鼠标键、没有打开菜单时。
+
+**键盘和滚动**
+
+- `terminal.ctrlAltIsAltGr`（默认开）：`Ctrl+Alt` 当作 `AltGr`，在德语等键盘上打出 `@`、`{`。关掉后程序收到的是 `Ctrl+Alt` 组合键。
+- `terminal.scrollOnInput`（默认开）、`terminal.scrollOnOutput`（默认关）：打字时、有新输出时，是否从历史回到最新的地方。
+
+**用网页搜索**：命令 `terminal.searchWeb` 用浏览器搜索选中的文字，地址写在 `terminal.searchWebUrl`（`%s` 是选中的文字，默认必应，与 Windows Terminal 相同）。
+
+## 19. 命令片段和录制
+
+**命令片段**（对标 Xshell 的快速命令、iTerm2 的 Snippets、Tabby、electerm、Termius）：把常用命令存下来，一键发到当前终端。
+
+- 存在 `User/snippets.json`，是一个数组，每项有 `name`、`text`，可以有 `folder`（分组）、`description`、`enter`（默认 `true`，发送后按回车）、`hosts`（只在这些会话或主机上列出）和 `shortcut`。不放密码：文件是明文。
+- `text` 可以有几行，按粘贴的方式发，所以 `terminal.linePauseMs` 对它同样有效。`${名字}` 是要填的地方，`${名字:默认值}` 带默认值，发送前在一个窗口里一起问；`${clipboard}`、`${selection}`、`${host}`、`${cwd}` 自动填好。
+- 命令：`terminal.snippets`（在命令框里按名称和内容找，回车发送）、`terminal.addSnippet`（先填好选中的文字）、`terminal.editSnippets`。终端的右键菜单里有“片段”。正在[同时输入](#11-同时输入)时，一起收到。
+- 命令补全把片段列为一种来源，只填进命令行，不按回车。
+
+**录制和回放**（对标 iTerm2、SecureCRT、Xshell 录制脚本、Tera Term 的宏）：
+
+- `terminal.macro.record` 开始或停止录制当前终端收到的键入和粘贴，`terminal.macro.play` 回放上一次录的，可以带次数，`terminal.macro.save` 把它存成片段。录制时状态栏写明。
+- 只录送给程序的内容，不录画面和时间间隔。程序关掉回显时（通常在输密码）键入的不录，状态栏说明漏了什么。
+
+## 20. 滚动条标记和窗格提示
+
+- `terminal.scrollBarMarks`（默认开）：滚动条上用小横线标出每条命令的位置，成功、失败、正在运行颜色不同，点一下跳过去；搜索时标出找到的地方。命令的位置来自 [Shell 集成](#12-提示符和命令输出)。
+- `terminal.dimInactivePanes`（默认 0，到 90%）：一个标签里有几个窗格时，没有焦点的暗多少，向背景色靠拢，所以深浅配色都合适。
+- `terminal.showSizeOnResize`（默认开）：拖动改变大小时，在终端中间显示行列数，停下后消失。第一次打开时不显示。
+
+## 21. 锁定应用
+
+离开电脑时不让别人看到终端、用已经连上的服务器（对标 Xshell 和 SecureCRT 的锁定、MobaXterm 的主密码）。连接不断，程序照常运行。
+
+- 命令 `app.lock` 马上锁；`app.lock.afterMinutes`（默认 0，不自动锁）在这么久没有操作 Muxora 后锁；`app.lock.withSystem`（默认关）跟着系统锁屏一起锁；`app.lock.onStart`（默认关）启动时先锁着。
+- 锁着时每个窗口都盖住全部内容，标题不写标签的名字，快捷键、拖放、命令行打开的请求、AI 程序和脚本都不能操作，也读不到内容；通知只说有事，不写内容。
+- **怎么解锁**：用系统的验证（Windows Hello：PIN、指纹、人脸），不另设密码。没有设 Windows Hello 的电脑才用自己设的密码，只存加盐的 Argon2id 哈希，放在系统的凭据库里。
+- 它挡的是坐到电脑前的人，不是同一个账户里运行的程序；说明里写清楚，要紧的时候还是锁系统。
+
+## 22. 防止空闲断开
+
+`terminal.keepAlive.seconds`（默认 0，不发）：这么久没有键入时，发送 `terminal.keepAlive.text`（默认空字符 `\0`，能写空格、`\n` 等）。对付会踢掉空闲用户的 shell 和堡垒机；SSH 自己的保活（`ServerAliveInterval`）只保住网络连接，这些地方不认。全屏程序运行时不发，免得当成按键。能给一台主机单独设。

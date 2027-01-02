@@ -107,8 +107,24 @@
 
 弹窗、行内提示、历史、路径、参数规格、只读命令列出的参数、密码提示、Shell 集成注入和 Lua 来源都能用了（`src/completion/`、`src/app/terminal_autocomplete.hpp`、`src/ssh/remote_completion.hpp`）。剩余工作：
 
-1. **片段来源**：等有了保存命令片段的功能（[功能对照](feature-parity.md#同类常见还没决定要不要做的)），由用户决定要不要做。
+1. **片段来源**：等 [7.12](#712-补齐同类终端的功能) 的命令片段做好后接上。
 2. 在 tmux 里不自动弹出，只能手动打开；要不要另想办法，试用后再定。
 3. 在下面的真实主机上验证。
 
 **验证**：设计文档 §5；真实主机为本机 Windows OpenSSH、WSL、Ubuntu 虚拟机，测试中对 `~/.ssh/config` 和服务器的任何临时改动在结束后还原。
+
+---
+
+## 7.12 补齐同类终端的功能
+
+同类终端有、放到我们这里合理的都要有，能开关、能调的做成设置。做之前逐个看同类怎么做，默认值多数一样的照多数，不一样的优先照 VS Code 和 Windows Terminal。设计写在 [本地终端设计](../design/local-terminal-design.md)，各节见下表。
+
+| 步骤 | 内容 | 设计 |
+| --- | --- | --- |
+| a | 文字和光标：光标样式、粗细、没有焦点时的样子、闪烁和移动的动画；自动对比度；粗体用亮色；粗细；行高和字距 | [§8](../design/local-terminal-design.md#8-文字怎么显示) |
+| b | 粘贴、鼠标、键盘：去掉空白、大段粘贴先问、`Alt+单击` 移动光标、左中右键和滚轮、选词分隔符、AltGr | [§18](../design/local-terminal-design.md#18-鼠标键盘和粘贴的习惯) |
+| c | 命令片段、按键录制和回放 | [§19](../design/local-terminal-design.md#19-命令片段和录制) |
+| d | 滚动条上的标记、不活动的窗格变暗、改大小时显示行列数 | [§20](../design/local-terminal-design.md#20-滚动条标记和窗格提示) |
+| e | 带格式复制、用网页搜索选中的文字 | [§18](../design/local-terminal-design.md#18-鼠标键盘和粘贴的习惯) |
+| f | 应用锁 | [§21](../design/local-terminal-design.md#21-锁定应用) |
+| g | 定时发送字符、`trzsz` | [§15](../design/local-terminal-design.md#15-在终端里传文件)、[§22](../design/local-terminal-design.md#22-防止空闲断开) |

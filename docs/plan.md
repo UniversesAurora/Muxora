@@ -18,7 +18,7 @@
 
 按顺序：
 
-1. 终端其余功能：7.9 和 [功能对照 §1](plan/feature-parity.md#1-终端) 里还没有的，[7.11](plan/phase-7-terminal-and-sessions.md#711-终端命令补全) 剩下的
+1. 终端其余功能：[7.12](plan/phase-7-terminal-and-sessions.md#712-补齐同类终端的功能)，7.9，[7.11](plan/phase-7-terminal-and-sessions.md#711-终端命令补全) 剩下的
 2. [阶段 10](plan/phase-10-mcp.md)：AI 通过 MCP 操作 Muxora，和第 1 项穿插着做
 3. [6.6](plan/phase-6-engineering.md)
 
@@ -28,7 +28,6 @@
 
 ## 等用户
 
-- **同类终端常见、我们还没有的**，要不要做：[清单](plan/feature-parity.md#同类常见还没决定要不要做的)。
 - **等 Mac 开机**，再对照真的定。凡是要设计新外观、需要参考 macOS 的都先停，记在这里，先做别的：
   - [10.4](plan/phase-10-mcp.md#104-操作时的标记和操作记录) 里“AI 正在操作”的标记：看 macOS 怎么表示有程序正在录屏、控制电脑，以及点开后怎么停止。
   - [7.9](plan/phase-7-terminal-and-sessions.md#79-后续完善) 里终端背景的磨砂：对照 macOS 自带的终端。
