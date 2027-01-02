@@ -6,6 +6,7 @@
 
 #include <QColor>
 #include <QList>
+#include <array>
 
 namespace terminal_view::detail {
 
@@ -19,12 +20,13 @@ struct RowColors {
     terminal_core::Rgb matchBackground = 0;
     terminal_core::Rgb currentMatchBackground = 0;
     terminal_core::Rgb matchForeground = 0;
+    double minimumContrast = 1; // Text has that much; 1 leaves it as it is.
 
     friend bool operator==(const RowColors&, const RowColors&) = default;
 };
 
-// Colours of a cell as shown, after reversal, dimming and highlighting. A zero
-// background needs no drawing.
+// Colours of a cell as shown, after reversal, dimming, highlighting and what
+// makes text readable. A zero background needs no drawing.
 struct ShownColors {
     terminal_core::Rgb foreground = 0;
     terminal_core::Rgb background = 0;
@@ -48,6 +50,8 @@ public:
     // One cell over the row, in the given colours: a block cursor.
     void addCell(const terminal_core::Row& row, int column, const ShownColors& colors);
     void addRectangle(const QRect& area, terminal_core::Rgb color);
+    // Top left, top right, bottom left, bottom right, in item units.
+    void addShape(const std::array<QPointF, 4>& corners, terminal_core::Rgb color);
 
     [[nodiscard]] const QList<CellVertex>& vertices() const { return vertices_; }
 

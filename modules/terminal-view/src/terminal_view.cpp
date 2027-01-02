@@ -1,5 +1,6 @@
 #include <terminal_view/terminal_view.hpp>
 
+#include "cursor_animation.hpp"
 #include "link_finder.hpp"
 #include "terminal_node.hpp"
 
@@ -102,6 +103,12 @@ TerminalView::TerminalView(QQuickItem* parent)
     setAcceptedMouseButtons(Qt::LeftButton | Qt::MiddleButton | Qt::RightButton);
     setAcceptHoverEvents(true);
     setCursor(Qt::IBeamCursor);
+    cursorAnimation_ = std::make_unique<CursorAnimation>();
+    cursorTicks_.setStartValue(0.0); // Whole numbers would change, and so tell, once a second.
+    cursorTicks_.setEndValue(1.0);
+    cursorTicks_.setDuration(1000);
+    cursorTicks_.setLoopCount(-1);
+    connect(&cursorTicks_, &QVariantAnimation::valueChanged, this, &TerminalView::animateCursor);
     updateMetrics();
 }
 
@@ -125,7 +132,9 @@ void TerminalView::setTerminal(std::shared_ptr<SharedTerminal> terminal)
     if (terminal_) {
         connect(terminal_.get(), &SharedTerminal::changed, this, &TerminalView::requestFrame);
         terminal_->access([this](Terminal& shown) { shown.resize(grid_); });
+        useCursorOptions();
     }
+    cursorStays_ = false;
     drag_ = Drag::None;
     dragButton_ = Qt::NoButton;
     programButtons_ = Qt::NoButton;
@@ -148,15 +157,54 @@ void TerminalView::setFont(const QFont& font)
 
 void TerminalView::setGlyphOptions(const GlyphOptions& options)
 {
+    if (options == glyphOptions_)
+        return;
     glyphOptions_ = options;
-    update();
+    updateMetrics();
+}
+
+void TerminalView::setCursorOptions(const CursorOptions& options)
+{
+    if (options == cursorOptions_)
+        return;
+    cursorOptions_ = options;
+    useCursorOptions();
+    cursorStays_ = false;
+    restartCursor();
+    requestFrame();
+}
+
+void TerminalView::setMinimumContrast(double contrast)
+{
+    minimumContrast_ = contrast;
+    repaint();
+}
+
+void TerminalView::setTextBlinking(bool blinking)
+{
+    textBlinks_ = blinking;
+    updateBlinking();
+    repaint();
+}
+
+// Also tells programs that ask, and brings it back after one that chose another.
+void TerminalView::useCursorOptions()
+{
+    if (!terminal_)
+        return;
+    using terminal_core::CursorShape;
+    const CursorStyle style = cursorOptions_.style;
+    const CursorShape shape = style == CursorStyle::Bar                           ? CursorShape::Bar
+        : style == CursorStyle::Underline || style == CursorStyle::DoubleUnderline ? CursorShape::Underline
+                                                                                   : CursorShape::Block;
+    terminal_->access([&](Terminal& terminal) { terminal.setUsualCursor(shape, cursorOptions_.blinking); });
 }
 
 void TerminalView::setSelectionColors(terminal_core::Rgb background, terminal_core::Rgb foreground)
 {
     selectionBackground_ = background;
     selectionForeground_ = foreground;
-    update();
+    repaint();
 }
 
 void TerminalView::setMatchColors(terminal_core::Rgb background, terminal_core::Rgb current, terminal_core::Rgb foreground)
@@ -164,7 +212,7 @@ void TerminalView::setMatchColors(terminal_core::Rgb background, terminal_core::
     matchBackground_ = background;
     currentMatchBackground_ = current;
     matchForeground_ = foreground;
-    update();
+    repaint();
 }
 
 void TerminalView::search(const terminal_core::SearchPattern& pattern, bool newer)
@@ -283,7 +331,7 @@ void TerminalView::setBackgroundPicture(const BackgroundPicture& picture)
     if (picture == background_)
         return;
     background_ = picture;
-    update();
+    repaint();
 }
 
 void TerminalView::setBackgroundTransparency(qreal transparency)
@@ -291,7 +339,7 @@ void TerminalView::setBackgroundTransparency(qreal transparency)
     if (transparency == transparency_)
         return;
     transparency_ = transparency;
-    update();
+    repaint();
 }
 
 void TerminalView::setBackgroundArea(const QRectF& area)
@@ -299,7 +347,7 @@ void TerminalView::setBackgroundArea(const QRectF& area)
     if (area == backgroundArea_)
         return;
     backgroundArea_ = area;
-    update();
+    repaint();
 }
 
 void TerminalView::setPadding(qreal padding)
@@ -336,14 +384,14 @@ QRectF TerminalView::cellRectangle(int column, int row, int columns) const
 
 void TerminalView::updateMetrics()
 {
-    const CellMetrics metrics = cellMetrics(font_, pixelRatio());
+    const CellMetrics metrics = cellMetrics(font_, pixelRatio(), glyphOptions_);
     if (metrics.width != grid_.cellWidth || metrics.height != grid_.cellHeight) {
         // Columns follow; setting them to none makes updateGrid() see a change.
         grid_ = {0, 0, metrics.width, metrics.height};
         shift_ = nextShift_ = 0;
     }
     updateGrid();
-    update();
+    repaint();
 }
 
 void TerminalView::updateGrid()
@@ -359,6 +407,7 @@ void TerminalView::updateGrid()
     if (size == grid_)
         return;
     grid_ = size;
+    cursorStays_ = false;
     if (terminal_) {
         terminal_->access([&](Terminal& terminal) { terminal.resize(size); });
         requestFrame();
@@ -432,18 +481,24 @@ void TerminalView::updatePolish()
         imageTimer_.start(frame_.nextImageMs, Qt::PreciseTimer, this);
     else
         imageTimer_.stop();
+    moveCursor(cursorStays_ && previous.visible && wasAtEnd && atEnd());
     if (!(previous == frame_.cursor)) {
         restartCursor();
         if (hasActiveFocus())
             updateInputMethod(Qt::ImCursorRectangle);
         emit cursorMoved();
     }
-    update();
+    repaint();
 }
 
 QSGNode* TerminalView::updatePaintNode(QSGNode* node, UpdatePaintNodeData*)
 {
     auto* terminal = static_cast<TerminalNode*>(node);
+    // Only the cursor looks different.
+    if (terminal && !std::exchange(repaints_, false)) {
+        terminal->animateCursor(cursorLook());
+        return terminal;
+    }
     // Hidden terminals keep no graphics memory.
     if (!terminal_ || frame_.rows.isEmpty() || !isVisible()) {
         delete terminal;
@@ -467,13 +522,14 @@ QSGNode* TerminalView::updatePaintNode(QSGNode* node, UpdatePaintNodeData*)
         picture.cells = QRectF(picture.area.x(), picture.origin.y() + shift_ / picture.devicePixelRatio, picture.area.width(),
                                frame_.rows.size() * rowPixels() / picture.devicePixelRatio);
     picture.colors = {frame_.foreground, frame_.background, selectionBackground_, selectionForeground_,
-                      matchBackground_, currentMatchBackground_, matchForeground_};
+                      matchBackground_, currentMatchBackground_, matchForeground_, minimumContrast_};
     picture.cursorColor = frame_.cursorColor;
     if (link_)
         picture.link = link_->cells;
-    const bool focused = hasActiveFocus();
-    picture.cursorShape = focused ? frame_.cursor.shape : terminal_core::CursorShape::HollowBlock;
-    picture.cursorShown = frame_.cursor.visible && (cursorOn_ || !focused) && composition_.isEmpty();
+    picture.cursorStyle = cursorStyle();
+    picture.cursorThickness = cursorThickness();
+    picture.cursorArea = cursorArea(picture.cursorStyle, {(frame_.cursor.wide ? 2 : 1) * grid_.cellWidth, grid_.cellHeight},
+                                    picture.cursorThickness, cursorOptions_.lowBlockPercent);
     picture.blinkOn = blinkOn_;
     if (!composition_.isEmpty()) {
         picture.composition = compositionRow(composition_, frame_.background);
@@ -486,7 +542,14 @@ QSGNode* TerminalView::updatePaintNode(QSGNode* node, UpdatePaintNodeData*)
         terminal = new TerminalNode(window(), GlyphAtlas::forWindow(window()));
         terminal->update(picture);
     }
+    terminal->animateCursor(cursorLook());
     return terminal;
+}
+
+void TerminalView::repaint()
+{
+    repaints_ = true;
+    update();
 }
 
 void TerminalView::updateLink()
@@ -505,7 +568,7 @@ void TerminalView::updateLink()
         return;
     link_ = std::move(link);
     updatePointer();
-    update();
+    repaint();
 }
 
 void TerminalView::updatePointer()
@@ -519,7 +582,7 @@ void TerminalView::updateBlinking()
 {
     const int period = blinkPeriod();
     const auto blinks = [](const auto& row) { return row && row->blinks; };
-    if (period <= 0 || !(std::ranges::any_of(frame_.rows, blinks) || blinks(frame_.rowBelow))) {
+    if (!textBlinks_ || period <= 0 || !(std::ranges::any_of(frame_.rows, blinks) || blinks(frame_.rowBelow))) {
         blinkOn_ = true;
         blinkTimer_.stop();
     } else if (!blinkTimer_.isActive()) {
@@ -527,14 +590,88 @@ void TerminalView::updateBlinking()
     }
 }
 
+CursorStyle TerminalView::cursorStyle() const
+{
+    if (!frame_.cursor.visible || !composition_.isEmpty())
+        return CursorStyle::None;
+    if (!hasActiveFocus() && cursorOptions_.withoutFocus)
+        return *cursorOptions_.withoutFocus;
+    const CursorStyle own = cursorOptions_.style;
+    if (!cursorOptions_.programsChoose)
+        return own;
+    using terminal_core::CursorShape;
+    switch (frame_.cursor.shape) {
+    case CursorShape::Block: return own == CursorStyle::Outline || own == CursorStyle::LowBlock ? own : CursorStyle::Block;
+    case CursorShape::Bar: return CursorStyle::Bar;
+    case CursorShape::Underline: return own == CursorStyle::DoubleUnderline ? own : CursorStyle::Underline;
+    }
+    Q_UNREACHABLE_RETURN(own);
+}
+
+int TerminalView::cursorThickness() const
+{
+    return std::max(1, qRound(cursorOptions_.thickness * pixelRatio()));
+}
+
+CursorLook TerminalView::cursorLook() const
+{
+    CursorLook look = cursorAnimation_->look();
+    if (!cursorOn_)
+        look.opacity = 0;
+    return look;
+}
+
+// `moves`: it went from where the last frame had it, and is not just elsewhere
+// because something else is seen.
+void TerminalView::moveCursor(bool moves)
+{
+    cursorStays_ = true;
+    const terminal_core::Cursor& cursor = frame_.cursor;
+    const qreal ratio = pixelRatio();
+    const QRect part = cursorArea(cursorStyle(), {(cursor.wide ? 2 : 1) * grid_.cellWidth, grid_.cellHeight}, cursorThickness(),
+                                  cursorOptions_.lowBlockPercent);
+    const QRectF cell = cellRectangle(cursor.column, cursor.row);
+    const QRectF area(cell.topLeft() + QPointF(part.topLeft()) / ratio, QSizeF(part.size()) / ratio);
+    moves = moves && cursor.visible && hasActiveFocus();
+    cursorAnimation_->moveTo(area, cell.size(), moves ? cursorOptions_.motion : CursorMotion::Jump);
+    runCursorAnimation();
+}
+
 void TerminalView::restartCursor()
 {
     cursorOn_ = true;
-    const int period = blinkPeriod();
-    if (hasActiveFocus() && frame_.cursor.blinking && period > 0)
-        cursorTimer_.start(period, this);
+    const double period = blinkPeriod();
+    const bool blinking = cursorOptions_.programsChoose ? frame_.cursor.blinking : cursorOptions_.blinking;
+    const bool blinks = hasActiveFocus() && blinking && period > 0;
+    if (blinks && cursorOptions_.blink == CursorBlink::Blink)
+        cursorTimer_.start(int(period), this);
     else
         cursorTimer_.stop();
+    if (blinks && cursorOptions_.blink != CursorBlink::Blink)
+        cursorAnimation_->blink(cursorOptions_.blink, period / 1000);
+    else
+        cursorAnimation_->stopBlinking();
+    runCursorAnimation();
+    update();
+}
+
+void TerminalView::runCursorAnimation()
+{
+    const bool runs = cursorAnimation_->active() && isVisible();
+    if (runs == (cursorTicks_.state() == QAbstractAnimation::Running))
+        return;
+    if (!runs)
+        return cursorTicks_.stop();
+    cursorTime_.start();
+    cursorTicks_.start();
+}
+
+void TerminalView::animateCursor()
+{
+    cursorAnimation_->advance(double(cursorTime_.nsecsElapsed()) / 1e9);
+    cursorTime_.start();
+    runCursorAnimation();
+    update();
 }
 
 void TerminalView::timerEvent(QTimerEvent* event)
@@ -549,7 +686,7 @@ void TerminalView::timerEvent(QTimerEvent* event)
         blinkTimer_.stop();
         if (isVisible()) // Else when it has a frame to show again.
             updateBlinking();
-        update();
+        repaint();
     } else if (event->timerId() == searchTimer_.timerId()) {
         searchOn();
     } else if (event->timerId() == holdTimer_.timerId()) {
@@ -658,7 +795,7 @@ void TerminalView::inputMethodEvent(QInputMethodEvent* event)
         requestFrame();
     }
     restartCursor();
-    update();
+    repaint();
     event->accept();
 }
 
@@ -991,7 +1128,7 @@ void TerminalView::focusInEvent(QFocusEvent* event)
     if (terminal_)
         terminal_->access([](Terminal& terminal) { terminal.sendFocus(true); });
     restartCursor();
-    update();
+    repaint();
 }
 
 void TerminalView::focusOutEvent(QFocusEvent* event)
@@ -1004,14 +1141,14 @@ void TerminalView::focusOutEvent(QFocusEvent* event)
     control_ = false;
     updateLink();
     restartCursor();
-    update();
+    repaint();
 }
 
 void TerminalView::geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry)
 {
     QQuickItem::geometryChange(newGeometry, oldGeometry);
     updateGrid();
-    update();
+    repaint();
 }
 
 void TerminalView::itemChange(ItemChange change, const ItemChangeData& value)
@@ -1019,9 +1156,11 @@ void TerminalView::itemChange(ItemChange change, const ItemChangeData& value)
     if (change == ItemDevicePixelRatioHasChanged || (change == ItemSceneChange && value.window))
         updateMetrics();
     if (change == ItemVisibleHasChanged) {
+        cursorStays_ = false;
+        runCursorAnimation();
         if (value.boolValue)
             requestFrame();
-        update(); // Hidden, it gives up its nodes in updatePaintNode().
+        repaint(); // Hidden, it gives up its nodes in updatePaintNode().
     }
     QQuickItem::itemChange(change, value);
 }

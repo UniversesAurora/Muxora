@@ -1,6 +1,7 @@
 #pragma once
 
 #include "background_node.hpp"
+#include "cursor_animation.hpp"
 #include "link_finder.hpp"
 #include "row_builder.hpp"
 
@@ -29,14 +30,18 @@ struct Picture {
     QRectF cells;
     RowColors colors;
     terminal_core::Rgb cursorColor = 0;
-    terminal_core::CursorShape cursorShape = terminal_core::CursorShape::Block;
-    bool cursorShown = false;
+    CursorStyle cursorStyle = CursorStyle::None;
+    QRect cursorArea; // See there.
+    int cursorThickness = 1;
     bool blinkOn = true; // Blinking text shows.
     // Text an input method is composing, shown over the cursor's place.
     std::shared_ptr<const terminal_core::Row> composition;
     int compositionColumn = 0;
     QList<Link::Cells> link; // Underlined.
 };
+
+// What the cursor covers of its cell, in device pixels from the cell's corner.
+[[nodiscard]] QRect cursorArea(CursorStyle style, const QSize& cell, int thickness, int lowBlockPercent);
 
 // The drawn terminal: one node for each row, which moves when the terminal
 // scrolls and is rebuilt only when the row changed.
@@ -45,6 +50,7 @@ public:
     TerminalNode(QQuickWindow* window, std::shared_ptr<GlyphAtlas> atlas);
 
     void update(const Picture& picture);
+    void animateCursor(const CursorLook& look);
     [[nodiscard]] const std::shared_ptr<GlyphAtlas>& atlas() const { return atlas_; }
 
 private:
@@ -52,7 +58,8 @@ private:
     public:
         explicit Layer(CellMaterial* material);
         void setVertices(const QList<CellVertex>& vertices);
-        void moveTo(const QPointF& position);
+        // `height`: a share of its own, towards `middle`, in item units.
+        void moveTo(const QPointF& position, double height = 1, double middle = 0);
 
         std::shared_ptr<const terminal_core::Row> row;
         int cursorColumn = -1; // Where it leaves out ligatures.
@@ -61,6 +68,7 @@ private:
         QSGGeometry geometry_;
         QSGGeometryNode node_;
         QPointF position_;
+        double height_ = 1;
     };
 
     // Pictures of one layer, clipped to the cells.
@@ -98,7 +106,11 @@ private:
     std::vector<std::unique_ptr<Layer>> backgrounds_;
     std::vector<std::unique_ptr<Layer>> rows_;
     std::unique_ptr<Layer> link_;
+    QSGOpacityNode cursorFade_; // Of both of these.
+    std::unique_ptr<Layer> trail_;
     std::unique_ptr<Layer> cursor_;
+    QPointF cursorPosition_;
+    terminal_core::Rgb cursorColor_ = 0; // Zero when there is none.
     std::unique_ptr<Layer> composition_;
 };
 

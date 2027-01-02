@@ -1,5 +1,7 @@
 #include "row_builder.hpp"
 
+#include "contrast.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -20,6 +22,12 @@ Rgb mixed(Rgb a, Rgb b)
 
 // White, and nothing where others are opaque: how cell.vert tells.
 constexpr Rgb coloredGlyph = 0x00ffffff;
+
+// Lines, blocks and Powerline symbols, which meet the background of other cells.
+bool meetsBackgrounds(char32_t character)
+{
+    return (character >= 0x2500 && character <= 0x259f) || (character >= 0xe0b0 && character <= 0xe0d7);
+}
 
 int fontStyle(const Cell& cell)
 {
@@ -65,6 +73,11 @@ ShownColors shownColors(const Cell& cell, Highlight highlight, const RowColors& 
     } else if (highlight != Highlight::None) {
         background = highlight == Highlight::Match ? colors.matchBackground : colors.currentMatchBackground;
         foreground = colors.matchForeground;
+    }
+    if (colors.minimumContrast > 1 && cell.character > ' ' && !meetsBackgrounds(cell.character)) {
+        // Dimmed text is to be harder to read.
+        const double minimum = cell.attributes & Cell::Faint ? colors.minimumContrast / 2 : colors.minimumContrast;
+        foreground = readable(foreground, background ? background : colors.background, minimum);
     }
     return {foreground, background};
 }
@@ -236,6 +249,16 @@ void RowBuilder::addRectangle(const QRect& area, Rgb color)
     for (qsizetype i = vertices_.size() - 4; i < vertices_.size(); ++i) {
         vertices_[i].u = float(solid.x()) + 0.5f;
         vertices_[i].v = float(solid.y()) + 0.5f;
+    }
+}
+
+void RowBuilder::addShape(const std::array<QPointF, 4>& corners, Rgb color)
+{
+    addRectangle({}, color);
+    for (size_t i = 0; i < corners.size(); ++i) {
+        CellVertex& vertex = vertices_[vertices_.size() - 4 + qsizetype(i)];
+        vertex.x = float(corners[i].x());
+        vertex.y = float(corners[i].y());
     }
 }
 

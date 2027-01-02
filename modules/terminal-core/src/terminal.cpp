@@ -976,6 +976,11 @@ void Terminal::setUsualCursor(CursorShape shape, bool blinking)
     set(d->terminal.get(), GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_BLINK, blinking);
 }
 
+void Terminal::setBoldIsBright(bool bright)
+{
+    d->reader.setBoldIsBright(bright);
+}
+
 void Terminal::setHighlights(const QList<HighlightRule>& rules)
 {
     d->highlighter.reset();

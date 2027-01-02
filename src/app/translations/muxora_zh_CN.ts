@@ -2891,6 +2891,22 @@ Ctrl+Shift+D     移到轻量浮窗
         <translation>格式与 Windows Terminal 相同，网上发布的方案可以直接粘贴：[{&quot;name&quot;: &quot;Night&quot;, &quot;background&quot;: &quot;#101010&quot;, &quot;foreground&quot;: &quot;#d0d0d0&quot;, &quot;red&quot;: &quot;#ff6060&quot;}]。</translation>
     </message>
     <message>
+        <source>Least contrast of text</source>
+        <translation>文字的最低对比度</translation>
+    </message>
+    <message>
+        <source>Makes text lighter or darker where it is too close to the color behind it. 4.5 is easy to read, 21 is black on white, and 1 leaves the colors as they are.</source>
+        <translation>文字和它背后的颜色太接近时，把文字调亮或调暗。4.5 已经容易看清，21 相当于白底黑字，1 表示不调整。</translation>
+    </message>
+    <message>
+        <source>Bright colors for bold text</source>
+        <translation>粗体文字用亮色</translation>
+    </message>
+    <message>
+        <source>Bold text in one of the eight basic colors has the bright one instead.</source>
+        <translation>粗体文字用的是八种基本颜色时，换成对应的亮色。</translation>
+    </message>
+    <message>
         <source>Cursor of the terminal</source>
         <translation>终端的光标</translation>
     </message>
@@ -2911,8 +2927,88 @@ Ctrl+Shift+D     移到轻量浮窗
         <translation>下划线</translation>
     </message>
     <message>
+        <source>Double underline</source>
+        <translation>双下划线</translation>
+    </message>
+    <message>
+        <source>Outline</source>
+        <translation>空心方块</translation>
+    </message>
+    <message>
+        <source>Low block</source>
+        <translation>半截方块</translation>
+    </message>
+    <message>
+        <source>Cursor without the focus</source>
+        <translation>没有焦点时的光标</translation>
+    </message>
+    <message>
+        <source>The same as with it</source>
+        <translation>和有焦点时一样</translation>
+    </message>
+    <message>
+        <source>Programs choose the cursor</source>
+        <translation>允许程序改变光标</translation>
+    </message>
+    <message>
+        <source>Lets them change its shape and whether it blinks. Editors show their modes with it.</source>
+        <translation>程序可以改变光标的形状和是否闪烁。编辑器常用它区分不同的模式。</translation>
+    </message>
+    <message>
+        <source>Line width of the cursor</source>
+        <translation>光标线条的粗细</translation>
+    </message>
+    <message>
+        <source>For bar, underlines and outline.</source>
+        <translation>用于竖线、下划线和空心方块。</translation>
+    </message>
+    <message>
+        <source>Height of the low block</source>
+        <translation>半截方块的高度</translation>
+    </message>
+    <message>
         <source>Let the cursor of the terminal blink</source>
         <translation>终端的光标闪烁</translation>
+    </message>
+    <message>
+        <source>How the cursor blinks</source>
+        <translation>光标闪烁的方式</translation>
+    </message>
+    <message>
+        <source>As fast as the system has it. All but the first stop after a while without input.</source>
+        <translation>快慢跟随系统。除了第一种，一段时间没有输入后都会停下来。</translation>
+    </message>
+    <message>
+        <source>On and off</source>
+        <translation>一亮一灭</translation>
+    </message>
+    <message>
+        <source>Fades</source>
+        <translation>淡入淡出</translation>
+    </message>
+    <message>
+        <source>Fades slowly</source>
+        <translation>缓慢淡入淡出</translation>
+    </message>
+    <message>
+        <source>Shrinks and grows</source>
+        <translation>收起再展开</translation>
+    </message>
+    <message>
+        <source>How the cursor moves</source>
+        <translation>光标移动的方式</translation>
+    </message>
+    <message>
+        <source>At once</source>
+        <translation>直接到位</translation>
+    </message>
+    <message>
+        <source>Glides</source>
+        <translation>平滑移动</translation>
+    </message>
+    <message>
+        <source>Leaves a trail</source>
+        <translation>带拖尾</translation>
     </message>
     <message>
         <source>Terminal font</source>
@@ -2925,6 +3021,70 @@ Ctrl+Shift+D     移到轻量浮窗
     <message>
         <source>Terminal font size</source>
         <translation>终端字号</translation>
+    </message>
+    <message>
+        <source>Thin</source>
+        <translation>极细</translation>
+    </message>
+    <message>
+        <source>Extra light</source>
+        <translation>特细</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>细</translation>
+    </message>
+    <message>
+        <source>Regular</source>
+        <translation>常规</translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <translation>中等</translation>
+    </message>
+    <message>
+        <source>Semibold</source>
+        <translation>半粗</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>粗体</translation>
+    </message>
+    <message>
+        <source>Extra bold</source>
+        <translation>特粗</translation>
+    </message>
+    <message>
+        <source>Black</source>
+        <translation>极粗</translation>
+    </message>
+    <message>
+        <source>Weight of text</source>
+        <translation>文字粗细</translation>
+    </message>
+    <message>
+        <source>The font may lack some of them. The closest one is used then.</source>
+        <translation>字体不一定每一档都有，没有时用最接近的。</translation>
+    </message>
+    <message>
+        <source>Weight of bold text</source>
+        <translation>粗体文字的粗细</translation>
+    </message>
+    <message>
+        <source>Line height</source>
+        <translation>行高</translation>
+    </message>
+    <message>
+        <source>How many times as high as the font has it.</source>
+        <translation>字体本身行高的几倍。</translation>
+    </message>
+    <message>
+        <source>Letter spacing</source>
+        <translation>字符间距</translation>
+    </message>
+    <message>
+        <source>Added to the width of each character. There are no ligatures with it.</source>
+        <translation>加在每个字符的宽度上。不为 0 时没有连字。</translation>
     </message>
     <message>
         <source>Ligatures</source>
@@ -2949,6 +3109,14 @@ Ctrl+Shift+D     移到轻量浮窗
     <message>
         <source>Grayscale</source>
         <translation>灰度</translation>
+    </message>
+    <message>
+        <source>Let text blink</source>
+        <translation>允许文字闪烁</translation>
+    </message>
+    <message>
+        <source>Where programs want it.</source>
+        <translation>程序要求闪烁的文字才会闪。</translation>
     </message>
     <message>
         <source>None</source>

@@ -2901,6 +2901,22 @@ Ctrl+Shift+D     Move to floating window
         <translation>Written as in Windows Terminal, so that published schemes can be pasted: [{&quot;name&quot;: &quot;Night&quot;, &quot;background&quot;: &quot;#101010&quot;, &quot;foreground&quot;: &quot;#d0d0d0&quot;, &quot;red&quot;: &quot;#ff6060&quot;}].</translation>
     </message>
     <message>
+        <source>Least contrast of text</source>
+        <translation>Least contrast of text</translation>
+    </message>
+    <message>
+        <source>Makes text lighter or darker where it is too close to the color behind it. 4.5 is easy to read, 21 is black on white, and 1 leaves the colors as they are.</source>
+        <translation>Makes text lighter or darker where it is too close to the color behind it. 4.5 is easy to read, 21 is black on white, and 1 leaves the colors as they are.</translation>
+    </message>
+    <message>
+        <source>Bright colors for bold text</source>
+        <translation>Bright colors for bold text</translation>
+    </message>
+    <message>
+        <source>Bold text in one of the eight basic colors has the bright one instead.</source>
+        <translation>Bold text in one of the eight basic colors has the bright one instead.</translation>
+    </message>
+    <message>
         <source>Cursor of the terminal</source>
         <translation>Cursor of the terminal</translation>
     </message>
@@ -2921,8 +2937,88 @@ Ctrl+Shift+D     Move to floating window
         <translation>Underline</translation>
     </message>
     <message>
+        <source>Double underline</source>
+        <translation>Double underline</translation>
+    </message>
+    <message>
+        <source>Outline</source>
+        <translation>Outline</translation>
+    </message>
+    <message>
+        <source>Low block</source>
+        <translation>Low block</translation>
+    </message>
+    <message>
+        <source>Cursor without the focus</source>
+        <translation>Cursor without the focus</translation>
+    </message>
+    <message>
+        <source>The same as with it</source>
+        <translation>The same as with it</translation>
+    </message>
+    <message>
+        <source>Programs choose the cursor</source>
+        <translation>Programs choose the cursor</translation>
+    </message>
+    <message>
+        <source>Lets them change its shape and whether it blinks. Editors show their modes with it.</source>
+        <translation>Lets them change its shape and whether it blinks. Editors show their modes with it.</translation>
+    </message>
+    <message>
+        <source>Line width of the cursor</source>
+        <translation>Line width of the cursor</translation>
+    </message>
+    <message>
+        <source>For bar, underlines and outline.</source>
+        <translation>For bar, underlines and outline.</translation>
+    </message>
+    <message>
+        <source>Height of the low block</source>
+        <translation>Height of the low block</translation>
+    </message>
+    <message>
         <source>Let the cursor of the terminal blink</source>
         <translation>Let the cursor of the terminal blink</translation>
+    </message>
+    <message>
+        <source>How the cursor blinks</source>
+        <translation>How the cursor blinks</translation>
+    </message>
+    <message>
+        <source>As fast as the system has it. All but the first stop after a while without input.</source>
+        <translation>As fast as the system has it. All but the first stop after a while without input.</translation>
+    </message>
+    <message>
+        <source>On and off</source>
+        <translation>On and off</translation>
+    </message>
+    <message>
+        <source>Fades</source>
+        <translation>Fades</translation>
+    </message>
+    <message>
+        <source>Fades slowly</source>
+        <translation>Fades slowly</translation>
+    </message>
+    <message>
+        <source>Shrinks and grows</source>
+        <translation>Shrinks and grows</translation>
+    </message>
+    <message>
+        <source>How the cursor moves</source>
+        <translation>How the cursor moves</translation>
+    </message>
+    <message>
+        <source>At once</source>
+        <translation>At once</translation>
+    </message>
+    <message>
+        <source>Glides</source>
+        <translation>Glides</translation>
+    </message>
+    <message>
+        <source>Leaves a trail</source>
+        <translation>Leaves a trail</translation>
     </message>
     <message>
         <source>Terminal font</source>
@@ -2935,6 +3031,70 @@ Ctrl+Shift+D     Move to floating window
     <message>
         <source>Terminal font size</source>
         <translation>Terminal font size</translation>
+    </message>
+    <message>
+        <source>Thin</source>
+        <translation>Thin</translation>
+    </message>
+    <message>
+        <source>Extra light</source>
+        <translation>Extra light</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Light</translation>
+    </message>
+    <message>
+        <source>Regular</source>
+        <translation>Regular</translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <translation>Medium</translation>
+    </message>
+    <message>
+        <source>Semibold</source>
+        <translation>Semibold</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Bold</translation>
+    </message>
+    <message>
+        <source>Extra bold</source>
+        <translation>Extra bold</translation>
+    </message>
+    <message>
+        <source>Black</source>
+        <translation>Black</translation>
+    </message>
+    <message>
+        <source>Weight of text</source>
+        <translation>Weight of text</translation>
+    </message>
+    <message>
+        <source>The font may lack some of them. The closest one is used then.</source>
+        <translation>The font may lack some of them. The closest one is used then.</translation>
+    </message>
+    <message>
+        <source>Weight of bold text</source>
+        <translation>Weight of bold text</translation>
+    </message>
+    <message>
+        <source>Line height</source>
+        <translation>Line height</translation>
+    </message>
+    <message>
+        <source>How many times as high as the font has it.</source>
+        <translation>How many times as high as the font has it.</translation>
+    </message>
+    <message>
+        <source>Letter spacing</source>
+        <translation>Letter spacing</translation>
+    </message>
+    <message>
+        <source>Added to the width of each character. There are no ligatures with it.</source>
+        <translation>Added to the width of each character. There are no ligatures with it.</translation>
     </message>
     <message>
         <source>Ligatures</source>
@@ -2959,6 +3119,14 @@ Ctrl+Shift+D     Move to floating window
     <message>
         <source>Grayscale</source>
         <translation>Grayscale</translation>
+    </message>
+    <message>
+        <source>Let text blink</source>
+        <translation>Let text blink</translation>
+    </message>
+    <message>
+        <source>Where programs want it.</source>
+        <translation>Where programs want it.</translation>
     </message>
     <message>
         <source>None</source>

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QFont>
 #include <QtTypes>
 
 namespace terminal_view {
@@ -19,6 +20,11 @@ struct GlyphOptions {
     // arrow for "->".
     bool ligatures = false;
     Antialiasing antialiasing = Antialiasing::Grayscale;
+    QFont::Weight boldWeight = QFont::Bold; // What is not bold has that of the font.
+    // Cells are as many times as high as the font wants it, and wider by so
+    // many item units. The font's ligatures do not fit wider ones.
+    qreal lineHeight = 1;
+    qreal letterSpacing = 0;
 
     friend bool operator==(const GlyphOptions&, const GlyphOptions&) = default;
 };

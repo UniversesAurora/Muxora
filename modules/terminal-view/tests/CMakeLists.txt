@@ -1,4 +1,4 @@
-foreach(suite IN ITEMS terminal-view link-finder)
+foreach(suite IN ITEMS terminal-view link-finder looks)
     string(REPLACE "-" "_" source ${suite})
     set(target ${suite}-test)
     qt_add_executable(${target} ${source}_test.cpp)
@@ -12,8 +12,10 @@ foreach(suite IN ITEMS terminal-view link-finder)
     terminal_core_deploy(${target})
 endforeach()
 
-add_test(NAME terminal-view.link-finder COMMAND link-finder-test -o ${CMAKE_CURRENT_BINARY_DIR}/link-finder-results.txt,txt)
-set_tests_properties(terminal-view.link-finder PROPERTIES LABELS model)
+foreach(suite IN ITEMS link-finder looks)
+    add_test(NAME terminal-view.${suite} COMMAND ${suite}-test -o ${CMAKE_CURRENT_BINARY_DIR}/${suite}-results.txt,txt)
+    set_tests_properties(terminal-view.${suite} PROPERTIES LABELS model)
+endforeach()
 
 # Characters have to sit on whole pixels, which only such a scale puts to the
 # test.

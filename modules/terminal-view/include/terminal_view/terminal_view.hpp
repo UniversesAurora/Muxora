@@ -2,17 +2,22 @@
 
 #include <terminal_core/shared_terminal.hpp>
 #include <terminal_view/background_picture.hpp>
+#include <terminal_view/cursor_options.hpp>
 #include <terminal_view/glyph_options.hpp>
 
 #include <QBasicTimer>
+#include <QElapsedTimer>
 #include <QFont>
 #include <QQuickItem>
+#include <QVariantAnimation>
 #include <memory>
 #include <optional>
 
 namespace terminal_view {
 
 namespace detail {
+class CursorAnimation;
+struct CursorLook;
 struct Link;
 }
 
@@ -58,6 +63,11 @@ public:
     void setBackgroundArea(const QRectF& area);
     // Free space around the cells, in item units.
     void setPadding(qreal padding);
+    void setCursorOptions(const CursorOptions& options);
+    // What text has at least against its background, as WCAG defines contrast;
+    // 1 shows the colours as they are.
+    void setMinimumContrast(double contrast);
+    void setTextBlinking(bool blinking); // Where programs want it.
 
     // Cells that fit now; at least one.
     [[nodiscard]] const terminal_core::Size& gridSize() const { return grid_; }
@@ -150,7 +160,15 @@ private:
     void requestFrame();
     void searchOn();
     void updateMarking();
+    void repaint(); // All of it, where update() only gives the cursor another look.
+    void useCursorOptions();
+    [[nodiscard]] CursorStyle cursorStyle() const;
+    void moveCursor(bool moves);
     void restartCursor();
+    void runCursorAnimation();
+    void animateCursor();
+    [[nodiscard]] int cursorThickness() const;
+    [[nodiscard]] detail::CursorLook cursorLook() const;
     void updateBlinking();
     void updateLink();
     void updatePointer();
@@ -173,6 +191,7 @@ private:
     terminal_core::Rgb matchBackground_ = 0xffffe082;
     terminal_core::Rgb currentMatchBackground_ = 0xfff2a57e;
     terminal_core::Rgb matchForeground_ = 0xff000000;
+    double minimumContrast_ = 1;
     bool searching_ = false;
     bool goesToMatch_ = false; // As soon as one is known.
     bool matchBelow_ = false;  // Which way.
@@ -183,8 +202,15 @@ private:
     QString composition_;
 
     bool frameWanted_ = true;
+    bool repaints_ = true;
+    CursorOptions cursorOptions_;
+    bool cursorStays_ = false; // The last frame had it in the same grid.
+    std::unique_ptr<detail::CursorAnimation> cursorAnimation_;
+    QVariantAnimation cursorTicks_; // For each frame that Qt Quick draws meanwhile.
+    QElapsedTimer cursorTime_;
     bool cursorOn_ = true;
     QBasicTimer cursorTimer_;
+    bool textBlinks_ = true;
     bool blinkOn_ = true; // Text that blinks.
     QBasicTimer blinkTimer_;
     QBasicTimer holdTimer_;

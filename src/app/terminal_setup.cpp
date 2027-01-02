@@ -18,9 +18,11 @@
 #include "terminal_autocomplete.hpp"
 #include "terminal_backgrounds.hpp"
 #include "terminal_commands.hpp"
+#include "terminal_look.hpp"
 #include "terminal_text.hpp"
 
 #include <terminal_view/image.hpp>
+#include <glass_ui/glass_ui.hpp>
 #include <terminal_view/terminal_view.hpp>
 #include <window_system/interface_appearance.hpp>
 #include <window_system/window_manager.hpp>
@@ -29,7 +31,9 @@
 #include <QDeadlineTimer>
 #include <QDesktopServices>
 #include <QDir>
+#include <QAccessibilityHints>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QMimeData>
@@ -37,6 +41,7 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QQuickWindow>
+#include <QStyleHints>
 #include <QUrl>
 #include <qt_windows.h>
 #include <utility>
@@ -48,40 +53,6 @@ namespace muxora {
 using namespace window_system;
 
 namespace {
-
-// The usual fonts stand in for what those of the user lack.
-QFont adjusted(QFont font, const QString& wanted, double size, const QJsonObject& features)
-{
-    font.setFamilies(interfaceFontFamilies(wanted) + font.families());
-    font.setPointSizeF(size);
-    for (auto feature = features.begin(); feature != features.end(); ++feature) {
-        if (const auto tag = QFont::Tag::fromString(feature.key()))
-            font.setFeature(*tag, quint32(feature.value().toInt()));
-    }
-    return font;
-}
-
-terminal_view::Antialiasing antialiasing(const QString& name)
-{
-    using enum terminal_view::Antialiasing;
-    return name == u"cleartype" ? ClearType : name == u"aliased" ? Aliased : Grayscale;
-}
-
-terminal_core::CursorShape cursorShape(const QString& name)
-{
-    using enum terminal_core::CursorShape;
-    return name == u"bar" ? Bar : name == u"underline" ? Underline : Block;
-}
-
-QVector<SettingDefinition::Choice> schemeChoices(const QList<ColorScheme>& own)
-{
-    QVector<SettingDefinition::Choice> choices;
-    for (const ColorScheme& scheme : own + ColorScheme::builtIn()) {
-        if (std::ranges::none_of(choices, [&](const auto& choice) { return choice.value == scheme.name; }))
-            choices.append({scheme.name, scheme.name});
-    }
-    return choices;
-}
 
 const auto contentType = u"terminal.local"_s;
 const auto profileKey = u"profile"_s;
@@ -358,82 +329,7 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .description = QCoreApplication::translate("Muxora", "Only for the lines that are shown."),
                   .defaultValue = false,
                   .perContent = true});
-    settings.add({.category = colors,
-                  .id = u"terminal.colorScheme"_s,
-                  .title = QCoreApplication::translate("Muxora", "Colors of the terminal"),
-                  .kind = Kind::Choice,
-                  .defaultValue = ColorScheme::builtIn().first().name,
-                  .choices = schemeChoices({}),
-                  .otherText = true,
-                  .perContent = true});
-    settings.add({.category = colors,
-                  .id = u"terminal.colorSchemes"_s,
-                  .title = QCoreApplication::translate("Muxora", "Color schemes of your own"),
-                  .description = QCoreApplication::translate("Muxora", "Written as in Windows Terminal, so that published schemes can be pasted: [{\"name\": \"Night\", \"background\": \"#101010\", \"foreground\": \"#d0d0d0\", \"red\": \"#ff6060\"}]."),
-                  .kind = Kind::Json,
-                  .defaultValue = QJsonArray(),
-                  .jsonError = ColorScheme::problem});
-    settings.add({.category = colors,
-                  .id = u"terminal.cursorStyle"_s,
-                  .title = QCoreApplication::translate("Muxora", "Cursor of the terminal"),
-                  .description = QCoreApplication::translate("Muxora", "Until the program chooses one itself, as many shells do."),
-                  .kind = Kind::Choice,
-                  .defaultValue = u"block"_s,
-                  .choices = {{QCoreApplication::translate("Muxora", "Block"), u"block"_s},
-                              {QCoreApplication::translate("Muxora", "Bar"), u"bar"_s},
-                              {QCoreApplication::translate("Muxora", "Underline"), u"underline"_s}},
-                  .perContent = true});
-    settings.add({.category = colors,
-                  .id = u"terminal.cursorBlinking"_s,
-                  .title = QCoreApplication::translate("Muxora", "Let the cursor of the terminal blink"),
-                  .defaultValue = false,
-                  .perContent = true});
-    TerminalBackgrounds::declareSettings(settings, colors);
-    settings.add({.category = text,
-                  .id = u"terminal.fontFamily"_s,
-                  .title = QCoreApplication::translate("Muxora", "Terminal font"),
-                  .description = QCoreApplication::translate("Muxora", "Font names, separated by commas. Missing characters come from the next one. Leave empty for the usual font."),
-                  .kind = Kind::Text,
-                  .defaultValue = QString(),
-                  .perContent = true});
-    settings.add({.category = text,
-                  .id = u"terminal.fontSize"_s,
-                  .title = QCoreApplication::translate("Muxora", "Terminal font size"),
-                  .kind = Kind::Real,
-                  .defaultValue = TerminalPane::usualFontSize,
-                  .minimum = 1,
-                  .maximum = 128, // As Windows Terminal.
-                  .decimals = 1,
-                  .suffix = u" pt"_s,
-                  .perContent = true});
-    settings.add({.category = text,
-                  .id = u"terminal.ligatures"_s,
-                  .title = QCoreApplication::translate("Muxora", "Ligatures"),
-                  .description = QCoreApplication::translate("Muxora", "Draws characters such as -> and != as one shape when the font has it."),
-                  .defaultValue = false,
-                  .perContent = true});
-    settings.add({.category = text,
-                  .id = u"terminal.fontFeatures"_s,
-                  .title = QCoreApplication::translate("Muxora", "Font features"),
-                  .description = QCoreApplication::translate("Muxora", "OpenType features with their values, for example {\"ss01\": 1, \"calt\": 0}."),
-                  .kind = Kind::Json,
-                  .defaultValue = QJsonObject(),
-                  .perContent = true});
-    settings.add({.category = text,
-                  .id = u"terminal.antialiasingMode"_s,
-                  .title = QCoreApplication::translate("Muxora", "Smoothing of terminal text"),
-                  .kind = Kind::Choice,
-                  .defaultValue = u"grayscale"_s,
-                  .choices = {{QCoreApplication::translate("Muxora", "Grayscale"), u"grayscale"_s},
-                              {u"ClearType"_s, u"cleartype"_s},
-                              {QCoreApplication::translate("Muxora", "None"), u"aliased"_s}},
-                  .perContent = true});
-    settings.add({.category = text,
-                  .id = u"terminal.builtinGlyphs"_s,
-                  .title = QCoreApplication::translate("Muxora", "Draw lines and blocks to fit"),
-                  .description = QCoreApplication::translate("Muxora", "Lines, blocks and Powerline symbols fill their cells and join without gaps. Turned off, they come from the font."),
-                  .defaultValue = true,
-                  .perContent = true});
+    terminal_look::declareSettings(settings, text, colors);
 }
 
 TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, QList<TerminalProfile> detected,
@@ -453,6 +349,8 @@ TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, 
     windows_.setContentSymbol(contentSettingsType, u"settings"_s);
     FileIconProvider::addTo(QuickWorkspace::engine());
     connect(&windows_.settings(), &SettingsRegistry::changed, this, &TerminalSetup::useSettings);
+    // The engine hears of it first: it was there before.
+    connect(QGuiApplication::styleHints()->accessibility(), &QAccessibilityHints::motionPreferenceChanged, this, &TerminalSetup::viewSettingsChanged);
     terminal_core::setImageDecoder(terminal_view::decodeImage);
     offerColorSchemes();
     registerCommands();
@@ -622,7 +520,7 @@ void TerminalSetup::reportSettings(const QString& name, const QJsonObject& own)
 
 void TerminalSetup::offerColorSchemes()
 {
-    windows_.settings().setChoices(u"terminal.colorScheme"_s, schemeChoices(ColorScheme::read(setting("colorSchemes"_L1))));
+    windows_.settings().setChoices(u"terminal.colorScheme"_s, terminal_look::schemeChoices(ColorScheme::read(setting("colorSchemes"_L1))));
 }
 
 void TerminalSetup::useSettings(const QStringList& changed)
@@ -840,12 +738,7 @@ TerminalPane* TerminalSetup::createPane(terminal_core::Options options, Terminal
     };
     const auto useViewSettings = [this, item, description, useTextOptions, showWhatIsBehind] {
         const QJsonObject& own = description->settings;
-        const QFont font = prepareFont(adjusted(TerminalPane::usualFont(), setting("fontFamily"_L1, own).toString(),
-                                                setting("fontSize"_L1, own).toDouble(), setting("fontFeatures"_L1, own).toObject()));
-        item->view().setFont(font);
-        item->view().setGlyphOptions({.builtin = setting("builtinGlyphs"_L1, own).toBool(),
-                                      .ligatures = setting("ligatures"_L1, own).toBool(),
-                                      .antialiasing = antialiasing(setting("antialiasingMode"_L1, own).toString())});
+        const ColorScheme scheme = terminal_look::apply(windows_.settings(), own, glass_ui::reducesMotion(workspace_.engine()), item->view());
         const QString close = setting("closeOnExit"_L1, own).toString();
         using Close = TerminalBehavior::Close;
         item->setBehavior({.copyOnSelect = setting("copyOnSelect"_L1, own).toBool(),
@@ -859,16 +752,12 @@ TerminalPane* TerminalSetup::createPane(terminal_core::Options options, Terminal
                                    .timestamps = setting("log.timestamps"_L1, own).toBool()}});
         const QList<Trigger> triggers = Trigger::read(setting("triggers"_L1, own));
         item->session().setTriggers(triggers);
-        const ColorScheme scheme = ColorScheme::find(setting("colorScheme"_L1, own).toString(), ColorScheme::read(setting("colorSchemes"_L1)));
-        item->view().setSelectionColors(scheme.selectionBackground, scheme.selectionForeground);
         item->view().setBackgroundPicture(backgrounds_->picture(windows_.settings(), own));
         item->view().setBackgroundTransparency(TerminalBackgrounds::transparency(windows_.settings(), own));
         showWhatIsBehind();
         const int scrollbackLines = setting("scrollbackLines"_L1, own).toInt();
         item->session().terminal()->access([&](terminal_core::Terminal& terminal) {
-            terminal.setColors(scheme.colors);
             terminal.setHighlights(Trigger::highlights(triggers, scheme.colors));
-            terminal.setUsualCursor(cursorShape(setting("cursorStyle"_L1, own).toString()), setting("cursorBlinking"_L1, own).toBool());
             terminal.setHistoryLimit(scrollbackLines, historyBytesFor(scrollbackLines));
         });
         item->session().terminal()->notifyChanged();

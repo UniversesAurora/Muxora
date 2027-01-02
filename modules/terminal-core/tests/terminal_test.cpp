@@ -145,6 +145,7 @@ private slots:
     void marksWhatWasFound();
     void highlightsWhatMatches();
     void showsTheUsualCursor();
+    void showsBoldTextBright();
     void asksBeforeReplacingClipboard();
     void answersQueries();
     void encodesKeys_data();
@@ -1056,6 +1057,24 @@ void TerminalTest::showsTheUsualCursor()
     QCOMPARE(terminal.frame().cursor.shape, CursorShape::Underline);
     terminal.write("\x1b[0 q");
     QCOMPARE(terminal.frame().cursor.shape, CursorShape::Block);
+}
+
+void TerminalTest::showsBoldTextBright()
+{
+    Options options = screen(10, 2);
+    options.colors.palette[1] = 0xff800000;
+    options.colors.palette[9] = 0xffff0000;
+    Terminal terminal(options);
+    // Bold red, red, and bold in a colour that is not of the palette.
+    terminal.write("\x1b[1;31ma\x1b[22mb\x1b[1;38;2;1;2;3mc");
+    const auto color = [&](int column) { return terminal.frame().rows.first()->cells.at(column).foreground; };
+    QCOMPARE(color(0), 0xff800000);
+    terminal.setBoldIsBright(true);
+    QCOMPARE(color(0), 0xffff0000);
+    QCOMPARE(color(1), 0xff800000);
+    QCOMPARE(color(2), 0xff010203);
+    terminal.setBoldIsBright(false);
+    QCOMPARE(color(0), 0xff800000);
 }
 
 void TerminalTest::asksBeforeReplacingClipboard()

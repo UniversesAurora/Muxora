@@ -13,6 +13,8 @@ class FrameReader {
 public:
     FrameReader();
 
+    void setBoldIsBright(bool bright); // As Terminal has it.
+
     // cell: its size in pixels.
     [[nodiscard]] Frame read(GhosttyTerminal terminal, const QSize& cell);
 
@@ -31,6 +33,8 @@ private:
     RowCellsHandle cells_;
     ImageIteratorHandle imageIterator_;
     GhosttyRenderStateColors colors_{};
+    bool boldIsBright_ = false;
+    bool readsAll_ = false; // The library sees no change, but rows look different.
     QList<IdentifiedRow> rows_;
     quint64 placements_ = 0; // Which of them images_ has, as the library counts.
     QSize cell_;             // Theirs.

@@ -64,7 +64,7 @@ struct Row {
     friend bool operator==(const Row&, const Row&) = default;
 };
 
-enum class CursorShape : quint8 { Block, HollowBlock, Bar, Underline };
+enum class CursorShape : quint8 { Block, Bar, Underline };
 
 struct Cursor {
     int column = 0;

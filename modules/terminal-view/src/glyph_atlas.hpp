@@ -28,10 +28,11 @@ struct CellMetrics {
     int underline = 1;
     int strikeOut = 1;
     int lineWidth = 1;
+    int inset = 0; // Of letters, in cells that are wider than they need.
 
     friend bool operator==(const CellMetrics&, const CellMetrics&) = default;
 };
-[[nodiscard]] CellMetrics cellMetrics(const QFont& font, qreal devicePixelRatio);
+[[nodiscard]] CellMetrics cellMetrics(const QFont& font, qreal devicePixelRatio, const GlyphOptions& options);
 
 // One drawn character, cut to its visible pixels.
 struct Glyph {

@@ -18,6 +18,7 @@ endif()
 
 add_library(TerminalView STATIC
     include/terminal_view/background_picture.hpp
+    include/terminal_view/cursor_options.hpp
     include/terminal_view/glyph_options.hpp
     include/terminal_view/image.hpp
     include/terminal_view/terminal_view.hpp
@@ -27,6 +28,10 @@ add_library(TerminalView STATIC
     src/box_glyphs.hpp
     src/cell_material.cpp
     src/cell_material.hpp
+    src/contrast.cpp
+    src/contrast.hpp
+    src/cursor_animation.cpp
+    src/cursor_animation.hpp
     src/glyph_atlas.cpp
     src/glyph_atlas.hpp
     src/image.cpp

@@ -129,6 +129,27 @@ private slots:
         QVERIFY(!text(tab_).contains(u"later"_s));
     }
 
+    void looksAsTheUserWants()
+    {
+        SettingsRegistry& settings = manager_->settings();
+        const auto cursor = [this] {
+            return terminal(tab_)->view().terminal()->access([](Terminal& shown) { return shown.frame().cursor; });
+        };
+        QVERIFY(settings.setValue(u"terminal.cursorStyle"_s, u"bar"_s));
+        QTRY_COMPARE(cursor().shape, terminal_core::CursorShape::Bar);
+        QVERIFY(settings.setValue(u"terminal.cursorBlinking"_s, true));
+        QTRY_VERIFY(cursor().blinking);
+
+        const auto rows = [this] { return terminal(tab_)->view().gridSize().rows; };
+        const auto columns = [this] { return terminal(tab_)->view().gridSize().columns; };
+        const auto rowsBefore = rows();
+        const auto columnsBefore = columns();
+        QVERIFY(settings.setValue(u"terminal.lineHeight"_s, 1.5));
+        QTRY_VERIFY(rows() < rowsBefore);
+        QVERIFY(settings.setValue(u"terminal.letterSpacing"_s, 3.0));
+        QTRY_VERIFY(columns() < columnsBefore);
+    }
+
     void opensEveryShellByCommand()
     {
         const auto before = manager_->model().tabs().size();

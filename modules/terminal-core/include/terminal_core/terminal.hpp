@@ -263,6 +263,9 @@ public:
     void setHistoryLimit(qsizetype lines, qsizetype bytes);
     // Of a program that does not choose a cursor itself.
     void setUsualCursor(CursorShape shape, bool blinking);
+    // Bold text in one of the first eight colours of the palette has the bright
+    // one instead, as xterm shows it.
+    void setBoldIsBright(bool bright);
     // Wherever the text is shown, also in the history, but not in programs that
     // fill the screen. Later rules win.
     void setHighlights(const QList<HighlightRule>& rules);

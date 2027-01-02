@@ -56,6 +56,7 @@ public:
             auto* view = views_.emplace_back(std::make_unique<TerminalView>(window_.contentItem())).get();
             view->setPosition({i % across * part.width(), i / across * part.height()});
             view->setFont(font);
+            view->setMinimumContrast(4.5); // As Muxora has it.
             view->setSize(part);
             view->setTerminal(std::make_shared<SharedTerminal>(Options{}));
         }

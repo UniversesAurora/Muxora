@@ -90,7 +90,8 @@ bool isColored(const QImage& image)
 QFont styled(const GlyphAtlas::Face& face, int style)
 {
     QFont font = scaled(face.font, face.devicePixelRatio);
-    font.setBold(font.bold() || style & GlyphAtlas::Bold);
+    if (style & GlyphAtlas::Bold)
+        font.setWeight(face.options.boldWeight);
     font.setItalic(font.italic() || style & GlyphAtlas::Italic);
     if (face.options.antialiasing == Antialiasing::Aliased)
         font.setStyleStrategy(QFont::NoAntialias);
@@ -131,7 +132,7 @@ void drawText(QImage& image, const GlyphAtlas::Face& face, const QString& text, 
         advance = line.naturalTextWidth();
     }
     // Characters from other fonts are narrower than their cells.
-    const qreal x = margin + (wide ? std::floor(std::max<qreal>(width - advance, 0) / 2) : 0);
+    const qreal x = margin + (wide ? std::floor(std::max<qreal>(width - advance, 0) / 2) : face.metrics.inset);
     {
         QPainter painter(&image);
         painter.setPen(Qt::white);
@@ -141,7 +142,7 @@ void drawText(QImage& image, const GlyphAtlas::Face& face, const QString& text, 
 
 } // namespace
 
-CellMetrics cellMetrics(const QFont& font, qreal devicePixelRatio)
+CellMetrics cellMetrics(const QFont& font, qreal devicePixelRatio, const GlyphOptions& options)
 {
     QImage device = canvas({1, 1});
     const QFontMetricsF metrics(scaled(font, devicePixelRatio), &device);
@@ -153,6 +154,16 @@ CellMetrics cellMetrics(const QFont& font, qreal devicePixelRatio)
     cell.underline = std::min(cell.baseline + std::max(1, qRound(metrics.underlinePos())),
                               cell.height - cell.lineWidth);
     cell.strikeOut = cell.baseline - qRound(metrics.strikeOutPos());
+
+    const int height = std::max(1, qRound(cell.height * options.lineHeight));
+    const int above = (height - cell.height) / 2;
+    cell.height = height;
+    cell.baseline += above;
+    cell.underline = std::min(cell.underline + above, cell.height - cell.lineWidth);
+    cell.strikeOut += above;
+    const int width = std::max(1, cell.width + qRound(options.letterSpacing * devicePixelRatio));
+    cell.inset = (width - cell.width) / 2;
+    cell.width = width;
     return cell;
 }
 
@@ -191,7 +202,7 @@ GlyphAtlas::Face GlyphAtlas::face(const QFont& font, qreal devicePixelRatio, con
             return cache->face;
     }
     auto cache = std::make_unique<FaceCache>();
-    cache->face = {font, devicePixelRatio, options, cellMetrics(font, devicePixelRatio), int(faces_.size())};
+    cache->face = {font, devicePixelRatio, options, cellMetrics(font, devicePixelRatio, options), int(faces_.size())};
     faces_.push_back(std::move(cache));
     return faces_.back()->face;
 }

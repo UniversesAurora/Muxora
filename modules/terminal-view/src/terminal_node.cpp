@@ -7,7 +7,6 @@
 
 namespace terminal_view::detail {
 
-using terminal_core::CursorShape;
 using terminal_core::Rgb;
 using terminal_core::Row;
 
@@ -37,13 +36,15 @@ void TerminalNode::Layer::setVertices(const QList<CellVertex>& vertices)
     node_.markDirty(DirtyGeometry);
 }
 
-void TerminalNode::Layer::moveTo(const QPointF& position)
+void TerminalNode::Layer::moveTo(const QPointF& position, double height, double middle)
 {
-    if (position_ == position)
+    if (position_ == position && height_ == height)
         return;
     position_ = position;
+    height_ = height;
     QMatrix4x4 matrix;
-    matrix.translate(float(position.x()), float(position.y()));
+    matrix.translate(float(position.x()), float(position.y() + middle * (1 - height)));
+    matrix.scale(1, float(height));
     setMatrix(matrix);
 }
 
@@ -64,6 +65,7 @@ TerminalNode::TerminalNode(QQuickWindow* window, std::shared_ptr<GlyphAtlas> atl
     , faded_(std::make_unique<Layer>(&fadeMaterial_))
     , shownGeometry_(QSGGeometry::defaultAttributes_Point2D(), 4)
     , link_(std::make_unique<Layer>(&material_))
+    , trail_(std::make_unique<Layer>(&material_))
     , cursor_(std::make_unique<Layer>(&material_))
     , composition_(std::make_unique<Layer>(&material_))
 {
@@ -81,7 +83,10 @@ TerminalNode::TerminalNode(QQuickWindow* window, std::shared_ptr<GlyphAtlas> atl
     for (Images& images : images_)
         shown_.appendChildNode(&images);
     shown_.appendChildNode(link_.get());
-    shown_.appendChildNode(cursor_.get());
+    cursorFade_.setFlag(OwnedByParent, false);
+    cursorFade_.appendChildNode(trail_.get());
+    cursorFade_.appendChildNode(cursor_.get());
+    shown_.appendChildNode(&cursorFade_);
     shown_.appendChildNode(composition_.get());
 }
 
@@ -244,6 +249,34 @@ void TerminalNode::updateLink(const Picture& picture)
     link_->moveTo(picture.origin);
 }
 
+QRect cursorArea(CursorStyle style, const QSize& cell, int thickness, int lowBlockPercent)
+{
+    const auto below = [&](int height) {
+        const int shown = std::clamp(height, 1, cell.height());
+        return QRect(0, cell.height() - shown, cell.width(), shown);
+    };
+    switch (style) {
+    case CursorStyle::None: return {};
+    case CursorStyle::Block:
+    case CursorStyle::Outline: return {QPoint(0, 0), cell};
+    case CursorStyle::LowBlock: return below(cell.height() * lowBlockPercent / 100);
+    case CursorStyle::Bar: return {0, 0, std::min(thickness, cell.width()), cell.height()};
+    case CursorStyle::Underline: return below(thickness);
+    case CursorStyle::DoubleUnderline: return below(3 * thickness);
+    }
+    Q_UNREACHABLE_RETURN({});
+}
+
+void TerminalNode::animateCursor(const CursorLook& look)
+{
+    cursorFade_.setOpacity(look.opacity);
+    cursor_->moveTo(cursorPosition_ + look.offset, look.height, face_.metrics.height / face_.devicePixelRatio / 2);
+    RowBuilder trail(*atlas_, face_, colors_);
+    if (look.trail && cursorColor_)
+        trail.addShape(*look.trail, cursorColor_);
+    trail_->setVertices(trail.vertices());
+}
+
 void TerminalNode::updateCursor(const Picture& picture)
 {
     const CellMetrics& metrics = face_.metrics;
@@ -253,31 +286,39 @@ void TerminalNode::updateCursor(const Picture& picture)
 
     RowBuilder builder(*atlas_, face_, colors_);
     const Row* row = cursor.row < picture.frame.rowCount() ? picture.frame.row(cursor.row).get() : nullptr;
-    if (picture.cursorShown && row && cursor.column < row->cells.size()) {
+    cursorColor_ = 0;
+    if (picture.cursorStyle != CursorStyle::None && row && cursor.column < row->cells.size()) {
         const ShownColors cell = shownColors(row->cells.at(cursor.column), Highlight::None, colors_);
         const Rgb color = picture.cursorColor ? picture.cursorColor : cell.foreground;
-        const int line = std::max(metrics.lineWidth, qRound(face_.devicePixelRatio));
-        const QRect area(cursor.column * metrics.width, 0, (cursor.wide ? 2 : 1) * metrics.width, metrics.height);
-        switch (picture.cursorShape) {
-        case CursorShape::Block:
+        const int line = picture.cursorThickness;
+        const QRect area = picture.cursorArea.translated(cursor.column * metrics.width, 0);
+        const auto across = [&](int y) { builder.addRectangle({area.x(), y, area.width(), line}, color); };
+        switch (picture.cursorStyle) {
+        case CursorStyle::None:
+            break;
+        case CursorStyle::Block:
             builder.addCell(*row, cursor.column, {cell.background ? cell.background : colors_.background, color});
             break;
-        case CursorShape::HollowBlock:
-            builder.addRectangle({area.x(), 0, area.width(), line}, color);
-            builder.addRectangle({area.x(), area.height() - line, area.width(), line}, color);
+        case CursorStyle::Outline:
+            across(area.y());
+            across(area.y() + area.height() - line);
             builder.addRectangle({area.x(), line, line, area.height() - 2 * line}, color);
             builder.addRectangle({area.x() + area.width() - line, line, line, area.height() - 2 * line}, color);
             break;
-        case CursorShape::Bar:
-            builder.addRectangle({area.x(), 0, line, area.height()}, color);
+        case CursorStyle::DoubleUnderline:
+            across(area.y());
+            across(area.y() + area.height() - line);
             break;
-        case CursorShape::Underline:
-            builder.addRectangle({area.x(), area.height() - line, area.width(), line}, color);
+        case CursorStyle::LowBlock:
+        case CursorStyle::Bar:
+        case CursorStyle::Underline:
+            builder.addRectangle(area, color);
             break;
         }
+        cursorColor_ = color;
     }
     cursor_->setVertices(builder.vertices());
-    cursor_->moveTo(position);
+    cursorPosition_ = position;
 
     RowBuilder composition(*atlas_, face_, colors_);
     if (picture.composition)

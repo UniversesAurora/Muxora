@@ -14,8 +14,7 @@
 
 using namespace Qt::StringLiterals;
 using namespace terminal_core;
-using terminal_view::BackgroundPicture;
-using terminal_view::TerminalView;
+using namespace terminal_view;
 
 namespace {
 
@@ -45,6 +44,11 @@ private slots:
     void keepsRowsWhenScrolling();
     void outlivesAFullAtlas();
     void drawsCursor();
+    void showsTheCursorAsTheUserWants();
+    void bringsTheCursorToItsPlace_data();
+    void bringsTheCursorToItsPlace();
+    void keepsTextReadable();
+    void spacesText();
     void blinksText();
     void drawsImages();
     void drawsAPictureBehindTheText_data();
@@ -454,6 +458,98 @@ void TerminalViewTest::drawsCursor()
     write("\x1b[?25l");
     cell = cells(picture(), 0, 0);
     QCOMPARE(cell.pixel(cell.width() - 1, cell.height() - 1), paper);
+}
+
+void TerminalViewTest::showsTheCursorAsTheUserWants()
+{
+    view_->forceActiveFocus();
+    window_->requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(window_.get()));
+    const auto covers = [&](double x, double y) {
+        const QImage cell = cells(picture(), 0, 0);
+        return cell.pixel(int((cell.width() - 1) * x), int((cell.height() - 1) * y)) == ink;
+    };
+    CursorOptions options{.style = CursorStyle::LowBlock, .lowBlockPercent = 50};
+    view_->setCursorOptions(options);
+    QVERIFY(covers(0.5, 0.9) && !covers(0.5, 0.2));
+    // A program's block is the user's kind of block, its bar is a bar.
+    write("\x1b[2 q");
+    QVERIFY(covers(0.5, 0.9) && !covers(0.5, 0.2));
+    write("\x1b[6 q");
+    QVERIFY(covers(0, 0.2) && !covers(0.5, 0.9));
+    options.programsChoose = false;
+    view_->setCursorOptions(options);
+    QVERIFY(covers(0.5, 0.9) && !covers(0, 0.2));
+
+    options.withoutFocus = CursorStyle::None;
+    view_->setCursorOptions(options);
+    view_->setFocus(false);
+    QVERIFY(!covers(0.5, 0.9));
+    options.withoutFocus.reset();
+    view_->setCursorOptions(options);
+    QVERIFY(covers(0.5, 0.9));
+}
+
+void TerminalViewTest::bringsTheCursorToItsPlace_data()
+{
+    QTest::addColumn<CursorMotion>("motion");
+    QTest::newRow("slide") << CursorMotion::Slide;
+    QTest::newRow("trail") << CursorMotion::Trail;
+}
+
+// And leaves nothing on the way.
+void TerminalViewTest::bringsTheCursorToItsPlace()
+{
+    QFETCH(CursorMotion, motion);
+    view_->forceActiveFocus();
+    window_->requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(window_.get()));
+    view_->setCursorOptions({.motion = motion});
+    (void)picture();
+    write("\x1b[3;12H");
+    // All of it there, and nothing anywhere else.
+    QTRY_VERIFY([&] {
+        const QImage image = picture();
+        const QImage there = cells(image, 11, 2);
+        const int whole = there.width() * there.height();
+        return count(there, ink) == whole && count(image, ink) == whole;
+    }());
+}
+
+void TerminalViewTest::keepsTextReadable()
+{
+    const auto shown = [&](int row) {
+        const QImage text = cells(picture(), 0, row);
+        int different = 0;
+        for (int y = 0; y < text.height(); ++y) {
+            for (int x = 0; x < text.width(); ++x)
+                different += text.pixel(x, y) != text.pixel(0, 0);
+        }
+        return different > 0;
+    };
+    // Text, and a half block that goes on from the background of its neighbour,
+    // both in the colour that is behind them.
+    write("\x1b[?25l\x1b[38;2;9;9;9;48;2;9;9;9mH\r\n\u2584");
+    QVERIFY(!shown(0));
+    view_->setMinimumContrast(4.5);
+    QVERIFY(shown(0));
+    QVERIFY(!shown(1));
+}
+
+void TerminalViewTest::spacesText()
+{
+    const Size before = view_->gridSize();
+    view_->setGlyphOptions({.lineHeight = 1.5, .letterSpacing = 4});
+    QVERIFY(view_->gridSize().rows < before.rows);
+    QVERIFY(view_->gridSize().columns < before.columns);
+    // Lines still meet.
+    write("\x1b[?25l\u2502\r\n\u2502\x1b[2;2H\u2500\u2500");
+    const QImage image = picture();
+    const QImage down = cells(image, 0, 0);
+    QCOMPARE(down.pixel(down.width() / 2, down.height() - 1), cells(image, 0, 1).pixel(down.width() / 2, 0));
+    const QImage across = cells(image, 1, 1, 2);
+    for (int x = 0; x < across.width(); ++x)
+        QCOMPARE(across.pixel(x, across.height() / 2), ink);
 }
 
 void TerminalViewTest::blinksText()

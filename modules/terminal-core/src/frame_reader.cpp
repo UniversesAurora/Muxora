@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 namespace terminal_core::detail {
@@ -14,7 +15,6 @@ CursorShape shape(GhosttyCursorStyle style)
     switch (style) {
     case GHOSTTY_CURSOR_STYLE_BAR: return CursorShape::Bar;
     case GHOSTTY_CURSOR_STYLE_UNDERLINE: return CursorShape::Underline;
-    case GHOSTTY_CURSOR_STYLE_BLOCK_HOLLOW: return CursorShape::HollowBlock;
     default: return CursorShape::Block;
     }
 }
@@ -63,9 +63,19 @@ FrameReader::FrameReader()
     ghostty_render_state_set(state_.get(), GHOSTTY_RENDER_STATE_OPT_OVERSCAN, &beyond);
 }
 
+void FrameReader::setBoldIsBright(bool bright)
+{
+    readsAll_ |= bright != boldIsBright_;
+    boldIsBright_ = bright;
+}
+
 Frame FrameReader::read(GhosttyTerminal terminal, const QSize& cell)
 {
     ghostty_render_state_update(state_.get(), terminal);
+    if (std::exchange(readsAll_, false)) {
+        const auto all = GHOSTTY_RENDER_STATE_DIRTY_FULL;
+        ghostty_render_state_set(state_.get(), GHOSTTY_RENDER_STATE_OPT_DIRTY, &all);
+    }
     colors_ = GHOSTTY_INIT_SIZED(GhosttyRenderStateColors);
     ghostty_render_state_get(state_.get(), GHOSTTY_RENDER_STATE_DATA_COLORS, &colors_);
     quint16 columns = 0;
@@ -266,6 +276,9 @@ void FrameReader::readCell(GhosttyCell raw, int column, Row& row)
     GhosttyStyle style{};
     ghostty_render_state_row_cells_get(cells, GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_STYLE, &style);
     cell.attributes = quint8(style.flags & 0xff);
+    if (boldIsBright_ && cell.attributes & Cell::Bold && style.fg_color.tag == GHOSTTY_STYLE_COLOR_PALETTE
+        && style.fg_color.value.palette < 8)
+        cell.foreground = rgb(colors_.palette[style.fg_color.value.palette + 8]);
     row.blinks |= (cell.attributes & Cell::Blink) != 0;
     cell.underline = Underline(GHOSTTY_STYLE_UNDERLINE(style));
     if (style.underline_color.tag == GHOSTTY_STYLE_COLOR_RGB)
