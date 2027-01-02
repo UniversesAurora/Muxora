@@ -400,7 +400,7 @@ void SessionsPage::dropRow(int fromRow, int targetRow)
         moveRow(catalog_.sessions().tree(), rows_[fromRow], *destination);
 }
 
-bool SessionsPage::moveRow(const QList<session_tree::Node> before, const Row moved, const session_tree::Path& destination)
+bool SessionsPage::moveRow(const QList<session_tree::Node>& before, const Row moved, const session_tree::Path& destination)
 {
     QList<session_tree::Node> after = before;
     const session_tree::Path movedTo = session_tree::move(after, moved.path, destination);

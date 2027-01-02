@@ -112,7 +112,7 @@ bool CommandHistory::isLoaded(const QString& host) const
     return hosts_.contains(host);
 }
 
-void CommandHistory::installLoaded(const QString& host, LoadedHost data)
+void CommandHistory::installLoaded(const QString& host, const LoadedHost& data)
 {
     hosts_.insert(host, data ? std::move(*data) : Host{});
 }

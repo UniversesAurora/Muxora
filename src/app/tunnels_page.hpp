@@ -75,7 +75,7 @@ public:
     Q_INVOKABLE void remove(const QString& id); // Asks first.
 
     // Asks Apply / Don't save / Cancel for an unapplied draft; true when a dialog is shown.
-    bool askToLeave(std::function<void()> proceed, std::function<void()> onInvalid = {});
+    bool askToLeave(const std::function<void()>& proceed, const std::function<void()>& onInvalid = {});
 
     Q_INVOKABLE void copy(const QString& text) const;
     // Where programs reach it, and what makes those in a shell use it.
@@ -101,8 +101,8 @@ private:
     void loadNew();
     void closeEditor();
     void discardDraft();
-    void confirmLeave(std::function<void()> proceed);
-    void askToApplyBeforeStart(std::function<void()> start);
+    void confirmLeave(const std::function<void()>& proceed);
+    void askToApplyBeforeStart(const std::function<void()>& start);
     void clearProblem();
     bool fail(const QString& field, const QString& message);
     void ensureDraftPassword();

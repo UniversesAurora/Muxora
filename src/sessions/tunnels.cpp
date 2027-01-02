@@ -370,7 +370,7 @@ bool Tunnels::save(Tunnel& tunnel, const std::optional<QString>& password, QStri
         }
         return false;
     }
-    changedPasswordId = wrotePasswordId;
+    changedPasswordId = std::move(wrotePasswordId);
     return true;
 }
 

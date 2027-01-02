@@ -324,7 +324,7 @@ void editSession(WindowManager& windows, SessionCatalog& catalog, const Session&
                  QString error;
                  const QString moved = catalog->keys().move(key, true, &error);
                  if (moved.isEmpty()) {
-                     state->error = error;
+                     state->error = std::move(error);
                      return;
                  }
                  SessionKeys::replace(*options, key, moved);

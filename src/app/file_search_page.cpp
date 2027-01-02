@@ -192,7 +192,7 @@ void FileSearchPage::start()
     QString problem;
     const std::optional<FileMasks> masks = parseMask(mask_, &problem);
     if (!masks) {
-        maskProblem_ = problem;
+        maskProblem_ = std::move(problem);
         emit criteriaChanged();
         return;
     }
@@ -389,7 +389,9 @@ void FileSearchPage::select(int row, int how)
             selectedCount_ += (entries_[size_t(i)].selected = i >= low && i <= high);
     } else if (how == FileBrowser::Toggle) {
         anchor_ = row;
-        selectedCount_ += (entries_[size_t(row)].selected = !entries_[size_t(row)].selected) ? 1 : -1;
+        bool& selected = entries_[size_t(row)].selected;
+        selected = !selected;
+        selectedCount_ += selected ? 1 : -1;
     } else {
         anchor_ = row;
         for (Entry& e : entries_)

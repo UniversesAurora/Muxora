@@ -1,6 +1,7 @@
 #include "common/system_verification.hpp"
 
 #include <QCoreApplication>
+#include <QDebug>
 #include <QWindow>
 #include <future>
 
@@ -23,7 +24,8 @@ winrt::fire_and_forget ask(HWND window, winrt::hstring message, std::function<vo
         const auto verifier = winrt::get_activation_factory<UserConsentVerifier, IUserConsentVerifierInterop>();
         result = co_await winrt::capture<IAsyncOperation<UserConsentVerificationResult>>(
             verifier, &IUserConsentVerifierInterop::RequestVerificationForWindowAsync, window, static_cast<HSTRING>(winrt::get_abi(message)));
-    } catch (const winrt::hresult_error&) {
+    } catch (const winrt::hresult_error& error) {
+        qWarning().noquote() << QString::fromStdWString(std::wstring(error.message()));
     }
     const bool verified = result == UserConsentVerificationResult::Verified;
     finished(verified, verified || result == UserConsentVerificationResult::Canceled

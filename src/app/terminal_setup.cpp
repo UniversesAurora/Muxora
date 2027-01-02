@@ -319,7 +319,7 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
 }
 
 TerminalSetup::TerminalSetup(WindowManager& windows, QuickWorkspace& workspace, QList<TerminalProfile> detected,
-                             QString userDirectory, ShowNotification notify, VisualStudioDetector detectVisualStudio)
+                             QString userDirectory, ShowNotification notify, const VisualStudioDetector& detectVisualStudio)
     : QObject(&workspace)
     , windows_(windows)
     , workspace_(workspace)

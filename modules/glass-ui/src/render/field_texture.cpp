@@ -81,8 +81,9 @@ void FieldTexture::draw(std::span<const QVector4D> shapes, const QSizeF& extent,
     if (isNew)
         rebuild(rhi, pixels);
 
+    const qsizetype count = shapes.size() / 2;
     Uniforms uniforms;
-    uniforms.target = {float(pixels.width() / extent.width()), float(pixels.height() / extent.height()), float(shapes.size() / 2), float(roundness)};
+    uniforms.target = {float(pixels.width() / extent.width()), float(pixels.height() / extent.height()), float(count), float(roundness)};
     std::ranges::copy(shapes, uniforms.shapes.begin());
     auto* updates = rhi->nextResourceUpdateBatch();
     updates->updateDynamicBuffer(passes_[0].uniforms.get(), 0, sizeof(uniforms), &uniforms);

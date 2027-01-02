@@ -228,7 +228,7 @@ QString normalizeCommandName(QStringView raw)
     if (raw.isEmpty() || raw == "."_L1 || raw == ".."_L1)
         return {};
     for (const QChar ch : raw) {
-        if (ch == u'/' || ch == u'\\' || ch == u':' || ch == u'\0' || ch.category() == QChar::Other_Control)
+        if (ch == u'/' || ch == u'\\' || ch == u':' || ch.isNull() || ch.category() == QChar::Other_Control)
             return {};
     }
     return raw.toString();

@@ -294,9 +294,9 @@ struct SftpApi::Private {
     template <typename T, typename Work, typename BuildResult>
     ScriptResult runFileOp(const std::shared_ptr<FilePlace>& place, Work work, BuildResult build)
     {
-        return runJob(ScriptResult::deferred(), [&](QObject& owner, auto finish) {
-            runner.run<T>(owner, place, std::move(work), orFail<T>(finish, [finish, build = std::move(build)](T value) {
-                finish(build(std::move(value)));
+        return runJob(ScriptResult::deferred(), [&](QObject& owner, const auto& finish) {
+            runner.run<T>(owner, place, std::move(work), orFail<T>(finish, [finish, build = std::move(build)](auto&& value) {
+                finish(build(std::forward<decltype(value)>(value)));
             }));
         });
     }
@@ -306,7 +306,7 @@ struct SftpApi::Private {
                                WhenExists whenExists, const QString& mask, bool wait)
     {
         const quint64 job = runtime->currentHostJob();
-        return runJob(wait ? ScriptResult::interactive() : ScriptResult::deferred(), [&](QObject& owner, auto finish) {
+        return runJob(wait ? ScriptResult::interactive() : ScriptResult::deferred(), [&](QObject& owner, const auto& finish) {
             const auto add = [=, this](const QList<FilePath>& from, const ResolvedTransferDestination& to) {
                 const quint64 transfer = sources.transfers->add({
                     .source = source.place,

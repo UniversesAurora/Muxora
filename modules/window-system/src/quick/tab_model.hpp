@@ -49,7 +49,7 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
 private:
-    void apply(QList<TabRow> rows);
+    void apply(const QList<TabRow>& rows);
 
     QList<TabRow> rows_;
     std::optional<TabRow> guest_;

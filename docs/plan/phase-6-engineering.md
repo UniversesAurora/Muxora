@@ -11,8 +11,7 @@
 **剩下的事**：
 
 1. aqtinstall 出了支持 Qt 6.12 的正式版后，`.github/actions/setup/action.yml` 改用正式版，不再指定它主分支的提交。
-2. 清完现有的 `clang-tidy` 告警后把告警设为失败（例如 `.clang-tidy` 的 `WarningsAsErrors`），让新引入的告警能拦住 `ci.yml`。
-3. 在 GitHub 托管 runner 上实际跑通 `ci.yml` 和 `nightly.yml`，核对桌面层与部署夹具的结果。如果因为那里没有交互桌面而失败，把它和代码的失败分开报告；开始正式发布时，`ci.yml` 改回推送和拉取请求自动运行，`nightly.yml` 加上每日定时运行。
+2. 在 GitHub 托管 runner 上实际跑通 `ci.yml` 和 `nightly.yml`，核对桌面层与部署夹具的结果。如果因为那里没有交互桌面而失败，把它和代码的失败分开报告；开始正式发布时，`ci.yml` 改回推送和拉取请求自动运行，`nightly.yml` 加上每日定时运行。
 
 ---
 

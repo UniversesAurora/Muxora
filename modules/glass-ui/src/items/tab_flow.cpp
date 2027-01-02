@@ -533,7 +533,7 @@ void TabFlow::tellStates()
         }
         if (const int folder = folderOf(tab); folder != 0 && place != laidOut_.end()) {
             // Past those of which nothing is seen at the end of a line.
-            const auto goesOn = [&](auto from, auto to) {
+            const auto goesOn = [&](auto from, const auto& to) {
                 for (; from != to && folderOf(*from) == folder && (*from)->line == tab->line; ++from)
                     if ((*from)->motion.end().width() > 0)
                         return true;

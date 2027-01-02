@@ -28,7 +28,7 @@ struct CompareStep {
 };
 
 [[nodiscard]] std::optional<QList<CompareStep>> compareDirectories(
-    FileSystem& left, FileSystem& right, FilePath from, FilePath to, CompareOptions options,
+    FileSystem& left, FileSystem& right, FilePath from, FilePath to, const CompareOptions& options,
     const std::stop_token& stop, const std::function<void(const FilePath&)>& progress, FileError* error);
 
 // What to remove from a folder without touching anything matched by `exclude`

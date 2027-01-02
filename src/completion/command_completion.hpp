@@ -300,7 +300,7 @@ private:
     [[nodiscard]] QString resolveHost(SessionState& state);
     void releaseHostIfUnused(const QString& host);
     void requestHostHistory(SessionId id, const QString& host);
-    void applyHostHistory(const QString& host, quint64 generation, CommandHistory::LoadedHost loaded);
+    void applyHostHistory(const QString& host, quint64 generation, const CommandHistory::LoadedHost& loaded);
     void requestSpec(SessionId id, const QString& command);
     void applySpec(const QString& command, CommandSpecs::LoadedSpec spec);
     void requestRemoteHistory(SessionId id, const QString& host, HostCache& cache, const Session& config);

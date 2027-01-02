@@ -131,7 +131,7 @@ void AiNetwork::setKey(const QString& key)
         key_ = key;
         restart();
     } else {
-        error_ = error;
+        error_ = std::move(error);
         emit changed();
     }
 }
@@ -179,7 +179,7 @@ bool AiNetwork::takeKey()
     }
     if (!key_.isEmpty())
         return true;
-    error_ = error;
+    error_ = std::move(error);
     return false;
 }
 

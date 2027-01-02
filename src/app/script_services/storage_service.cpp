@@ -169,12 +169,12 @@ lua_runtime::ScriptResult StorageService::invoke(const QString &method, const QV
 
 void StorageService::flush() {
     saveTimer_.stop();
-    for (auto it = stores_.begin(); it != stores_.end(); ++it) {
-        if (!it->dirty)
+    for (auto &store : stores_) {
+        if (!store.dirty)
             continue;
-        it->dirty = false;
-        const QByteArray bytes = QJsonDocument(it->object).toJson(QJsonDocument::Compact);
-        if (const QString error = saveFile(it->path, bytes); !error.isEmpty())
+        store.dirty = false;
+        const QByteArray bytes = QJsonDocument(store.object).toJson(QJsonDocument::Compact);
+        if (const QString error = saveFile(store.path, bytes); !error.isEmpty())
             emit saveFailed(error);
     }
 }

@@ -158,7 +158,7 @@ void TerminalView::setFont(const QFont& font)
         zoomed.setPointSizeF(std::max(1.0, QFontInfo(font).pointSizeF() + zoom_));
     if (font_ == zoomed)
         return;
-    font_ = zoomed;
+    font_ = std::move(zoomed);
     updateMetrics();
 }
 

@@ -178,11 +178,11 @@ public:
             ++existing.count;
             existing.order = order;
             if (when && (!existing.lastUsed || *when > *existing.lastUsed))
-                existing.lastUsed = when;
+                existing.lastUsed = std::move(when);
             return;
         }
         indexByCommand_.insert(command, qsizetype(entries_.size()));
-        entries_.push_back({.command = command, .count = 1, .lastUsed = when, .order = order});
+        entries_.push_back({.command = command, .count = 1, .lastUsed = std::move(when), .order = order});
     }
 
     [[nodiscard]] QList<ShellHistoryEntry> finish(int maximumEntries)
@@ -215,7 +215,7 @@ void parseBash(QByteArrayView content, Collector& collector)
 
     const auto flush = [&] {
         if (hasLines)
-            collector.add(trimTrailingHorizontalSpace(std::move(current)), currentWhen);
+            collector.add(trimTrailingHorizontalSpace(current), currentWhen);
         current.clear();
         hasLines = false;
         openQuote = QChar();

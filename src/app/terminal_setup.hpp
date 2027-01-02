@@ -33,7 +33,7 @@ public:
 
     TerminalSetup(window_system::WindowManager& windows, window_system::QuickWorkspace& workspace,
                   QList<TerminalProfile> detected, QString userDirectory, ShowNotification notify = {},
-                  VisualStudioDetector detectVisualStudio = {});
+                  const VisualStudioDetector& detectVisualStudio = {});
     ~TerminalSetup() override;
 
     // Null for content that is not a terminal.

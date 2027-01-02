@@ -142,7 +142,7 @@ private:
     [[nodiscard]] session_tree::Path folder() const; // The one that the current line is in or is.
     // Not when `tree` is not what is there any more.
     // Copies, as both are read again on the way.
-    bool moveRow(QList<session_tree::Node> before, Row moved, const session_tree::Path& destination);
+    bool moveRow(const QList<session_tree::Node>& before, Row moved, const session_tree::Path& destination);
     bool restoreDeleted(const AppSessionStore::Deleted& item);
     bool change(QList<session_tree::Node> tree, const std::function<void(QList<session_tree::Node>&)>& change);
     void nameFolder(const QString& title, const QString& name, const std::function<void(const QString&)>& named);

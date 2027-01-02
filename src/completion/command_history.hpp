@@ -80,7 +80,7 @@ public:
     // Thread-safe: reads and parses one host's history file for background loading.
     [[nodiscard]] static LoadedHost readHostFile(const QString& directory, const QString& host,
                                                  int maximumEntries, const QDateTime& nowUtc);
-    void installLoaded(const QString& host, LoadedHost data);
+    void installLoaded(const QString& host, const LoadedHost& data);
     [[nodiscard]] static QString hostFilePath(const QString& directory, const QString& host);
     // Removes one host's file or every host-*.json file; returns an error message or empty on success.
     [[nodiscard]] static QString removeHostFile(const QString& directory, const QString& host);

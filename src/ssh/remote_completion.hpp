@@ -34,8 +34,8 @@ public:
     RemoteCompletion& operator=(const RemoteCompletion&) = delete;
 
     [[nodiscard]] CommandCompletion::Session sessionFor(
-        std::function<QString()> host,
-        std::function<std::shared_ptr<SshConnection>()> connection,
+        const std::function<QString()>& host,
+        const std::function<std::shared_ptr<SshConnection>()>& connection,
         std::function<std::shared_ptr<FileSystem>()> existingFiles = {}) const;
 
 private:

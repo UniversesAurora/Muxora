@@ -256,7 +256,7 @@ void takePicture(const AiCall& call, const WindowManager& windows, const QuickWo
         }
         QImage picture = window->grabWindow();
         if (picture != last && ++tries < 10) {
-            last = picture;
+            last = std::move(picture);
             return;
         }
         timer->stop();

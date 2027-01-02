@@ -21,7 +21,7 @@ Items directions(const char* prefix)
         result.append(command(QString::fromLatin1(prefix) + QString::fromLatin1(direction)));
     return result;
 }
-Items joined(Items first, Items second)
+Items joined(Items first, const Items& second)
 {
     first += second;
     return first;

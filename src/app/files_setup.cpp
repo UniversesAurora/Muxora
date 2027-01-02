@@ -185,7 +185,7 @@ FilesSetup::FilesSetup(WindowManager& windows, QuickWorkspace& workspace, SshSet
                 [this] { return recentMasks_; },
                 [this](const QString& mask) { rememberMask(mask); },
                 &searchTable_,
-                [this](TransferQueue::Request request) { return transfers_.add(request); },
+                [this](const TransferQueue::Request& request) { return transfers_.add(request); },
                 [this](const auto& place, const FilePath& file) { view(place, file); },
                 [this](const FileBrowser& from) { openSearch(from); },
                 [this](const QString& placeId, const FilePath& target) { reveal(placeId, target); },

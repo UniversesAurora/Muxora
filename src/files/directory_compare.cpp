@@ -20,7 +20,7 @@ struct Pair {
     std::optional<FileInfo> left;
     std::optional<FileInfo> right;
 
-    [[nodiscard]] std::optional<Action> difference(CompareOptions options) const
+    [[nodiscard]] std::optional<Action> difference(const CompareOptions& options) const
     {
         const bool toRight = options.direction != Direction::ToLeft;
         const bool toLeft = options.direction != Direction::ToRight;
@@ -154,7 +154,7 @@ std::optional<QList<FilePath>> folderRemovals(
 }
 
 std::optional<QList<CompareStep>> compareDirectories(
-    FileSystem& left, FileSystem& right, FilePath from, FilePath to, CompareOptions options,
+    FileSystem& left, FileSystem& right, FilePath from, FilePath to, const CompareOptions& options,
     const std::stop_token& stop, const std::function<void(const FilePath&)>& progress, FileError* error)
 {
     struct Folder {

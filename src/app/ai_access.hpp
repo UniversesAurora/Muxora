@@ -8,8 +8,10 @@
 #include <QLocalServer>
 #include <QObject>
 #include <chrono>
+#include <exception>
 #include <functional>
 #include <optional>
+#include <utility>
 
 class QImage;
 class QLocalSocket;
@@ -34,7 +36,8 @@ struct AiCall {
 
 // A tool throws it when it cannot do what it was asked. The text is for the
 // AI, which may try again, so it says what would work.
-struct AiError {
+struct AiError : std::exception {
+    AiError(QString text) : text(std::move(text)) {}
     QString text;
 };
 

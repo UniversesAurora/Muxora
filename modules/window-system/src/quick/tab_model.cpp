@@ -45,10 +45,10 @@ void TabModel::show(const QList<TabRow>& rows)
 {
     auto all = rows;
     if (guest_) all.append(*guest_);
-    apply(std::move(all));
+    apply(all);
 }
 
-void TabModel::apply(QList<TabRow> rows)
+void TabModel::apply(const QList<TabRow>& rows)
 {
     const auto place = [](const QList<TabRow>& in, QUuid id) {
         return int(std::ranges::find(in, id, &TabRow::id) - in.begin());

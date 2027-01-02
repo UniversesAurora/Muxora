@@ -267,7 +267,7 @@ PathQuery parsePathQuery(QStringView input)
         result.directory = lastSepUnescaped == 0 ? u"/"_s : unescaped.first(lastSepUnescaped);
         result.namePrefix = unescaped.sliced(lastSepUnescaped + 1);
     } else {
-        result.namePrefix = unescaped;
+        result.namePrefix = std::move(unescaped);
     }
     return result;
 }
@@ -782,7 +782,7 @@ CommandCompletion::DirectoryResult CommandCompletion::listFileSystem(
 
     DirectoryResult out;
     int symlinkStats = 0;
-    const bool listed = files.list(*target, [&](QList<FileInfo> batch) {
+    const bool listed = files.list(*target, [&](const QList<FileInfo>& batch) {
         if (stop.stop_requested())
             return false;
         for (const FileInfo& item : batch) {
@@ -1520,8 +1520,8 @@ void CommandCompletion::clearHistory(std::function<void(QString error)> done)
         session.previousCommand.clear();
     pendingRecords_.clear();
     loadingHistory_.clear();
-    for (auto it = historyGenerations_.begin(); it != historyGenerations_.end(); ++it)
-        ++(*it);
+    for (auto& generation : historyGenerations_)
+        ++generation;
     if (history_)
         history_->clearAllInMemory();
     const QString dir = historyDirectory_;
@@ -1721,15 +1721,15 @@ void CommandCompletion::requestHostHistory(SessionId id, const QString& host)
     historyIo_->post([self, dir, host, limit, nowUtc, generation] {
         CommandHistory::LoadedHost loaded = CommandHistory::readHostFile(dir, host, limit, nowUtc);
         if (QCoreApplication* app = QCoreApplication::instance()) {
-            QMetaObject::invokeMethod(app, [self, host, generation, loaded = std::move(loaded)]() mutable {
+            QMetaObject::invokeMethod(app, [self, host, generation, loaded = std::move(loaded)] {
                 if (self)
-                    self->applyHostHistory(host, generation, std::move(loaded));
+                    self->applyHostHistory(host, generation, loaded);
             }, Qt::QueuedConnection);
         }
     });
 }
 
-void CommandCompletion::applyHostHistory(const QString& host, quint64 generation, CommandHistory::LoadedHost loaded)
+void CommandCompletion::applyHostHistory(const QString& host, quint64 generation, const CommandHistory::LoadedHost& loaded)
 {
     if (historyGenerations_.value(host) != generation)
         return;
@@ -1738,7 +1738,7 @@ void CommandCompletion::applyHostHistory(const QString& host, quint64 generation
     if (!history_ && waiters.isEmpty() && queued.isEmpty())
         return;
     CommandHistory& history = ensureHistory();
-    history.installLoaded(host, std::move(loaded));
+    history.installLoaded(host, loaded);
     for (const CommandHistory::Execution& exec : queued)
         (void)history.record(host, exec);
     notifySessions(waiters);

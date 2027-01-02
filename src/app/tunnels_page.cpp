@@ -631,7 +631,7 @@ bool TunnelsPage::apply()
     if (!selected_.isEmpty())
         tunnel.bytes = savedBytes_;
     tunnel.name = name;
-    tunnel.server = server;
+    tunnel.server = std::move(server);
     tunnel.atServer = atServer;
     tunnel.start = Tunnel::Start(draft_.value(u"start"_s).toInt());
     tunnel.forward.address = listenAddress;
@@ -660,16 +660,16 @@ bool TunnelsPage::apply()
     return true;
 }
 
-void TunnelsPage::confirmLeave(std::function<void()> proceed)
+void TunnelsPage::confirmLeave(const std::function<void()>& proceed)
 {
     if (!dirty_) {
         proceed();
         return;
     }
-    askToLeave(std::move(proceed));
+    askToLeave(proceed);
 }
 
-bool TunnelsPage::askToLeave(std::function<void()> proceed, std::function<void()> onInvalid)
+bool TunnelsPage::askToLeave(const std::function<void()>& proceed, const std::function<void()>& onInvalid)
 {
     Q_ASSERT(dirty_);
     if (askingDialog_ && windows_.raiseDialog(askingDialog_))
@@ -706,7 +706,7 @@ bool TunnelsPage::askToLeave(std::function<void()> proceed, std::function<void()
     return askingDialog_ != 0;
 }
 
-void TunnelsPage::askToApplyBeforeStart(std::function<void()> start)
+void TunnelsPage::askToApplyBeforeStart(const std::function<void()>& start)
 {
     if (askingDialog_ && windows_.raiseDialog(askingDialog_))
         return;

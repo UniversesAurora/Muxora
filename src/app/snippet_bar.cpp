@@ -97,7 +97,7 @@ void SnippetBar::refresh()
         return;
     groups_ = groups;
     group_ = group;
-    shown_ = shown;
+    shown_ = std::move(shown);
     rows_ = rows;
     hasTerminal_ = hasTerminal;
     emit changed();

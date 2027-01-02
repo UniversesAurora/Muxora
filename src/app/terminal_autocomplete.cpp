@@ -1397,7 +1397,7 @@ void TerminalAutocomplete::registerCommands()
     const auto whileHint = u"terminalFocus && terminalAutocompleteInlineHint"_s;
     QStringList skipContent;
 
-    const auto addPaneCommand = [&](const QString& id, const QString& title, QKeySequence key, const QString& when,
+    const auto addPaneCommand = [&](const QString& id, const QString& title, const QKeySequence& key, const QString& when,
                                     std::function<bool(TerminalAutocompletePane&)> enabled,
                                     std::function<bool(TerminalAutocompletePane&)> run) {
         commands.add({
@@ -1411,7 +1411,7 @@ void TerminalAutocomplete::registerCommands()
                 return p && run(*p);
             },
         });
-        commands.setBindings(id, {{std::move(key), {}, when}});
+        commands.setBindings(id, {{key, {}, when}});
         skipContent.append(id);
     };
 

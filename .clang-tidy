@@ -1,5 +1,6 @@
 # Left out: what is only a matter of style, and what warns about code that is
-# right far more often than about a mistake.
+# right far more often than about a mistake. The one for copies, for example,
+# asks for references to what the next lines erase.
 Checks: >
   -*,
   bugprone-*,
@@ -26,10 +27,12 @@ Checks: >
   -performance-inefficient-vector-operation,
   -performance-no-automatic-move,
   -performance-no-int-to-ptr,
+  -performance-unnecessary-copy-initialization,
   modernize-loop-convert,
   modernize-use-nullptr,
   modernize-use-override,
   readability-container-size-empty
+WarningsAsErrors: '*'
 HeaderFilterRegex: '(modules|src)[\\/]((?!third_party).)*$'
 CheckOptions:
   bugprone-unused-return-value.AllowCastToVoid: true

@@ -208,7 +208,7 @@ private:
                 return FileCopy::Result::Stopped;
             FileError removeError;
             if (!source.remove(work.foldersToClean.last(), true, &removeError) && removeError.kind == FileError::Kind::Lost) {
-                *error = removeError;
+                *error = std::move(removeError);
                 return FileCopy::Result::Failed;
             }
             work.foldersToClean.removeLast();

@@ -40,7 +40,7 @@ QByteArray singleQuote(QByteArray bytes)
     return '\'' + bytes.replace("'", "'\\''") + '\'';
 }
 
-QByteArray relativeQuote(QByteArray bytes)
+QByteArray relativeQuote(const QByteArray& bytes)
 {
     return singleQuote(bytes.startsWith('-') ? "./" + bytes : bytes);
 }
@@ -944,8 +944,8 @@ RemoteCompletion::~RemoteCompletion()
 }
 
 CommandCompletion::Session RemoteCompletion::sessionFor(
-    std::function<QString()> host,
-    std::function<std::shared_ptr<SshConnection>()> connection,
+    const std::function<QString()>& host,
+    const std::function<std::shared_ptr<SshConnection>()>& connection,
     std::function<std::shared_ptr<FileSystem>()> existingFiles) const
 {
     const std::shared_ptr<State> state = state_;
