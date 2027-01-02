@@ -70,6 +70,7 @@
 | 自建 SSH 会话、文件夹、顺序、收藏、标签颜色和最近删除 | [`sessions/`](#应用自建会话) | 单个文件损坏时，其余会话仍可使用 |
 | 本地终端配置，以及检测到的配置和 SSH config 主机的附加设置、自选图标、标签颜色与收藏 | `User/terminals/<名字>.json`、`User/terminal-profile-overrides.json`、`User/ssh-alias-overrides.json` | 用户自建的写在自身文件，外部来源不写回原文件；附加 `settings`、`icon`、`color` 与 `favorite` 存在对应覆盖文件 |
 | [隧道](v0-design.md#67-隧道) | `tunnels/`，每条一个 JSONC 文件；代理的密码在系统凭据库 | 同上 |
+| [锁定应用](local-terminal-design.md#21-锁定应用) 的密码 | 系统凭据库，只存 Argon2id 哈希 | 机密；用 Windows Hello 解锁时没有 |
 | SSH 私钥 | `~/.ssh` 或 `User/keys/`（系统账户加密），由 `ssh.keys.storage` 决定 | 机密，按 [SSH 私钥存放设计](ssh-key-storage-design.md) |
 | 每把私钥最近一次被外部程序使用的时间和程序 | `User/key-uses.json`，只由代理写 | 丢了不影响使用；代理和主程序不写同一个文件 |
 | 文件页上次用的视图、各列的显隐／顺序／宽度／排序、最近用过的选择掩码 | `runtime.json` 的 `files` | 丢了不影响使用；每个文件页自己的视图、排序、两栏分割比例、目录树的开关和宽度随窗格保存 |

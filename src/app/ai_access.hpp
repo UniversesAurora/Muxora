@@ -91,6 +91,8 @@ public:
     // its arguments something the user understands.
     void addTool(const QString& name, AiPermission permission, const QString& action, AiTool tool,
                  std::function<void(const AiCall&, QJsonObject&)> describe = {});
+    // While it is, no AI program can see or do anything.
+    void setLocked(bool locked);
 
 private:
     struct Tool {
@@ -102,6 +104,7 @@ private:
 
     void apply();
     void pause(bool paused);
+    void endCalls(const QString& reason);
     [[nodiscard]] QString whyNot(const QString& name) const;
     void run(const AiTool& tool, const AiCall& call, AiAnswer& answer);
     void ask(QLocalSocket* socket, const QString& name, const AiCall& call, AiAnswer& answer);
@@ -115,6 +118,7 @@ private:
     QLocalServer server_{this};
     QHash<QString, Tool> tools_;
     bool paused_ = false;
+    bool locked_ = false;
 };
 
 } // namespace muxora

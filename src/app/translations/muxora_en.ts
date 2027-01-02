@@ -5767,6 +5767,98 @@ They are kept in %2</translation>
         <translation>Lock</translation>
     </message>
     <message>
+        <source>Lock Muxora when it is not used for</source>
+        <translation>Lock Muxora when it is not used for</translation>
+    </message>
+    <message>
+        <source>Connections and programs go on, but nothing can be seen or done until it is unlocked. That keeps out people at this computer, not other programs that run as you. 0: never.</source>
+        <translation>Connections and programs go on, but nothing can be seen or done until it is unlocked. That keeps out people at this computer, not other programs that run as you. 0: never.</translation>
+    </message>
+    <message>
+        <source> min</source>
+        <translation> min</translation>
+    </message>
+    <message>
+        <source>Lock Muxora together with the screen</source>
+        <translation>Lock Muxora together with the screen</translation>
+    </message>
+    <message>
+        <source>Start locked</source>
+        <translation>Start locked</translation>
+    </message>
+    <message>
+        <source>Lock Muxora</source>
+        <translation>Lock Muxora</translation>
+    </message>
+    <message>
+        <source>Not needed: Windows Hello unlocks Muxora.</source>
+        <translation>Not needed: Windows Hello unlocks Muxora.</translation>
+    </message>
+    <message>
+        <source>Windows Hello is not set up on this computer, so Muxora can only be locked with a password.</source>
+        <translation>Windows Hello is not set up on this computer, so Muxora can only be locked with a password.</translation>
+    </message>
+    <message>
+        <source>Unlocks Muxora, as Windows Hello is not set up on this computer.</source>
+        <translation>Unlocks Muxora, as Windows Hello is not set up on this computer.</translation>
+    </message>
+    <message>
+        <source>Set…</source>
+        <translation>Set…</translation>
+    </message>
+    <message>
+        <source>Muxora is locked</source>
+        <translation>Muxora is locked</translation>
+    </message>
+    <message>
+        <source>Something has happened. Unlock Muxora to see it.</source>
+        <translation>Something has happened. Unlock Muxora to see it.</translation>
+    </message>
+    <message>
+        <source>Connections and programs go on.</source>
+        <translation>Connections and programs go on.</translation>
+    </message>
+    <message>
+        <source>Unlock</source>
+        <translation>Unlock</translation>
+    </message>
+    <message>
+        <source>The password is wrong.</source>
+        <translation>The password is wrong.</translation>
+    </message>
+    <message>
+        <source>Unlock Muxora</source>
+        <translation>Unlock Muxora</translation>
+    </message>
+    <message>
+        <source>Password that unlocks Muxora</source>
+        <translation>Password that unlocks Muxora</translation>
+    </message>
+    <message>
+        <source>Windows Hello is not set up on this computer. Who forgets the password can only end Muxora, and set another one.</source>
+        <translation>Windows Hello is not set up on this computer. Who forgets the password can only end Muxora, and set another one.</translation>
+    </message>
+    <message>
+        <source>Once more</source>
+        <translation>Once more</translation>
+    </message>
+    <message>
+        <source>Set and lock</source>
+        <translation>Set and lock</translation>
+    </message>
+    <message>
+        <source>Set</source>
+        <translation>Set</translation>
+    </message>
+    <message>
+        <source>They are not the same.</source>
+        <translation>They are not the same.</translation>
+    </message>
+    <message>
+        <source>The password could not be saved. %1</source>
+        <translation>The password could not be saved. %1</translation>
+    </message>
+    <message>
         <source>Star</source>
         <translation>Star</translation>
     </message>
@@ -6409,6 +6501,10 @@ They are kept in %2</translation>
     <message>
         <source>Recording keys</source>
         <translation>Recording keys</translation>
+    </message>
+    <message>
+        <source>Windows Hello could not tell that it is you.</source>
+        <translation>Windows Hello could not tell that it is you.</translation>
     </message>
 </context>
 <context>

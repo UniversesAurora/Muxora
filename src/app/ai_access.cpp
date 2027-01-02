@@ -31,6 +31,7 @@ const auto askFirst = u"ask"_s;
 const auto allowed = u"always"_s;
 const auto pausedStatus = u"ai.paused"_s;
 const auto offText = u"The user no longer lets AI programs in."_s;
+const auto lockedText = u"Muxora is locked. The user has to unlock it."_s;
 const auto pausedText = u"The user has paused AI programs. Ask them before you go on."_s;
 constexpr auto allowedProperty = "allowed"; // Of a connection: what the user is not asked about again.
 
@@ -233,10 +234,22 @@ void AiAccess::pause(bool paused)
     windows_.setStatusItemText(pausedStatus, paused ? QCoreApplication::translate("Muxora", "AI paused") : QString());
     if (!paused)
         return;
-    // An AI program can do that too, and its call has to end first.
-    QMetaObject::invokeMethod(this, [this] {
-        for (AiAnswer* answer : paused_ ? server_.findChildren<AiAnswer*>() : QList<AiAnswer*>()) {
-            answer->fail(pausedText);
+    endCalls(pausedText);
+}
+
+void AiAccess::setLocked(bool locked)
+{
+    locked_ = locked;
+    if (locked)
+        endCalls(lockedText);
+}
+
+// An AI program can be what caused that, and its call has to end first.
+void AiAccess::endCalls(const QString& reason)
+{
+    QMetaObject::invokeMethod(this, [this, reason] {
+        for (AiAnswer* answer : paused_ || locked_ ? server_.findChildren<AiAnswer*>() : QList<AiAnswer*>()) {
+            answer->fail(reason);
             delete answer; // So that what it waited for cannot give another.
         }
     }, Qt::QueuedConnection);
@@ -249,6 +262,8 @@ QString AiAccess::whyNot(const QString& name) const
     const QString access = settings_.value(accessSetting).toString();
     if (access == off)
         return offText;
+    if (locked_)
+        return lockedText;
     if (paused_ && !onlyReads(mcpTool(name)))
         return pausedText;
     if (const auto permission = tools_[name].permission; access == limited && permission && settings_.value(settingOf(*permission)) == forbidden)

@@ -7,7 +7,7 @@ target_compile_features(MuxoraAgent PUBLIC cxx_std_20)
 target_link_libraries(MuxoraAgent PUBLIC MuxoraKeys PRIVATE ssh OpenSSL::Crypto advapi32 shell32)
 
 qt_add_executable(muxora-agent WIN32 main.cpp approval_dialog.hpp
-    ../platform/windows/approval_dialog.cpp ../platform/windows/common_controls.manifest ../platform/windows/system_notifications.cpp)
+    ../platform/windows/approval_dialog.cpp ../platform/windows/common_controls.manifest ../platform/windows/session_lock.cpp ../platform/windows/system_notifications.cpp)
 target_link_libraries(muxora-agent PRIVATE MuxoraAgent Qt6::Network windowsapp comctl32 wtsapi32)
 qt_add_lrelease(TS_FILES ../app/translations/muxora_en.ts ../app/translations/muxora_zh_CN.ts
     QM_FILES_OUTPUT_VARIABLE muxora_agent_texts LRELEASE_TARGET muxora_agent_lrelease OPTIONS -nounfinished)

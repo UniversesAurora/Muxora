@@ -15,6 +15,7 @@
 | 标签标题 | 模板，例如 `${profile}`、`${title}`、`${host}`、`${cwd}`；默认显示会话配置名；写不写 `${title}` 决定远端能不能通过 OSC 0/2 修改；模板按会话配置保存 |
 | Shell 集成 | OSC 133 提示符标记：在提示符之间跳转、选中整条命令输出、记录退出码和耗时 |
 | 完成通知 | 长命令结束（OSC 133 测得超过阈值）、OSC 9 / OSC 777 通知、OSC 9;4 进度（任务栏进度条）；窗口不在前台时发系统通知。设计见 [窗格活动](../design/pane-activity-design.md) |
+| 锁定 | 离开时锁住整个程序，连接不断（Xshell、SecureCRT 的锁定，MobaXterm 的主密码），见 [设计](../design/local-terminal-design.md#21-锁定应用) |
 | 触发器 | 参照 iTerm2：正则匹配输出后高亮、通知、输入文字、执行命令，见 [设计](../design/local-terminal-design.md#10-触发器和登录脚本) |
 | 搜索 | 回滚内搜索，支持正则、大小写；结果高亮；与 Normal／Visual 模式（[设计](../design/terminal-mark-mode-design.md)）共用 |
 | 图形 | Kitty、Sixel 和 iTerm2 图片协议，见 [设计](../design/local-terminal-design.md#16-显示图片) |

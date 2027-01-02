@@ -19,7 +19,4 @@ private:
     std::shared_ptr<Shown> shown_;
 };
 
-// From now on, each time the user locks the screen.
-bool callWhenLocked(std::function<void()> function);
-
 } // namespace muxora

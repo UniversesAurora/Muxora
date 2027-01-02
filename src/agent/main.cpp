@@ -3,6 +3,7 @@
 #include "key_approvals.hpp"
 
 #include "common/json_file.hpp"
+#include "common/session_lock.hpp"
 #include "common/system_notifications.hpp"
 #include "common/user_directory.hpp"
 #include "common/watched_files.hpp"

@@ -5749,6 +5749,98 @@ They are kept in %2</source>
         <translation>锁</translation>
     </message>
     <message>
+        <source>Lock Muxora when it is not used for</source>
+        <translation>多久不用就锁定 Muxora</translation>
+    </message>
+    <message>
+        <source>Connections and programs go on, but nothing can be seen or done until it is unlocked. That keeps out people at this computer, not other programs that run as you. 0: never.</source>
+        <translation>连接和程序照常运行，但解锁之前看不到内容，也不能操作。它挡的是坐到这台电脑前的人，挡不住同一个账户里运行的其他程序。0 表示不自动锁定。</translation>
+    </message>
+    <message>
+        <source> min</source>
+        <translation> 分钟</translation>
+    </message>
+    <message>
+        <source>Lock Muxora together with the screen</source>
+        <translation>系统锁屏时一起锁定 Muxora</translation>
+    </message>
+    <message>
+        <source>Start locked</source>
+        <translation>启动时先锁定</translation>
+    </message>
+    <message>
+        <source>Lock Muxora</source>
+        <translation>锁定 Muxora</translation>
+    </message>
+    <message>
+        <source>Not needed: Windows Hello unlocks Muxora.</source>
+        <translation>不需要：用 Windows Hello 解锁。</translation>
+    </message>
+    <message>
+        <source>Windows Hello is not set up on this computer, so Muxora can only be locked with a password.</source>
+        <translation>这台电脑没有设置 Windows Hello，要先设一个密码才能锁定。</translation>
+    </message>
+    <message>
+        <source>Unlocks Muxora, as Windows Hello is not set up on this computer.</source>
+        <translation>用它解锁 Muxora，因为这台电脑没有设置 Windows Hello。</translation>
+    </message>
+    <message>
+        <source>Set…</source>
+        <translation>设置…</translation>
+    </message>
+    <message>
+        <source>Muxora is locked</source>
+        <translation>Muxora 已锁定</translation>
+    </message>
+    <message>
+        <source>Something has happened. Unlock Muxora to see it.</source>
+        <translation>有新的通知，解锁后查看。</translation>
+    </message>
+    <message>
+        <source>Connections and programs go on.</source>
+        <translation>连接和程序仍在运行。</translation>
+    </message>
+    <message>
+        <source>Unlock</source>
+        <translation>解锁</translation>
+    </message>
+    <message>
+        <source>The password is wrong.</source>
+        <translation>密码不对。</translation>
+    </message>
+    <message>
+        <source>Unlock Muxora</source>
+        <translation>解锁 Muxora</translation>
+    </message>
+    <message>
+        <source>Password that unlocks Muxora</source>
+        <translation>Muxora 的解锁密码</translation>
+    </message>
+    <message>
+        <source>Windows Hello is not set up on this computer. Who forgets the password can only end Muxora, and set another one.</source>
+        <translation>这台电脑没有设置 Windows Hello。忘记密码就只能结束 Muxora，再重新设一个。</translation>
+    </message>
+    <message>
+        <source>Once more</source>
+        <translation>再输一次</translation>
+    </message>
+    <message>
+        <source>Set and lock</source>
+        <translation>设置并锁定</translation>
+    </message>
+    <message>
+        <source>Set</source>
+        <translation>设置</translation>
+    </message>
+    <message>
+        <source>They are not the same.</source>
+        <translation>两次输入的不一样。</translation>
+    </message>
+    <message>
+        <source>The password could not be saved. %1</source>
+        <translation>密码没有保存成功。%1</translation>
+    </message>
+    <message>
         <source>Star</source>
         <translation>星标</translation>
     </message>
@@ -6391,6 +6483,10 @@ They are kept in %2</source>
     <message>
         <source>Recording keys</source>
         <translation>正在录制按键</translation>
+    </message>
+    <message>
+        <source>Windows Hello could not tell that it is you.</source>
+        <translation>Windows Hello 没能确认是你本人。</translation>
     </message>
 </context>
 <context>

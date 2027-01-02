@@ -1,13 +1,13 @@
 #include "ppk_key.hpp"
 
+#include "common/argon2.hpp"
+
 #include <QScopeGuard>
 #include <QtEndian>
 #include <algorithm>
 #include <libssh/libssh.h>
-#include <openssl/core_names.h>
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
-#include <openssl/kdf.h>
 
 namespace muxora {
 namespace {
@@ -225,24 +225,7 @@ bool PpkKey::derive(const QByteArray& passphrase, unsigned char* keys) const
     if (encryption_ == "none")
         return true;
 
-    auto* kdf = EVP_KDF_fetch(nullptr, kdf_.constData(), nullptr);
-    auto* ctx = kdf ? EVP_KDF_CTX_new(kdf) : nullptr;
-    const auto cleanup = qScopeGuard([&] {
-        EVP_KDF_CTX_free(ctx);
-        EVP_KDF_free(kdf);
-    });
-    auto memory = memory_;
-    auto passes = passes_;
-    auto lanes = lanes_;
-    OSSL_PARAM params[] = {
-        OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_PASSWORD, const_cast<char*>(passphrase.data()), passphrase.size()),
-        OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_SALT, const_cast<char*>(salt_.data()), salt_.size()),
-        OSSL_PARAM_construct_uint32(OSSL_KDF_PARAM_ARGON2_MEMCOST, &memory),
-        OSSL_PARAM_construct_uint32(OSSL_KDF_PARAM_ITER, &passes),
-        OSSL_PARAM_construct_uint32(OSSL_KDF_PARAM_ARGON2_LANES, &lanes),
-        OSSL_PARAM_construct_end()
-    };
-    return ctx && EVP_KDF_derive(ctx, keys, 80, params) == 1;
+    return argon2(kdf_.constData(), passphrase, salt_, memory_, passes_, lanes_, {keys, 80});
 }
 
 KeyResult PpkKey::read(const QByteArray& passphrase, ssh_key& key) const

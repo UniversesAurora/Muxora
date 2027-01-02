@@ -10,8 +10,10 @@
 #include "ai_ui_tools.hpp"
 #include "ai_window_tools.hpp"
 #include "app_commands.hpp"
+#include "app_lock.hpp"
 #include "common/secret_store.hpp"
 #include "common/state_paths.hpp"
+#include "common/system_verification.hpp"
 #include "common/user_directory.hpp"
 #include "compose_strip.hpp"
 #include "config_sync.hpp"
@@ -108,10 +110,12 @@ int main(int argc, char* argv[])
     muxora::FilesSetup::declareSettings(windows.settings());
     muxora::AiAccess::declareSettings(windows.settings());
     muxora::AiNetwork::declareSettings(windows.settings());
+    muxora::AppLock::declareSettings(windows.settings());
     preferences.keep(windows.settings());
     QObject::connect(&windows, &window_system::WindowManager::paneActivitySeen, &windows, muxora::removeSystemNotification);
-    const auto notify = [&windows](const muxora::SystemNotification& notice) {
-        return muxora::showSystemNotification(notice, [&windows, window = notice.window, pane = notice.pane] {
+    muxora::AppLock lock(windows, std::make_unique<muxora::SystemSecretStore>(), muxora::systemVerification());
+    const auto notify = [&windows, &lock](const muxora::SystemNotification& notice) {
+        return muxora::showSystemNotification(lock.shown(notice), [&windows, window = notice.window, pane = notice.pane] {
             if (!windows.goToPane(pane))
                 windows.activateWindow(windows.model().window(window) ? window : windows.context().window);
         });
@@ -232,8 +236,12 @@ int main(int argc, char* argv[])
         instance.serve([&](const QStringList& arguments, const QString& workingDirectory) {
             QString error;
             if (const auto later = muxora::readStartupOptions(arguments, workingDirectory, &error)) {
-                requests.open(*later);
-                requests.run(*later);
+                if (lock.isLocked())
+                    windows.activateWindow(windows.context().window);
+                lock.whenUnlocked([&requests, options = *later] {
+                    requests.open(options);
+                    requests.run(options);
+                });
             } else {
                 windows.setStatus(windows.context().window, error); // Another version understood it.
             }
@@ -255,5 +263,7 @@ int main(int argc, char* argv[])
     if (!explicitStateDirectory.isEmpty())
         aiCommand << "--state-dir" << QDir::toNativeSeparators(QDir(stateRoot).absolutePath());
     muxora::addAiConnections(windows, aiCommand);
+    QObject::connect(&lock, &muxora::AppLock::changed, &ai, &muxora::AiAccess::setLocked);
+    lock.started();
     return app.exec();
 }

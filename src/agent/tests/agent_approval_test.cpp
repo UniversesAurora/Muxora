@@ -153,7 +153,7 @@ private slots:
         HWND window = nullptr;
         DWORD process = 0;
         while (process != agent_.processId()) {
-            window = FindWindowExW(HWND_MESSAGE, window, L"MuxoraAgentSession", nullptr);
+            window = FindWindowExW(HWND_MESSAGE, window, L"MuxoraSessionLock", nullptr);
             QVERIFY(window);
             GetWindowThreadProcessId(window, &process);
         }

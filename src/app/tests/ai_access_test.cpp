@@ -127,6 +127,17 @@ private slots:
         QVERIFY(program.call(u"state_read"_s).second);
     }
 
+    void nothingIsPossibleWhileMuxoraIsLocked()
+    {
+        allow(u"full"_s);
+        AiProgram program(directory_->path());
+        QVERIFY(program.call(u"state_read"_s).second);
+        access_->setLocked(true);
+        QVERIFY(program.call(u"state_read"_s).first.contains("locked"_L1));
+        access_->setLocked(false);
+        QVERIFY(program.call(u"state_read"_s).second);
+    }
+
     void showsWhatIsOpen()
     {
         allow(u"limited"_s);
