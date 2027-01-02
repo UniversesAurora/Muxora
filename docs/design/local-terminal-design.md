@@ -342,4 +342,4 @@ ZMODEM 要用控制字符，Windows 的控制台会滤掉它们，所以本机�
 
 ## 22. 防止空闲断开
 
-`terminal.keepAlive.seconds`（默认 0，不发）：这么久没有键入时，发送 `terminal.keepAlive.text`（默认空字符 `\0`，能写空格、`\n` 等）。对付会踢掉空闲用户的 shell 和堡垒机；SSH 自己的保活（`ServerAliveInterval`）只保住网络连接，这些地方不认。全屏程序运行时不发，免得当成按键。能给一台主机单独设。
+`terminal.keepAlive.seconds`（默认 0，不发）：这么久没有键入时，发送 `terminal.keepAlive.text`（默认空字符 `\0`，能写空格、`\n` 等）。对付会踢掉空闲用户的 shell 和堡垒机；SSH 自己的保活（`ServerAliveInterval`）只保住网络连接，这些地方不认。只发给别的电脑：本机的 shell 没人会断开，而 cmd 会把空字符显示成 `^@`，PowerShell 会当成 `Ctrl+空格` 去补全。全屏程序运行时和提示输入密码时也不发，免得当成按键或混进密码。能给一台主机单独设。

@@ -164,6 +164,8 @@ TerminalSession::TerminalSession(const terminal_core::Options& options, Connect 
         else
             giveUp();
     });
+    keepAliveTimer_.setSingleShot(true);
+    QObject::connect(&keepAliveTimer_, &QTimer::timeout, this, &TerminalSession::keepAlive);
 }
 
 TerminalSession::~TerminalSession()
@@ -636,8 +638,36 @@ bool TerminalSession::pass(QByteArrayView bytes)
     const std::lock_guard lock(transportMutex_);
     if (!transport_ || retrying_)
         return true;
+    typedAt_ = std::chrono::steady_clock::now();
     QByteArray buffer;
     return transport_->write(input_.sent(bytes, buffer));
+}
+
+void TerminalSession::setKeepAlive(std::chrono::milliseconds idle, const QByteArray& bytes)
+{
+    keepAliveIdle_ = idle;
+    keepAliveBytes_ = bytes;
+    if (idle > idle.zero())
+        keepAliveTimer_.start(idle);
+    else
+        keepAliveTimer_.stop();
+}
+
+void TerminalSession::keepAlive()
+{
+    using namespace std::chrono;
+    const auto left = keepAliveIdle_ - floor<milliseconds>(steady_clock::now() - typedAt_.load());
+    keepAliveTimer_.start(left > left.zero() ? left : keepAliveIdle_);
+    if (left > left.zero() || !acceptsInput() || connecting_ || protocol_ == TerminalTransport::Protocol::Local)
+        return;
+    const bool unwanted = terminal_->access([](const Terminal& terminal) {
+        const auto line = terminal.cursorRowLine();
+        return terminal.alternateScreen() || (line && looksLikePasswordPrompt(line->text));
+    });
+    if (unwanted)
+        return;
+    const std::lock_guard lock(transportMutex_);
+    transport_->writeData(keepAliveBytes_);
 }
 
 void TerminalSession::setTextOptions(const TextOptions& options)

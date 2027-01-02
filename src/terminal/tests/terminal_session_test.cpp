@@ -1,6 +1,7 @@
 // Command-line detection and finished-command reporting across session states.
 #include "terminal/terminal_session.hpp"
 
+#include <QElapsedTimer>
 #include <QCoreApplication>
 #include <QTest>
 #include <memory>
@@ -18,11 +19,13 @@ struct FakeProgram {
 
 class FakeTransport final : public TerminalTransport {
 public:
-    explicit FakeTransport(std::shared_ptr<FakeProgram> program)
+    explicit FakeTransport(std::shared_ptr<FakeProgram> program, Protocol protocol)
         : program_(std::move(program))
+        , protocol_(protocol)
     {
     }
 
+    Protocol protocol() const override { return protocol_; }
     bool write(QByteArrayView bytes) override
     {
         program_->sent += bytes;
@@ -33,6 +36,7 @@ public:
 
 private:
     std::shared_ptr<FakeProgram> program_;
+    Protocol protocol_;
 };
 
 struct Harness {
@@ -40,13 +44,14 @@ struct Harness {
     std::unique_ptr<TerminalSession> session;
     QList<FinishedCommand> finished;
 
-    explicit Harness(const terminal_core::Size& size = {80, 24, 8, 16})
+    explicit Harness(const terminal_core::Size& size = {80, 24, 8, 16},
+                     TerminalTransport::Protocol protocol = TerminalTransport::Protocol::Local)
     {
         session = std::make_unique<TerminalSession>(
             terminal_core::Options{.size = size},
-            [this](const terminal_core::Size& current, TerminalTransport::Callbacks callbacks, QString*) {
+            [this, protocol](const terminal_core::Size& current, TerminalTransport::Callbacks callbacks, QString*) {
                 program = std::make_shared<FakeProgram>(FakeProgram{std::move(callbacks), current, {}});
-                return std::make_unique<FakeTransport>(program);
+                return std::make_unique<FakeTransport>(program, protocol);
             });
         QObject::connect(session.get(), &TerminalSession::commandFinished, session.get(),
                          [this](FinishedCommand command) {
@@ -336,6 +341,46 @@ private slots:
         h.program->callbacks.received(runCommand("again", 0));
         QCOMPARE(h.session->commands().size(), 1);
         QCOMPARE(h.session->commands().first().number, 1);
+    }
+
+    void keepsAnIdleTerminalAlive()
+    {
+        using namespace std::chrono_literals;
+        Harness h({80, 24, 8, 16}, TerminalTransport::Protocol::Ssh);
+        h.startAndOpen();
+        h.session->setKeepAlive(1ms, "k");
+        QTRY_VERIFY(h.program->sent.endsWith("kk"));
+
+        // Nothing for full-screen programs and into passwords, and again afterwards.
+        for (const auto& [begin, end] : {std::pair("\x1b[?1049h", "\x1b[?1049l"), std::pair("Password: ", "\r\n$ ")}) {
+            h.program->callbacks.received(begin);
+            h.program->sent.clear();
+            QTest::qWait(50);
+            QCOMPARE(h.program->sent, QByteArray());
+            h.program->callbacks.received(end);
+            QTRY_VERIFY(h.program->sent.endsWith("k"));
+        }
+
+        h.session->setKeepAlive(0ms, {});
+        h.program->sent.clear();
+        QTest::qWait(50);
+        QCOMPARE(h.program->sent, QByteArray());
+    }
+
+    void waitsWithKeepingAliveWhileSomethingIsTyped()
+    {
+        using namespace std::chrono_literals;
+        Harness h({80, 24, 8, 16}, TerminalTransport::Protocol::Ssh);
+        h.startAndOpen();
+        h.session->setKeepAlive(500ms, "k");
+        QElapsedTimer typed;
+        for (int i = 0; i < 8; ++i) {
+            QTest::qWait(100);
+            h.session->terminal()->access([](terminal_core::Terminal& terminal) { terminal.sendText(u"x"_s); });
+            typed.start();
+        }
+        QTRY_VERIFY(h.program->sent.contains('k'));
+        QVERIFY(typed.durationElapsed() >= 490ms); // Timers may fire a little early.
     }
 };
 

@@ -31,6 +31,20 @@ class SshSetupTest : public QObject {
 private slots:
     void cleanupTestCase() { shared_.shutdown(); }
 
+    void sendsToAnIdleServerWhatTheUserHasSet()
+    {
+        SshWorkspace ws(shared_);
+        QTcpServer device;
+        device.setProxy(QNetworkProxy::NoProxy);
+        QVERIFY(device.listen(QHostAddress::LocalHost));
+        QVERIFY(ws.manager().settings().setValue(u"terminal.keepAlive.text"_s, u"a\\0\\\\n\\t"_s));
+        QVERIFY(ws.manager().settings().setValue(u"terminal.keepAlive.seconds"_s, 1));
+        QVERIFY(ws.ssh().open(u"telnet://127.0.0.1:%1"_s.arg(device.serverPort())));
+        QTRY_VERIFY(device.hasPendingConnections());
+        QTcpSocket* line = device.nextPendingConnection();
+        QTRY_VERIFY(line->peek(1000).contains("a\0\\n\t"_ba));
+    }
+
     // Without changing it for all others.
     void changesTheEncodingOfOneTerminal()
     {

@@ -102,6 +102,11 @@ public:
     [[nodiscard]] QString logPath() const; // Empty without a log.
     void setTriggers(const QList<Trigger>& triggers);
     void setTextOptions(const TextOptions& options);
+    // Sends this whenever nothing has been typed for so long, or never for
+    // zero. Only to other computers: nothing ends an idle shell of this one,
+    // and cmd and PowerShell take a null character for a key. Neither to
+    // full-screen programs nor into a password.
+    void setKeepAlive(std::chrono::milliseconds idle, const QByteArray& bytes);
     // Whether to show what the program sends as bytes, to find out what a
     // device does.
     void setShowsBytes(bool shows);
@@ -224,6 +229,7 @@ private:
     void record(const terminal_core::TypedInput& input);
     void outputTaken(terminal_core::Terminal& terminal, QByteArrayView bytes);
     void type(const QString& text);
+    void keepAlive();
 
     // For awaitOutput(). again: also what was looked at already.
     void lookForAwaited(terminal_core::Terminal& terminal, bool again = false);
@@ -249,6 +255,10 @@ private:
     bool echoing_ = false; // Or triggers would answer what they have sent.
     std::function<bool(int)> retry_;
     QTimer retryTimer_;
+    QTimer keepAliveTimer_;
+    std::chrono::milliseconds keepAliveIdle_{};
+    QByteArray keepAliveBytes_;
+    std::atomic<std::chrono::steady_clock::time_point> typedAt_{};
     std::atomic<bool> retrying_ = false;
     std::atomic<bool> connecting_ = false;
     std::atomic<bool> broadcasting_ = false;

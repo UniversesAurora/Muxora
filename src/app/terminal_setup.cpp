@@ -206,7 +206,7 @@ void TerminalSetup::declareSettings(SettingsRegistry& settings)
                   .minimum = 0,
                   .maximum = maxScrollbackLines,
                   .perContent = true});
-    terminal_habits::declareSettings(settings, mouse);
+    terminal_habits::declareSettings(settings, mouse, programs);
     settings.add({.category = category,
                   .id = u"terminal.closeOnExit"_s,
                   .title = QCoreApplication::translate("Muxora", "Close when the program ends"),
@@ -737,7 +737,7 @@ TerminalPane* TerminalSetup::createPane(terminal_core::Options options, Terminal
                         .raw = setting("log.format"_L1, own).toString() == u"raw",
                         .timestamps = setting("log.timestamps"_L1, own).toBool()};
         item->setBehavior(behavior);
-        terminal_habits::apply(windows_.settings(), *item);
+        terminal_habits::apply(windows_.settings(), own, *item);
         const QList<Trigger> triggers = Trigger::read(setting("triggers"_L1, own));
         item->session().setTriggers(triggers);
         item->view().setBackgroundPicture(backgrounds_->picture(windows_.settings(), own));

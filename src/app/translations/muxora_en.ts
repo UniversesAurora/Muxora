@@ -2892,6 +2892,22 @@ Ctrl+Shift+D     Move to floating window
         <translation>Scroll to the bottom on output</translation>
     </message>
     <message>
+        <source>Keep idle servers connected</source>
+        <translation>Keep idle servers connected</translation>
+    </message>
+    <message>
+        <source>After how many seconds without typing something is sent, for servers and bastion hosts that log idle users out; 0 for never. Nothing is sent in terminals of this computer, to full-screen programs and at password prompts.</source>
+        <translation>After how many seconds without typing something is sent, for servers and bastion hosts that log idle users out; 0 for never. Nothing is sent in terminals of this computer, to full-screen programs and at password prompts.</translation>
+    </message>
+    <message>
+        <source>What is sent to idle servers</source>
+        <translation>What is sent to idle servers</translation>
+    </message>
+    <message>
+        <source>\0 is a null character, which bash ignores; cmd and PowerShell on a server take it for a key. \n, \r, \t and \\ can be used as well.</source>
+        <translation>\0 is a null character, which bash ignores; cmd and PowerShell on a server take it for a key. \n, \r, \t and \\ can be used as well.</translation>
+    </message>
+    <message>
         <source>Ask before pasting several lines</source>
         <translation>Ask before pasting several lines</translation>
     </message>

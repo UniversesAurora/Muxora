@@ -8,7 +8,7 @@
 
 - **[8.27 整体界面重做](plan/phase-8-ui-quality.md#827-整体界面重做)**：弹出来的和页面里的都换好了，也审查过。主窗口的标签栏也换了。四周的工具条、侧边面板、状态栏和撰写栏也按[定下的方向](plan/phase-8-ui-quality.md#用户定下的方向)做进程序，全部审查过；等用户试过再调整。
 - **[阶段 10](plan/phase-10-mcp.md)**：除 10.4 外都在 `main` 里，审查提出的改完了，也用真的 AI 程序试过；等用户试用。
-- **[7.12](plan/phase-7-terminal-and-sessions.md)**：命令片段、录制、trzsz、应用锁和鼠标键盘习惯已经在 `main` 里，表里剩下的接着做。这一整块还没有审查，做完剩下的一起交 Codex；也还没更新试用版。
+- **补齐同类终端的功能**（设计是 [本地终端设计](design/local-terminal-design.md) §15、§18–22）：都在 `main` 里。这一整块还没有审查，要交 Codex；也还没更新试用版。
 
 ## 接下来
 
@@ -19,7 +19,7 @@
 
 按顺序：
 
-1. 终端其余功能：[7.12](plan/phase-7-terminal-and-sessions.md#712-补齐同类终端的功能)，7.9，[7.11](plan/phase-7-terminal-and-sessions.md#711-终端命令补全) 剩下的
+1. 终端其余功能：[7.9](plan/phase-7-terminal-and-sessions.md)，[7.11](plan/phase-7-terminal-and-sessions.md#711-终端命令补全) 剩下的
 2. [阶段 10](plan/phase-10-mcp.md)：AI 通过 MCP 操作 Muxora，和第 1 项穿插着做
 3. [6.6](plan/phase-6-engineering.md)
 

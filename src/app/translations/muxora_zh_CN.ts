@@ -2881,6 +2881,22 @@ Ctrl+Shift+D     移到轻量浮窗
         <translation>有新输出时滚到底部</translation>
     </message>
     <message>
+        <source>Keep idle servers connected</source>
+        <translation>防止空闲断开</translation>
+    </message>
+    <message>
+        <source>After how many seconds without typing something is sent, for servers and bastion hosts that log idle users out; 0 for never. Nothing is sent in terminals of this computer, to full-screen programs and at password prompts.</source>
+        <translation>多少秒没有键入就发送一次内容，对付会踢掉空闲用户的服务器和堡垒机；0 表示不发。本机的终端、全屏程序运行时和提示输入密码时不发。</translation>
+    </message>
+    <message>
+        <source>What is sent to idle servers</source>
+        <translation>空闲时发送的内容</translation>
+    </message>
+    <message>
+        <source>\0 is a null character, which bash ignores; cmd and PowerShell on a server take it for a key. \n, \r, \t and \\ can be used as well.</source>
+        <translation>\0 是空字符，bash 会忽略它；服务器上的 cmd 和 PowerShell 会当成按键。也可以用 \n、\r、\t 和 \\。</translation>
+    </message>
+    <message>
         <source>Ask before pasting several lines</source>
         <translation>粘贴多行前询问</translation>
     </message>

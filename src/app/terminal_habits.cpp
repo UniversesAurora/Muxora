@@ -5,6 +5,10 @@
 
 #include <QCoreApplication>
 #include <QJsonObject>
+#include <algorithm>
+#include <chrono>
+#include <iterator>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
@@ -30,9 +34,21 @@ TerminalBehavior::MiddleClick middleClick(const QString& name)
     return name == u"nothing" ? Nothing : Paste;
 }
 
+// Backslashes stand for what no one can write into a field.
+QByteArray withEscapes(const QString& text)
+{
+    QByteArray bytes = text.toUtf8();
+    for (qsizetype i = 0; (i = bytes.indexOf('\\', i)) >= 0 && i + 1 < bytes.size(); ++i) {
+        constexpr std::pair<char, char> known[]{{'0', '\0'}, {'n', '\n'}, {'r', '\r'}, {'t', '\t'}, {'\\', '\\'}};
+        if (const auto* escape = std::ranges::find(known, bytes[i + 1], &std::pair<char, char>::first); escape != std::end(known))
+            bytes.replace(i, 2, &escape->second, 1);
+    }
+    return bytes;
+}
+
 } // namespace
 
-void terminal_habits::declareSettings(SettingsRegistry& settings, const QString& category)
+void terminal_habits::declareSettings(SettingsRegistry& settings, const QString& category, const QString& programs)
 {
     using Kind = SettingDefinition::Kind;
     settings.add({.category = category,
@@ -146,6 +162,22 @@ void terminal_habits::declareSettings(SettingsRegistry& settings, const QString&
                   .id = u"terminal.scrollOnOutput"_s,
                   .title = QCoreApplication::translate("Muxora", "Scroll to the bottom on output"),
                   .defaultValue = false});
+    settings.add({.category = programs,
+                  .id = u"terminal.keepAlive.seconds"_s,
+                  .title = QCoreApplication::translate("Muxora", "Keep idle servers connected"),
+                  .description = QCoreApplication::translate("Muxora", "After how many seconds without typing something is sent, for servers and bastion hosts that log idle users out; 0 for never. Nothing is sent in terminals of this computer, to full-screen programs and at password prompts."),
+                  .kind = Kind::Integer,
+                  .defaultValue = 0,
+                  .minimum = 0,
+                  .maximum = 86400,
+                  .perContent = true});
+    settings.add({.category = programs,
+                  .id = u"terminal.keepAlive.text"_s,
+                  .title = QCoreApplication::translate("Muxora", "What is sent to idle servers"),
+                  .description = QCoreApplication::translate("Muxora", "\\0 is a null character, which bash ignores; cmd and PowerShell on a server take it for a key. \\n, \\r, \\t and \\\\ can be used as well."),
+                  .kind = Kind::Text,
+                  .defaultValue = u"\\0"_s,
+                  .perContent = true});
 }
 
 TerminalBehavior terminal_habits::behavior(const SettingsRegistry& settings, const QJsonObject& own)
@@ -162,7 +194,7 @@ TerminalBehavior terminal_habits::behavior(const SettingsRegistry& settings, con
             .middleClick = middleClick(setting("middleClickBehavior"_L1).toString())};
 }
 
-void terminal_habits::apply(const SettingsRegistry& settings, TerminalPane& pane)
+void terminal_habits::apply(const SettingsRegistry& settings, const QJsonObject& own, TerminalPane& pane)
 {
     const auto setting = [&](QLatin1StringView name) { return settings.value("terminal."_L1 + name); };
     pane.view().setInputOptions({.altClickMovesCursor = setting("altClickMovesCursor"_L1).toBool(),
@@ -179,6 +211,8 @@ void terminal_habits::apply(const SettingsRegistry& settings, TerminalPane& pane
         terminal.setWordSeparators(separators);
         terminal.setScrollOnOutput(scrollOnOutput);
     });
+    pane.session().setKeepAlive(std::chrono::seconds(settings.value(u"terminal.keepAlive.seconds"_s, own).toInt()),
+                                withEscapes(settings.value(u"terminal.keepAlive.text"_s, own).toString()));
 }
 
 } // namespace muxora
