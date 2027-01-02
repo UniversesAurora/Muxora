@@ -128,6 +128,22 @@ private slots:
 
     // The typed text has to stay until it is clear what comes in its place.
     void replacesWhatWasTypedOnceEverythingIsFilledIn()
+    // It may be another computer by then.
+    void sendsNothingToAConnectionThatIsNew()
+    {
+        const PaneId pane = openTerminal(u"local"_s);
+        QVERIFY(windows_->execute(u"terminal.sendSnippet"_s, {{u"snippet"_s, u"ops/restart"_s}}, window_));
+        QQuickWindow* dialog = nullptr;
+        QTRY_VERIFY((dialog = openDialog(u"SnippetValuesDialog"_s)));
+        TerminalSession& session = endpoints_.value(pane)->pane->session();
+        session.hangUp();
+        session.start(endpoints_.value(pane)->pane->view().gridSize());
+        QVERIFY(session.running());
+        accept(dialog);
+        QTRY_VERIFY(!openDialog(u"SnippetValuesDialog"_s));
+        QCOMPARE(endpoints_.value(pane)->received, QByteArray());
+    }
+
     {
         const PaneId pane = openTerminal(u"local"_s);
         QVERIFY(snippets_->send(pane, {.name = u"restart"_s, .text = u"service ${service:api} restart"_s}, false, 3));
@@ -236,6 +252,19 @@ private slots:
         snippets_->edit(window_, named(u"disk"_s));
         QQuickWindow* dialog = nullptr;
         QTRY_VERIFY((dialog = openDialog(u"SnippetDialog"_s)));
+    void shortcutIsForOneOfTheSameName()
+    {
+        write({{{u"name"_s, u"log"_s}, {u"text"_s, u"one"_s}, {u"folder"_s, u"a"_s}},
+               {{u"name"_s, u"log"_s}, {u"text"_s, u"two"_s}, {u"folder"_s, u"b"_s}}});
+        openTerminal(u"local"_s);
+        QTRY_COMPARE(snippets_->snippetsFor(window_).size(), 2);
+        const QKeySequence keys(u"Ctrl+Alt+L"_s);
+        QVERIFY(windows_->commands().setBindings(u"terminal.sendSnippet"_s,
+                                                 {{keys, {{u"snippet"_s, u"log"_s}}, u"terminalFocus"_s, BindingSource::User}}));
+        QCOMPARE(snippets_->keysOf(snippets_->snippetsFor(window_).first()), keys); // The one that it sends.
+        QVERIFY(snippets_->keysOf(snippets_->snippetsFor(window_).last()).isEmpty());
+    }
+
         enterName(dialog, "disks");
         accept(dialog);
         QTRY_COMPARE(snippets_->keysOf(named(u"disks"_s)), keys);

@@ -18,7 +18,7 @@ class SnippetBar final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QStringList groups READ groups NOTIFY changed) // The empty one has all.
     Q_PROPERTY(QString group READ group WRITE setGroup NOTIFY changed)
-    Q_PROPERTY(QVariantList snippets READ snippets NOTIFY changed) // name, text, tip and keys
+    Q_PROPERTY(QVariantList snippets READ snippets NOTIFY changed) // path, name, text, tip and keys
     Q_PROPERTY(bool hasTerminal READ hasTerminal NOTIFY changed) // In front.
 
 public:
@@ -34,17 +34,20 @@ public:
     [[nodiscard]] bool hasTerminal() const { return hasTerminal_; }
     [[nodiscard]] qsizetype count() const { return shown_.size(); }
 
-    Q_INVOKABLE bool send(int index);
-    Q_INVOKABLE bool insert(int index);
-    Q_INVOKABLE void edit(int index);
-    Q_INVOKABLE void remove(int index);
+    // By path, and only if it is still there: what a menu was opened for may
+    // have another place by now, or the terminal in front be another one.
+    Q_INVOKABLE void send(const QString& path, bool enter = true);
+    Q_INVOKABLE void edit(const QString& path);
+    Q_INVOKABLE void remove(const QString& path);
     Q_INVOKABLE void add();
+    bool sendPlace(int number); // From 1.
 
 signals:
     void changed();
 
 private:
     void refresh();
+    [[nodiscard]] const Snippet* shown(const QString& path) const;
 
     window_system::WindowManager& windows_;
     TerminalSnippets& snippets_;

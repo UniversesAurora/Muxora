@@ -26,6 +26,9 @@ struct Snippet {
     bool enter = true;
     QStringList hosts; // Empty: shown for every terminal.
 
+    // What tells it from others of the same name.
+    [[nodiscard]] QString path() const { return folder.isEmpty() ? name : folder + u'/' + name; }
+
     friend bool operator==(const Snippet&, const Snippet&) = default;
 };
 

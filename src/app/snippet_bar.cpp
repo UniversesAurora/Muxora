@@ -3,6 +3,7 @@
 
 #include "terminal_snippets.hpp"
 
+#include <algorithm>
 #include <utility>
 
 using namespace Qt::StringLiterals;
@@ -32,26 +33,33 @@ void SnippetBar::setGroup(const QString& group)
     windows_.settings().setValue(groupSetting, group);
 }
 
-bool SnippetBar::send(int index)
+const Snippet* SnippetBar::shown(const QString& path) const
 {
-    return index >= 0 && index < shown_.size() && snippets_.send(windows_.context(window_).pane, shown_.at(index), true);
+    const auto found = std::ranges::find(shown_, path, &Snippet::path);
+    return found == shown_.end() ? nullptr : &*found;
 }
 
-bool SnippetBar::insert(int index)
+void SnippetBar::send(const QString& path, bool enter)
 {
-    return index >= 0 && index < shown_.size() && snippets_.send(windows_.context(window_).pane, shown_.at(index), false);
+    if (const Snippet* snippet = shown(path))
+        snippets_.send(windows_.context(window_).pane, Snippet(*snippet), enter);
 }
 
-void SnippetBar::edit(int index)
+bool SnippetBar::sendPlace(int number)
 {
-    if (index >= 0 && index < shown_.size())
-        snippets_.edit(window_, shown_.at(index));
+    return number > 0 && number <= shown_.size() && snippets_.send(windows_.context(window_).pane, Snippet(shown_.at(number - 1)), true);
 }
 
-void SnippetBar::remove(int index)
+void SnippetBar::edit(const QString& path)
 {
-    if (index >= 0 && index < shown_.size())
-        snippets_.askToRemove(window_, shown_.at(index));
+    if (const Snippet* snippet = shown(path))
+        snippets_.edit(window_, *snippet);
+}
+
+void SnippetBar::remove(const QString& path)
+{
+    if (const Snippet* snippet = shown(path))
+        snippets_.askToRemove(window_, *snippet);
 }
 
 void SnippetBar::add()
@@ -81,7 +89,7 @@ void SnippetBar::refresh()
             keys = snippets_.keysOfPlace(int(rows.size()) + 1);
         const QString keyText = keys.toString(QKeySequence::NativeText);
         const QString about = snippet.description.isEmpty() ? snippet.text : snippet.description + u"\n\n"_s + snippet.text;
-        rows << QVariantMap{{u"name"_s, snippet.name}, {u"text"_s, snippet.text}, {u"keys"_s, keyText},
+        rows << QVariantMap{{u"path"_s, snippet.path()}, {u"name"_s, snippet.name}, {u"text"_s, snippet.text}, {u"keys"_s, keyText},
                             {u"tip"_s, keyText.isEmpty() ? about : about + u"\n\n"_s + keyText}};
     }
     const bool hasTerminal = snippets_.hasTerminal(window_);

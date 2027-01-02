@@ -41,31 +41,25 @@ const auto keysField = u"SnippetKeys"_s;
 const auto hostsField = u"SnippetHosts"_s;
 const auto descriptionField = u"SnippetDescription"_s;
 
-// What the argument of the command says.
-QString pathOf(const Snippet& snippet)
-{
-    return snippet.folder.isEmpty() ? snippet.name : snippet.folder + u'/' + snippet.name;
-}
-
-bool isMeant(const CommandBinding& binding, const Snippet& snippet)
-{
-    const QString meant = binding.args.value(snippetArgument).toString();
-    return meant == pathOf(snippet) || meant == snippet.name;
-}
-
 const Snippet* find(const QList<Snippet>& snippets, const QString& text)
 {
-    auto found = std::ranges::find(snippets, text, pathOf);
+    auto found = std::ranges::find(snippets, text, &Snippet::path);
     if (found == snippets.end())
         found = std::ranges::find(snippets, text, &Snippet::name);
     return found == snippets.end() ? nullptr : &*found;
+}
+
+bool isMeant(const CommandBinding& binding, const Snippet& snippet, const QList<Snippet>& snippets)
+{
+    const Snippet* meant = find(snippets, binding.args.value(snippetArgument).toString());
+    return meant && meant->path() == snippet.path();
 }
 
 QVector<PickRequest::Item> itemsOf(const QList<Snippet>& snippets)
 {
     QVector<PickRequest::Item> items;
     for (const Snippet& snippet : snippets)
-        items.append({QString::number(items.size()), pathOf(snippet), snippet.text.simplified(), u"code"_s});
+        items.append({QString::number(items.size()), snippet.path(), snippet.text.simplified(), u"code"_s});
     return items;
 }
 
@@ -177,7 +171,7 @@ void TerminalSnippets::addCommands()
                   // Else the keys are for the program.
                   .enabled = [barWith](const CommandContext& context) { return barWith(context) != nullptr; },
                   .execute = [barWith](const CommandContext& context) {
-                      return barWith(context)->send(context.args.value(numberArgument).toInt() - 1);
+                      return barWith(context)->sendPlace(context.args.value(numberArgument).toInt());
                   },
                   .bindings = places,
                   .arguments = {{numberArgument, CommandArgument::Type::Integer,
@@ -271,25 +265,46 @@ bool TerminalSnippets::openFile(WindowId window)
     return false;
 }
 
-QHash<QString, QString> TerminalSnippets::knownValues(const TerminalPane& terminal, const QString& text) const
-{
-    QHash<QString, QString> values{{u"host"_s, placeOf_(terminal).host}, {u"cwd"_s, terminal.session().reportedDirectory()}};
-    values.insert(u"selection"_s, terminal.session().terminal()->access([](terminal_core::Terminal& shown) { return shown.selectedText(); }));
-    // Another program may have to make it first.
-    if (text.contains(u"${clipboard"_s))
-        values.insert(u"clipboard"_s, QGuiApplication::clipboard()->text());
-    return values;
-}
-
 bool TerminalSnippets::send(PaneId pane, const Snippet& snippet, bool enter, qsizetype replaced)
 {
-    const TerminalPane* terminal = terminalAt(workspace_, pane);
+    TerminalPane* terminal = terminalAt(workspace_, pane);
     if (!terminal)
         return false;
-    const QHash<QString, QString> known = knownValues(*terminal, snippet.text);
+    const auto lineOf = [](const TerminalPane& each) {
+        return each.session().terminal()->access([](const terminal_core::Terminal& shown) { return shown.commandLine(); });
+    };
+    struct Receiver {
+        QPointer<TerminalPane> pane;
+        int connection = 0;
+        std::optional<terminal_core::CommandLine> line;
+    };
+    QList<Receiver> receivers;
+    for (TerminalPane* each : QList{terminal} + terminal->companions())
+        receivers.append({each, each->session().connection(), lineOf(*each)});
+    QHash<QString, QString> known{
+        {u"selection"_s, terminal->session().terminal()->access([](terminal_core::Terminal& shown) { return shown.selectedText(); })}};
+    // Another program may have to make it first.
+    if (snippet.text.contains(u"${clipboard"_s))
+        known.insert(u"clipboard"_s, QGuiApplication::clipboard()->text());
+    const auto deliver = [this, receivers, lineOf, snippet, enter, replaced](QHash<QString, QString> values) {
+        bool sent = false;
+        for (const auto& [each, connection, line] : receivers) {
+            // While the user was asked, it may have been connected again,
+            // perhaps to another computer, or the line to replace in may be
+            // another one.
+            if (!each || !each->takesText() || each->session().connection() != connection || (replaced > 0 && lineOf(*each) != line))
+                continue;
+            values.insert(u"host"_s, placeOf_(*each).host);
+            values.insert(u"cwd"_s, each->session().reportedDirectory());
+            each->submit(expandSnippet(snippet.text, values), enter && snippet.enter, replaced);
+            sent = true;
+        }
+        if (!sent)
+            windows_.setStatus(windows_.context().window, QCoreApplication::translate("Muxora", "Nothing was sent: no terminal there can receive it now"));
+    };
     const QList<SnippetPlaceholder> missing = snippetPlaceholders(snippet.text);
     if (missing.isEmpty()) {
-        sendFilled(pane, snippet, known, enter, replaced);
+        deliver(known);
         return true;
     }
     DialogRequest question;
@@ -301,31 +316,16 @@ bool TerminalSnippets::send(PaneId pane, const Snippet& snippet, bool enter, qsi
     question.acceptText = enter ? QCoreApplication::translate("Muxora", "Send") : QCoreApplication::translate("Muxora", "Insert");
     question.minimumSize = QSize(420, 0);
     question.applies = [this, pane] { return !windows_.model().tabForPane(pane).isNull(); };
-    question.accepted = [guard = QPointer(this), pane, snippet, known, enter, replaced](const QVariantMap& values) {
+    question.accepted = [guard = QPointer(this), known, deliver](const QVariantMap& values) {
         if (!guard)
             return;
         auto all = known;
         for (const auto& [name, value] : values.asKeyValueRange())
             all.insert(name, value.toString());
-        guard->sendFilled(pane, snippet, all, enter, replaced);
+        deliver(all);
     };
     const auto* group = windows_.model().group(windows_.model().groupForTab(windows_.model().tabForPane(pane)));
     return group && windows_.openDialog(group->windowId, std::move(question)) != 0;
-}
-
-void TerminalSnippets::sendFilled(PaneId pane, const Snippet& snippet, const QHash<QString, QString>& values, bool enter,
-                                  qsizetype replaced)
-{
-    TerminalPane* terminal = terminalAt(workspace_, pane);
-    if (!terminal)
-        return;
-    QList<TerminalPane*> panes = QList{terminal} + terminal->companions();
-    panes.removeIf([](const TerminalPane* each) { return !each->takesText(); });
-    if (panes.isEmpty())
-        windows_.setStatus(windows_.context().window, QCoreApplication::translate("Muxora", "Nothing was sent: no terminal there can receive it now"));
-    const QString text = expandSnippet(snippet.text, values);
-    for (TerminalPane* each : std::as_const(panes))
-        each->submit(text, enter && snippet.enter, replaced);
 }
 
 void TerminalSnippets::edit(WindowId window, const Snippet& snippet)
@@ -360,10 +360,10 @@ void TerminalSnippets::edit(WindowId window, const Snippet& snippet)
         const Snippet now = entered(values);
         return !now.name.isEmpty() && !now.text.isEmpty();
     };
-    request.problem = [this, before = isNew ? QString() : pathOf(snippet)](const QVariantMap& values) {
+    request.problem = [this, before = isNew ? QString() : snippet.path()](const QVariantMap& values) {
         const Snippet now = entered(values);
-        const bool taken = !now.name.isEmpty() && pathOf(now) != before
-            && std::ranges::any_of(store_.snippets(), [&](const Snippet& other) { return pathOf(other) == pathOf(now); });
+        const bool taken = !now.name.isEmpty() && now.path() != before
+            && std::ranges::any_of(store_.snippets(), [&](const Snippet& other) { return other.path() == now.path(); });
         return taken ? QCoreApplication::translate("Muxora", "This group already has a snippet with this name.") : QString();
     };
     request.note = [this](const QVariantMap& values) { return otherUseOf(windows_.commands(), enteredKeys(values)); };
@@ -377,8 +377,9 @@ void TerminalSnippets::edit(WindowId window, const Snippet& snippet)
 void TerminalSnippets::store(WindowId window, const Snippet& before, const Snippet& after, const QKeySequence& keys)
 {
     QString error;
+    const QList<Snippet> snippets = store_.snippets();
     if (before.name.isEmpty() ? store_.add(after, &error) : store_.replace(before, after, &error))
-        moveKeys(before, after, keys);
+        moveKeys(snippets, before, after, keys);
     else
         windows_.setStatus(window, error);
 }
@@ -395,8 +396,9 @@ void TerminalSnippets::askToRemove(WindowId window, const Snippet& snippet)
         if (!guard)
             return;
         QString error;
+        const QList<Snippet> snippets = guard->store_.snippets();
         if (guard->store_.remove(snippet, &error))
-            guard->moveKeys(snippet, std::nullopt, {});
+            guard->moveKeys(snippets, snippet, std::nullopt, {});
         else
             guard->windows_.setStatus(window, error);
     };
@@ -406,7 +408,7 @@ void TerminalSnippets::askToRemove(WindowId window, const Snippet& snippet)
 QKeySequence TerminalSnippets::keysOf(const Snippet& snippet) const
 {
     for (const CommandBinding& binding : windows_.commands().bindings(sendCommand)) {
-        if (!snippet.name.isEmpty() && isMeant(binding, snippet))
+        if (!snippet.name.isEmpty() && isMeant(binding, snippet, store_.snippets()))
             return binding.sequence;
     }
     return {};
@@ -421,23 +423,23 @@ QKeySequence TerminalSnippets::keysOfPlace(int number) const
     return {};
 }
 
-void TerminalSnippets::moveKeys(const Snippet& before, const std::optional<Snippet>& after, const QKeySequence& keys)
+void TerminalSnippets::moveKeys(const QList<Snippet>& snippets, const Snippet& before, const std::optional<Snippet>& after, const QKeySequence& keys)
 {
     const auto old = windows_.commands().bindings(sendCommand);
     QVector<CommandBinding> bindings;
     bool first = true; // The one that the window for it shows.
     for (CommandBinding binding : old) {
-        if (!before.name.isEmpty() && isMeant(binding, before)) {
+        if (!before.name.isEmpty() && isMeant(binding, before, snippets)) {
             if (std::exchange(first, false) && after)
                 binding.sequence = keys;
             if (!after || binding.sequence.isEmpty())
                 continue;
-            binding.args.insert(snippetArgument, pathOf(*after));
+            binding.args.insert(snippetArgument, after->path());
         }
         bindings.append(binding);
     }
     if (first && after && !keys.isEmpty())
-        bindings.append({keys, {{snippetArgument, pathOf(*after)}}, u"terminalFocus"_s, BindingSource::User});
+        bindings.append({keys, {{snippetArgument, after->path()}}, u"terminalFocus"_s, BindingSource::User});
     if (bindings != old)
         windows_.commands().setBindings(sendCommand, std::move(bindings));
 }

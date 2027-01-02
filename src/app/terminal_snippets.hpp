@@ -60,12 +60,10 @@ private:
     bool choose(const window_system::CommandContext& context);
     bool chooseToEdit(window_system::WindowId window);
     bool openFile(window_system::WindowId window);
-    void sendFilled(window_system::PaneId pane, const Snippet& snippet, const QHash<QString, QString>& values, bool enter,
-                    qsizetype replaced);
-    [[nodiscard]] QHash<QString, QString> knownValues(const TerminalPane& terminal, const QString& text) const;
     void store(window_system::WindowId window, const Snippet& before, const Snippet& after, const QKeySequence& keys);
-    // Empty `after` takes the keys of the snippet away.
-    void moveKeys(const Snippet& before, const std::optional<Snippet>& after, const QKeySequence& keys);
+    // Among `snippets`, as they were before. Empty `after` takes the keys of
+    // the snippet away.
+    void moveKeys(const QList<Snippet>& snippets, const Snippet& before, const std::optional<Snippet>& after, const QKeySequence& keys);
     void reportProblems();
 
     window_system::WindowManager& windows_;

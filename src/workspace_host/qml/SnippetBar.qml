@@ -87,9 +87,9 @@ Item {
                 text: modelData.name
                 opacity: root.bar.hasTerminal ? 1 : 0.4
                 Accessible.description: modelData.text
-                onClicked: root.bar.send(index)
+                onClicked: root.bar.send(modelData.path)
                 ContextMenu.onRequested: (globalPos, anchorRect, byKeyboard) => {
-                    rowMenu.row = index
+                    rowMenu.path = modelData.path
                     ContextMenu.open(rowMenu, button, globalPos, anchorRect, byKeyboard)
                 }
                 ToolTip {
@@ -102,29 +102,29 @@ Item {
     Menu {
         id: rowMenu
         objectName: "SnippetMenu"
-        property int row: -1
+        property string path
         MenuItem {
             objectName: "SnippetSend"
             text: qsTranslate("Muxora", "Send")
             enabled: root.bar.hasTerminal
-            onTriggered: root.bar.send(rowMenu.row)
+            onTriggered: root.bar.send(rowMenu.path)
         }
         MenuItem {
             objectName: "SnippetInsert"
             text: qsTranslate("Muxora", "Insert without Enter")
             enabled: root.bar.hasTerminal
-            onTriggered: root.bar.insert(rowMenu.row)
+            onTriggered: root.bar.send(rowMenu.path, false)
         }
         MenuSeparator {}
         MenuItem {
             objectName: "SnippetEdit"
             text: qsTranslate("Muxora", "Edit…")
-            onTriggered: root.bar.edit(rowMenu.row)
+            onTriggered: root.bar.edit(rowMenu.path)
         }
         MenuItem {
             objectName: "SnippetRemove"
             text: qsTranslate("Muxora", "Delete…")
-            onTriggered: root.bar.remove(rowMenu.row)
+            onTriggered: root.bar.remove(rowMenu.path)
         }
     }
 
@@ -156,7 +156,7 @@ Item {
                     text: modelData.name
                     shortcut: modelData.keys
                     enabled: root.bar.hasTerminal
-                    onTriggered: root.bar.send(root.fitting + index)
+                    onTriggered: root.bar.send(modelData.path)
                 }
                 onObjectAdded: (index, object) => moreMenu.insertItem(index, object as T.MenuItem)
                 onObjectRemoved: (index, object) => moreMenu.removeItem(object as T.MenuItem)
