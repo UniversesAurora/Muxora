@@ -212,6 +212,10 @@ struct CellContent {
     QString hyperlink;
 };
 
+// The colours that text and what is behind it have on the screen, zero for the
+// terminal's own. The character of the cell is any.
+using ShownColorsOf = std::function<std::pair<Rgb, Rgb>(const Cell& look)>;
+
 // Rows count from the top of the screen, and history has negative ones.
 struct FoundText {
     qint64 row = 0;
@@ -337,7 +341,7 @@ public:
     [[nodiscard]] QString selectedText() const;
     // The same with its looks, as HTML for other programs. `style` is CSS for
     // all of it, such as the font.
-    [[nodiscard]] QString selectedHtml(const QString& style) const;
+    [[nodiscard]] QString selectedHtml(const QString& style, const ShownColorsOf& shown) const;
     [[nodiscard]] QString allText() const; // History and screen.
     // The last rows that hold something, with their looks: a terminal that gets
     // this written shows them again.

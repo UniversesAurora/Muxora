@@ -2,6 +2,8 @@
 
 #include "grid.hpp"
 
+#include <terminal_core/terminal.hpp>
+
 #include <QByteArray>
 #include <QByteArrayView>
 #include <QString>
@@ -13,7 +15,8 @@ namespace terminal_core::detail {
 // at the edge come out whole.
 [[nodiscard]] QString textOf(GhosttyTerminal terminal, const GhosttySelection& selection);
 // The same as HTML. `style` is CSS for all of it.
-[[nodiscard]] QString htmlOf(GhosttyTerminal terminal, const GhosttySelection& selection, const QString& style);
+[[nodiscard]] QString htmlOf(GhosttyTerminal terminal, const GhosttySelection& selection, const QString& style, bool boldIsBright,
+                             const ShownColorsOf& shown);
 // The same with the escape sequences that give it its looks.
 [[nodiscard]] QByteArray styledTextOf(GhosttyTerminal terminal, const GhosttySelection& selection);
 

@@ -42,7 +42,8 @@ QString textOf(GhosttyTerminal terminal, const GhosttySelection& selection)
     return formatted<QString>(terminal, selection, GHOSTTY_FORMATTER_FORMAT_PLAIN, [](QByteArrayView text) { return QString::fromUtf8(text); });
 }
 
-QString htmlOf(GhosttyTerminal terminal, const GhosttySelection& selection, const QString& style)
+QString htmlOf(GhosttyTerminal terminal, const GhosttySelection& selection, const QString& style, bool boldIsBright,
+               const ShownColorsOf& shown)
 {
     QString html = formatted<QString>(terminal, selection, GHOSTTY_FORMATTER_FORMAT_HTML,
                                       [](QByteArrayView text) { return QString::fromUtf8(text); });
@@ -52,21 +53,48 @@ QString htmlOf(GhosttyTerminal terminal, const GhosttySelection& selection, cons
     // line with every <div>. The text has neither tags nor quotes of its own.
     html.replace(u"<div style=\"display: inline;"_s, u"<span style=\""_s).replace(u"</div>"_s, u"</span>"_s);
     html.replace(html.indexOf(u"<div"), 4, u"<pre"_s).replace(html.lastIndexOf(u"</span>"), 7, u"</pre>"_s);
-    // So what stands between two quotes is an attribute, and the first is the
-    // style of the whole.
-    QStringList parts = html.split(u'"');
-    const auto name = [](const GhosttyColorRgb& color) { return QString::asprintf("#%02x%02x%02x", color.r, color.g, color.b); };
     std::array<GhosttyColorRgb, 256> palette{};
     ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_COLOR_PALETTE, palette.data());
-    // Mail and word processors know no variables.
+    const auto name = [](Rgb color) { return u'#' + QString::number(color & 0xffffff, 16).rightJustified(6, u'0'); };
+    static const QRegularExpression color(u"(?<![\\w-])(background-)?color: (?:rgb\\((\\d+), (\\d+), (\\d+)\\)|var\\(--vt-palette-(\\d+)\\));"_s);
     static const QRegularExpression variable(u"var\\(--vt-palette-(\\d+)\\)"_s);
-    for (qsizetype i = 3; i < parts.size(); i += 2) {
-        for (auto match = variable.match(parts[i]); match.hasMatch(); match = variable.match(parts[i]))
-            parts[i].replace(match.capturedStart(), match.capturedLength(), name(palette.at(match.captured(1).toUInt())));
+    // So what stands between two quotes is an attribute, and the first is the
+    // style of the whole. Mail and word processors know neither variables nor
+    // filters.
+    QStringList parts = html.split(u'"');
+    for (qsizetype i = 1; i < parts.size(); i += 2) {
+        if (!parts.at(i - 1).endsWith(u"style="))
+            continue;
+        QString& css = parts[i];
+        Cell cell{.character = U'x'};
+        if (css.contains(u"font-weight: bold;"))
+            cell.attributes |= Cell::Bold;
+        for (const QRegularExpressionMatch& match : color.globalMatch(css)) {
+            const bool background = match.hasCaptured(1);
+            if (match.hasCaptured(5)) {
+                const int index = match.captured(5).toInt();
+                const bool bright = boldIsBright && !background && index < 8 && cell.attributes & Cell::Bold;
+                (background ? cell.background : cell.foreground) = rgb(palette.at(size_t(bright ? index + 8 : index)));
+            } else {
+                (background ? cell.background : cell.foreground)
+                    = 0xff000000u | match.captured(2).toUInt() << 16 | match.captured(3).toUInt() << 8 | match.captured(4).toUInt();
+            }
+        }
+        css.remove(color);
+        for (const auto& [text, attribute] : {std::pair(u"opacity: 0.5;"_s, Cell::Faint), std::pair(u"filter: invert(100%);"_s, Cell::Inverse)}) {
+            if (css.contains(text))
+                cell.attributes |= attribute;
+            css.remove(text);
+        }
+        for (auto match = variable.match(css); match.hasMatch(); match = variable.match(css)) // Of a line.
+            css.replace(match.capturedStart(), match.capturedLength(), name(rgb(palette.at(match.captured(1).toUInt()))));
+        auto [text, ground] = shown(cell);
+        if (i == 1) {
+            css += u' ' + style.toHtmlEscaped();
+            ground = rgb(get<GhosttyColorRgb>(terminal, GHOSTTY_TERMINAL_DATA_COLOR_BACKGROUND));
+        }
+        css.prepend(u"color: "_s + name(text) + u';' + (ground ? u" background-color: "_s + name(ground) + u';' : QString()));
     }
-    parts[1] += u" color: %1; background-color: %2; "_s.arg(name(get<GhosttyColorRgb>(terminal, GHOSTTY_TERMINAL_DATA_COLOR_FOREGROUND)),
-                                                            name(get<GhosttyColorRgb>(terminal, GHOSTTY_TERMINAL_DATA_COLOR_BACKGROUND)))
-        + style.toHtmlEscaped();
     return parts.join(u'"');
 }
 

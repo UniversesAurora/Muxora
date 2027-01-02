@@ -14,6 +14,7 @@ public:
     FrameReader();
 
     void setBoldIsBright(bool bright); // As Terminal has it.
+    [[nodiscard]] bool boldIsBright() const { return boldIsBright_; }
 
     // cell: its size in pixels.
     [[nodiscard]] Frame read(GhosttyTerminal terminal, const QSize& cell);

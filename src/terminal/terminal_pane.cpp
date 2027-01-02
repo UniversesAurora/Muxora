@@ -202,11 +202,8 @@ bool TerminalPane::copy(bool withFormatting)
     auto data = std::make_unique<QMimeData>();
     session_->terminal()->access([&](Terminal& terminal) {
         data->setText(terminal.selectedText());
-        if (withFormatting || behavior_.copyFormatting) {
-            const QFont font = view_->font();
-            data->setHtml(terminal.selectedHtml(u"font-family: '%1', monospace; font-size: %2pt;"_s
-                                                    .arg(font.families().join(u"', '"_s), QString::number(font.pointSizeF()))));
-        }
+        if (withFormatting || behavior_.copyFormatting)
+            data->setHtml(view_->selectedHtml(terminal));
     });
     if (data->text().isEmpty())
         return false;

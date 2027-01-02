@@ -1502,15 +1502,25 @@ void TerminalTest::givesTheSelectionWithItsLooks()
     colors.background = 0xff445566;
     colors.palette[1] = 0xffaa1122;
     terminal.setColors(colors);
-    terminal.write("\x1b[1;31m<ok>\x1b[m \"var(--vt-palette-1)\"\r\nnext");
-    QCOMPARE(terminal.selectedHtml({}), QString());
+    colors.palette[9] = 0xffff3344;
+    terminal.setColors(colors);
+    const auto shown = [&](const Cell& cell) { // As a view would reverse them.
+        const Rgb text = cell.foreground ? cell.foreground : colors.foreground;
+        return cell.attributes & Cell::Inverse ? std::pair(colors.background, text) : std::pair(text, cell.background);
+    };
+    terminal.write("\x1b[1;31m<ok>\x1b[m \"var(--vt-palette-1)\"\r\n\x1b[7;38;2;1;2;3mnext");
+    QCOMPARE(terminal.selectedHtml({}, shown), QString());
 
     terminal.selectAll();
-    const QString html = terminal.selectedHtml(u"font-size: 9pt;"_s);
-    for (const QString& expected : {u"color: #112233"_s, u"background-color: #445566"_s, u"font-size: 9pt"_s, u"color: #aa1122"_s,
-                                    u"font-weight: bold"_s, u"&lt;ok&gt;"_s, u"</span> &quot;var(--vt-palette-1)&quot;\nnext</pre>"_s})
+    QString html = terminal.selectedHtml(u"font-size: 9pt;"_s, shown);
+    for (const QString& expected : {u"color: #112233; background-color: #445566;"_s, u"font-size: 9pt"_s, u"color: #aa1122;"_s,
+                                    u"font-weight: bold"_s, u"&lt;ok&gt;"_s, u"</span> &quot;var(--vt-palette-1)&quot;\n"_s,
+                                    u"color: #445566; background-color: #010203;\">next</span></pre>"_s})
         QVERIFY2(html.contains(expected), qPrintable(html));
     QVERIFY2(html.startsWith(u"<pre "_s) && !html.contains(u"div"_s), qPrintable(html));
+    terminal.setBoldIsBright(true);
+    html = terminal.selectedHtml({}, shown);
+    QVERIFY2(html.contains(u"color: #ff3344;"_s) && !html.contains(u"#aa1122"_s), qPrintable(html));
 }
 
 void TerminalTest::movesMark_data()

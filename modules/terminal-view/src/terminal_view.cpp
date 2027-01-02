@@ -269,6 +269,18 @@ void TerminalView::selectMatch(bool newer)
 }
 
 // Within what a frame leaves free; the rest comes after other events.
+QString TerminalView::selectedHtml(const Terminal& terminal) const
+{
+    const terminal_core::Colors own = terminal.colors();
+    const detail::RowColors colors{.foreground = own.foreground, .background = own.background, .minimumContrast = minimumContrast_};
+    return terminal.selectedHtml(
+        QStringLiteral("font-family: '%1', monospace; font-size: %2pt;").arg(font_.families().join(QStringLiteral("', '")), QString::number(font_.pointSizeF())),
+        [&](const terminal_core::Cell& look) {
+            const detail::ShownColors shown = detail::shownColors(look, detail::Highlight::None, colors);
+            return std::pair(shown.foreground, shown.background);
+        });
+}
+
 void TerminalView::searchOn()
 {
     if (!searching_)

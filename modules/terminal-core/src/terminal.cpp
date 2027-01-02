@@ -848,9 +848,9 @@ QString Terminal::selectedText() const
     return d->selection.text();
 }
 
-QString Terminal::selectedHtml(const QString& style) const
+QString Terminal::selectedHtml(const QString& style, const ShownColorsOf& shown) const
 {
-    return d->selection.html(style);
+    return d->selection.html(style, d->reader.boldIsBright(), shown);
 }
 
 QString Terminal::allText() const

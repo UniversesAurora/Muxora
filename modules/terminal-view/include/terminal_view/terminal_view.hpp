@@ -82,6 +82,9 @@ public:
     [[nodiscard]] const terminal_core::Size& gridSize() const { return grid_; }
     [[nodiscard]] QRectF cellRectangle(int column, int row, int columns = 1) const;
 
+    // What is selected, as HTML that looks as it does here.
+    [[nodiscard]] QString selectedHtml(const terminal_core::Terminal& terminal) const;
+
     // Marks where the terminal has the text and goes to the newest place. That
     // takes a while; searchChanged() tells of what was found. An empty text
     // ends it. While marking, it goes to the next place above or below instead.
